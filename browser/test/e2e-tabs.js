@@ -19,7 +19,9 @@ const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
 // Tabs fall asleep after ~2 seconds here, checked twice a second.
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ sleepAfter: 0.035 }));
+// Tabs fall asleep fast; the sidebar starts open because these tests type into it (the app
+// starts with it closed, as test/e2e-app.js also accounts for).
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ sleepAfter: 0.035, sidebarAtStart: "open" }));
 
 const para = (i) => `<p>Paragraph ${i} of the long read. Kigali's hills catch the morning light while students walk to the Plus-STEM campus, talking about the design cycle, the inquiry statement they owe on Friday, and the robotics club that meets after lunch.</p>`;
 const ARTICLE = `<!doctype html><title>Hills and Inquiry - The School Gazette</title><body>
