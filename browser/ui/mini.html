@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+  <title>Mini window</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+  <link rel="stylesheet" href="ghost-prime.css">
+  <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="mini.css">
+</head>
+<body class="gp">
+  <div class="mn-bar">
+    <button id="back" class="mn-btn" title="Back (Alt+Left)" aria-label="Back">&#x2190;</button>
+    <button id="reload" class="mn-btn" title="Reload (Ctrl+R)" aria-label="Reload">&#x21bb;</button>
+    <input id="addr" class="mn-addr" spellcheck="false" placeholder="Search or type a URL" aria-label="Address">
+    <button id="pin" class="mn-btn" title="Keep on top" aria-label="Keep on top" aria-pressed="false">&#x1F4CC;&#xFE0E;</button>
+    <button id="promote" class="mn-btn mn-main" title="Open in Ghost-Prime as a tab (Ctrl+Enter)">Open in Ghost-Prime</button>
+    <button id="close" class="mn-btn" title="Close (Ctrl+W)" aria-label="Close">&#x2715;</button>
+  </div>
+  <script src="overlay-look.js"></script>
+  <script src="mini.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+node_modules/
+.browser-profile/
+downloads/
+dist/
+
+# copied from node_modules/three by scripts/build.js
+electron/vendor/three/

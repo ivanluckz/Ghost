@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime HUD — empty state</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./ghost.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#0A0405}
+a{color:#FF3B4E}a:hover{color:#FF8A93}
+</style>
+</helmet>
+<div ref="{{setRoot}}" class="gp win hud {{motion}}" style="width: 1440px; height: 900px">
+
+<header style="height: 68px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 18px; border-bottom: 1px solid rgba(255,59,78,.22); background: rgba(10,4,5,.7)">
+  <div class="gem standby" style="width: 26px; height: 31px"><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div>
+  <span class="wordmark" style="font-size: 18px">GHOST-PRIME</span>
+  <span class="hticks" style="margin-left: 6px"></span>
+  <span class="hchip" style="color: #2EE6A6; border-color: rgba(46,230,166,.5); background: rgba(46,230,166,.08); margin-left: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #2EE6A6; box-shadow: 0 0 8px #2EE6A6"></span>Online</span>
+  <div style="flex: 1; display: flex; justify-content: center">
+    <div style="display: flex; align-items: center; border: 1px solid rgba(255,59,78,.3); background: rgba(22,8,10,.8)">
+      <span class="htab">Ghost status</span>
+      <span style="display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 700; letter-spacing: .12em; color: #C9A3A6"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"></circle></svg>STANDBY</span>
+    </div>
+  </div>
+  <button class="mode mode-auto chamf" aria-label="Mode: Auto. Press Shift+Tab to change mode" style="border: none; box-shadow: inset 0 0 0 1.5px #FF3B4E"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"></path></svg>AUTO<small>asks before risky steps</small></button>
+  <span style="width: 1px; height: 28px; background: rgba(255,59,78,.22); margin: 0 4px"></span>
+  <button class="icon-btn on" aria-label="Voice replies on" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"></path></svg></button>
+  <button class="icon-btn" aria-label="Show terminal" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 6-6-6-6M12 19h8"></path></svg></button>
+  <button class="icon-btn on" aria-label="Activity panel shown" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M15 3v18"></path></svg></button>
+  <button class="icon-btn" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path></svg></button>
+  <span style="width: 1px; height: 28px; background: rgba(255,59,78,.22); margin: 0 4px"></span>
+  <button class="icon-btn" aria-label="Minimise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+  <button class="icon-btn" aria-label="Maximise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1.5"></rect></svg></button>
+  <button class="icon-btn win-close" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</header>
+
+<div class="cols" style="padding: 12px; gap: 12px">
+
+  <aside class="hf" aria-label="Chats" style="width: 264px; flex-shrink: 0; display: flex; flex-direction: column">
+    <div class="hf-bar"><span class="htab">Chats</span><span class="hrule"></span><button class="icon-btn" aria-label="Collapse sidebar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button></div>
+    <div style="padding: 12px; display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0">
+      <button class="btn btn-outline chamf" style="width: 100%; justify-content: flex-start; box-shadow: inset 0 0 0 1px rgba(255,59,78,.55); border: none"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New chat<span class="kbd" style="margin-left: auto">Ctrl N</span></button>
+      <nav class="side-sec" style="flex: 1; min-height: 0; gap: 14px; overflow: hidden">
+        <div class="side-sec">
+          <div class="lbl" style="padding: 4px 10px 6px">Today</div>
+          <a class="chat-item" href="#"><span class="t">Photosynthesis for S3 biology</span><span class="m">11:40 · 14 messages</span></a>
+          <div class="sub" style="border-left-color: rgba(255,59,78,.25)">
+            <a class="chat-item" href="#"><span class="t">Make a 5-question quiz</span><span class="m">11:44 · 6 messages</span></a>
+            <a class="chat-item" href="#"><span class="t">Summary in Kinyarwanda</span><span class="m">11:46 · 4 messages</span></a>
+          </div>
+        </div>
+        <div class="side-sec">
+          <div class="lbl" style="padding: 4px 10px 6px">This week</div>
+          <a class="chat-item" href="#"><span class="t">Fractions practice worksheet</span><span class="m">Sun · 22 messages</span></a>
+          <a class="chat-item" href="#"><span class="t">Tidy the Downloads folder</span><span class="m">Sat · 9 messages</span></a>
+          <a class="chat-item" href="#"><span class="t">Rivers of Rwanda research</span><span class="m">Fri · 31 messages</span></a>
+          <a class="chat-item" href="#"><span class="t">Science fair reminders</span><span class="m">Thu · 3 messages</span></a>
+        </div>
+      </nav>
+      <button class="btn btn-ghost" style="width: 100%; justify-content: flex-start"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"></path></svg>Presenter mode<span class="kbd" style="margin-left: auto">F5</span></button>
+    </div>
+  </aside>
+
+  <main class="hf" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <div class="hf-bar"><span class="htab">New mission</span><span class="hrule"></span><span class="hticks" style="margin-right: 10px"></span></div>
+    <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px 32px 8px">
+      <div class="radar" style="width: 232px; height: 232px; margin-top: 10px">
+        <div class="sweep"></div>
+        <div class="spinning"><svg viewBox="0 0 300 300" aria-hidden="true"><circle cx="150" cy="150" r="104" fill="none" stroke="rgba(255,59,78,.45)" stroke-width="1.5" stroke-dasharray="3 9"></circle><circle cx="150" cy="150" r="124" fill="none" stroke="#FF3B4E" stroke-width="3" stroke-dasharray="140 120 40 479"></circle></svg></div>
+        <svg class="dial" viewBox="0 0 300 300" aria-hidden="true"><circle cx="150" cy="150" r="146" fill="none" stroke="rgba(255,59,78,.3)"></circle><circle cx="150" cy="150" r="138" fill="none" stroke="rgba(255,59,78,.5)" stroke-width="6" stroke-dasharray="1.2 6.026"></circle><circle cx="150" cy="150" r="138" fill="none" stroke="#FF3B4E" stroke-width="12" stroke-dasharray="2.4 69.86"></circle><circle cx="150" cy="150" r="80" fill="none" stroke="rgba(255,59,78,.2)"></circle><path d="M150 22v30M150 248v30M22 150h30M248 150h30" stroke="rgba(255,59,78,.45)"></path></svg>
+        <canvas class="g3" data-mode="orb" data-n="1500" data-alpha="0.95" width="232" height="232" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"></canvas>
+        <span class="rlabel" style="top: -12px; left: 50%; transform: translateX(-50%); background: #160809; padding: 2px 8px">LISTEN</span>
+        <span class="rlabel" style="top: 50%; left: calc(100% - 26px); transform: translateY(-50%); background: #160809; padding: 2px 8px">THINK</span>
+        <span class="rlabel" style="bottom: -12px; left: 50%; transform: translateX(-50%); background: #160809; padding: 2px 8px">ACT</span>
+        <span class="rlabel" style="top: 50%; right: calc(100% - 26px); transform: translateY(-50%); background: #160809; padding: 2px 8px">SPEAK</span>
+      </div>
+      <div style="text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; margin-top: 6px">
+        <h1 class="display" style="margin: 0; font-size: 34px; font-stretch: 108%">Ask Ghost-Prime anything to begin.</h1>
+        <p class="muted" style="font-size: 18px">Talk or type. You'll see every step it takes, as it happens.</p>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 760px">
+        <button class="hstep" style="text-align: left; border: 1px solid rgba(255,59,78,.22); background: rgba(22,8,10,.75); color: #FFF1F1; min-height: 84px; padding: 0"><span class="idx">01</span><span class="body" style="align-items: flex-start; flex-direction: column; gap: 3px; padding: 10px 14px"><span class="lbl" style="display: inline-flex; gap: 6px; align-items: center; color: #FF3B4E"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>Browser</span><span style="font-size: 16px; line-height: 1.38">Go to Wikipedia and explain photosynthesis in three sentences</span></span></button>
+        <button class="hstep" style="text-align: left; border: 1px solid rgba(255,59,78,.22); background: rgba(22,8,10,.75); color: #FFF1F1; min-height: 84px; padding: 0"><span class="idx">02</span><span class="body" style="align-items: flex-start; flex-direction: column; gap: 3px; padding: 10px 14px"><span class="lbl" style="display: inline-flex; gap: 6px; align-items: center; color: #FF3B4E"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>Reminder</span><span style="font-size: 16px; line-height: 1.38">Remind me to revise fractions tomorrow at 7 pm</span></span></button>
+        <button class="hstep" style="text-align: left; border: 1px solid rgba(255,59,78,.22); background: rgba(22,8,10,.75); color: #FFF1F1; min-height: 84px; padding: 0"><span class="idx">03</span><span class="body" style="align-items: flex-start; flex-direction: column; gap: 3px; padding: 10px 14px"><span class="lbl" style="display: inline-flex; gap: 6px; align-items: center; color: #FF3B4E"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path></svg>Files</span><span style="font-size: 16px; line-height: 1.38">Sort my Downloads into Images, Documents and Others</span></span></button>
+        <button class="hstep" style="text-align: left; border: 1px solid rgba(255,59,78,.22); background: rgba(22,8,10,.75); color: #FFF1F1; min-height: 84px; padding: 0"><span class="idx">04</span><span class="body" style="align-items: flex-start; flex-direction: column; gap: 3px; padding: 10px 14px"><span class="lbl" style="display: inline-flex; gap: 6px; align-items: center; color: #FF3B4E"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"></rect><path d="M12 18h.01"></path></svg>Android phone</span><span style="font-size: 16px; line-height: 1.38">Check my phone's battery and free storage</span></span></button>
+      </div>
+    </div>
+
+    <div class="composer-wrap" style="padding: 8px 32px 16px">
+      <div class="composer">
+        <div class="hf" style="display: flex; align-items: flex-end; gap: 12px; padding: 10px; border-color: rgba(255,59,78,.6); box-shadow: 0 0 0 3px rgba(255,59,78,.18)">
+          <button class="mic" aria-label="Start talking" style="outline: 1px dashed rgba(255,59,78,.45); outline-offset: 4px; margin: 4px"><svg class="ic ic-lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"></path></svg></button>
+          <label class="vh" for="hud-ask-empty">Message Ghost-Prime</label>
+          <textarea id="hud-ask-empty" class="field" rows="1" placeholder="Ask Ghost-Prime to do something…"></textarea>
+          <button class="btn btn-primary chamf" style="height: 52px" disabled="">Send<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+        </div>
+        <div class="hint"><span><span class="kbd">Enter</span>send</span><span><span class="kbd">Shift+Enter</span>newline</span><span><span class="kbd">/</span>commands</span><span><span class="kbd">Shift+Tab</span>mode</span></div>
+      </div>
+    </div>
+  </main>
+
+  <aside aria-label="Activity" style="width: 392px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px; min-height: 0">
+    <section class="hf" style="flex-shrink: 0">
+      <div class="hf-bar"><span class="htab">Mission control</span><span class="hrule"></span><button class="icon-btn" aria-label="Hide Activity panel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px 6px">
+        <span class="hchip" style="color: #C9A3A6; border-color: #4A1E24; background: rgba(201,163,166,.06)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"></circle></svg>Standby</span>
+        <span class="muted" style="font-size: 14.5px">Ready when you are.</span>
+      </div>
+      <div style="display: flex; flex-direction: column; padding: 4px 14px 12px">
+        <div class="feed-row" style="gap: 12px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="color: #FF3B4E"><circle cx="12" cy="12" r="10"></circle><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg><span style="flex: 1; font-size: 15px">Browser</span><span class="muted" style="font-size: 13.5px">No page open</span><span class="st" style="color: #C9A3A6; width: 70px; justify-content: flex-end">IDLE</span></div>
+        <div class="feed-row" style="gap: 12px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="color: #FF3B4E"><path d="m4 17 6-6-6-6M12 19h8"></path></svg><span style="flex: 1; font-size: 15px">Terminal</span><span class="st st-done" style="width: 70px; justify-content: flex-end"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>READY</span></div>
+        <div class="feed-row" style="gap: 12px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="color: #FF3B4E"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path></svg><span style="flex: 1; font-size: 15px">Files</span><span class="st st-done" style="width: 70px; justify-content: flex-end"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>READY</span></div>
+        <div class="feed-row" style="gap: 12px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="color: #FF3B4E"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3"></path></svg><span style="flex: 1; font-size: 15px">Memory &amp; reminders</span><span class="st st-done" style="width: 70px; justify-content: flex-end"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>READY</span></div>
+        <div class="feed-row" style="gap: 12px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="color: #C9A3A6"><rect x="5" y="2" width="14" height="20" rx="2"></rect><path d="M12 18h.01"></path></svg><span style="flex: 1; font-size: 15px">Android phone</span><a href="#" style="font-size: 13.5px">Connect</a><span class="st" style="color: #FFB454; width: 70px; justify-content: flex-end"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12h8"></path></svg>OFF</span></div>
+      </div>
+    </section>
+    <section class="hf" style="flex-shrink: 0">
+      <div class="hf-bar"><span class="htab">Now running</span><span class="hrule"></span></div>
+      <p class="muted" style="font-size: 15px; padding: 14px">Nothing right now.</p>
+    </section>
+    <section class="hf" style="flex-shrink: 0">
+      <div class="hf-bar"><span class="htab">Queue · 0</span><span class="hrule"></span></div>
+      <p class="muted" style="font-size: 15px; padding: 14px">No tasks waiting.</p>
+    </section>
+    <section class="hf" style="flex: 1; min-height: 0">
+      <div class="hf-bar"><span class="htab">Tool feed</span><span class="hrule"></span></div>
+      <div style="padding: 14px; display: flex; flex-direction: column; gap: 12px">
+        <p class="muted" style="font-size: 15px">Each step Ghost-Prime takes will appear here, live.</p>
+        <div class="seg" aria-hidden="true" style="opacity: .6"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+    </section>
+  </aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"reducedMotion":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor() {
+    super(...arguments);
+    this.root = null;
+    this.raf = 0;
+    this.setRoot = (el) => {
+      if (el === this.root) return;
+      this.stop();
+      this.root = el;
+      if (el) this.start();
+    };
+  }
+  componentDidUpdate(prev) {
+    if (prev.reducedMotion !== this.props.reducedMotion) { this.stop(); this.start(); }
+  }
+  componentWillUnmount() { this.stop(); }
+  stop() {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+  start() {
+    const root = this.root;
+    if (!root || !root.querySelectorAll) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const reduce = !!this.props.reducedMotion || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    // Glass crystal: octagonal table, girdle, pointed pavilion (centred on the origin)
+    const NS = 8, gv = [], gf = [];
+    for (let i = 0; i < NS; i++) { const a = i / NS * Math.PI * 2; gv.push([Math.cos(a) * 0.46, 0.71, Math.sin(a) * 0.46]); }
+    for (let i = 0; i < NS; i++) { const a = (i + 0.5) / NS * Math.PI * 2; gv.push([Math.cos(a) * 0.84, 0.41, Math.sin(a) * 0.84]); }
+    gv.push([0, -0.71, 0]);
+    gv.push([0, 0.71, 0]);
+    const CUL = NS * 2, TAB = NS * 2 + 1;
+    for (let i = 0; i < NS; i++) {
+      const j = (i + 1) % NS, h = (i - 1 + NS) % NS;
+      gf.push({ v: [TAB, i, j], c: [255, 215, 210] });
+      gf.push({ v: [i, j, NS + i], c: i % 2 ? [255, 59, 78] : [200, 20, 50] });
+      gf.push({ v: [NS + h, i, NS + i], c: i % 3 === 0 ? [255, 138, 61] : [255, 90, 95] });
+      gf.push({ v: [NS + i, NS + j, CUL], c: i % 2 ? [150, 14, 36] : (i % 4 === 0 ? [255, 77, 109] : [224, 40, 60]) });
+    }
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    gf.forEach((f) => {
+      const A = gv[f.v[0]], B = gv[f.v[1]], C = gv[f.v[2]];
+      const n = cross(sub(B, A), sub(C, A));
+      const m = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3];
+      if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0) f.v = [f.v[0], f.v[2], f.v[1]];
+    });
+    const L = [-0.45, 0.6, 0.66];
+    const pal = [[255, 59, 78], [200, 20, 50], [255, 138, 61], [255, 222, 218]];
+
+    const items = [];
+    root.querySelectorAll('canvas.g3').forEach((cv, idx) => {
+      const ctx = cv.getContext ? cv.getContext('2d') : null;
+      if (!ctx) return;
+      const w = cv.clientWidth || +cv.getAttribute('width') || 40;
+      const h = cv.clientHeight || +cv.getAttribute('height') || 48;
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+      const mode = cv.getAttribute('data-mode') || 'crystal';
+      const g = cv.closest ? cv.closest('.gem') : null;
+      const cls = g ? String(g.className) : '';
+      const speed = /thinking/.test(cls) ? 2.6 : /acting/.test(cls) ? 1.7 : /speaking|listening/.test(cls) ? 1.3 : 1;
+      const n = mode === 'crystal' ? 0 : +(cv.getAttribute('data-n') || 1500);
+      let seed = 20261026 + idx * 7919;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const u = rnd() * 2 - 1, th = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+        const r = 1 + (rnd() - 0.5) * 0.08;
+        const band = (u + Math.cos(th) * s * 0.5 + 1.5) / 3;
+        const c = rnd() < 0.3 ? 3 : (band < 0.42 ? 0 : (band < 0.68 ? 1 : 2));
+        pts.push([s * Math.cos(th) * r, u * r, s * Math.sin(th) * r, c, rnd()]);
+      }
+      items.push({ ctx: ctx, W: cv.width, H: cv.height, mode: mode, speed: speed, pts: pts, alpha: +(cv.getAttribute('data-alpha') || 0.9), small: Math.min(w, h) < 56, phase: idx * 977 });
+    });
+    if (!items.length) return;
+
+    const tilt = 0.38, ct = Math.cos(tilt), st = Math.sin(tilt);
+    const drawPts = (it, front, t, R, cx, cy) => {
+      const ctx = it.ctx;
+      const a = t * 0.00022, ca = Math.cos(a), sa = Math.sin(a);
+      const breathe = 1 + Math.sin(t * 0.0012) * 0.015;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < it.pts.length; i++) {
+        const p = it.pts[i];
+        const x1 = p[0] * ca + p[2] * sa, z1 = -p[0] * sa + p[2] * ca;
+        const y1 = p[1] * ct - z1 * st, z2 = p[1] * st + z1 * ct;
+        if ((z2 >= 0) !== front) continue;
+        const k = 3 / (3 - z2), d = (z2 + 1) / 2;
+        const al = it.alpha * (0.15 + 0.85 * d * d);
+        const sz = (0.6 + p[4] * 1.2) * k * dpr;
+        const c = pal[p[3]];
+        ctx.fillStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + al.toFixed(3) + ')';
+        ctx.fillRect(cx + x1 * R * k * breathe - sz / 2, cy - y1 * R * k * breathe - sz / 2, sz, sz);
+      }
+    };
+    const drawGem = (it, t, U, cx, cy) => {
+      const ctx = it.ctx;
+      const b = t * 0.0005 * it.speed, cb = Math.cos(b), sb = Math.sin(b);
+      const gt = 0.3, cg = Math.cos(gt), sg = Math.sin(gt);
+      const bob = Math.sin(t * 0.0011) * 0.04;
+      const rv = gv.map((v) => {
+        const x = v[0], y = v[1] + bob, z = v[2];
+        const x1 = x * cb + z * sb, z1 = -x * sb + z * cb;
+        return [x1, y * cg - z1 * sg, y * sg + z1 * cg];
+      });
+      const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, U * 1.5);
+      halo.addColorStop(0, 'rgba(255,59,78,0.24)');
+      halo.addColorStop(0.5, 'rgba(200,20,50,0.10)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = halo;
+      ctx.fillRect(cx - U * 1.5, cy - U * 1.5, U * 3, U * 3);
+      const vis = [];
+      gf.forEach((f) => {
+        const A = rv[f.v[0]], B = rv[f.v[1]], C = rv[f.v[2]];
+        const n = cross(sub(B, A), sub(C, A));
+        const len = Math.hypot(n[0], n[1], n[2]) || 1;
+        const lit = Math.max(0, (n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) / len);
+        vis.push({ f: f, z: (A[2] + B[2] + C[2]) / 3, lit: lit, back: n[2] <= 0, P: [A, B, C] });
+      });
+      vis.sort((p, q) => p.z - q.z);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = (it.small ? 0.8 : 1) * dpr;
+      vis.forEach((o) => {
+        const sh = 0.38 + 0.75 * o.lit, c = o.f.c;
+        ctx.beginPath();
+        o.P.forEach((p, i) => {
+          const k = 4 / (4 - p[2]);
+          const X = cx + p[0] * U * k, Y = cy - p[1] * U * k;
+          if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+        });
+        ctx.closePath();
+        const fa = it.small ? (o.back ? 0.16 : 0.4 + 0.35 * o.lit) : (o.back ? 0.05 : 0.1 + 0.16 * o.lit);
+        ctx.fillStyle = 'rgba(' + Math.min(255, Math.round(c[0] * sh)) + ',' + Math.min(255, Math.round(c[1] * sh)) + ',' + Math.min(255, Math.round(c[2] * sh)) + ',' + fa.toFixed(3) + ')';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,236,234,' + (o.back ? (it.small ? 0.3 : 0.2) : 0.55 + 0.45 * o.lit).toFixed(2) + ')';
+        ctx.stroke();
+      });
+    };
+    const paint = (it, t0) => {
+      const t = t0 + it.phase, ctx = it.ctx, W = it.W, H = it.H, cx = W / 2, cy = H / 2;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.clearRect(0, 0, W, H);
+      if (it.mode === 'crystal') { drawGem(it, t, Math.min(W / 2.1, H / 1.8), cx, cy); return; }
+      const R = Math.min(W, H) * (it.mode === 'sphere' ? 0.37 : 0.31);
+      drawPts(it, false, t, R, cx, cy);
+      if (it.mode === 'orb') drawGem(it, t, R * 0.52, cx, cy);
+      drawPts(it, true, t, R, cx, cy);
+    };
+    const frame = (t) => { for (let i = 0; i < items.length; i++) paint(items[i], t); };
+    if (reduce) { frame(4000); return; }
+    const loop = (t) => { frame(t); this.raf = requestAnimationFrame(loop); };
+    this.raf = requestAnimationFrame(loop);
+  }
+  renderVals() {
+    return { motion: this.props.reducedMotion ? 'rm' : '', setRoot: this.setRoot };
+  }
+}
+</script>
+</body>
+</html>

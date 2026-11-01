@@ -1,0 +1,7 @@
+/* The sidebar in "Ghost-Prime PC app" chat mode (fx-appchat.js): the app's chat replaces ours. */
+.gp-appchat { display: none; }
+body.is-appchat #log { display: none; }
+body.is-appchat .gp-appchat { display: flex; flex-direction: column; gap: 12px; }
+.gp-appchat-note { align-self: center; max-width: 92%; padding: 8px 12px; border-radius: 12px; text-align: center; font-size: 12.5px; line-height: 1.45; color: var(--gp-text-2); background: var(--gp-hover); }
+.gp-appchat .gp-note-err { text-align: left; color: var(--gp-text-1); }
+.gp-appchat .gp-msg-agent a { color: var(--gp-accent-ink); }

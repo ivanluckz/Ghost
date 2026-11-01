@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Snippet Manager</title>
+<style>/*BASE*/
+  pre.code { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.3); box-shadow: inset 0 0 0 1px var(--line); font: 12.5px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace; overflow: auto; max-height: 260px; white-space: pre; }
+  .snip { padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.035); box-shadow: inset 0 0 0 1px var(--line); }
+</style></head><body><div class="wrap">
+<header class="top"><h1>Snippet Manager<span>.</span></h1><p>Your reusable code: search by title, tag or content, filter by language, copy in one click.</p></header>
+<div class="side" style="grid-template-columns:340px 1fr">
+  <div class="card"><h2 id="formTitle">New snippet</h2><div class="grid" style="gap:8px"><input id="title" placeholder="Title, e.g. Debounce function"><div class="row"><select id="lang" class="grow"></select><input id="tags" class="grow" placeholder="tags, comma separated"></div><textarea id="code" rows="12" spellcheck="false" placeholder="Paste code here"></textarea><div class="row"><button class="main" id="saveBtn">Save snippet</button><button class="ghost" id="cancel" style="display:none">Cancel edit</button></div></div></div>
+  <div><div class="card"><div class="row"><input class="grow" id="q" placeholder="Search snippets"><select id="fl"><option value="">All languages</option></select></div></div><div class="list" id="list"></div></div>
+</div></div>
+<script>/*HELPERS*/
+  const LANGS = ["JavaScript", "TypeScript", "Python", "Java", "C", "C++", "C#", "Go", "Rust", "HTML", "CSS", "SQL", "Bash", "PowerShell", "JSON", "Other"];
+  let snips = store.get("snips", [{ id: uid(), title: "Debounce", lang: "JavaScript", tags: ["utils", "events"], code: "function debounce(fn, ms = 300) {\n  let t;\n  return (...args) => {\n    clearTimeout(t);\n    t = setTimeout(() => fn(...args), ms);\n  };\n}", at: Date.now() },
+    { id: uid(), title: "Read a file line by line", lang: "Python", tags: ["files"], code: "with open('input.txt', encoding='utf-8') as f:\n    for line in f:\n        print(line.rstrip())", at: Date.now() - 1 }]);
+  let editing = null;
+  $("#lang").innerHTML = LANGS.map((l) => `<option>${l}</option>`).join(""); $("#fl").innerHTML += LANGS.map((l) => `<option>${l}</option>`).join("");
+  const save = () => store.set("snips", snips);
+  function render() {
+    const q = $("#q").value.trim().toLowerCase(), fl = $("#fl").value;
+    const list = snips.filter((s) => (!fl || s.lang === fl) && (!q || (s.title + " " + s.tags.join(" ") + " " + s.code).toLowerCase().includes(q))).sort((a, b) => b.at - a.at);
+    $("#list").innerHTML = list.map((s) => `<div class="snip" data-id="${s.id}"><div class="row"><b>${esc(s.title)}</b><span class="chip acc">${esc(s.lang)}</span>${s.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join("")}<span class="right"></span><button class="sm cp">Copy</button><button class="sm ghost ed">Edit</button><button class="sm danger del">✕</button></div><pre class="code">${esc(s.code)}</pre></div>`).join("") || `<div class="card empty">No snippets match.</div>`;
+    $$(".snip").forEach((el) => { const s = snips.find((x) => x.id === el.dataset.id);
+      el.querySelector(".cp").onclick = () => copyText(s.code);
+      el.querySelector(".ed").onclick = () => { editing = s.id; $("#title").value = s.title; $("#lang").value = s.lang; $("#tags").value = s.tags.join(", "); $("#code").value = s.code; $("#formTitle").textContent = "Edit snippet"; $("#cancel").style.display = ""; $("#title").focus(); };
+      el.querySelector(".del").onclick = (e) => armed(e.target, () => { snips = snips.filter((x) => x.id !== s.id); save(); render(); }); });
+  }
+  function reset() { editing = null; ["title", "tags", "code"].forEach((k) => $("#" + k).value = ""); $("#formTitle").textContent = "New snippet"; $("#cancel").style.display = "none"; }
+  $("#saveBtn").onclick = () => { const code = $("#code").value; if (!code.trim()) { toast("Paste some code first"); return; }
+    const data = { title: $("#title").value.trim() || code.split("\n")[0].slice(0, 40), lang: $("#lang").value, tags: $("#tags").value.split(",").map((t) => t.trim()).filter(Boolean), code, at: Date.now() };
+    if (editing) Object.assign(snips.find((x) => x.id === editing), data); else snips.push({ id: uid(), ...data });
+    save(); reset(); render(); toast("Saved"); };
+  $("#cancel").onclick = reset; $("#q").oninput = render; $("#fl").onchange = render;
+  $("#code").onkeydown = (e) => { if (e.key === "Tab") { e.preventDefault(); const t = e.target, a = t.selectionStart; t.setRangeText("  ", a, t.selectionEnd, "end"); } };
+  render();
+</script></body></html>

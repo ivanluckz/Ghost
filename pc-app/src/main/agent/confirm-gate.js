@@ -1,0 +1,161 @@
+// "Are you sure?" before dangerous actions, in AUTO mode, for both brains.
+//
+// The design follows Mark-LV's core/confirm.py (FatihMakes, CC BY-NC 4.0; idea re-written here, no
+// code copied): the confirmation must come from the INTERFACE, never from the model. A tool argument
+// like confirmed=true is written by the model itself, so it guards nothing. Here a dangerous call
+// stops inside the tool, the window shows a Confirm / Cancel card, and the call only runs when the
+// user presses Confirm. Cancel, Stop, a closed window or 90 seconds of silence all mean "not done".
+//
+// Only things that are hard to take back are gated. Moving or writing files, volume, brightness and
+// the like have undo (file-undo.js) or are harmless; an assistant that asks before everything is one
+// nobody uses.
+//
+// PLAN mode never reaches this (plan-gate.js blocks the call first); FULL AUTO skips it on purpose.
+import { bareToolName, isReadOnlyCall } from './plan-gate.js'
+
+export const CONFIRM_TIMEOUT_MS = 90_000
+
+// Button and field words that mean money, messages or deletion. Matched on the label of the element
+// the model is about to click (from the last page snapshot).
+const RISKY_LABEL =
+  /\b(send|pay|pay now|buy|buy now|purchase|place (?:your )?order|checkout|check out|confirm (?:payment|order|purchase)|donate|transfer|delete|remove account|post|publish|tweet|subscribe)\b/i
+
+// Message boxes: filling one and pressing Enter sends the message.
+const MESSAGE_FIELD = /\b(message|reply|comment|chat|tweet|post|write something)\b/i
+
+// Shell commands that delete, power off, change system settings or run downloaded code. Matched as
+// whole words in the command line, so "address" does not count as "dd".
+const RISKY_COMMAND = new RegExp(
+  [
+    'rm', 'rmdir', 'del', 'erase', 'rd', 'remove-item', 'ri', 'shred', 'format', 'mkfs', 'dd', 'diskpart',
+    'shutdown', 'reboot', 'poweroff', 'halt', 'restart-computer', 'stop-computer',
+    'reg\\s+(?:add|delete|import)', 'set-itemproperty', 'bcdedit', 'netsh', 'sc(?:\\.exe)?\\s+(?:stop|delete|config)',
+    'stop-service', 'set-service', 'taskkill', 'stop-process', 'kill', 'pkill', 'killall',
+    'invoke-expression', 'iex', 'git\\s+push', 'git\\s+reset\\s+--hard', 'git\\s+clean',
+    'npm\\s+publish', 'chmod\\s+-r', 'chown\\s+-r', 'sudo', 'runas', 'start-process\\b.*-verb\\s+runas'
+  ]
+    .map((w) => `(?:^|[\\s;&|(\`'"])${w}(?=$|[\\s;&|)'"])`)
+    .join('|'),
+  'i'
+)
+// `curl … | sh` style: piping a download straight into a shell.
+const PIPE_TO_SHELL = /\b(curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod)\b[^|]*\|\s*(sh|bash|iex|powershell|pwsh|python)\b/i
+
+
+const short = (s, n = 160) => {
+  const t = String(s ?? '').replace(/\s+/g, ' ').trim()
+  return t.length > n ? t.slice(0, n - 1) + '…' : t
+}
+
+// What the user sees for a call that needs confirming, or null when it can just run.
+// `lookupRef(ref)` returns the label of a browser element from the last snapshot (or '').
+export function confirmationFor(name, args = {}, { lookupRef = () => '' } = {}) {
+  const bare = bareToolName(name)
+  const a = args && typeof args === 'object' ? args : {}
+  switch (bare) {
+    case 'file_delete':
+      return { title: 'Delete a file', detail: short(a.path, 240) }
+    case 'process_kill':
+      return { title: 'Close a running program', detail: short(a.target || a.name || a.pid || JSON.stringify(a)) }
+    case 'system_power':
+      return isReadOnlyCall(bare, a) ? null : { title: `Power: ${a.action}`, detail: 'This affects the whole computer.' }
+    case 'terminal_run':
+    case 'shell_run': {
+      const cmd = String(a.command || '')
+      return RISKY_COMMAND.test(cmd) || PIPE_TO_SHELL.test(cmd) ? { title: 'Run a risky command', detail: short(cmd, 300) } : null
+    }
+    case 'browser_click': {
+      const label = [a.text, lookupRef(a.ref)].filter(Boolean).join(' ')
+      return RISKY_LABEL.test(label) ? { title: `Click "${short(label, 60)}"`, detail: 'This may send, pay or delete something.' } : null
+    }
+    case 'browser_fill': {
+      if (!a.pressEnter) return null
+      const label = [a.label, lookupRef(a.ref)].filter(Boolean).join(' ')
+      return MESSAGE_FIELD.test(label) ? { title: 'Send a message', detail: short(a.value, 240) } : null
+    }
+    default:
+      return null
+  }
+}
+
+// --- the on-screen part -------------------------------------------------------------------------
+// index.js binds `send(channel, payload) -> boolean` (false when the window is gone) and `attention()`
+// (bring the window forward). Tests bind a fake.
+let ui = null
+export function bindConfirmUi(binding) {
+  ui = binding
+}
+
+const pending = new Map() // id -> { resolve, timer, cleanup }
+let nextId = 1
+
+// Called by index.js when the user presses Confirm or Cancel.
+export function resolveConfirmation(id, accepted) {
+  const p = pending.get(id)
+  if (p) p.finish(accepted ? 'confirmed' : 'cancelled')
+}
+
+export function pendingConfirmations() {
+  return [...pending.keys()]
+}
+
+// The open cards with their words, for the paired phone (browser-bridge.js GET /confirm). The phone
+// is the user's own interface (token-gated, same as /task), not the model, so the rule above holds.
+export function listConfirmations() {
+  return [...pending.entries()].map(([id, p]) => ({ id, title: p.title, detail: p.detail, expiresAt: p.expiresAt }))
+}
+
+// Answer from the phone. Also closes the card in the window, which would otherwise stay up after
+// the call already went ahead or was refused. Returns false when the id is not (or no longer) open.
+export function resolveConfirmationRemote(id, accepted) {
+  const p = pending.get(id)
+  if (!p) return false
+  ui?.send?.('confirm:close', { id })
+  p.finish(accepted ? 'confirmed' : 'cancelled')
+  return true
+}
+
+// Ask the user. Resolves to 'confirmed' | 'cancelled' | 'timeout' | 'stopped' | 'no-window'.
+export function askUser({ title, detail }, { signal, timeoutMs = CONFIRM_TIMEOUT_MS } = {}) {
+  if (signal?.aborted) return Promise.resolve('stopped')
+  const id = nextId++
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (outcome) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      signal?.removeEventListener?.('abort', onAbort)
+      pending.delete(id)
+      if (outcome !== 'confirmed' && outcome !== 'cancelled') ui?.send?.('confirm:close', { id })
+      resolve(outcome)
+    }
+    const onAbort = () => finish('stopped')
+    const timer = setTimeout(() => finish('timeout'), timeoutMs)
+    pending.set(id, { finish, title, detail, expiresAt: Date.now() + timeoutMs })
+    signal?.addEventListener?.('abort', onAbort, { once: true })
+    const shown = ui?.send?.('confirm:request', { id, title, detail, timeoutMs }) === true
+    if (!shown) return finish('no-window')
+    try {
+      ui.attention?.()
+    } catch {}
+  })
+}
+
+const REFUSED = {
+  cancelled: 'The user pressed Cancel, so this was NOT done. Do not try it another way; ask what they want instead.',
+  timeout: 'Nobody confirmed within 90 seconds, so this was NOT done. Tell the user it needs their OK in the Ghost-Prime window.',
+  stopped: 'Not run: the user pressed Stop.',
+  'no-window': 'This needs the user to confirm in the Ghost-Prime window, which is not open, so it was NOT done.'
+}
+
+// The one check both brains call before a tool runs. Returns null to go ahead, or the text to hand
+// back to the model as the (error) result of the call.
+export async function confirmGate(name, args, { mode = 'auto', signal, lookupRef } = {}) {
+  if (mode !== 'auto') return null
+  const need = confirmationFor(name, args, { lookupRef })
+  if (!need) return null
+  const outcome = await askUser(need, { signal })
+  if (outcome === 'confirmed') return null
+  return `[NOT DONE — ${need.title}] ${REFUSED[outcome] || REFUSED.cancelled}`
+}

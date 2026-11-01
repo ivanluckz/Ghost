@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime · Tokens</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ghost-prime.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="gp gs" style="width: 1440px; height: 2200px; font-family: var(--gp-ui); color: var(--gp-text-1)">
+  <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+  <div class="gp-smoke" aria-hidden="true" style="background: rgba(5,5,5,.62)"></div>
+
+  <div class="gs-inner" style="display: flex; flex-direction: column; gap: 44px">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end; gap: 48px">
+      <div>
+        <p class="gs-eyebrow">Design tokens</p>
+        <h1 class="gs-h1">Red light through <em>smoked glass</em></h1>
+      </div>
+      <p class="gs-lede" style="max-width: 560px">Every value lives on <span class="gp-code">.gp</span> as a CSS custom property. <span class="gp-code">.theme-day</span> swaps the set; <span class="gp-code">.is-paused</span> drains the brand colours over 640 ms. Each chip: Night on the left, Day on the right.</p>
+    </header>
+
+    <section>
+      <h2 class="gs-h2">Colour</h2>
+      <div style="display: flex; flex-direction: column; gap: 26px">
+
+        <div style="display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 12px">
+          <p class="gs-label" style="grid-column: 1 / span 5; margin: 0">Surfaces</p>
+          <p class="gs-label" style="grid-column: 6 / span 4; margin: 0">Text</p>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-void)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-void)"></i></div><span class="gs-label"><b>void</b><br>#050505 · #f3eef0</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-bg-0)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-bg-0)"></i></div><span class="gs-label"><b>bg-0</b><br>#070708 · #f6f2f3</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-bg-1)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-bg-1)"></i></div><span class="gs-label"><b>bg-1</b><br>#0a0a0c · #faf8f8</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-bg-2)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-bg-2)"></i></div><span class="gs-label"><b>bg-2</b><br>#0d0d0f · #ffffff</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-bg-3)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-bg-3)"></i></div><span class="gs-label"><b>bg-3</b><br>#16141a · #ebe4e6</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-text-1)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-text-1)"></i></div><span class="gs-label"><b>text-1</b><br>#f6f0f1 · #1b0b0f</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-text-2)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-text-2)"></i></div><span class="gs-label"><b>text-2</b><br>#c4b8bb · #4d3c41</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-text-3)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-text-3)"></i></div><span class="gs-label"><b>text-3 · muted</b><br>#918689 · #716267</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-text-on-accent)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-text-on-accent)"></i></div><span class="gs-label"><b>on-accent</b><br>#fff8f6 · #ffffff</span></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 12px">
+          <p class="gs-label" style="grid-column: 1 / span 4; margin: 0">Brand</p>
+          <p class="gs-label" style="grid-column: 5 / span 3; margin: 0">Status</p>
+          <p class="gs-label" style="grid-column: 8 / span 2; margin: 0">Paused accent</p>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-accent)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-accent)"></i></div><span class="gs-label"><b>accent · crimson</b><br>#ff1a3c · #e0102f</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-accent-2)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-accent-2)"></i></div><span class="gs-label"><b>accent-2 · blood</b><br>#c0001a · #a30018</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-ember)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-ember)"></i></div><span class="gs-label"><b>ember</b><br>#ff4d2e · #ff4d2e</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-accent-ink)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-accent-ink)"></i></div><span class="gs-label"><b>accent-ink · links</b><br>#ff4a63 · #c40c2b</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-danger)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-danger)"></i></div><span class="gs-label"><b>danger</b><br>#ff3d5e · #cf1240</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-warn)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-warn)"></i></div><span class="gs-label"><b>warn · needs you</b><br>#ffb547 · #9a5c00</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-success)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-success)"></i></div><span class="gs-label"><b>success</b><br>#3fe0a4 · #0b7d55</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: #927379"></i><i style="flex: 1; background: #8a6d73"></i></div><span class="gs-label"><b>accent (paused)</b><br>#927379 · #8a6d73</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: #c4a6ad"></i><i style="flex: 1; background: #6f555b"></i></div><span class="gs-label"><b>ink (paused)</b><br>#c4a6ad · #6f555b</span></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 12px">
+          <p class="gs-label" style="grid-column: 1 / span 5; margin: 0">Glass tints · alpha over the aurora</p>
+          <p class="gs-label" style="grid-column: 6 / span 4; margin: 0">Lines</p>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: linear-gradient(var(--gp-glass-1), var(--gp-glass-1)), linear-gradient(135deg, #3a0010, #0a0a0c)"></i><i class="gp theme-day" style="flex: 1; background: linear-gradient(var(--gp-glass-1), var(--gp-glass-1)), linear-gradient(135deg, #ffc2c9, #f4eff0)"></i></div><span class="gs-label"><b>glass-1 · fields</b><br>22,10,13 .44 · 255 .46</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: linear-gradient(var(--gp-glass-2), var(--gp-glass-2)), linear-gradient(135deg, #3a0010, #0a0a0c)"></i><i class="gp theme-day" style="flex: 1; background: linear-gradient(var(--gp-glass-2), var(--gp-glass-2)), linear-gradient(135deg, #ffc2c9, #f4eff0)"></i></div><span class="gs-label"><b>glass-2 · panes</b><br>26,11,15 .58 · 255 .58</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: linear-gradient(var(--gp-glass-3), var(--gp-glass-3)), linear-gradient(135deg, #3a0010, #0a0a0c)"></i><i class="gp theme-day" style="flex: 1; background: linear-gradient(var(--gp-glass-3), var(--gp-glass-3)), linear-gradient(135deg, #ffc2c9, #f4eff0)"></i></div><span class="gs-label"><b>glass-3 · cards</b><br>34,13,18 .66 · 255 .70</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: linear-gradient(var(--gp-glass-4), var(--gp-glass-4)), linear-gradient(135deg, #3a0010, #0a0a0c)"></i><i class="gp theme-day" style="flex: 1; background: linear-gradient(var(--gp-glass-4), var(--gp-glass-4)), linear-gradient(135deg, #ffc2c9, #f4eff0)"></i></div><span class="gs-label"><b>glass-4 · menus</b><br>30,12,16 .84 · 255 .88</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: var(--gp-glass-solid)"></i><i class="gp theme-day" style="flex: 1; background: var(--gp-glass-solid)"></i></div><span class="gs-label"><b>glass-solid</b><br>#170b0e · #fbf8f8</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: linear-gradient(var(--gp-line-1), var(--gp-line-1)), var(--gp-bg-1)"></i><i class="gp theme-day" style="flex: 1; background: linear-gradient(var(--gp-line-1), var(--gp-line-1)), var(--gp-bg-1)"></i></div><span class="gs-label"><b>line-1 · hairline</b><br>white .08 · wine .08</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: linear-gradient(var(--gp-line-2), var(--gp-line-2)), var(--gp-bg-1)"></i><i class="gp theme-day" style="flex: 1; background: linear-gradient(var(--gp-line-2), var(--gp-line-2)), var(--gp-bg-1)"></i></div><span class="gs-label"><b>line-2 · border</b><br>white .14 · wine .13</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: linear-gradient(var(--gp-line-3), var(--gp-line-3)), var(--gp-bg-1)"></i><i class="gp theme-day" style="flex: 1; background: linear-gradient(var(--gp-line-3), var(--gp-line-3)), var(--gp-bg-1)"></i></div><span class="gs-label"><b>line-3 · hover</b><br>white .24 · wine .22</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="gs-chip" style="display: flex; overflow: hidden"><i style="flex: 1; background: linear-gradient(var(--gp-line-accent), var(--gp-line-accent)), var(--gp-bg-1)"></i><i class="gp theme-day" style="flex: 1; background: linear-gradient(var(--gp-line-accent), var(--gp-line-accent)), var(--gp-bg-1)"></i></div><span class="gs-label"><b>line-accent</b><br>accent 55%</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="gs-h2">Gradients &amp; glows</h2>
+      <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 10px"><div style="height: 84px; border-radius: 14px; background: var(--gp-accent-fill); box-shadow: inset 0 1px 0 rgba(255,225,228,.5)"></div><span class="gs-label"><b>accent-fill</b><br>primary buttons, send</span></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><div style="height: 84px; border-radius: 14px; background: var(--gp-ember-grad)"></div><span class="gs-label"><b>ember-grad</b><br>120°: ember › crimson › blood</span></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><div style="height: 84px; border-radius: 14px; background: conic-gradient(from 20deg at 50% 50%, #1c0006 0deg, #c0001a 30deg, #ff1a3c 62deg, #ffc9b8 78deg, #ff4d2e 90deg, #c0001a 122deg, #1c0006 160deg, #1c0006 190deg, #c0001a 222deg, #ff1a3c 248deg, #ff4d2e 262deg, #c0001a 292deg, #1c0006 330deg)"></div><span class="gs-label"><b>energy frame</b><br>conic, turns 4.8s</span></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><div style="position: relative; overflow: hidden; height: 84px; border-radius: 14px"><div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div></div><span class="gs-label"><b>aurora mesh</b><br>4 blurred blobs, 38–64s drift</span></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><div style="height: 84px; border-radius: 14px; background: linear-gradient(180deg, #ff6a45 0%, #ff1a3c 38%, #a3001a 78%, #2a0007 100%)"></div><span class="gs-label"><b>mark body</b><br>dissolves to black at the hem</span></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><div style="height: 84px; border-radius: 14px; display: flex; align-items: center; justify-content: space-around; background: var(--gp-bg-1); box-shadow: inset 0 0 0 1px var(--gp-line-1)"><i style="width: 18px; height: 18px; border-radius: 6px; background: var(--gp-accent); box-shadow: var(--gp-glow-1)"></i><i style="width: 18px; height: 18px; border-radius: 6px; background: var(--gp-accent); box-shadow: var(--gp-glow-2)"></i><i style="width: 18px; height: 18px; border-radius: 6px; background: var(--gp-accent); box-shadow: var(--gp-glow-3)"></i></div><span class="gs-label"><b>glow-1 · 2 · 3</b><br>14 / 26+6 / 70+20 px</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="gs-h2">Liquid glass recipe</h2>
+      <div style="display: grid; grid-template-columns: 400px 400px minmax(0, 1fr); gap: 20px; height: 420px">
+        <div class="gs-stage" style="padding: 22px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+          <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+          <div class="gp-glass" style="padding: 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px"><b style="font-size: 13px">Glass 1</b><span class="gs-label">fields · blur 28</span></div>
+          <div class="gp-glass l2" style="padding: 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px"><b style="font-size: 13px">Glass 2</b><span class="gs-label">panes · blur 28</span></div>
+          <div class="gp-glass l3" style="padding: 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px"><b style="font-size: 13px">Glass 3</b><span class="gs-label">cards · blur 28</span></div>
+          <div class="gp-glass l4" style="padding: 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px"><b style="font-size: 13px">Glass 4</b><span class="gs-label">menus · blur 44</span></div>
+        </div>
+        <div class="gp theme-day gs-stage" style="padding: 22px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; color: var(--gp-text-1)">
+          <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+          <div class="gp-glass" style="padding: 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px"><b style="font-size: 13px">Day 1</b><span class="gs-label">fields</span></div>
+          <div class="gp-glass l2" style="padding: 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px"><b style="font-size: 13px">Day 2</b><span class="gs-label">panes</span></div>
+          <div class="gp-glass l3" style="padding: 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px"><b style="font-size: 13px">Day 3</b><span class="gs-label">cards</span></div>
+          <div class="gp-glass l4" style="padding: 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px"><b style="font-size: 13px">Day 4</b><span class="gs-label">menus</span></div>
+        </div>
+        <div class="gs-code" style="white-space: normal; font-size: 10.5px; line-height: 1.6">
+          <div><span class="k">.gp-glass</span> {</div>
+          <div style="padding-left: 16px">background: var(--gp-sheen), var(--gp-glass-2);</div>
+          <div style="padding-left: 16px">backdrop-filter: blur(28px) saturate(170%);</div>
+          <div style="padding-left: 16px">border-radius: 16px;</div>
+          <div style="padding-left: 16px">box-shadow:</div>
+          <div style="padding-left: 32px">inset 0 1px 0 rgba(255,232,236,.20), <span class="c">/* specular edge */</span></div>
+          <div style="padding-left: 32px">inset 0 -16px 28px -20px rgba(255,26,60,.36), <span class="c">/* ember glow */</span></div>
+          <div style="padding-left: 32px">0 2px 6px rgba(0,0,0,.40), 0 16px 36px -14px rgba(0,0,0,.80);</div>
+          <div>}</div>
+          <div><span class="k">.gp-glass::before</span> { <span class="c">/* chromatic rim, 1px */</span></div>
+          <div style="padding-left: 16px">padding: 1px; border-radius: inherit;</div>
+          <div style="padding-left: 16px">background: linear-gradient(145deg, rgba(255,150,168,.42),</div>
+          <div style="padding-left: 32px">transparent 50%, rgba(120,214,255,.11) 80%, rgba(255,92,60,.28));</div>
+          <div style="padding-left: 16px">mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);</div>
+          <div style="padding-left: 16px">mask-composite: exclude;</div>
+          <div>}</div>
+          <div><span class="k">.gp-glass::after</span> { <span class="c">/* hot streak on the top edge */</span></div>
+          <div style="padding-left: 16px">top: 0; left: 14%; right: 14%; height: 1px;</div>
+          <div style="padding-left: 16px">background: linear-gradient(90deg, transparent, rgba(255,246,247,.6), transparent);</div>
+          <div>}</div>
+          <div class="c" style="margin-top: 6px">/* sheen: 180deg, white .085 › .025 at 36% › 0 at 62% */</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="gs-h2">Type</h2>
+      <div style="display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 28px">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div class="gs-card" style="padding: 18px 20px">
+            <div style="font: italic 600 44px/1 var(--gp-display); letter-spacing: -.015em">Bodoni Moda</div>
+            <p class="gs-label" style="margin: 10px 0 0">Display · ital 400–900 · opsz 6–96 · hairlines that vanish like a ghost. Brand, headings, amounts.</p>
+          </div>
+          <div class="gs-card" style="padding: 18px 20px">
+            <div style="font: 500 36px/1 var(--gp-ui); letter-spacing: -.02em">Geist</div>
+            <p class="gs-label" style="margin: 10px 0 0">UI · 300–700 · tabs, controls, chat. Tight, neutral, very legible at 12 px.</p>
+          </div>
+          <div class="gs-card" style="padding: 18px 20px">
+            <div style="font: 500 30px/1 var(--gp-mono); letter-spacing: -.02em">Geist Mono</div>
+            <p class="gs-label" style="margin: 10px 0 0">Data · 400–600 · element ids, typed text, stats, shortcuts.</p>
+          </div>
+          <p class="gs-label" style="margin: 0">Google Fonts: Bodoni+Moda, Geist, Geist+Mono · fallbacks Didot / system-ui / ui-monospace</p>
+        </div>
+        <div class="gs-card" style="padding: 6px 22px">
+          <div style="display: grid; grid-template-columns: 150px minmax(0, 1fr) 230px; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--gp-line-1)"><span class="gs-label"><b>display-xl</b></span><span style="font: italic 600 56px/60px var(--gp-display); letter-spacing: -.015em">Ghost-Prime</span><span class="gs-label">Bodoni Moda It 600 · 56/60 · −1.5%</span></div>
+          <div style="display: grid; grid-template-columns: 150px minmax(0, 1fr) 230px; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--gp-line-1)"><span class="gs-label"><b>display-l</b></span><span style="font: 500 34px/40px var(--gp-display); letter-spacing: -.01em">Hello. I'm here.</span><span class="gs-label">Bodoni Moda 500 · 34/40 · −1%</span></div>
+          <div style="display: grid; grid-template-columns: 150px minmax(0, 1fr) 230px; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--gp-line-1)"><span class="gs-label"><b>display-m</b></span><span style="font: 600 27px/28px var(--gp-display)">$24.99</span><span class="gs-label">Bodoni Moda 600 · 27/28</span></div>
+          <div style="display: grid; grid-template-columns: 150px minmax(0, 1fr) 230px; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--gp-line-1)"><span class="gs-label"><b>title</b></span><span style="font: 600 15px/20px var(--gp-ui)">Approve this action?</span><span class="gs-label">Geist 600 · 15/20</span></div>
+          <div style="display: grid; grid-template-columns: 150px minmax(0, 1fr) 230px; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--gp-line-1)"><span class="gs-label"><b>body</b></span><span style="font: 400 13.5px/21px var(--gp-ui)">Found it. Checkout is filled in and ready.</span><span class="gs-label">Geist 400 · 13.5/21</span></div>
+          <div style="display: grid; grid-template-columns: 150px minmax(0, 1fr) 230px; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--gp-line-1)"><span class="gs-label"><b>ui</b></span><span style="font: 500 12.5px/16px var(--gp-ui)">Checkout · Parcel</span><span class="gs-label">Geist 500 · 12.5–13/16</span></div>
+          <div style="display: grid; grid-template-columns: 150px minmax(0, 1fr) 230px; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--gp-line-1)"><span class="gs-label"><b>caption</b></span><span style="font: 400 11.5px/15px var(--gp-ui); color: var(--gp-text-2)">Element moved after the page loaded. Retried.</span><span class="gs-label">Geist 400 · 11.5/15</span></div>
+          <div style="display: grid; grid-template-columns: 150px minmax(0, 1fr) 230px; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--gp-line-1)"><span class="gs-label"><b>kicker</b></span><span style="font: 600 10.5px/1 var(--gp-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--gp-accent-ink)">Needs your approval</span><span class="gs-label">Geist 600 · 10.5 · +10% caps</span></div>
+          <div style="display: grid; grid-template-columns: 150px minmax(0, 1fr) 230px; align-items: center; gap: 16px; padding: 12px 0"><span class="gs-label"><b>mono</b></span><span style="font: 400 11.5px/16px var(--gp-mono)">e14 · 4 turns · 2m 31s · $0.05</span><span class="gs-label">Geist Mono 400 · 10.5–12/16</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px">
+      <div>
+        <h2 class="gs-h2">Spacing · 4-pt</h2>
+        <div style="display: flex; align-items: flex-end; gap: 12px; height: 92px">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 4px; height: 4px; background: var(--gp-accent); border-radius: 1px"></i><span class="gs-label">4</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 8px; height: 8px; background: var(--gp-accent); border-radius: 2px"></i><span class="gs-label">8</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 12px; height: 12px; background: var(--gp-accent); border-radius: 2px"></i><span class="gs-label">12</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 16px; height: 16px; background: var(--gp-accent); border-radius: 3px"></i><span class="gs-label">16</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 20px; height: 20px; background: var(--gp-accent); border-radius: 3px"></i><span class="gs-label">20</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 24px; height: 24px; background: var(--gp-accent); border-radius: 4px"></i><span class="gs-label">24</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 32px; height: 32px; background: var(--gp-accent); border-radius: 4px"></i><span class="gs-label">32</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 40px; height: 40px; background: var(--gp-accent); border-radius: 5px"></i><span class="gs-label">40</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 56px; height: 56px; background: var(--gp-accent); border-radius: 6px"></i><span class="gs-label">56</span></div>
+        </div>
+        <p class="gs-cap" style="margin-top: 14px">Window gutter 10 · tab strip 44 · toolbar 48 · sidebar 380 · page radius 10.</p>
+      </div>
+      <div>
+        <h2 class="gs-h2">Radii</h2>
+        <div style="display: flex; align-items: flex-end; gap: 12px; height: 92px">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 46px; height: 46px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--gp-accent)"></i><span class="gs-label">6 kbd</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 46px; height: 46px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--gp-accent)"></i><span class="gs-label">8 item</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 46px; height: 46px; border-radius: 10px; box-shadow: inset 0 0 0 1.5px var(--gp-accent)"></i><span class="gs-label">10 tab</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 46px; height: 46px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--gp-accent)"></i><span class="gs-label">12 field</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 46px; height: 46px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--gp-accent)"></i><span class="gs-label">16 pane</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 46px; height: 46px; border-radius: 22px; box-shadow: inset 0 0 0 1.5px var(--gp-accent)"></i><span class="gs-label">22 hero</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 46px; height: 46px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--gp-accent)"></i><span class="gs-label">pill</span></div>
+        </div>
+        <p class="gs-cap" style="margin-top: 14px">Cards 18, composer 18, approval 18. Nested radius = outer − padding.</p>
+      </div>
+      <div>
+        <h2 class="gs-h2">Elevation</h2>
+        <div style="display: flex; align-items: flex-end; gap: 18px; height: 92px">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 70px; height: 56px; border-radius: 12px; background: var(--gp-bg-3); box-shadow: var(--gp-shadow-1)"></i><span class="gs-label">shadow-1</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 70px; height: 56px; border-radius: 12px; background: var(--gp-bg-3); box-shadow: var(--gp-shadow-2)"></i><span class="gs-label">shadow-2</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i style="width: 70px; height: 56px; border-radius: 12px; background: var(--gp-bg-3); box-shadow: var(--gp-shadow-3)"></i><span class="gs-label">shadow-3</span></div>
+        </div>
+        <p class="gs-cap" style="margin-top: 14px">1 controls · 2 panes, cards, active tab · 3 menus and popovers.</p>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2200}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

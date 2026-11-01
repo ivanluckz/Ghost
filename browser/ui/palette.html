@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+  <title>Command palette</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+  <link rel="stylesheet" href="ghost-prime.css">
+  <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="palette.css">
+  <link rel="stylesheet" href="fx-motion.css">
+</head>
+<body class="gp pal-body">
+  <div id="dim" class="pal-dim"></div>
+  <div id="pal" class="pal" role="dialog" aria-label="Command palette">
+    <label class="pal-search">
+      <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.3-4.3"></path></svg>
+      <input id="q" spellcheck="false" autocomplete="off" aria-label="Search tabs, history, bookmarks and commands" aria-controls="list" placeholder="Search tabs, history, bookmarks, commands… or ask Ghost-Prime">
+      <kbd>Esc</kbd>
+    </label>
+    <div id="list" class="pal-list" role="listbox" aria-label="Results"></div>
+    <div class="pal-foot" aria-hidden="true">
+      <span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>Esc</kbd> close</span>
+      <span class="pal-flex"></span><span class="pal-brand">Ctrl+K</span>
+    </div>
+  </div>
+  <script src="overlay-look.js"></script>
+  <script src="palette.js"></script>
+</body>
+</html>

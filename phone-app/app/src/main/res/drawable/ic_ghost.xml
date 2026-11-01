@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Ghost-Prime mark (Brand board): crimson body, slanted eyes. 32 grid. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp" android:height="32dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:name="body" android:fillColor="@color/gp_accent" android:pathData="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z" />
+    <group android:name="eyes" android:pivotX="16" android:pivotY="14.5">
+        <path android:name="eyesPath" android:fillColor="@color/gp_mk_eye" android:pathData="M10 18H13L15 11H12ZM17 18H20L22 11H19Z" />
+    </group>
+</vector>

@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime — components and tokens</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./ghost.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#0A0405}
+a{color:#FF3B4E}a:hover{color:#FF8A93}
+</style>
+</helmet>
+<div ref="{{setRoot}}" class="gp hud {{motion}}" style="width: 1440px; height: 2080px; padding: 48px; display: flex; flex-direction: column; gap: 32px">
+
+  <div style="display: flex; align-items: center; gap: 18px">
+    <div class="gem" style="width: 44px; height: 53px"><div class="halo"></div><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div>
+    <span class="wordmark" style="font-size: 30px">GHOST-PRIME</span>
+    <span class="lbl" style="margin-left: auto">Component sheet · tokens on a 4 px grid</span>
+  </div>
+
+  <section style="border: 1px solid #3A1418; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 class="display" style="margin: 0; font-size: 24px">Colour</h2><span class="muted" style="font-size: 14px">Contrast is text-on-Void unless noted. AA needs 4.5 : 1.</span></div>
+    <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 72px; border-radius: 12px; background: #0A0405; border: 1px solid #4A1E24"></div><b style="font-size: 16px">Void</b><span class="mono muted" style="font-size: 13px">#0A0405 · background</span></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 72px; border-radius: 12px; background: #160809; border: 1px solid #4A1E24"></div><b style="font-size: 16px">Deck</b><span class="mono muted" style="font-size: 13px">#160809 · raised surfaces</span></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 72px; border-radius: 12px; background: #3A1418"></div><b style="font-size: 16px">Line</b><span class="mono muted" style="font-size: 13px">#3A1418 · hairlines</span></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 72px; border-radius: 12px; background: #FFF1F1"></div><b style="font-size: 16px">Ink</b><span class="mono muted" style="font-size: 13px">#FFF1F1 · text · 18.5 : 1</span></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 72px; border-radius: 12px; background: #C9A3A6"></div><b style="font-size: 16px">Mist</b><span class="mono muted" style="font-size: 13px">#C9A3A6 · secondary · 9.0 : 1</span></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 72px; border-radius: 12px; background: #FF3B4E"></div><b style="font-size: 16px">Red · the accent</b><span class="mono muted" style="font-size: 13px">#FF3B4E · acting, links, focus · 5.8 : 1</span></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 72px; border-radius: 12px; background: linear-gradient(135deg, #FF3B4E, #B3122E 55%, #FF8A3D)"></div><b style="font-size: 16px">Crimson · crystal only</b><span class="mono muted" style="font-size: 13px">#B3122E · crystal + wordmark</span></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 72px; border-radius: 12px; background: #2EE6A6"></div><b style="font-size: 16px">Mint</b><span class="mono muted" style="font-size: 13px">#2EE6A6 · done, working · 12.5 : 1</span></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 72px; border-radius: 12px; background: #FFB454"></div><b style="font-size: 16px">Amber</b><span class="mono muted" style="font-size: 13px">#FFB454 · waiting, limits · 11.4 : 1</span></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 72px; border-radius: 12px; background: #FF5D7A; display: grid; place-items: center; color: #0A0405; font-weight: 700; font-size: 15px">Void text 6.8 : 1</div><b style="font-size: 16px">Coral</b><span class="mono muted" style="font-size: 13px">#FF5D7A · errors, destructive · 6.8 : 1</span></div>
+    </div>
+    <p class="muted" style="font-size: 14.5px">On Red, Coral, Amber and Mint fills, text is always Void, never white (white on Coral is only 3.0 : 1).</p>
+  </section>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px">
+    <section style="border: 1px solid #3A1418; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <h2 class="display" style="margin: 0; font-size: 24px">Type</h2>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span class="lbl">Archivo 800 · 112% wide · display</span><span class="display" style="font-size: 44px">Ask anything.</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span class="lbl">Archivo 800 · 125% wide · +0.22em · wordmark, the only gradient text</span><span class="wordmark" style="font-size: 26px">GHOST-PRIME</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span class="lbl">Inter 400 · 18 / 29 · chat body</span><span style="font-size: 18px; line-height: 1.62">Plants use light energy to turn water and carbon dioxide into glucose.</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span class="lbl">Inter 400 · 15 · secondary in Mist</span><span class="muted" style="font-size: 15px">11:52 · 14 messages</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span class="lbl">JetBrains Mono 600 · 13 · uppercase labels</span><span style="display: flex; gap: 20px; align-items: center"><span class="lbl" style="color: #FFF1F1">Mission control</span><span class="mono" style="font-size: 15px; font-weight: 700">browser_navigate</span><span class="mono muted" style="font-size: 13px">1.2s</span></span></div>
+      <p class="muted" style="font-size: 14px">Minimum on screen: 13 px labels, 15 px text, 17–18 px reading text. Presenter mode scales all of it by 1.5.</p>
+    </section>
+
+    <section style="border: 1px solid #3A1418; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <h2 class="display" style="margin: 0; font-size: 24px">The 3D crystal shows what Ghost is doing</h2>
+      <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; text-align: center">
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 14px"><div class="gem standby" style="width: 60px; height: 72px; margin: 10px 0"><div class="halo"></div><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div><span class="pill p-mist"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"></circle></svg>Standby</span><span class="muted" style="font-size: 13.5px">Slow turn, soft glow</span></div>
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 14px"><div class="gem listening" style="width: 60px; height: 72px; margin: 10px 0"><div class="halo"></div><div class="ring"></div><div class="ring r2"></div><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div><span class="pill p-cyan"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2"></path></svg>Listening</span><span class="muted" style="font-size: 13.5px">Rings ripple out</span></div>
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 14px"><div class="gem thinking" style="width: 60px; height: 72px; margin: 10px 0"><div class="halo"></div><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div><span class="pill p-mist" style="color: #FFF1F1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"></path></svg>Thinking</span><span class="muted" style="font-size: 13.5px">Spins fast</span></div>
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 14px"><div class="gem acting" style="width: 60px; height: 72px; margin: 10px 0"><div class="halo"></div><div class="orbit"></div><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div><span class="pill p-mint"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.22-8.56"></path></svg>Acting</span><span class="muted" style="font-size: 13.5px">Dashed orbit turns</span></div>
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 14px"><div class="gem speaking" style="width: 60px; height: 72px; margin: 10px 0"><div class="halo"></div><div class="wave"></div><div class="wave w2"></div><div class="wave w3"></div><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div><span class="pill p-mist" style="color: #FFF1F1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path></svg>Speaking</span><span class="muted" style="font-size: 13.5px">Sound rings pulse</span></div>
+      </div>
+      <div class="rm" style="display: flex; align-items: center; gap: 18px; padding: 14px 16px; border-radius: 14px; background: #160809; border: 1px solid #3A1418">
+        <div class="gem listening" style="width: 36px; height: 43px"><div class="ring"></div><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div>
+        <p style="font-size: 15px; line-height: 1.45"><strong>Reduced motion:</strong> the crystal and sphere hold still, no pulse. Rings and orbits are drawn still, and the pill always names the state. Follows the system setting; every artboard has a Reduced motion tweak to preview it.</p>
+      </div>
+    </section>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px">
+    <section style="border: 1px solid #3A1418; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <h2 class="display" style="margin: 0; font-size: 24px">Mode badges</h2>
+      <div style="display: flex; align-items: center; gap: 16px"><span class="mode mode-plan"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>PLAN<small>read-only</small></span><span class="muted" style="font-size: 15px">Dashed outline, eye. Looks, never touches.</span></div>
+      <div style="display: flex; align-items: center; gap: 16px"><span class="mode mode-auto"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"></path></svg>AUTO<small>asks before risky steps</small></span><span class="muted" style="font-size: 15px">Solid red outline, play.</span></div>
+      <div style="display: flex; align-items: center; gap: 16px"><span class="mode mode-full"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 2.4"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4M12 17h.01"></path></svg>FULL AUTO<small style="font-weight: 600">no confirmations</small></span><span class="muted" style="font-size: 15px">Filled hazard stripes, warning sign.</span></div>
+      <p class="muted" style="font-size: 14px">Each mode differs in fill, border, icon and word, so they can't be confused even in greyscale.</p>
+      <h2 class="display" style="margin: 8px 0 0; font-size: 24px">Status pills</h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px">
+        <span class="pill p-mist"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"></circle></svg>Standby</span>
+        <span class="pill p-mint"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.22-8.56"></path></svg>Working</span>
+        <span class="pill p-cyan"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.22-8.56"></path></svg>Running</span>
+        <span class="pill p-mint"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Done</span>
+        <span class="pill p-amber"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>Needs your OK</span>
+        <span class="pill p-coral"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>Failed</span>
+        <span class="online"><span class="dot"></span>ONLINE</span>
+        <span class="online off"><span class="dot"></span>OFFLINE</span>
+      </div>
+    </section>
+
+    <section style="border: 1px solid #3A1418; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <h2 class="display" style="margin: 0; font-size: 24px">Buttons</h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+        <button class="btn btn-primary">Send<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+        <button class="btn">Secondary</button>
+        <button class="btn btn-outline"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New chat</button>
+        <button class="btn btn-ghost">Ghost</button>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+        <button class="btn btn-danger"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>Delete 14 files</button>
+        <button class="btn" style="border-color: #FFF1F1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill: currentColor"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>Stop</button>
+        <button class="btn btn-primary" disabled>Disabled</button>
+        <button class="btn focus">Focused</button>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+        <button class="icon-btn" aria-label="Terminal, off"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 6-6-6-6M12 19h8"></path></svg></button>
+        <button class="icon-btn on" aria-label="Terminal, on" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 6-6-6-6M12 19h8"></path></svg></button>
+        <button class="icon-btn focus" aria-label="Settings, focused"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path></svg></button>
+        <button class="mic" aria-label="Start talking"><svg class="ic ic-lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"></path></svg></button>
+        <button class="mic live" aria-label="Stop listening and send"><svg class="ic ic-lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"></path></svg></button>
+      </div>
+      <p class="muted" style="font-size: 14px">Every target is 44 px or larger. Toggles show "on" with a filled tile and an underline, not colour alone. The focus ring is 3 px Red with a 3 px gap.</p>
+    </section>
+  </div>
+
+  <section style="border: 1px solid #3A1418; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+    <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 class="display" style="margin: 0; font-size: 24px">Tool cards</h2><span class="muted" style="font-size: 14px">Glyph · tool name · key argument · time · status word · collapse</span></div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start">
+      <div style="display: flex; flex-direction: column; gap: 8px"><span class="lbl">Running</span>
+        <div class="tc running"><div class="tc-head"><span class="tc-glyph"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 6-6-6-6M12 19h8"></path></svg></span><span class="tc-main"><span class="tc-name">shell_run</span><span class="tc-arg">pip install matplotlib</span></span><span class="tc-time">00:04</span><span class="pill p-cyan"><svg class="ic spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.22-8.56"></path></svg>Running</span><button class="icon-btn" aria-label="Expand step"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></div><div class="progress" aria-hidden="true"></div></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><span class="lbl">Done · read-only</span>
+        <div class="tc"><div class="tc-head"><span class="tc-glyph"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3"></path></svg></span><span class="tc-main"><span class="tc-name">memory_search<span class="tag tag-ro"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>Read-only</span></span><span class="tc-arg">“my class timetable”</span></span><span class="tc-time">0.1s</span><span class="pill p-mint"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Done</span><button class="icon-btn" aria-label="Expand step"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></div></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><span class="lbl">Done · expanded</span>
+        <div class="tc"><div class="tc-head"><span class="tc-glyph"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"></rect><path d="M12 18h.01"></path></svg></span><span class="tc-main"><span class="tc-name">phone_status<span class="tag tag-ro"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>Read-only</span></span><span class="tc-arg">Android phone · USB</span></span><span class="tc-time">0.6s</span><span class="pill p-mint"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Done</span><button class="icon-btn" aria-label="Collapse step" aria-expanded="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></div>
+        <div class="tc-body"><pre class="mono" style="margin: 0; font-size: 14px; line-height: 1.6; color: #FFF1F1; white-space: pre-wrap">battery   82%  charging
+storage   21.4 GB free</pre></div></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><span class="lbl">Failed</span>
+        <div class="tc failed"><div class="tc-head"><span class="tc-glyph" style="color: #FF5D7A"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></span><span class="tc-main"><span class="tc-name">reminder_set</span><span class="tc-arg">That time has already passed today.</span></span><span class="tc-time">0.1s</span><span class="pill p-coral"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>Failed</span><button class="icon-btn" aria-label="Expand step"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></div></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><span class="lbl">Destructive · waiting for OK</span>
+        <div class="tc danger"><div class="tc-warnbar"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4M12 17h.01"></path></svg>Destructive · sends a message</div><div class="tc-head"><span class="tc-glyph"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4z"></path><path d="M22 2 11 13"></path></svg></span><span class="tc-main"><span class="tc-name">phone_send_sms</span><span class="tc-arg">To: Mum · “I'll be home at 6”</span></span><span class="tc-time">—</span><span class="pill p-amber"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>Needs OK</span></div></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><span class="lbl">Destructive · done</span>
+        <div class="tc danger"><div class="tc-warnbar"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4M12 17h.01"></path></svg>Destructive · removed files</div><div class="tc-head"><span class="tc-glyph"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></span><span class="tc-main"><span class="tc-name">file_delete</span><span class="tc-arg">14 files in Downloads · you approved</span></span><span class="tc-time">0.9s</span><span class="pill p-mint"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Done</span><button class="icon-btn" aria-label="Expand step"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section style="border: 1px solid #3A1418; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+    <h2 class="display" style="margin: 0; font-size: 24px">Inputs</h2>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start">
+      <div style="display: flex; flex-direction: column; gap: 8px"><span class="lbl">Composer · rest</span>
+        <div class="cbox"><button class="mic" aria-label="Start talking"><svg class="ic ic-lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"></path></svg></button><label class="vh" for="c-rest">Message</label><textarea id="c-rest" class="field" rows="1" placeholder="Ask Ghost-Prime…"></textarea></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><span class="lbl">Composer · focused, growing</span>
+        <div class="cbox focus-within"><button class="mic" aria-label="Start talking"><svg class="ic ic-lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"></path></svg></button><label class="vh" for="c-focus">Message</label><textarea id="c-focus" class="field" rows="3" style="min-height: 104px">Make a 5-question quiz on photosynthesis.
+Mix easy and hard questions.</textarea><button class="btn btn-primary" style="height: 52px; border-radius: 14px; padding: 0 16px" aria-label="Send"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-direction: column; gap: 8px"><label class="lbl" for="c-text">Text field with label</label><input id="c-text" value="wikipedia.org" style="height: 48px; border-radius: 12px; border: 1px solid #4A1E24; background: #160809; color: #FFF1F1; padding: 0 14px; font: 16px Inter, system-ui, sans-serif"></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><label class="lbl" for="c-err">Field with error</label><input id="c-err" value="7 pm yesterday" aria-invalid="true" aria-describedby="c-err-msg" style="height: 48px; border-radius: 12px; border: 1.5px solid #FF5D7A; background: #160809; color: #FFF1F1; padding: 0 14px; font: 16px Inter, system-ui, sans-serif"><span id="c-err-msg" style="display: flex; align-items: center; gap: 6px; color: #FF5D7A; font-size: 14.5px"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v4M12 16h.01"></path></svg>Pick a time that hasn't passed yet.</span></div>
+        <label style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-size: 16px">Speak replies aloud<span style="width: 52px; height: 30px; border-radius: 999px; background: #FF3B4E; position: relative; display: inline-flex; align-items: center; justify-content: flex-start; padding-left: 8px; color: #0A0405; font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 800"><span>ON</span><span style="position: absolute; right: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #0A0405"></span></span></label>
+      </div>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"reducedMotion":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":2080}}'>
+class Component extends DCLogic {
+  constructor() {
+    super(...arguments);
+    this.root = null;
+    this.raf = 0;
+    this.setRoot = (el) => {
+      if (el === this.root) return;
+      this.stop();
+      this.root = el;
+      if (el) this.start();
+    };
+  }
+  componentDidUpdate(prev) {
+    if (prev.reducedMotion !== this.props.reducedMotion) { this.stop(); this.start(); }
+  }
+  componentWillUnmount() { this.stop(); }
+  stop() {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+  start() {
+    const root = this.root;
+    if (!root || !root.querySelectorAll) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const reduce = !!this.props.reducedMotion || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    // Glass crystal: octagonal table, girdle, pointed pavilion (centred on the origin)
+    const NS = 8, gv = [], gf = [];
+    for (let i = 0; i < NS; i++) { const a = i / NS * Math.PI * 2; gv.push([Math.cos(a) * 0.46, 0.71, Math.sin(a) * 0.46]); }
+    for (let i = 0; i < NS; i++) { const a = (i + 0.5) / NS * Math.PI * 2; gv.push([Math.cos(a) * 0.84, 0.41, Math.sin(a) * 0.84]); }
+    gv.push([0, -0.71, 0]);
+    gv.push([0, 0.71, 0]);
+    const CUL = NS * 2, TAB = NS * 2 + 1;
+    for (let i = 0; i < NS; i++) {
+      const j = (i + 1) % NS, h = (i - 1 + NS) % NS;
+      gf.push({ v: [TAB, i, j], c: [255, 215, 210] });
+      gf.push({ v: [i, j, NS + i], c: i % 2 ? [255, 59, 78] : [200, 20, 50] });
+      gf.push({ v: [NS + h, i, NS + i], c: i % 3 === 0 ? [255, 138, 61] : [255, 90, 95] });
+      gf.push({ v: [NS + i, NS + j, CUL], c: i % 2 ? [150, 14, 36] : (i % 4 === 0 ? [255, 77, 109] : [224, 40, 60]) });
+    }
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    gf.forEach((f) => {
+      const A = gv[f.v[0]], B = gv[f.v[1]], C = gv[f.v[2]];
+      const n = cross(sub(B, A), sub(C, A));
+      const m = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3];
+      if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0) f.v = [f.v[0], f.v[2], f.v[1]];
+    });
+    const L = [-0.45, 0.6, 0.66];
+    const pal = [[255, 59, 78], [200, 20, 50], [255, 138, 61], [255, 222, 218]];
+
+    const items = [];
+    root.querySelectorAll('canvas.g3').forEach((cv, idx) => {
+      const ctx = cv.getContext ? cv.getContext('2d') : null;
+      if (!ctx) return;
+      const w = cv.clientWidth || +cv.getAttribute('width') || 40;
+      const h = cv.clientHeight || +cv.getAttribute('height') || 48;
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+      const mode = cv.getAttribute('data-mode') || 'crystal';
+      const g = cv.closest ? cv.closest('.gem') : null;
+      const cls = g ? String(g.className) : '';
+      const speed = /thinking/.test(cls) ? 2.6 : /acting/.test(cls) ? 1.7 : /speaking|listening/.test(cls) ? 1.3 : 1;
+      const n = mode === 'crystal' ? 0 : +(cv.getAttribute('data-n') || 1500);
+      let seed = 20261026 + idx * 7919;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const u = rnd() * 2 - 1, th = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+        const r = 1 + (rnd() - 0.5) * 0.08;
+        const band = (u + Math.cos(th) * s * 0.5 + 1.5) / 3;
+        const c = rnd() < 0.3 ? 3 : (band < 0.42 ? 0 : (band < 0.68 ? 1 : 2));
+        pts.push([s * Math.cos(th) * r, u * r, s * Math.sin(th) * r, c, rnd()]);
+      }
+      items.push({ ctx: ctx, W: cv.width, H: cv.height, mode: mode, speed: speed, pts: pts, alpha: +(cv.getAttribute('data-alpha') || 0.9), small: Math.min(w, h) < 56, phase: idx * 977 });
+    });
+    if (!items.length) return;
+
+    const tilt = 0.38, ct = Math.cos(tilt), st = Math.sin(tilt);
+    const drawPts = (it, front, t, R, cx, cy) => {
+      const ctx = it.ctx;
+      const a = t * 0.00022, ca = Math.cos(a), sa = Math.sin(a);
+      const breathe = 1 + Math.sin(t * 0.0012) * 0.015;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < it.pts.length; i++) {
+        const p = it.pts[i];
+        const x1 = p[0] * ca + p[2] * sa, z1 = -p[0] * sa + p[2] * ca;
+        const y1 = p[1] * ct - z1 * st, z2 = p[1] * st + z1 * ct;
+        if ((z2 >= 0) !== front) continue;
+        const k = 3 / (3 - z2), d = (z2 + 1) / 2;
+        const al = it.alpha * (0.15 + 0.85 * d * d);
+        const sz = (0.6 + p[4] * 1.2) * k * dpr;
+        const c = pal[p[3]];
+        ctx.fillStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + al.toFixed(3) + ')';
+        ctx.fillRect(cx + x1 * R * k * breathe - sz / 2, cy - y1 * R * k * breathe - sz / 2, sz, sz);
+      }
+    };
+    const drawGem = (it, t, U, cx, cy) => {
+      const ctx = it.ctx;
+      const b = t * 0.0005 * it.speed, cb = Math.cos(b), sb = Math.sin(b);
+      const gt = 0.3, cg = Math.cos(gt), sg = Math.sin(gt);
+      const bob = Math.sin(t * 0.0011) * 0.04;
+      const rv = gv.map((v) => {
+        const x = v[0], y = v[1] + bob, z = v[2];
+        const x1 = x * cb + z * sb, z1 = -x * sb + z * cb;
+        return [x1, y * cg - z1 * sg, y * sg + z1 * cg];
+      });
+      const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, U * 1.5);
+      halo.addColorStop(0, 'rgba(255,59,78,0.24)');
+      halo.addColorStop(0.5, 'rgba(200,20,50,0.10)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = halo;
+      ctx.fillRect(cx - U * 1.5, cy - U * 1.5, U * 3, U * 3);
+      const vis = [];
+      gf.forEach((f) => {
+        const A = rv[f.v[0]], B = rv[f.v[1]], C = rv[f.v[2]];
+        const n = cross(sub(B, A), sub(C, A));
+        const len = Math.hypot(n[0], n[1], n[2]) || 1;
+        const lit = Math.max(0, (n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) / len);
+        vis.push({ f: f, z: (A[2] + B[2] + C[2]) / 3, lit: lit, back: n[2] <= 0, P: [A, B, C] });
+      });
+      vis.sort((p, q) => p.z - q.z);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = (it.small ? 0.8 : 1) * dpr;
+      vis.forEach((o) => {
+        const sh = 0.38 + 0.75 * o.lit, c = o.f.c;
+        ctx.beginPath();
+        o.P.forEach((p, i) => {
+          const k = 4 / (4 - p[2]);
+          const X = cx + p[0] * U * k, Y = cy - p[1] * U * k;
+          if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+        });
+        ctx.closePath();
+        const fa = it.small ? (o.back ? 0.16 : 0.4 + 0.35 * o.lit) : (o.back ? 0.05 : 0.1 + 0.16 * o.lit);
+        ctx.fillStyle = 'rgba(' + Math.min(255, Math.round(c[0] * sh)) + ',' + Math.min(255, Math.round(c[1] * sh)) + ',' + Math.min(255, Math.round(c[2] * sh)) + ',' + fa.toFixed(3) + ')';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,236,234,' + (o.back ? (it.small ? 0.3 : 0.2) : 0.55 + 0.45 * o.lit).toFixed(2) + ')';
+        ctx.stroke();
+      });
+    };
+    const paint = (it, t0) => {
+      const t = t0 + it.phase, ctx = it.ctx, W = it.W, H = it.H, cx = W / 2, cy = H / 2;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.clearRect(0, 0, W, H);
+      if (it.mode === 'crystal') { drawGem(it, t, Math.min(W / 2.1, H / 1.8), cx, cy); return; }
+      const R = Math.min(W, H) * (it.mode === 'sphere' ? 0.37 : 0.31);
+      drawPts(it, false, t, R, cx, cy);
+      if (it.mode === 'orb') drawGem(it, t, R * 0.52, cx, cy);
+      drawPts(it, true, t, R, cx, cy);
+    };
+    const frame = (t) => { for (let i = 0; i < items.length; i++) paint(items[i], t); };
+    if (reduce) { frame(4000); return; }
+    const loop = (t) => { frame(t); this.raf = requestAnimationFrame(loop); };
+    this.raf = requestAnimationFrame(loop);
+  }
+  renderVals() {
+    return { motion: this.props.reducedMotion ? 'rm' : '', setRoot: this.setRoot };
+  }
+}
+</script>
+</body>
+</html>

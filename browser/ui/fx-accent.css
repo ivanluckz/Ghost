@@ -1,0 +1,132 @@
+/* Accent colours for the Ghost-Prime kit (ghost-prime.css stays as exported).
+   Crimson is the kit's own palette, so it needs no block. Every other accent
+   re-points the brand, focus, aurora and mark tokens for Night and Day.
+   Loaded by the main window, the suggestion popup, the new-tab page and the
+   ghost:// pages; the accent is a class on the .gp element: .gp.accent-violet. */
+
+.gp {
+  /* the pale "hot" highlight inside the kit's conic gradients (orbit, frame, spinners) */
+  --gp-hot: #ffd0c2;
+}
+
+/* ---------- Night ---------- */
+.gp.accent-violet {
+  --gp-accent: #9b5cff; --gp-accent-2: #5a1fd1; --gp-ember: #c86bff; --gp-accent-ink: #b48dff;
+  --gp-focus: #bb9cff; --gp-fr-dim: #0e0420; --gp-hot: #e6d6ff;
+  --gp-au-1: #5a1fd1; --gp-au-2: #9b5cff; --gp-au-3: #d06bff; --gp-au-4: #1e0a4a;
+  --gp-mk-1: #d6a4ff; --gp-mk-2: #9b5cff; --gp-mk-3: #4f17b8; --gp-mk-4: #150631;
+}
+.gp.accent-cyan {
+  --gp-accent: #18c8ff; --gp-accent-2: #0071b0; --gp-ember: #3df0ff; --gp-accent-ink: #5ad6ff;
+  --gp-focus: #7fe1ff; --gp-fr-dim: #001520; --gp-hot: #d4f8ff; --gp-text-on-accent: #00151f;
+  --gp-au-1: #005f9e; --gp-au-2: #18c8ff; --gp-au-3: #3df0e0; --gp-au-4: #002338;
+  --gp-mk-1: #8af2ff; --gp-mk-2: #18c8ff; --gp-mk-3: #00609a; --gp-mk-4: #001826;
+}
+.gp.accent-mint {
+  --gp-accent: #2ee6a6; --gp-accent-2: #0a9a6a; --gp-ember: #8cf5c4; --gp-accent-ink: #5cf0bb;
+  --gp-focus: #7ff3c9; --gp-fr-dim: #011a10; --gp-hot: #dcfff0; --gp-text-on-accent: #01190f;
+  --gp-au-1: #067a55; --gp-au-2: #2ee6a6; --gp-au-3: #9af07a; --gp-au-4: #022a1c;
+  --gp-mk-1: #b0ffd8; --gp-mk-2: #2ee6a6; --gp-mk-3: #087a54; --gp-mk-4: #021c13;
+}
+.gp.accent-amber {
+  --gp-accent: #ffb020; --gp-accent-2: #c46a00; --gp-ember: #ff7a1a; --gp-accent-ink: #ffc14d;
+  --gp-focus: #ffd27a; --gp-fr-dim: #1f0e00; --gp-hot: #fff0c8; --gp-text-on-accent: #1f1000;
+  --gp-au-1: #b35a00; --gp-au-2: #ffb020; --gp-au-3: #ff7a1a; --gp-au-4: #3a1c00;
+  --gp-mk-1: #ffe08a; --gp-mk-2: #ffb020; --gp-mk-3: #a65300; --gp-mk-4: #2a1300;
+}
+.gp.accent-rose {
+  --gp-accent: #ff5fa2; --gp-accent-2: #c2185b; --gp-ember: #ff8fb8; --gp-accent-ink: #ff86b8;
+  --gp-focus: #ffa3c8; --gp-fr-dim: #1d0310; --gp-hot: #ffe0ec;
+  --gp-au-1: #b0124f; --gp-au-2: #ff5fa2; --gp-au-3: #ff9ec4; --gp-au-4: #3d0820;
+  --gp-mk-1: #ffb3d1; --gp-mk-2: #ff5fa2; --gp-mk-3: #a3104a; --gp-mk-4: #2a0414;
+}
+
+/* ---------- Day ---------- */
+.gp.theme-day.accent-violet {
+  --gp-accent: #7c3aed; --gp-accent-2: #5b21b6; --gp-ember: #a855f7; --gp-accent-ink: #6d28d9;
+  --gp-focus: #6d28d9; --gp-fr-dim: #160a33; --gp-text-on-accent: #ffffff;
+  --gp-au-1: #d7c4ff; --gp-au-2: #bfa2ff; --gp-au-3: #f0c4ff; --gp-au-4: #e2dcef; --gp-mk-4: #3b0f8a;
+}
+.gp.theme-day.accent-cyan {
+  --gp-accent: #0891b2; --gp-accent-2: #0e6a8a; --gp-ember: #06b6d4; --gp-accent-ink: #0e7490;
+  --gp-focus: #0e7490; --gp-fr-dim: #04212b; --gp-text-on-accent: #ffffff;
+  --gp-au-1: #a8e6f5; --gp-au-2: #8fd8f0; --gp-au-3: #b9f3ea; --gp-au-4: #d6e8ee; --gp-mk-4: #064e66;
+}
+.gp.theme-day.accent-mint {
+  --gp-accent: #0f9d6e; --gp-accent-2: #0a6e4e; --gp-ember: #22c55e; --gp-accent-ink: #0b7f58;
+  --gp-focus: #0b7f58; --gp-fr-dim: #03241a; --gp-text-on-accent: #ffffff;
+  --gp-au-1: #b4ecd6; --gp-au-2: #93e0c2; --gp-au-3: #d2f2b8; --gp-au-4: #dceae4; --gp-mk-4: #064a34;
+}
+.gp.theme-day.accent-amber {
+  --gp-accent: #e08600; --gp-accent-2: #a14f00; --gp-ember: #f59e0b; --gp-accent-ink: #b45309;
+  --gp-focus: #b45309; --gp-fr-dim: #2a1500; --gp-text-on-accent: #ffffff;
+  --gp-au-1: #ffd9a0; --gp-au-2: #ffc670; --gp-au-3: #ffe0b0; --gp-au-4: #efe3d2; --gp-mk-4: #6b3300;
+}
+.gp.theme-day.accent-rose {
+  --gp-accent: #e0367a; --gp-accent-2: #a8174f; --gp-ember: #f472b6; --gp-accent-ink: #be185d;
+  --gp-focus: #be185d; --gp-fr-dim: #2a0616; --gp-text-on-accent: #ffffff;
+  --gp-au-1: #ffc2da; --gp-au-2: #ff9fc4; --gp-au-3: #ffd0e4; --gp-au-4: #eedbe3; --gp-mk-4: #7a0d38;
+}
+
+/* Take over (paused) stays calm and grey whatever the accent: the kit's paused
+   tokens, restated so they outrank the accent blocks above. */
+.gp.is-paused[class*="accent-"] {
+  --gp-accent: #927379; --gp-accent-2: #4e3c41; --gp-ember: #a4877d; --gp-accent-ink: #c4a6ad;
+}
+.gp.theme-day.is-paused[class*="accent-"] {
+  --gp-accent: #8a6d73; --gp-accent-2: #5e464c; --gp-ember: #957a72; --gp-accent-ink: #6f555b;
+}
+
+/* Light accents (cyan, mint, amber) need dark glyphs on filled buttons at night. */
+.gp.accent-cyan:not(.theme-day) :is(.gp-send:not(.is-stop), .gp-approve-icon),
+.gp.accent-mint:not(.theme-day) :is(.gp-send:not(.is-stop), .gp-approve-icon),
+.gp.accent-amber:not(.theme-day) :is(.gp-send:not(.is-stop), .gp-approve-icon) { color: var(--gp-text-on-accent); }
+.gp[class*="accent-"]:not(.theme-day) .gp-btn-primary { text-shadow: none; }
+
+/* The kit's gradients that bake in a peach highlight, re-pointed at --gp-hot
+   (same geometry as ghost-prime.css). */
+.gp-orbit::before { background: conic-gradient(from 0deg, transparent 0deg, transparent 190deg, var(--gp-accent-2) 250deg, var(--gp-accent) 318deg, var(--gp-hot) 352deg, transparent 360deg); }
+.gp-spin { background: conic-gradient(from 0deg, transparent 0 25%, var(--gp-accent-2) 55%, var(--gp-accent) 85%, var(--gp-hot)); }
+.gp-send-ring { background: conic-gradient(from var(--gp-angle), transparent 0 55%, var(--gp-accent-2) 75%, var(--gp-accent) 92%, var(--gp-hot)); }
+.gp-approve-ring { background: conic-gradient(from var(--gp-angle), var(--gp-line-accent) 0%, var(--gp-accent) 14%, var(--gp-hot) 21%, var(--gp-ember) 27%, var(--gp-line-accent) 44%, var(--gp-line-accent) 56%, var(--gp-accent-2) 70%, var(--gp-accent) 84%, var(--gp-line-accent) 100%); }
+.gp-frame, .gp-frame-glow { background: conic-gradient(from var(--gp-angle), var(--gp-fr-dim) 0deg, var(--gp-accent-2) 30deg, var(--gp-accent) 62deg, var(--gp-hot) 78deg, var(--gp-ember) 90deg, var(--gp-accent-2) 122deg, var(--gp-fr-dim) 160deg, var(--gp-fr-dim) 190deg, var(--gp-accent-2) 222deg, var(--gp-accent) 248deg, var(--gp-ember) 262deg, var(--gp-accent-2) 292deg, var(--gp-fr-dim) 330deg); }
+.gp-winbtn.close:hover, .gp-winbtn.close.is-hover { background: var(--gp-danger); }
+
+/* Letter favicons: a rounded tile tinted from the site's hostname (--fav-h, a hue). */
+.gp { --fav-l: 46%; --fav-c: .13; --fav-ink: #fff; }
+.gp.theme-day { --fav-l: 58%; --fav-c: .14; --fav-ink: #fff; }
+.gp .fav-letter { font-family: var(--gp-ui); font-weight: 700; color: var(--fav-ink); letter-spacing: 0;
+  background: linear-gradient(160deg, oklch(calc(var(--fav-l) + 10%) var(--fav-c) var(--fav-h, 20)), oklch(var(--fav-l) var(--fav-c) var(--fav-h, 20)));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 0 0 1px rgba(0,0,0,.12); text-shadow: 0 1px 1px rgba(0,0,0,.25); }
+
+/* Empty lists on ghost:// pages (electron/internal.js emptyState): a small floating ghost. */
+.fx-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 44px 20px 40px; }
+.fx-empty-ghost { position: relative; width: 56px; height: 64px; display: grid; justify-items: center; margin-bottom: 8px; }
+.fx-empty-ghost .gp-mark { width: 52px; height: 52px; filter: drop-shadow(0 0 16px color-mix(in srgb, var(--gp-accent) 50%, transparent)); animation: fx-float 4.8s var(--gp-ease-io) infinite alternate; }
+.fx-empty-shadow { position: absolute; bottom: 0; width: 34px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--gp-accent) 35%, transparent); filter: blur(3px); animation: fx-float-shadow 4.8s var(--gp-ease-io) infinite alternate; }
+.fx-empty-line { margin: 0; font: italic 600 19px/1.3 var(--gp-display); color: var(--gp-text-1); }
+.fx-empty-sub { margin: 0; font-size: 12.5px; color: var(--gp-text-3); }
+@keyframes fx-float { from { transform: translateY(2px) rotate(-3deg); } to { transform: translateY(-6px) rotate(3deg); } }
+@keyframes fx-float-shadow { from { transform: scale(1); opacity: .9; } to { transform: scale(.7); opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .fx-empty-ghost .gp-mark, .fx-empty-shadow { animation: none; } }
+
+/* ---------- A free colour ("Match wallpaper", electron/accent-from-wallpaper.js) ----------
+   The page sets --gpa-* (Night) and --gpa-day-* (Day) inline on the .gp element,
+   derived by ui/accent-palette.js with contrast already checked; this block maps
+   them onto the kit's tokens, so Night/Day and the paused palette work as for the
+   named accents (the paused rules above outrank these). */
+.gp.accent-custom {
+  --gp-accent: var(--gpa-accent); --gp-accent-2: var(--gpa-accent-2); --gp-ember: var(--gpa-ember); --gp-accent-ink: var(--gpa-accent-ink);
+  --gp-focus: var(--gpa-focus); --gp-fr-dim: var(--gpa-fr-dim); --gp-hot: var(--gpa-hot); --gp-text-on-accent: var(--gpa-text-on-accent);
+  --gp-au-1: var(--gpa-au-1); --gp-au-2: var(--gpa-au-2); --gp-au-3: var(--gpa-au-3); --gp-au-4: var(--gpa-au-4);
+  --gp-mk-1: var(--gpa-mk-1); --gp-mk-2: var(--gpa-mk-2); --gp-mk-3: var(--gpa-mk-3); --gp-mk-4: var(--gpa-mk-4);
+}
+.gp.theme-day.accent-custom {
+  --gp-accent: var(--gpa-day-accent); --gp-accent-2: var(--gpa-day-accent-2); --gp-ember: var(--gpa-day-ember); --gp-accent-ink: var(--gpa-day-accent-ink);
+  --gp-focus: var(--gpa-day-focus); --gp-fr-dim: var(--gpa-day-fr-dim); --gp-hot: var(--gpa-day-hot); --gp-text-on-accent: var(--gpa-day-text-on-accent);
+  --gp-au-1: var(--gpa-day-au-1); --gp-au-2: var(--gpa-day-au-2); --gp-au-3: var(--gpa-day-au-3); --gp-au-4: var(--gpa-day-au-4);
+  --gp-mk-4: var(--gpa-day-mk-4);
+}
+/* The derived ink may be dark (light accents) in either theme. */
+.gp.accent-custom :is(.gp-send:not(.is-stop), .gp-approve-icon) { color: var(--gp-text-on-accent); }
+.gp.accent-custom .gp-btn-primary { text-shadow: none; }

@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Repo Pulse</title>
+<meta name="ghost-capabilities" content="agent,ai,library">
+<meta name="ghost-sites" content="github.com">
+<style>/*BASE*/
+  .it { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.03); margin-bottom: 6px; }
+  .it .n { font: 600 12px ui-monospace, monospace; color: var(--muted); } .sum { white-space: pre-wrap; font-size: 13.5px; } #status { min-height: 20px; }
+</style></head><body><div class="wrap">
+<header class="top"><h1>Repo Pulse<span>.</span></h1><p>What's new in a GitHub repository since you last looked: the agent reads its newest issues and pull requests, and the AI writes a short "look at these first". It only reads; it never comments, reviews, labels or merges.</p></header>
+<div class="note" id="capsNote" style="display:none;margin-bottom:12px"></div>
+<div class="side">
+  <div><div class="card"><h2>Repositories</h2><div class="list" id="repos"></div>
+    <div class="row" style="margin-top:10px"><input class="grow" id="repo" placeholder="owner/name, e.g. electron/electron"><button class="main" id="add">Add</button></div></div></div>
+  <div id="main"></div>
+</div></div>
+<script>/*HELPERS*/
+/*AGENTIC*/
+/*TASK*/
+  let repos = store.get("repos", []), sel = store.get("sel", null), busy = false, statusText = "";
+  const save = () => { store.set("repos", repos); store.set("sel", sel); };
+  const status = (t) => { statusText = t; const el = $("#status"); if (el) el.textContent = t; };
+  function gate() { const ok = showNote($("#capsNote"), ["agent"]); const b = $("#run"); if (b) b.disabled = busy || !ok; const s = $("#summ"); if (s) s.disabled = busy || !has("ai"); const l = $("#lib"); if (l) l.disabled = !has("library"); return ok; }
+  $("#add").onclick = () => {
+    const m = $("#repo").value.trim().replace(/^.*github\.com\//i, "").replace(/\.git$|\/+$/g, "").match(/^([\w.-]+)\/([\w.-]+)/);
+    if (!m) return toast("Type it as owner/name");
+    const name = m[1] + "/" + m[2];
+    if (!repos.some((r) => r.name.toLowerCase() === name.toLowerCase())) repos.push({ name, seen: [], last: null, items: [], summary: "" });
+    sel = name; $("#repo").value = ""; save(); render();
+  };
+  function task(r) {
+    return "Look at the GitHub repository " + r.name + ". Only read pages; never comment, react, review, label, close, merge, star or sign in.\n"
+      + "1. Open github.com/" + r.name + "/issues?q=is%3Aopen+sort%3Acreated-desc and read the 15 newest open issues (number, title, author, labels, comment count, how long ago).\n"
+      + "2. Open github.com/" + r.name + "/pulls?q=is%3Aopen+sort%3Acreated-desc and read the 10 newest open pull requests the same way.\n"
+      + "Reply with ONLY a JSON array: [{\"kind\": \"issue\", \"number\": 123, \"title\": \"\", \"author\": \"\", \"labels\": [\"\"], \"comments\": 0, \"age\": \"\"}].";
+  }
+  function render() {
+    $("#repos").innerHTML = repos.map((r) => `<div class="item ${r.name === sel ? "sel" : ""}" data-n="${esc(r.name)}" style="cursor:pointer"><div class="grow"><b>${esc(r.name)}</b><div class="small faint">${r.last ? "checked " + ago(r.last) : "not checked"}${r.items.some((x) => x.isNew) ? " · new items" : ""}</div></div><button class="sm danger del">✕</button></div>`).join("") || `<div class="empty">Add a repository.</div>`;
+    $$("#repos .item").forEach((el) => { el.onclick = (e) => { if (e.target.closest(".del")) return; sel = el.dataset.n; save(); render(); };
+      el.querySelector(".del").onclick = (e) => armed(e.target, () => { repos = repos.filter((r) => r.name !== el.dataset.n); if (sel === el.dataset.n) sel = null; save(); render(); }); });
+    const r = repos.find((x) => x.name === sel);
+    if (!r) { $("#main").innerHTML = `<div class="card empty">Pick or add a repository.</div>`; return gate(); }
+    const list = (kind) => r.items.filter((x) => x.kind === kind).map((x) => `<div class="it"><span class="n">#${esc(x.number)}</span><div><b>${esc(x.title)}</b>${x.isNew ? ' <span class="chip good">new</span>' : ""}<div class="small faint">${esc(x.author || "")}${x.age ? " · " + esc(x.age) : ""}${(x.labels || []).map((l) => ` <span class="chip">${esc(l)}</span>`).join("")}</div></div><span class="small faint">💬 ${esc(x.comments || 0)}</span></div>`).join("") || `<div class="faint small">None.</div>`;
+    $("#main").innerHTML = `<div class="card"><div class="row"><h2 class="grow" style="margin:0">${esc(r.name)}</h2><button class="main" id="run">Check now</button></div><p class="small muted" id="status" role="status">${esc(statusText)}</p></div>
+      <div class="card"><div class="row"><h2 class="grow" style="margin:0">Look at these first</h2><button class="sm" id="summ">Summarise with AI</button><button class="sm" id="lib">Save to Library</button></div><p class="sum">${esc(r.summary || "Press Summarise after a check.")}</p></div>
+      <div class="grid g2"><div class="card"><h2>Issues</h2>${list("issue")}</div><div class="card"><h2>Pull requests</h2>${list("pr")}</div></div>`;
+    $("#run").onclick = () => check(r);
+    $("#summ").onclick = () => summarise(r);
+    $("#lib").onclick = async () => { try { await ghostApp.save({ kind: "table", title: "Repo Pulse: " + r.name, columns: ["Kind", "Number", "Title", "Author", "Comments"], rows: r.items.map((x) => [x.kind, String(x.number), x.title, x.author || "", String(x.comments || 0)]), content: r.summary || "" }); toast("Saved to your Library"); } catch (e) { toast(errText(e)); } };
+    gate();
+  }
+  async function check(r) {
+    busy = true; gate(); status("Starting the agent…");
+    try {
+      const job = await runTask(task(r), { site: "github.com/" + r.name, maxSteps: 16 }, (j) => status(jobLine(j)));
+      const found = looseJson(job.text);
+      if (!Array.isArray(found)) throw new Error(job.status === "done" ? "The agent didn't return a list this time." : jobLine(job));
+      const seen = new Set(r.seen);
+      r.items = found.filter((x) => x && x.title).slice(0, 40).map((x) => { const kind = /pull|pr/i.test(String(x.kind)) ? "pr" : "issue"; const key = kind + ":" + x.number; return { kind, number: Number(x.number) || 0, title: String(x.title).slice(0, 200), author: String(x.author || "").slice(0, 60), labels: (x.labels || []).map(String).slice(0, 4), comments: Number(x.comments) || 0, age: String(x.age || "").slice(0, 30), isNew: r.last != null && !seen.has(key) }; });
+      r.seen = [...new Set([...r.seen, ...r.items.map((x) => x.kind + ":" + x.number)])].slice(-500);
+      r.last = Date.now(); r.summary = ""; save();
+      const n = r.items.filter((x) => x.isNew).length;
+      status(r.items.length + " open items read" + (r.last && n ? ", " + n + " new since last time" : "") + ".");
+    } catch (e) { status(errText(e)); }
+    busy = false; render();
+  }
+  async function summarise(r) {
+    if (!r.items.length) return status("Check the repository first.");
+    busy = true; gate(); status("Thinking…");
+    try {
+      const data = r.items.map((x) => (x.kind === "pr" ? "PR" : "Issue") + " #" + x.number + (x.isNew ? " (new)" : "") + ": " + x.title + " [" + (x.labels || []).join(", ") + "] by " + x.author + ", " + x.comments + " comments, " + x.age).join("\n");
+      r.summary = await ghostApp.ai("These are the newest open issues and pull requests of " + r.name + ". In at most 8 short bullet points, say which ones a maintainer or contributor should look at first and why (bugs with many comments, security, breaking changes, easy first issues), new ones first.\n\n" + ghostApp.untrusted(data, "github.com/" + r.name), { system: "You are a concise, practical open-source maintainer.", maxTokens: 700 });
+      save(); status("");
+    } catch (e) { status(errText(e)); }
+    busy = false; render();
+  }
+  if (window.ghostApp && ghostApp.onCapabilities) ghostApp.onCapabilities(() => gate());
+  render();
+</script></body></html>

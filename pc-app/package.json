@@ -1,0 +1,53 @@
+{
+  "name": "ghost-prime",
+  "version": "1.5.0",
+  "description": "Local AI agent for Chrome OS / Crostini \u2014 sees, controls, and remembers.",
+  "main": "./out/main/index.js",
+  "license": "MIT",
+  "scripts": {
+    "dev": "ELECTRON_OZONE_PLATFORM_HINT=x11 electron-vite dev",
+    "build": "electron-vite build",
+    "postbuild": "node scripts/push-after-build.mjs",
+    "start": "electron-vite preview",
+    "rebuild": "electron-rebuild -f -o better-sqlite3,node-pty",
+    "postinstall": "node scripts/postinstall.mjs",
+    "ext:deploy": "node scripts/deploy-extension.mjs",
+    "bridge:smoke": "node scripts/bridge-smoke.mjs",
+    "test:offline": "bash scripts/run-offline-tests.sh",
+    "db:bundle": "esbuild src/main/memory/db.js --bundle --platform=node --format=cjs --external:better-sqlite3 --external:electron --outfile=scripts/_db_bundle.cjs --log-level=warning",
+    "smoke:db": "npm run -s db:bundle && electron scripts/smoke-db.cjs",
+    "smoke:summary": "npm run -s db:bundle && electron scripts/smoke-summary.cjs",
+    "smoke:persistence": "npm run -s db:bundle && electron scripts/smoke-persistence.cjs",
+    "smoke:run-slot": "node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-run-slot.mjs",
+    "smoke:attachment-cap": "node scripts/smoke-attachment-cap.mjs",
+    "design": "vite --config design.vite.config.mjs",
+    "design:capture": "node scripts/design-capture.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.177",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@huggingface/transformers": "^4.2.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "better-sqlite3": "^11.8.1",
+    "discord.js": "^14.26.4",
+    "dotenv": "^16.4.7",
+    "node-pty": "^1.1.0",
+    "openai": "^4.77.0",
+    "playwright": "^1.60.0",
+    "qrcode": "^1.5.4",
+    "three": "^0.184.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^3.7.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.3.1",
+    "electron-vite": "^2.3.0",
+    "esbuild": "^0.21.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^5.4.11"
+  }
+}

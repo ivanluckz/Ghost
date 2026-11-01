@@ -1,0 +1,180 @@
+/* Base layer: fonts, the token bridge and the backdrop. The design language is the shared
+   Ghost-Prime kit (styles/kit/ghost-prime.css, a verbatim copy of design/ghost-prime.css, the same
+   file the Ghost-Prime Browser ships): "liquid glass" on red-black, Night and Day, Bodoni Moda for
+   display, Geist for the UI, Geist Mono for data. The kit's tokens live on `.gp`, which main.jsx puts
+   on <html>; this file maps the renderer's older token names onto them so every area sheet speaks
+   the kit's values. */
+
+/* Bundled faces (the app runs offline, so no Google Fonts). Latin subsets from Fontsource,
+   SIL Open Font License. */
+@font-face {
+  font-family: 'Geist';
+  src: url('./assets/fonts/geist-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('./assets/fonts/geist-mono-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Bodoni Moda';
+  src: url('./assets/fonts/bodoni-moda-latin-opsz-normal.woff2') format('woff2-variations');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Bodoni Moda';
+  src: url('./assets/fonts/bodoni-moda-latin-opsz-italic.woff2') format('woff2-variations');
+  font-weight: 400 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* A custom accent hue (theme.js) sets --gp-accent / -2 / ember inline on <html>; the readable
+   "ink" form of it is mixed here, lighter on Night and darker on Day. */
+html.gp.has-hue {
+  --gp-accent-ink: color-mix(in oklab, var(--gp-accent) 78%, #fff);
+}
+html.gp.theme-day.has-hue {
+  --gp-accent-ink: color-mix(in oklab, var(--gp-accent) 80%, #000);
+}
+
+/* "You have control": the user stopped the task. The kit's paused palette (desaturated accent),
+   scoped to the main view so the rest of the window follows. */
+.main.is-paused {
+  --gp-accent: #927379;
+  --gp-accent-2: #4e3c41;
+  --gp-ember: #a4877d;
+  --gp-accent-ink: #c4a6ad;
+}
+html.theme-day .main.is-paused {
+  --gp-accent: #8a6d73;
+  --gp-accent-2: #5e464c;
+  --gp-ember: #957a72;
+  --gp-accent-ink: #6f555b;
+}
+
+/* Tokens the kit derives from the accent are computed where they are declared (<html>), so the
+   paused scope derives them again from its own accent. */
+.main.is-paused {
+  --gp-accent-tint: color-mix(in srgb, var(--gp-accent) 15%, transparent);
+  --gp-accent-fill: linear-gradient(180deg, color-mix(in oklab, var(--gp-accent), #fff 16%) 0%, color-mix(in oklab, var(--gp-accent), #000 12%) 48%, var(--gp-accent-2) 100%);
+  --gp-line-accent: color-mix(in srgb, var(--gp-accent) 55%, transparent);
+  --gp-inner-glow: inset 0 -16px 28px -20px color-mix(in srgb, var(--gp-accent) 36%, transparent);
+  --gp-glow-1: 0 0 14px color-mix(in srgb, var(--gp-accent) 38%, transparent);
+  --gp-glow-2: 0 0 26px color-mix(in srgb, var(--gp-accent) 42%, transparent), 0 0 6px color-mix(in srgb, var(--gp-ember) 55%, transparent);
+  --gp-focus: var(--gp-accent-ink);
+}
+
+/* The token bridge. Declared on :root AND re-declared wherever the kit tokens change below it
+   (.is-paused), because a var() alias resolves on the element that declares it. */
+:root,
+.main.is-paused {
+  /* Surfaces */
+  --void: var(--gp-void);
+  --deck: var(--gp-glass-2);
+  --deck-2: var(--gp-glass-3);
+  --line: var(--gp-line-1);
+  --line-2: var(--gp-line-2);
+
+  /* Ink */
+  --ink: var(--gp-text-1);
+  --mist: var(--gp-text-2);
+  --ink-dim: var(--gp-text-2);
+  --ink-faint: var(--gp-text-3);
+
+  /* Accent family (theme.js recolours the kit's accent; these follow) */
+  --accent: var(--gp-accent);
+  --accent-2: var(--gp-accent-2);
+  --accent-3: var(--gp-ember);
+  --accent-ink: var(--gp-accent-ink);
+
+  /* Status: "done", "careful" and "failed" never change with the accent */
+  --mint: var(--gp-success);
+  --amber: var(--gp-warn);
+  --coral: var(--gp-danger);
+  --error: var(--gp-danger);
+
+  --bg-0: var(--gp-void);
+  --bg-1: var(--gp-bg-1);
+
+  /* Glass: tint + sheen, specular top edge and a hairline. Panels skip backdrop-filter (expensive
+     under Crostini's software GL); over the still aurora the tint does the work. */
+  --glass: var(--gp-sheen), var(--gp-glass-2);
+  --glass-soft: var(--gp-sheen), var(--gp-glass-1);
+  --glass-card: var(--gp-sheen), var(--gp-glass-3);
+  --glass-pop: var(--gp-sheen), var(--gp-glass-4);
+  --glass-brd: var(--gp-line-2);
+  --glass-hi: var(--gp-spec);
+  --blur: none;
+  --blur-soft: none;
+  --edge: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1);
+  --edge-2: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2);
+
+  --shadow: var(--gp-shadow-2);
+  --shadow-lg: var(--gp-shadow-3);
+  --inset-hi: inset 0 1px 0 0 var(--gp-spec);
+  --inset-lo: inset 0 -1px 0 0 rgba(0, 0, 0, 0.18);
+  --glow-accent: var(--gp-glow-1);
+  --glow-accent-2: 0 0 22px color-mix(in srgb, var(--gp-accent-2) 40%, transparent);
+  --glow-accent-3: 0 0 22px color-mix(in srgb, var(--gp-ember) 36%, transparent);
+  --hairline: var(--gp-line-1);
+
+  /* Motion (Motion board: 120 press, 180 hover, 240 rows, 320 panels, 480 approval, 640 pause) */
+  --ease-out: var(--gp-ease-out);
+  --ease-spring: var(--gp-ease-spring);
+
+  --r-lg: var(--gp-r-xl);
+  --r-md: var(--gp-r-lg);
+  --r-sm: var(--gp-r-sm);
+
+  /* Type */
+  --font-display: var(--gp-display);
+  --font-sans: var(--gp-ui);
+  --mono: var(--gp-mono);
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14.5px;
+  --text-lg: 16px;
+
+  --ring: 0 0 0 2px var(--gp-void), 0 0 0 4px var(--gp-focus);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* Parallel-task tracks: when two tasks run at once, each track's cards get a coloured left edge
+   (set inline). */
+.track-wrap {
+  border-left: 3px solid transparent;
+  padding-left: 8px;
+}
+
+/* ---------- Accessibility ---------- */
+/* Reduced motion (Motion board): loops stop and transitions become short fades. The kit does the
+   same for its own components under .gp. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 120ms !important;
+    scroll-behavior: auto !important;
+  }
+}

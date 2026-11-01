@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Motion board, logo working: eyes glow .7 to 1 every 600 ms while the agent drives the phone. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/ic_ghost">
+    <target android:name="eyesPath">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="600" android:repeatCount="infinite" android:repeatMode="reverse"
+                android:propertyName="fillAlpha" android:valueFrom="0.7" android:valueTo="1" android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

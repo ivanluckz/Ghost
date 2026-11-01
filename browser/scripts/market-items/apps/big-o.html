@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Big-O Cheat Sheet</title>
+<style>/*BASE*/
+  td.o { font: 12.5px ui-monospace, Consolas, monospace; white-space: nowrap; }
+  .c1 { color: #9be3c0; } .c2 { color: #c8e89b; } .c3 { color: #f8d39b; } .c4 { color: #ffb38a; } .c5 { color: #ffb0b0; }
+  .q { font-size: 18px; padding: 18px; border-radius: 14px; background: rgba(255,255,255,.045); box-shadow: inset 0 0 0 1px var(--line); }
+  .opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; } .opts button { padding: 12px; font-family: ui-monospace, Consolas, monospace; }
+  .opts button.ok { background: rgba(76,195,138,.3); } .opts button.no { background: rgba(255,107,107,.3); }
+  .scroll { overflow-x: auto; }
+</style></head><body><div class="wrap">
+<header class="top"><h1>Big-O Cheat Sheet<span>.</span></h1><p>Time and space complexity of common data structures and algorithms (average / worst case), plus a quiz for interview and LeetCode prep.</p></header>
+<div class="tabs" id="tabs"><button class="on" data-v="ds">Data structures</button><button data-v="alg">Algorithms</button><button data-v="quiz">Quiz</button></div>
+<div id="ds" class="card scroll"></div><div id="alg" class="card scroll" style="display:none"></div>
+<div id="quiz" style="display:none"><div class="card"><div class="row"><span class="chip acc">What's the complexity?</span><span class="right muted small" id="score"></span></div><div class="q" id="q" style="margin-top:10px"></div><div class="opts" id="opts"></div><div class="row" style="margin-top:12px"><span class="muted small grow" id="fb"></span><button class="main" id="next">Next</button></div></div></div>
+<div class="card note">Rule of thumb for n: up to ~10⁸ simple steps per second. n ≤ 20 → O(2ⁿ) ok · n ≤ 500 → O(n³) · n ≤ 5000 → O(n²) · n ≤ 10⁶ → O(n log n) · bigger → O(n) or O(log n).</div>
+</div>
+<script>/*HELPERS*/
+  const cls = (o) => { const s = o.replace(/\s/g, ""); return /^O\(1\)$/.test(s) ? "c1" : /log/.test(s) && !/n\s*log|nlog/.test(s) ? "c2" : /^O\(n\)$|^O\(n\+k\)$|^O\(V\+E\)$|^O\(k\)$/.test(s) ? "c2" : /nlog|E\s*log|Elog|n·k|nk/.test(s) ? "c3" : /n²|n\^2|n³|V²/.test(s) ? "c4" : /2ⁿ|n!/.test(s) ? "c5" : "c3"; };
+  const DS = [["Array", "O(1)", "O(n)", "O(n)", "O(n)", "O(n)"], ["Dynamic array (push at end)", "O(1)", "O(n)", "O(1) amortised", "O(n)", "O(n)"], ["Stack / Queue", "O(n)", "O(n)", "O(1)", "O(1)", "O(n)"], ["Singly linked list", "O(n)", "O(n)", "O(1) at head", "O(1) at head", "O(n)"], ["Hash table", "–", "O(1) avg, O(n) worst", "O(1) avg, O(n) worst", "O(1) avg, O(n) worst", "O(n)"], ["Binary search tree", "O(log n) avg", "O(log n) avg, O(n) worst", "O(log n) avg, O(n) worst", "O(log n) avg, O(n) worst", "O(n)"], ["Balanced BST (AVL, red-black)", "O(log n)", "O(log n)", "O(log n)", "O(log n)", "O(n)"], ["Binary heap", "O(1) peek", "O(n)", "O(log n)", "O(log n) pop", "O(n)"], ["Trie (key length k)", "–", "O(k)", "O(k)", "O(k)", "O(total chars)"]];
+  const ALG = [["Binary search (sorted)", "O(log n)", "O(log n)", "O(1)"], ["Bubble / insertion sort", "O(n²)", "O(n²)", "O(1)"], ["Selection sort", "O(n²)", "O(n²)", "O(1)"], ["Merge sort", "O(n log n)", "O(n log n)", "O(n)"], ["Quicksort", "O(n log n)", "O(n²)", "O(log n)"], ["Heapsort", "O(n log n)", "O(n log n)", "O(1)"], ["Counting sort (range k)", "O(n + k)", "O(n + k)", "O(k)"], ["BFS / DFS (graph)", "O(V + E)", "O(V + E)", "O(V)"], ["Dijkstra (binary heap)", "O(E log V)", "O(E log V)", "O(V)"], ["Two pointers / sliding window", "O(n)", "O(n)", "O(1)"], ["Sort then scan", "O(n log n)", "O(n log n)", "O(n)"], ["All subsets (backtracking)", "O(2ⁿ)", "O(2ⁿ)", "O(n)"], ["All permutations", "O(n!)", "O(n!)", "O(n)"], ["Dynamic programming, n×m table", "O(n·m)", "O(n·m)", "O(n·m)"]];
+  const td = (o) => `<td class="o ${cls(o)}">${o}</td>`;
+  $("#ds").innerHTML = `<table><tr><th>Structure</th><th>Access</th><th>Search</th><th>Insert</th><th>Delete</th><th>Space</th></tr>${DS.map((r) => `<tr><td>${r[0]}</td>${r.slice(1).map(td).join("")}</tr>`).join("")}</table>`;
+  $("#alg").innerHTML = `<table><tr><th>Algorithm</th><th>Average time</th><th>Worst time</th><th>Extra space</th></tr>${ALG.map((r) => `<tr><td>${r[0]}</td>${r.slice(1).map(td).join("")}</tr>`).join("")}</table>`;
+  const Q = [["Look up a key in a hash map (average)", "O(1)"], ["Binary search in a sorted array", "O(log n)"], ["Merge sort, worst case", "O(n log n)"], ["Quicksort, worst case", "O(n²)"], ["Two nested loops over the same array", "O(n²)"], ["Push onto a binary heap", "O(log n)"], ["BFS on a graph", "O(V + E)"], ["Generate every subset of n items", "O(2ⁿ)"], ["Find the max in an unsorted array", "O(n)"], ["Access arr[i] in an array", "O(1)"], ["Search a balanced BST", "O(log n)"], ["Generate every permutation of n items", "O(n!)"], ["Insert at the head of a linked list", "O(1)"], ["Search an unsorted linked list", "O(n)"], ["Sort, then one pass with two pointers", "O(n log n)"], ["Sliding window over an array", "O(n)"]];
+  const CHOICES = ["O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n²)", "O(2ⁿ)", "O(n!)", "O(V + E)"];
+  let best = store.get("best", 0), streak = 0, cur = null, done = false;
+  function next() { done = false; $("#fb").textContent = ""; cur = Q[Math.floor(Math.random() * Q.length)];
+    const others = CHOICES.filter((c) => c !== cur[1]).sort(() => Math.random() - .5).slice(0, 5); const opts = [cur[1], ...others].sort(() => Math.random() - .5);
+    $("#q").textContent = cur[0]; $("#opts").innerHTML = opts.map((o) => `<button>${o}</button>`).join("");
+    $$("#opts button").forEach((b) => b.onclick = () => { if (done) return; done = true; const ok = b.textContent === cur[1]; $$("#opts button").forEach((x) => { if (x.textContent === cur[1]) x.classList.add("ok"); }); if (!ok) b.classList.add("no");
+      streak = ok ? streak + 1 : 0; if (streak > best) { best = streak; store.set("best", best); } $("#fb").textContent = ok ? "Correct!" : "It's " + cur[1] + "."; score(); }); score(); }
+  function score() { $("#score").textContent = "Streak " + streak + " · best " + best; }
+  $("#next").onclick = next;
+  $$("#tabs button").forEach((b) => b.onclick = () => { $$("#tabs button").forEach((x) => x.classList.toggle("on", x === b)); ["ds", "alg", "quiz"].forEach((k) => $("#" + k).style.display = b.dataset.v === k ? "" : "none"); if (b.dataset.v === "quiz" && !cur) next(); });
+</script></body></html>

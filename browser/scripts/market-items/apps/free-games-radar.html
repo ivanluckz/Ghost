@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Free Games Radar</title>
+<meta name="ghost-capabilities" content="agent,schedule,notify">
+<meta name="ghost-sites" content="store.epicgames.com, store.steampowered.com, gog.com">
+<style>/*BASE*/
+  .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .g { padding: 14px; border-radius: 14px; background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px var(--line); display: grid; gap: 6px; }
+  .g h4 { margin: 0; font-size: 15px; } .g.new { box-shadow: inset 0 0 0 1px var(--accent); } #status { min-height: 20px; }
+</style></head><body><div class="wrap">
+<header class="top"><h1>Free Games Radar<span>.</span></h1><p>Games you can keep for free right now on the Epic Games Store, Steam (100% off) and GOG. The agent checks once a day and pops up when something new appears; claiming stays your click.</p></header>
+<div class="note" id="capsNote" style="display:none;margin-bottom:12px"></div>
+<div class="card"><div class="row"><label class="row small" style="gap:6px"><input type="checkbox" id="epic" checked> Epic</label><label class="row small" style="gap:6px"><input type="checkbox" id="steam" checked> Steam</label><label class="row small" style="gap:6px"><input type="checkbox" id="gog" checked> GOG</label>
+  <span class="grow"></span><label class="row small" style="gap:6px"><input type="checkbox" id="daily"> Check every day at <input id="at" type="time" value="17:30" style="width:110px"></label><button class="main" id="run">Check now</button></div>
+  <p class="small muted" id="status" role="status"></p></div>
+<div class="row" style="margin:0 0 10px"><h2 class="grow" style="margin:0;font-size:15px">Free now</h2><span class="small muted" id="last"></span></div>
+<div class="games" id="games"></div>
+<div class="card" style="margin-top:14px"><h2>Claimed</h2><div class="list" id="claimed"></div></div>
+</div>
+<script>/*HELPERS*/
+/*AGENTIC*/
+/*TASK*/
+  let cfg = store.get("cfg", { epic: true, steam: true, gog: true }), games = store.get("games", []), claimed = store.get("claimed", []), last = store.get("last", null), sched = store.get("schedule", null), busy = false;
+  for (const k of ["epic", "steam", "gog"]) { $("#" + k).checked = cfg[k] !== false; $("#" + k).onchange = () => { cfg[k] = $("#" + k).checked; save(); if (sched) setDaily(true); }; }
+  const save = () => { store.set("cfg", cfg); store.set("games", games); store.set("claimed", claimed.slice(0, 100)); store.set("last", last); store.set("schedule", sched); };
+  const status = (t) => { $("#status").textContent = t; };
+  const keyOf = (g) => (g.store + ":" + g.title).toLowerCase();
+  function gate() { const ok = showNote($("#capsNote"), ["agent"]); $("#run").disabled = busy || !ok; $("#daily").disabled = !has("schedule"); return ok; }
+  function task() {
+    const s = ["Find games that are free to keep right now. Only read store pages; never sign in, claim, add to cart, buy or click Get.", ""];
+    if (cfg.epic !== false) s.push("- Epic Games Store: open store.epicgames.com/en-US/free-games and read the games that are free now (not the 'coming soon' ones) and until when.");
+    if (cfg.steam !== false) s.push("- Steam: open store.steampowered.com/search/?maxprice=free&specials=1 and read the paid games that are 100% off for a limited time (skip free-to-play games and demos).");
+    if (cfg.gog !== false) s.push("- GOG: open gog.com/en/partner/free_games and read any giveaway that is free to keep now.");
+    s.push("", "Reply with ONLY a JSON array: [{\"title\": \"\", \"store\": \"Epic\", \"until\": \"\", \"link\": \"\"}] (an empty array if there are none).");
+    return s.join("\n");
+  }
+  function render() {
+    $("#games").innerHTML = games.map((g) => `<div class="g ${g.isNew ? "new" : ""}" data-k="${esc(keyOf(g))}"><h4>${esc(g.title)}</h4><div class="row"><span class="chip acc">${esc(g.store)}</span>${g.until ? `<span class="chip">until ${esc(g.until)}</span>` : ""}${g.isNew ? `<span class="chip good">new</span>` : ""}</div>
+      ${g.link ? `<div class="small faint mono" style="word-break:break-all">${esc(g.link)}</div>` : ""}<div class="row"><button class="sm main got">I claimed it</button><button class="sm ghost hide">Not for me</button></div></div>`).join("") || `<div class="card empty">Nothing found yet. Press Check now.</div>`;
+    $$(".g").forEach((el) => { const g = games.find((x) => keyOf(x) === el.dataset.k);
+      el.querySelector(".got").onclick = () => { claimed.unshift({ title: g.title, store: g.store, at: Date.now() }); games = games.filter((x) => x !== g); save(); render(); };
+      el.querySelector(".hide").onclick = () => { store.set("hidden", [...store.get("hidden", []), keyOf(g)].slice(-300)); games = games.filter((x) => x !== g); save(); render(); }; });
+    $("#claimed").innerHTML = claimed.map((c) => `<div class="item"><b class="grow">${esc(c.title)}</b><span class="chip">${esc(c.store)}</span><span class="small faint">${ago(c.at)}</span></div>`).join("") || `<div class="empty">Games you mark as claimed are listed here.</div>`;
+    $("#last").textContent = last ? "Checked " + ago(last.at) : "Not checked yet";
+    $("#daily").checked = !!sched; if (sched) $("#at").value = sched.at;
+    gate();
+  }
+  function apply(job, quiet) {
+    const found = looseJson(job.text);
+    last = { at: job.finished || Date.now(), jobId: job.id };
+    store.set("seenJob", job.id);
+    if (!Array.isArray(found)) { save(); render(); return status(job.status === "done" ? "The agent didn't return a list this time." : jobLine(job)); }
+    const known = new Set([...games.map(keyOf), ...claimed.map(keyOf), ...store.get("hidden", [])]);
+    const fresh = found.filter((g) => g && g.title).map((g) => ({ title: String(g.title).slice(0, 100), store: String(g.store || "").slice(0, 20), until: String(g.until || "").slice(0, 40), link: String(g.link || "").slice(0, 200) }));
+    const added = fresh.filter((g) => !known.has(keyOf(g)));
+    const stillFree = new Set(fresh.map(keyOf));
+    games = [...added.map((g) => ({ ...g, isNew: true })), ...games.filter((g) => stillFree.has(keyOf(g))).map((g) => ({ ...g, isNew: false }))];
+    save(); render();
+    status(added.length ? added.length + " new free game" + (added.length === 1 ? "" : "s") + "." : "Nothing new since last time.");
+    if (!quiet && added.length && has("notify")) ghostApp.notify("Free now: " + added.map((g) => g.title + " (" + g.store + ")").join(", ")).catch(() => {});
+  }
+  $("#run").onclick = async () => {
+    busy = true; gate(); status("Starting the agent…");
+    try { const job = await runTask(task(), { site: "store.epicgames.com/en-US/free-games", maxSteps: 25 }, (j) => status(jobLine(j))); apply(job, true); }
+    catch (e) { status(errText(e)); }
+    busy = false; gate();
+  };
+  async function setDaily(on) {
+    try {
+      if (sched) { await ghostApp.unschedule(sched.id).catch(() => {}); sched = null; }
+      if (on) { const s = await ghostApp.schedule({ every: "day", at: $("#at").value || "17:30" }, task(), { site: "store.epicgames.com/en-US/free-games", title: "free games check" }); sched = { id: s.id, at: s.when.at }; status("Checking " + s.whenText + "."); }
+      save(); render();
+    } catch (e) { status(errText(e)); save(); render(); }
+  }
+  $("#daily").onchange = (e) => setDaily(e.target.checked);
+  $("#at").onchange = () => { if (sched) setDaily(true); };
+  async function catchUp() {
+    try { const jobs = await ghostApp.jobs(); const j = jobs.find((x) => x.status === "done"); if (j && j.id !== store.get("seenJob", null) && (!last || (j.finished || 0) > last.at)) apply(j, false); } catch (e) {}
+  }
+  if (window.ghostApp && ghostApp.onJob) ghostApp.onJob((j) => { if (j.scheduleId && j.status === "done") apply(j, false); });
+  if (window.ghostApp && ghostApp.onCapabilities) ghostApp.onCapabilities(() => gate());
+  render(); catchUp();
+</script></body></html>

@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime · Browser window</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ghost-prime.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="gp gp-window {{rootClass}}" style="width: {{w}}px; height: {{h}}px; font-family: var(--gp-ui); color: var(--gp-text-1)">
+
+  <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+  <div class="gp-smoke" aria-hidden="true"></div>
+
+  <header class="gp-tabs">
+    <button class="gp-appbtn" type="button" aria-label="Ghost-Prime menu">
+      <svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+    </button>
+
+    <sc-if value="{{isShop}}" hint-placeholder-val="{{ true }}">
+      <div class="gp-tablist">
+        <div class="gp-tab is-active is-agent">
+          <button class="gp-tab-hit" type="button" aria-current="page">
+            <span class="gp-fav"><span class="gp-orbit" aria-hidden="true"></span><span class="fav fav-parcel">p</span></span>
+            <span class="gp-tab-title">Checkout · Parcel</span>
+          </button>
+          <button class="gp-tab-x" type="button" aria-label="Close tab"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+        </div>
+        <div class="gp-tab">
+          <button class="gp-tab-hit" type="button">
+            <span class="gp-fav"><span class="fav fav-guide">B</span></span>
+            <span class="gp-tab-title">Best USB-C hubs, tested · The Bench</span>
+          </button>
+          <button class="gp-tab-x" type="button" aria-label="Close tab"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+        </div>
+        <div class="gp-tab">
+          <button class="gp-tab-hit" type="button">
+            <span class="gp-fav"><span class="fav fav-mail"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"></rect><path d="M4 7l8 6 8-6"></path></svg></span></span>
+            <span class="gp-tab-title">Inbox (3) · Mail</span>
+          </button>
+          <button class="gp-tab-x" type="button" aria-label="Close tab"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isNewTab}}" hint-placeholder-val="{{ false }}">
+      <div class="gp-tablist">
+        <div class="gp-tab">
+          <button class="gp-tab-hit" type="button">
+            <span class="gp-fav"><span class="fav fav-guide">B</span></span>
+            <span class="gp-tab-title">Best USB-C hubs, tested · The Bench</span>
+          </button>
+          <button class="gp-tab-x" type="button" aria-label="Close tab"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+        </div>
+        <div class="gp-tab">
+          <button class="gp-tab-hit" type="button">
+            <span class="gp-fav"><span class="fav fav-mail"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"></rect><path d="M4 7l8 6 8-6"></path></svg></span></span>
+            <span class="gp-tab-title">Inbox (3) · Mail</span>
+          </button>
+          <button class="gp-tab-x" type="button" aria-label="Close tab"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+        </div>
+        <div class="gp-tab is-active">
+          <button class="gp-tab-hit" type="button" aria-current="page">
+            <span class="gp-fav"><svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>
+            <span class="gp-tab-title">New tab</span>
+          </button>
+          <button class="gp-tab-x" type="button" aria-label="Close tab"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+        </div>
+      </div>
+    </sc-if>
+
+    <button class="gp-ibtn sm gp-newtab" type="button" aria-label="New tab (Ctrl+T)"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+    <div class="gp-drag"></div>
+    <div class="gp-winctl">
+      <button class="gp-winbtn" type="button" aria-label="Minimize"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"></path></svg></button>
+      <button class="gp-winbtn" type="button" aria-label="Maximize"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"></rect></svg></button>
+      <button class="gp-winbtn close" type="button" aria-label="Close window"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+    </div>
+  </header>
+
+  <nav class="gp-toolbar" aria-label="Navigation">
+    <button class="gp-ibtn" type="button" aria-label="Back"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5l-7 7 7 7"></path></svg></button>
+    <button class="gp-ibtn" type="button" aria-label="Forward" disabled="{{ true }}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"></path></svg></button>
+    <sc-if value="{{notLoading}}" hint-placeholder-val="{{ true }}">
+      <button class="gp-ibtn" type="button" aria-label="Reload"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"></path><path d="M20 4v5h-5"></path></svg></button>
+    </sc-if>
+    <sc-if value="{{loading}}" hint-placeholder-val="{{ false }}">
+      <button class="gp-ibtn" type="button" aria-label="Stop loading"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+    </sc-if>
+
+    <div class="gp-omni">
+      <sc-if value="{{isShop}}" hint-placeholder-val="{{ true }}">
+        <svg class="gp-i gp-omni-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg>
+        <span class="gp-omni-url"><span class="dom">parcel.shop</span><span class="path">/checkout/review</span></span>
+      </sc-if>
+      <sc-if value="{{agentOn}}" hint-placeholder-val="{{ true }}">
+        <span class="gp-omni-badge" role="status">
+          <span class="gp-mini"><span class="gp-orbit" aria-hidden="true"></span><svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>
+          <span class="gp-badge-long">Ghost-Prime is working here</span><span class="gp-badge-short">Working</span>
+        </span>
+      </sc-if>
+      <sc-if value="{{showPausedBadge}}" hint-placeholder-val="{{ false }}">
+        <span class="gp-omni-badge is-paused" role="status">
+          <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>
+          <span class="gp-badge-long">Paused · you're driving</span><span class="gp-badge-short">Paused</span>
+        </span>
+      </sc-if>
+      <sc-if value="{{isNewTab}}" hint-placeholder-val="{{ false }}">
+        <svg class="gp-i gp-omni-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.3-4.3"></path></svg>
+        <span class="gp-omni-ph">Search or enter address</span>
+      </sc-if>
+      <span class="gp-progress" aria-hidden="true"><i></i></span>
+    </div>
+
+    <button class="{{sbBtnClass}}" type="button" aria-label="Ghost-Prime sidebar (Ctrl+E)" aria-pressed="{{openStr}}" onClick="{{toggleSidebar}}">
+      <svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+    </button>
+  </nav>
+
+  <main class="gp-pagewrap">
+    <div class="gp-energy" aria-hidden="true"><i class="gp-frame-glow"></i><i class="gp-frame"></i></div>
+    <div class="gp-page">
+
+      <sc-if value="{{isShop}}" hint-placeholder-val="{{ true }}">
+        <div class="pc">
+          <div class="pc-top">
+            <div class="pc-logo"><i></i>parcel</div>
+            <div class="pc-steps"><span>Cart</span><i class="sep"></i><span>Shipping</span><i class="sep"></i><span class="on">Review</span></div>
+            <div class="pc-secure"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg>Secure checkout</div>
+          </div>
+          <div class="pc-body">
+            <div>
+              <h1 class="pc-h1">Review your order</h1>
+              <section class="pc-card">
+                <h2>Ship to <a href="#">Change</a></h2>
+                <p class="pc-addr"><b>Alex Rivera</b><br>221 Ember Lane, Apt 4<br>Springfield 01105</p>
+              </section>
+              <section class="pc-card opt-hide">
+                <h2>Delivery</h2>
+                <div class="pc-opt on"><i class="pc-radio"></i><div><b>Standard</b><span>Arrives Fri, Nov 6</span></div><span class="pc-price">Free</span></div>
+                <div class="pc-opt"><i class="pc-radio"></i><div><b>Express</b><span>Arrives tomorrow</span></div><span class="pc-price">$6.99</span></div>
+              </section>
+              <section class="pc-card">
+                <h2>Payment <a href="#">Change</a></h2>
+                <div class="pc-pay"><i class="pc-cc"></i><div><b>Visa ending 4417</b><div style="font-size: 13px; color: #5f6470">Expires 08/29</div></div></div>
+              </section>
+            </div>
+            <aside class="pc-sum">
+              <h2>Order summary</h2>
+              <div class="pc-item">
+                <div class="pc-thumb"><i class="pc-hub"></i></div>
+                <div><div class="pc-item-name">Anker USB-C Hub, 7-in-1</div><div class="pc-item-spec">4K HDMI · 100W pass-through · Qty 1</div></div>
+                <div class="pc-item-price">$24.99</div>
+              </div>
+              <div class="pc-row"><span>Subtotal</span><span>$24.99</span></div>
+              <div class="pc-row"><span>Shipping</span><span>Free</span></div>
+              <div class="pc-row"><span>Estimated tax</span><span>$0.00</span></div>
+              <div class="pc-row total"><span>Total</span><span>$24.99</span></div>
+              <div class="pc-cta">
+                <button class="pc-place" type="button">Place order</button>
+                <div class="gpc" aria-hidden="true">
+                  <div class="gpc-box" style="left: -7px; top: -7px; right: -7px; bottom: -7px"></div>
+                  <div class="gpc-at" style="left: 56%; top: 58%">
+                    <svg class="gpc-ptr" viewBox="0 0 26 26"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+                    <div class="gpc-tag"><svg class="gp-mark" viewBox="0 0 32 32"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime</div>
+                  </div>
+                </div>
+              </div>
+              <p class="pc-fine">By placing your order you agree to Parcel's terms.</p>
+            </aside>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{isNewTab}}" hint-placeholder-val="{{ false }}">
+        <div class="nt">
+          <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+          <div class="gp-smoke" aria-hidden="true" style="opacity: .6"></div>
+          <div class="nt-center">
+            <div class="nt-mark">
+              <span class="gp-halo" aria-hidden="true"></span>
+              <svg class="gp-mark hot is-idle" viewBox="0 0 32 32" aria-hidden="true">
+                <defs><linearGradient id="gpNtBody" x1="0" y1="0" x2="0" y2="1"><stop class="s1" offset="0"></stop><stop class="s2" offset=".38"></stop><stop class="s3" offset=".78"></stop><stop class="s4" offset="1"></stop></linearGradient></defs>
+                <path d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z" fill="url(#gpNtBody)"></path>
+                <path class="gp-mark-spec" d="M9.2 9.6C10.5 6.7 13 5 16 5"></path>
+                <path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path>
+              </svg>
+            </div>
+            <h1 class="nt-word">Ghost<span>-</span>Prime</h1>
+            <label class="nt-search">
+              <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.3-4.3"></path></svg>
+              <span class="gp-sr">Search or enter address</span>
+              <input type="text" placeholder="Search the web or type a URL">
+              <span class="gp-kbd">/</span>
+            </label>
+            <p class="nt-hint">Press <kbd class="gp-kbd">Ctrl</kbd><kbd class="gp-kbd">E</kbd> to ask Ghost-Prime</p>
+          </div>
+        </div>
+      </sc-if>
+
+    </div>
+  </main>
+
+  <aside class="gp-sbslot" aria-label="Ghost-Prime agent">
+    <dc-import name="Sidebar" scene="{{sbScene}}" theme="{{theme}}" paused="{{sbPaused}}" h="{{sbH}}" backdrop="off" on-toggle-pause="{{togglePause}}" on-collapse="{{toggleSidebar}}" hint-size="380px,846px"></dc-import>
+  </aside>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","day"],"default":"dark"},"scene":{"editor":"enum","options":["working","paused","firstrun","newtab"],"default":"working"},"size":{"editor":"enum","options":["full","compact"],"default":"full"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props || {};
+    const s = this.state || {};
+    const theme = p.theme === 'day' ? 'day' : 'dark';
+    const scenes = ['working', 'paused', 'firstrun', 'newtab'];
+    const scene = scenes.indexOf(p.scene) >= 0 ? p.scene : 'working';
+    const compact = p.size === 'compact';
+    const w = compact ? 1000 : 1440;
+    const h = compact ? 650 : 900;
+    const open = typeof s.open === 'boolean' ? s.open : scene !== 'newtab';
+    const isShop = scene === 'working' || scene === 'paused';
+    const paused = isShop && (typeof s.paused === 'boolean' ? s.paused : scene === 'paused');
+    const agentOn = isShop && !paused;
+    const loading = compact && agentOn;
+    let sbScene = 'approval';
+    if (scene === 'firstrun' || scene === 'newtab') sbScene = 'firstrun';
+    else if (scene === 'paused') sbScene = 'paused';
+    else if (compact) sbScene = 'working';
+    const cls = ['theme-' + theme];
+    if (paused) cls.push('is-paused');
+    if (!open) cls.push('sb-closed');
+    if (agentOn) cls.push('is-agent');
+    if (compact) cls.push('is-compact');
+    if (loading) cls.push('is-loading');
+    return {
+      w: w,
+      h: h,
+      theme: theme,
+      rootClass: cls.join(' '),
+      isShop: isShop,
+      isNewTab: !isShop,
+      agentOn: agentOn,
+      showPausedBadge: paused,
+      loading: loading,
+      notLoading: !loading,
+      sbScene: sbScene,
+      sbH: h - 54,
+      sbPaused: paused,
+      sbBtnClass: open ? 'gp-ibtn is-on' : 'gp-ibtn',
+      openStr: open ? 'true' : 'false',
+      toggleSidebar: () => this.setState({ open: !open }),
+      togglePause: () => this.setState({ paused: !paused })
+    };
+  }
+}
+</script>
+</body>
+</html>

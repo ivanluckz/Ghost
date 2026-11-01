@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime — finished answer</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./ghost.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#0A0405}
+a{color:#FF3B4E}a:hover{color:#FF8A93}
+</style>
+</helmet>
+<div ref="{{setRoot}}" class="gp win hud {{motion}}" style="width: 1440px; height: 900px">
+
+<header class="topbar">
+  <button class="icon-btn" aria-label="Collapse sidebar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M9 3v18"></path></svg></button>
+  <div style="display: flex; align-items: center; gap: 12px; margin-left: 4px">
+    <div class="gem standby" style="width: 24px; height: 29px"><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div>
+    <span class="wordmark">GHOST-PRIME</span>
+  </div>
+  <span class="online" style="margin-left: 8px"><span class="dot"></span>ONLINE</span>
+  <div style="flex: 1"></div>
+  <button class="mode mode-auto" aria-label="Mode: Auto. Press Shift+Tab to change mode"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"></path></svg>AUTO<small>asks before risky steps</small><svg class="ic ic-sm chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+  <div class="sep"></div>
+  <button class="icon-btn on" aria-label="Voice replies on" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"></path></svg></button>
+  <button class="icon-btn" aria-label="Show terminal" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 6-6-6-6M12 19h8"></path></svg></button>
+  <button class="icon-btn on" aria-label="Activity panel shown" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M15 3v18"></path></svg></button>
+  <button class="icon-btn" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path></svg></button>
+  <div class="sep"></div>
+  <button class="icon-btn" aria-label="Minimise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+  <button class="icon-btn" aria-label="Maximise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1.5"></rect></svg></button>
+  <button class="icon-btn win-close" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</header>
+
+<div class="cols">
+  <aside class="side" aria-label="Chats">
+    <button class="btn btn-outline" style="width: 100%; justify-content: flex-start"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New chat<span class="kbd" style="margin-left: auto">Ctrl N</span></button>
+    <nav class="side-sec" style="flex: 1; min-height: 0; gap: 14px; overflow: hidden">
+      <div class="side-sec">
+        <div class="lbl" style="padding: 4px 12px 6px">Today</div>
+        <a class="chat-item active" href="#" aria-current="page"><span class="t">Photosynthesis for S3 biology</span><span class="m">11:52 · 2 messages</span></a>
+        <div class="sub">
+          <a class="chat-item" href="#"><span class="t">Make a 5-question quiz</span><span class="m">11:53 · 1 message</span></a>
+        </div>
+      </div>
+      <div class="side-sec">
+        <div class="lbl" style="padding: 4px 12px 6px">This week</div>
+        <a class="chat-item" href="#"><span class="t">Fractions practice worksheet</span><span class="m">Sun · 22 messages</span></a>
+        <a class="chat-item" href="#"><span class="t">Tidy the Downloads folder</span><span class="m">Sat · 9 messages</span></a>
+        <a class="chat-item" href="#"><span class="t">Rivers of Rwanda research</span><span class="m">Fri · 31 messages</span></a>
+        <div class="sub">
+          <a class="chat-item" href="#"><span class="t">Where the Nyabarongo starts</span><span class="m">Fri · 8 messages</span></a>
+        </div>
+        <a class="chat-item" href="#"><span class="t">Science fair reminders</span><span class="m">Thu · 3 messages</span></a>
+      </div>
+    </nav>
+    <button class="btn btn-ghost" style="width: 100%; justify-content: flex-start"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"></path></svg>Presenter mode<span class="kbd" style="margin-left: auto">F5</span></button>
+  </aside>
+
+  <main class="main">
+    <div class="scroll" style="justify-content: flex-end">
+      <div class="thread">
+        <div class="msg-user">Go to Wikipedia and explain photosynthesis in three sentences. Then save it to my Biology notes.</div>
+        <div class="msg-ai">
+          <div class="who">
+            <div class="gem standby" style="width: 22px; height: 26px"><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div>
+            <span class="name">GHOST-PRIME</span><span class="time">11:52</span>
+          </div>
+          <button class="group-head" aria-expanded="false" style="width: 100%; text-align: left; color: #FFF1F1">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="color: #C9A3A6"><path d="m9 18 6-6-6-6"></path></svg>
+            <span style="font-size: 15.5px; font-weight: 600">4 steps</span>
+            <span class="mono muted" style="font-size: 13px">browser_navigate · browser_read · browser_screenshot · file_write</span>
+            <span style="flex: 1"></span>
+            <span class="tc-time">3.1s</span>
+            <span class="pill p-mint"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>All done</span>
+          </button>
+          <div class="prose">
+            <h3>Photosynthesis in three sentences</h3>
+            <ol>
+              <li>Photosynthesis is how plants, algae and some bacteria use light energy to turn water and carbon dioxide into glucose, a sugar they use as food.</li>
+              <li>It happens mostly inside the chloroplasts of leaf cells, where a green pigment called chlorophyll absorbs the light.</li>
+              <li>Oxygen is given off as a by-product, which is where most of the oxygen we breathe comes from.</li>
+            </ol>
+            <table class="tbl">
+              <thead><tr><th>Goes in</th><th>Comes out</th></tr></thead>
+              <tbody>
+                <tr><td>Light energy, from the Sun</td><td>Glucose, stored as food</td></tr>
+                <tr><td>Water, taken up by the roots</td><td>Oxygen, released into the air</td></tr>
+                <tr><td>Carbon dioxide, from the air</td><td class="muted">—</td></tr>
+              </tbody>
+            </table>
+            <div class="codeblk">
+              <div class="bar"><span class="lbl">Word equation</span><button class="btn btn-ghost btn-sm" aria-label="Copy equation"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>Copy</button></div>
+              <pre>carbon dioxide + water  —light→  glucose + oxygen
+6CO₂ + 6H₂O  →  C₆H₁₂O₆ + 6O₂</pre>
+            </div>
+            <p style="display: flex; align-items: center; gap: 10px; font-size: 16.5px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="color: #2EE6A6"><path d="M20 6 9 17l-5-5"></path></svg>Saved to <a href="#">Documents/Biology/photosynthesis.md</a></p>
+          </div>
+          <div class="ai-actions">
+            <button class="btn btn-ghost btn-sm"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path></svg>Read aloud</button>
+            <button class="btn btn-ghost btn-sm"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>Copy</button>
+            <button class="btn btn-ghost btn-sm"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"></path></svg>Try again</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="composer">
+        <div class="cbox">
+          <button class="mic" aria-label="Start talking"><svg class="ic ic-lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"></path></svg></button>
+          <label class="vh" for="ask-done">Message Ghost-Prime</label>
+          <textarea id="ask-done" class="field" rows="1" placeholder="Ask a follow-up…"></textarea>
+          <button class="btn btn-primary" style="height: 52px; border-radius: 14px" disabled>Send<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+        </div>
+        <div class="hint"><span><span class="kbd">Enter</span>send</span><span><span class="kbd">Shift+Enter</span>newline</span><span><span class="kbd">/</span>commands</span><span><span class="kbd">Shift+Tab</span>mode</span></div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="act" aria-label="Activity">
+    <div class="panel-h"><span class="lbl" style="color: #FFF1F1">Mission control</span><button class="icon-btn" aria-label="Hide Activity panel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
+    <div class="panel" style="flex-direction: row; align-items: center; gap: 16px">
+      <div class="gem standby" style="width: 50px; height: 60px"><div class="halo"></div><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div>
+      <div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-start">
+        <span class="pill p-mist"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"></circle></svg>Standby</span>
+        <span class="muted" style="font-size: 14.5px">Last task finished at 11:52</span>
+      </div>
+    </div>
+    <section class="panel">
+      <div class="panel-h"><span class="lbl">Browser</span><span class="tag tag-ro">Idle</span></div>
+      <div style="display: flex; align-items: center; gap: 10px; font-size: 15px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="color: #C9A3A6"><circle cx="12" cy="12" r="10"></circle><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg><span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Photosynthesis — Wikipedia</span></div>
+    </section>
+    <section class="panel">
+      <div class="panel-h"><span class="lbl">Now running</span></div>
+      <p class="muted" style="font-size: 15px">Nothing right now.</p>
+    </section>
+    <section class="panel">
+      <div class="panel-h"><span class="lbl">Queue · 1</span></div>
+      <div class="q-row"><span class="qn">1</span><span class="qt">Make a 5-question quiz on it</span><button class="icon-btn" aria-label="Remove “Make a 5-question quiz on it” from queue"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
+    </section>
+    <section class="panel" style="flex: 1; min-height: 0">
+      <div class="panel-h"><span class="lbl">Tool feed</span></div>
+      <div class="feed">
+        <div class="feed-row"><span class="ts">11:52:04</span><span class="tn">browser_navigate</span><span class="st st-done"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>DONE</span></div>
+        <div class="feed-row"><span class="ts">11:52:05</span><span class="tn">browser_read</span><span class="st st-done"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>DONE</span></div>
+        <div class="feed-row"><span class="ts">11:52:06</span><span class="tn">browser_screenshot</span><span class="st st-done"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>DONE</span></div>
+        <div class="feed-row"><span class="ts">11:52:08</span><span class="tn">file_write</span><span class="st st-done"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>DONE</span></div>
+        <div class="feed-row"><span class="ts">11:52:08</span><span class="tn" style="font-family: Inter, system-ui, sans-serif; font-weight: 600">Task finished</span><span class="st st-done"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m8 12 3 3 5-6"></path></svg>3.1s</span></div>
+      </div>
+    </section>
+  </aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"reducedMotion":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor() {
+    super(...arguments);
+    this.root = null;
+    this.raf = 0;
+    this.setRoot = (el) => {
+      if (el === this.root) return;
+      this.stop();
+      this.root = el;
+      if (el) this.start();
+    };
+  }
+  componentDidUpdate(prev) {
+    if (prev.reducedMotion !== this.props.reducedMotion) { this.stop(); this.start(); }
+  }
+  componentWillUnmount() { this.stop(); }
+  stop() {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+  start() {
+    const root = this.root;
+    if (!root || !root.querySelectorAll) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const reduce = !!this.props.reducedMotion || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    // Glass crystal: octagonal table, girdle, pointed pavilion (centred on the origin)
+    const NS = 8, gv = [], gf = [];
+    for (let i = 0; i < NS; i++) { const a = i / NS * Math.PI * 2; gv.push([Math.cos(a) * 0.46, 0.71, Math.sin(a) * 0.46]); }
+    for (let i = 0; i < NS; i++) { const a = (i + 0.5) / NS * Math.PI * 2; gv.push([Math.cos(a) * 0.84, 0.41, Math.sin(a) * 0.84]); }
+    gv.push([0, -0.71, 0]);
+    gv.push([0, 0.71, 0]);
+    const CUL = NS * 2, TAB = NS * 2 + 1;
+    for (let i = 0; i < NS; i++) {
+      const j = (i + 1) % NS, h = (i - 1 + NS) % NS;
+      gf.push({ v: [TAB, i, j], c: [255, 215, 210] });
+      gf.push({ v: [i, j, NS + i], c: i % 2 ? [255, 59, 78] : [200, 20, 50] });
+      gf.push({ v: [NS + h, i, NS + i], c: i % 3 === 0 ? [255, 138, 61] : [255, 90, 95] });
+      gf.push({ v: [NS + i, NS + j, CUL], c: i % 2 ? [150, 14, 36] : (i % 4 === 0 ? [255, 77, 109] : [224, 40, 60]) });
+    }
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    gf.forEach((f) => {
+      const A = gv[f.v[0]], B = gv[f.v[1]], C = gv[f.v[2]];
+      const n = cross(sub(B, A), sub(C, A));
+      const m = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3];
+      if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0) f.v = [f.v[0], f.v[2], f.v[1]];
+    });
+    const L = [-0.45, 0.6, 0.66];
+    const pal = [[255, 59, 78], [200, 20, 50], [255, 138, 61], [255, 222, 218]];
+
+    const items = [];
+    root.querySelectorAll('canvas.g3').forEach((cv, idx) => {
+      const ctx = cv.getContext ? cv.getContext('2d') : null;
+      if (!ctx) return;
+      const w = cv.clientWidth || +cv.getAttribute('width') || 40;
+      const h = cv.clientHeight || +cv.getAttribute('height') || 48;
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+      const mode = cv.getAttribute('data-mode') || 'crystal';
+      const g = cv.closest ? cv.closest('.gem') : null;
+      const cls = g ? String(g.className) : '';
+      const speed = /thinking/.test(cls) ? 2.6 : /acting/.test(cls) ? 1.7 : /speaking|listening/.test(cls) ? 1.3 : 1;
+      const n = mode === 'crystal' ? 0 : +(cv.getAttribute('data-n') || 1500);
+      let seed = 20261026 + idx * 7919;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const u = rnd() * 2 - 1, th = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+        const r = 1 + (rnd() - 0.5) * 0.08;
+        const band = (u + Math.cos(th) * s * 0.5 + 1.5) / 3;
+        const c = rnd() < 0.3 ? 3 : (band < 0.42 ? 0 : (band < 0.68 ? 1 : 2));
+        pts.push([s * Math.cos(th) * r, u * r, s * Math.sin(th) * r, c, rnd()]);
+      }
+      items.push({ ctx: ctx, W: cv.width, H: cv.height, mode: mode, speed: speed, pts: pts, alpha: +(cv.getAttribute('data-alpha') || 0.9), small: Math.min(w, h) < 56, phase: idx * 977 });
+    });
+    if (!items.length) return;
+
+    const tilt = 0.38, ct = Math.cos(tilt), st = Math.sin(tilt);
+    const drawPts = (it, front, t, R, cx, cy) => {
+      const ctx = it.ctx;
+      const a = t * 0.00022, ca = Math.cos(a), sa = Math.sin(a);
+      const breathe = 1 + Math.sin(t * 0.0012) * 0.015;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < it.pts.length; i++) {
+        const p = it.pts[i];
+        const x1 = p[0] * ca + p[2] * sa, z1 = -p[0] * sa + p[2] * ca;
+        const y1 = p[1] * ct - z1 * st, z2 = p[1] * st + z1 * ct;
+        if ((z2 >= 0) !== front) continue;
+        const k = 3 / (3 - z2), d = (z2 + 1) / 2;
+        const al = it.alpha * (0.15 + 0.85 * d * d);
+        const sz = (0.6 + p[4] * 1.2) * k * dpr;
+        const c = pal[p[3]];
+        ctx.fillStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + al.toFixed(3) + ')';
+        ctx.fillRect(cx + x1 * R * k * breathe - sz / 2, cy - y1 * R * k * breathe - sz / 2, sz, sz);
+      }
+    };
+    const drawGem = (it, t, U, cx, cy) => {
+      const ctx = it.ctx;
+      const b = t * 0.0005 * it.speed, cb = Math.cos(b), sb = Math.sin(b);
+      const gt = 0.3, cg = Math.cos(gt), sg = Math.sin(gt);
+      const bob = Math.sin(t * 0.0011) * 0.04;
+      const rv = gv.map((v) => {
+        const x = v[0], y = v[1] + bob, z = v[2];
+        const x1 = x * cb + z * sb, z1 = -x * sb + z * cb;
+        return [x1, y * cg - z1 * sg, y * sg + z1 * cg];
+      });
+      const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, U * 1.5);
+      halo.addColorStop(0, 'rgba(255,59,78,0.24)');
+      halo.addColorStop(0.5, 'rgba(200,20,50,0.10)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = halo;
+      ctx.fillRect(cx - U * 1.5, cy - U * 1.5, U * 3, U * 3);
+      const vis = [];
+      gf.forEach((f) => {
+        const A = rv[f.v[0]], B = rv[f.v[1]], C = rv[f.v[2]];
+        const n = cross(sub(B, A), sub(C, A));
+        const len = Math.hypot(n[0], n[1], n[2]) || 1;
+        const lit = Math.max(0, (n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) / len);
+        vis.push({ f: f, z: (A[2] + B[2] + C[2]) / 3, lit: lit, back: n[2] <= 0, P: [A, B, C] });
+      });
+      vis.sort((p, q) => p.z - q.z);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = (it.small ? 0.8 : 1) * dpr;
+      vis.forEach((o) => {
+        const sh = 0.38 + 0.75 * o.lit, c = o.f.c;
+        ctx.beginPath();
+        o.P.forEach((p, i) => {
+          const k = 4 / (4 - p[2]);
+          const X = cx + p[0] * U * k, Y = cy - p[1] * U * k;
+          if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+        });
+        ctx.closePath();
+        const fa = it.small ? (o.back ? 0.16 : 0.4 + 0.35 * o.lit) : (o.back ? 0.05 : 0.1 + 0.16 * o.lit);
+        ctx.fillStyle = 'rgba(' + Math.min(255, Math.round(c[0] * sh)) + ',' + Math.min(255, Math.round(c[1] * sh)) + ',' + Math.min(255, Math.round(c[2] * sh)) + ',' + fa.toFixed(3) + ')';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,236,234,' + (o.back ? (it.small ? 0.3 : 0.2) : 0.55 + 0.45 * o.lit).toFixed(2) + ')';
+        ctx.stroke();
+      });
+    };
+    const paint = (it, t0) => {
+      const t = t0 + it.phase, ctx = it.ctx, W = it.W, H = it.H, cx = W / 2, cy = H / 2;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.clearRect(0, 0, W, H);
+      if (it.mode === 'crystal') { drawGem(it, t, Math.min(W / 2.1, H / 1.8), cx, cy); return; }
+      const R = Math.min(W, H) * (it.mode === 'sphere' ? 0.37 : 0.31);
+      drawPts(it, false, t, R, cx, cy);
+      if (it.mode === 'orb') drawGem(it, t, R * 0.52, cx, cy);
+      drawPts(it, true, t, R, cx, cy);
+    };
+    const frame = (t) => { for (let i = 0; i < items.length; i++) paint(items[i], t); };
+    if (reduce) { frame(4000); return; }
+    const loop = (t) => { frame(t); this.raf = requestAnimationFrame(loop); };
+    this.raf = requestAnimationFrame(loop);
+  }
+  renderVals() {
+    return { motion: this.props.reducedMotion ? 'rm' : '', setRoot: this.setRoot };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Motion board, logo idle: blinks every 6.4 s (eyes to 12% for ~160 ms). Started only when the
+     phone's animations are on. The 6% float is a view animation in code. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/ic_ghost">
+    <target android:name="eyes">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="6400" android:repeatCount="infinite" android:propertyName="scaleY">
+                <propertyValuesHolder android:propertyName="scaleY">
+                    <keyframe android:fraction="0" android:value="1" />
+                    <keyframe android:fraction="0.9" android:value="1" />
+                    <keyframe android:fraction="0.925" android:value="0.12" />
+                    <keyframe android:fraction="0.95" android:value="1" />
+                    <keyframe android:fraction="1" android:value="1" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+</animated-vector>

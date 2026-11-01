@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>JSON Formatter</title>
+<style>/*BASE*/
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } @media (max-width: 800px) { .panes { grid-template-columns: 1fr; } }
+  textarea { min-height: 460px; } .status { font-size: 13px; padding: 8px 12px; border-radius: 10px; margin-top: 10px; }
+  .status.ok { background: rgba(76,195,138,.14); color: #9be3c0; } .status.err { background: rgba(255,107,107,.14); color: #ffb0b0; }
+  .k { color: #ff9fb1; } .s { color: #a7e3b8; } .n { color: #f8d39b; } .b { color: #9fc4ff; } .z { color: var(--faint); }
+  pre#view { margin: 0; min-height: 460px; max-height: 70vh; overflow: auto; padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px var(--line); font: 13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; white-space: pre; }
+</style></head><body><div class="wrap">
+<header class="top"><h1>JSON Formatter<span>.</span></h1><p>Paste JSON to validate, pretty-print, minify or sort keys. Errors point to the line and column. Nothing leaves this tab.</p></header>
+<div class="card"><div class="row"><button class="main" id="fmt">Format</button><button id="min">Minify</button><button id="sort">Sort keys</button><select id="ind"><option value="2">2 spaces</option><option value="4">4 spaces</option><option value="t">Tabs</option></select><span class="right"></span><button id="copy">Copy result</button><button id="clear" class="ghost">Clear</button></div>
+  <div class="panes" style="margin-top:12px"><div><textarea id="in" spellcheck="false" placeholder='{"paste": "your JSON here"}'></textarea></div><div><pre id="view"></pre></div></div>
+  <div class="status" id="status"></div></div>
+</div>
+<script>/*HELPERS*/
+  const input = $("#in");
+  input.value = store.get("last", '{"name":"Ghost-Prime","tags":["json","formatter"],"version":1.2,"nested":{"ok":true,"none":null}}');
+  let out = "";
+  const indent = () => ($("#ind").value === "t" ? "\t" : +$("#ind").value);
+  function where(text, msg) {
+    let pos = null; const m = msg.match(/position (\d+)/i); if (m) pos = +m[1];
+    const lc = msg.match(/line (\d+) column (\d+)/i); if (lc) return " (line " + lc[1] + ", column " + lc[2] + ")";
+    if (pos == null) return "";
+    const before = text.slice(0, pos).split("\n"); return " (line " + before.length + ", column " + (before[before.length - 1].length + 1) + ")";
+  }
+  function highlight(json) {
+    return esc(json).replace(/(&quot;(?:\\.|[^\\&]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false)\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g, (m, str, colon, bool) => {
+      if (str) return colon ? `<span class="k">${str}</span>${colon}` : `<span class="s">${str}</span>`;
+      if (bool) return `<span class="b">${m}</span>`; if (m === "null") return `<span class="z">${m}</span>`; return `<span class="n">${m}</span>`;
+    });
+  }
+  const sortDeep = (v) => (Array.isArray(v) ? v.map(sortDeep) : v && typeof v === "object" ? Object.keys(v).sort().reduce((o, k) => (o[k] = sortDeep(v[k]), o), {}) : v);
+  function stats(v) { let keys = 0, depth = 0; (function walk(x, d) { depth = Math.max(depth, d); if (x && typeof x === "object") { if (!Array.isArray(x)) keys += Object.keys(x).length; Object.values(x).forEach((y) => walk(y, d + 1)); } })(v, 0); return { keys, depth }; }
+  function run(mode) {
+    const text = input.value; store.set("last", text.length < 200000 ? text : "");
+    if (!text.trim()) { $("#view").innerHTML = ""; $("#status").className = "status"; $("#status").textContent = ""; return; }
+    try {
+      let v = JSON.parse(text); if (mode === "sort") v = sortDeep(v);
+      out = mode === "min" ? JSON.stringify(v) : JSON.stringify(v, null, indent());
+      $("#view").innerHTML = highlight(out);
+      const s = stats(v); $("#status").className = "status ok"; $("#status").textContent = `Valid JSON · ${Array.isArray(v) ? "array of " + v.length : typeof v} · ${s.keys} keys · depth ${s.depth} · ${out.length.toLocaleString()} chars`;
+    } catch (e) { $("#status").className = "status err"; $("#status").textContent = "Invalid JSON: " + e.message + where(text, e.message); }
+  }
+  $("#fmt").onclick = () => run("fmt"); $("#min").onclick = () => run("min"); $("#sort").onclick = () => run("sort"); $("#ind").onchange = () => run("fmt");
+  $("#copy").onclick = () => out && copyText(out); $("#clear").onclick = () => { input.value = ""; out = ""; run(); input.focus(); };
+  let deb = null; input.oninput = () => { clearTimeout(deb); deb = setTimeout(() => run("fmt"), 300); };
+  run("fmt");
+</script></body></html>

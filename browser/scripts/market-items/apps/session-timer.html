@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gaming Session Timer</title>
+<style>/*BASE*/
+  .clock { font: 700 72px/1 ui-monospace, "Cascadia Code", Consolas, monospace; text-align: center; margin: 8px 0; }
+  .banner { display: none; text-align: center; padding: 14px; border-radius: 14px; background: rgba(255,77,106,.18); box-shadow: inset 0 0 0 1px rgba(255,77,106,.5); font-size: 16px; margin-bottom: 14px; }
+  .banner.show { display: block; animation: pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { background: rgba(255,77,106,.32); } }
+  .bars { display: flex; align-items: flex-end; gap: 8px; height: 120px; } .bars div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 4px; }
+  .bars i { width: 100%; border-radius: 6px 6px 3px 3px; background: rgba(255,77,106,.6); min-height: 2px; } .bars i.over { background: var(--warn); } .bars span { font-size: 11px; color: var(--faint); }
+  .meter { height: 10px; border-radius: 99px; background: var(--glass-2); overflow: hidden; } .meter i { display: block; height: 100%; background: var(--accent); }
+</style></head><body><div class="wrap">
+<header class="top"><h1>Gaming Session Timer<span>.</span></h1><p>Track how long you play, get a break reminder every so often (stretch, water, look away from the screen), and see your daily total against a limit you choose.</p></header>
+<div class="banner" id="banner"></div>
+<div class="grid g2">
+  <div class="card"><div class="muted small" style="text-align:center" id="state">Not playing</div><div class="clock" id="clock">00:00:00</div>
+    <div class="row" style="justify-content:center"><button class="main" id="go">Start session</button><button id="brk">Take a break</button><button class="ghost" id="end">End session</button></div>
+    <div class="row" style="justify-content:center;margin-top:14px"><label class="f">Game<input id="game" placeholder="What are you playing?" style="width:180px"></label><label class="f">Break every (min)<input id="every" type="number" min="10" max="240" style="width:90px"></label><label class="f">Daily limit (min)<input id="limit" type="number" min="0" max="1440" style="width:90px"></label><label class="f">20-20-20 eye rest<select id="eyes"><option value="0">Off</option><option value="1">On</option></select></label></div></div>
+  <div class="card"><h2>Today</h2><div class="row"><b class="big" id="todayMin">0</b><span class="muted">min played</span><span class="right muted small" id="limitTxt"></span></div><div class="meter" style="margin:10px 0 16px"><i id="meter"></i></div>
+    <h3>Last 7 days</h3><div class="bars" id="bars"></div><h3>Recent sessions</h3><div id="recent" class="small"></div></div>
+</div></div>
+<script>/*HELPERS*/
+  const cfg = store.get("cfg", { every: 60, limit: 120, eyes: 0, game: "" });
+  let log = store.get("log", []); // [{ day, game, min, at }]
+  let run = store.get("run", null); // { start, game, lastBreak, lastEyes, paused }
+  ["every", "limit", "eyes", "game"].forEach((k) => { $("#" + k).value = cfg[k]; $("#" + k).onchange = () => { cfg[k] = k === "game" ? $("#" + k).value.trim() : +$("#" + k).value; store.set("cfg", cfg); render(); }; });
+  const fmt = (ms) => { const s = Math.floor(ms / 1000); return pad(Math.floor(s / 3600)) + ":" + pad(Math.floor((s % 3600) / 60)) + ":" + pad(s % 60); };
+  const minsOn = (day) => log.filter((e) => e.day === day).reduce((a, e) => a + e.min, 0) + (run && !run.paused && day === today() ? Math.floor((Date.now() - run.start) / 60000) : 0);
+  function banner(msg) { const b = $("#banner"); if (msg) { b.innerHTML = msg + ' <button class="sm" id="ok" style="margin-left:10px">OK</button>'; b.classList.add("show"); $("#ok").onclick = () => banner(""); document.title = "⏰ Break time · Session Timer"; } else { b.classList.remove("show"); document.title = "Gaming Session Timer"; } }
+  function stop(reason) {
+    if (!run) return; const min = Math.round((Date.now() - run.start) / 60000);
+    if (!run.paused && min > 0) log.push({ day: today(), game: run.game || "Gaming", min, at: Date.now() });
+    log = log.slice(-500); store.set("log", log); run = null; store.set("run", run); render(); if (reason) toast(reason);
+  }
+  function tick() {
+    if (run && !run.paused) {
+      const now = Date.now();
+      if (now - run.lastBreak >= cfg.every * 60000) { run.lastBreak = now; store.set("run", run); banner("🧃 You've played " + cfg.every + " minutes. Take 5: stand up, stretch, drink some water."); }
+      else if (cfg.eyes && now - run.lastEyes >= 20 * 60000) { run.lastEyes = now; store.set("run", run); banner("👀 20-20-20: look at something about 6 metres (20 feet) away for 20 seconds."); }
+      if (cfg.limit && minsOn(today()) >= cfg.limit && !run.warned) { run.warned = true; store.set("run", run); banner("⏳ You've reached today's limit of " + cfg.limit + " minutes. Good moment to save and stop."); }
+    }
+    render();
+  }
+  function render() {
+    $("#clock").textContent = run ? (run.paused ? "Break" : fmt(Date.now() - run.start)) : "00:00:00";
+    $("#state").textContent = run ? (run.paused ? "On a break" : "Playing" + (run.game ? " · " + run.game : "")) : "Not playing";
+    $("#go").textContent = run ? (run.paused ? "Back to the game" : "Playing…") : "Start session"; $("#go").disabled = !!run && !run.paused; $("#brk").disabled = !run || run.paused; $("#end").disabled = !run;
+    const t = minsOn(today()); $("#todayMin").textContent = t; $("#limitTxt").textContent = cfg.limit ? "limit " + cfg.limit + " min" : "no limit";
+    $("#meter").style.width = cfg.limit ? Math.min(100, (t / cfg.limit) * 100) + "%" : "0"; $("#meter").style.background = cfg.limit && t >= cfg.limit ? "var(--warn)" : "";
+    const days = Array.from({ length: 7 }, (_, i) => addDays(today(), i - 6)), vals = days.map(minsOn), max = Math.max(cfg.limit || 0, ...vals, 1);
+    $("#bars").innerHTML = days.map((d, i) => `<div title="${d}: ${vals[i]} min"><i class="${cfg.limit && vals[i] > cfg.limit ? "over" : ""}" style="height:${(vals[i] / max) * 100}%"></i><span>${new Date(d + "T12:00").toLocaleDateString(undefined, { weekday: "short" })}</span></div>`).join("");
+    $("#recent").innerHTML = log.slice(-5).reverse().map((e) => `<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line)"><span class="grow">${esc(e.game)}</span><span class="muted">${e.day}</span><span class="num" style="width:60px;text-align:right">${e.min} min</span></div>`).join("") || `<div class="faint">No sessions yet.</div>`;
+  }
+  $("#go").onclick = () => { banner(""); if (run && run.paused) { const now = Date.now(); run = { ...run, start: now, lastBreak: now, lastEyes: now, paused: false }; } else { const now = Date.now(); run = { start: now, lastBreak: now, lastEyes: now, game: cfg.game, paused: false }; } store.set("run", run); render(); };
+  $("#brk").onclick = () => { if (!run) return; const game = run.game; stop(""); run = { start: Date.now(), game, paused: true }; store.set("run", run); banner(""); render(); toast("Break started. Enjoy it."); };
+  $("#end").onclick = () => { banner(""); stop("Session saved. GG!"); };
+  setInterval(tick, 1000); render();
+</script></body></html>

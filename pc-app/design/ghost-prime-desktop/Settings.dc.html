@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime — settings and terminal</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./ghost.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#0A0405}
+a{color:#FF3B4E}a:hover{color:#FF8A93}
+</style>
+</helmet>
+<div ref="{{setRoot}}" class="gp win hud {{motion}}" style="width: 1440px; height: 900px">
+
+<header class="topbar">
+  <button class="icon-btn" aria-label="Collapse sidebar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M9 3v18"></path></svg></button>
+  <div style="display: flex; align-items: center; gap: 12px; margin-left: 4px">
+    <div class="gem standby" style="width: 24px; height: 29px"><canvas class="g3" aria-hidden="true" style="width: 100%; height: 100%; display: block; position: relative; z-index: 1"></canvas></div>
+    <span class="wordmark">GHOST-PRIME</span>
+  </div>
+  <span class="online" style="margin-left: 8px"><span class="dot"></span>ONLINE</span>
+  <div style="flex: 1"></div>
+  <button class="mode mode-full" aria-label="Mode: Full auto, no confirmations. Press Shift+Tab to change mode"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 2.4"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4M12 17h.01"></path></svg>FULL AUTO<small style="font-weight: 600">no confirmations</small><svg class="ic ic-sm chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+  <div class="sep"></div>
+  <button class="icon-btn on" aria-label="Voice replies on" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"></path></svg></button>
+  <button class="icon-btn on" aria-label="Terminal shown" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 6-6-6-6M12 19h8"></path></svg></button>
+  <button class="icon-btn" aria-label="Show Activity panel" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M15 3v18"></path></svg></button>
+  <button class="icon-btn on" aria-label="Settings, open" aria-expanded="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path></svg></button>
+  <div class="sep"></div>
+  <button class="icon-btn" aria-label="Minimise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+  <button class="icon-btn" aria-label="Maximise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1.5"></rect></svg></button>
+  <button class="icon-btn win-close" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</header>
+
+<div class="cols">
+  <aside class="side" aria-label="Chats">
+    <button class="btn btn-outline" style="width: 100%; justify-content: flex-start"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New chat<span class="kbd" style="margin-left: auto">Ctrl N</span></button>
+    <nav class="side-sec" style="flex: 1; min-height: 0; gap: 14px; overflow: hidden">
+      <div class="side-sec">
+        <div class="lbl" style="padding: 4px 12px 6px">Today</div>
+        <a class="chat-item active" href="#" aria-current="page"><span class="t">Check my Python setup</span><span class="m">12:20 · 4 messages</span></a>
+        <a class="chat-item" href="#"><span class="t">Photosynthesis for S3 biology</span><span class="m">11:52 · 14 messages</span></a>
+      </div>
+      <div class="side-sec">
+        <div class="lbl" style="padding: 4px 12px 6px">This week</div>
+        <a class="chat-item" href="#"><span class="t">Fractions practice worksheet</span><span class="m">Sun · 22 messages</span></a>
+        <a class="chat-item" href="#"><span class="t">Tidy the Downloads folder</span><span class="m">Sat · 9 messages</span></a>
+      </div>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="scroll" style="justify-content: flex-end">
+      <div class="thread">
+        <div class="msg-user">Which version of Python is on this laptop, and what's in my Biology folder?</div>
+        <div class="msg-ai">
+          <div class="steps">
+            <div class="tc"><div class="tc-head"><span class="tc-glyph"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 6-6-6-6M12 19h8"></path></svg></span><span class="tc-main"><span class="tc-name">shell_run</span><span class="tc-arg">python --version</span></span><span class="tc-time">0.2s</span><span class="pill p-mint"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Done</span></div></div>
+          </div>
+          <p class="prose">You have <strong>Python 3.12</strong>. Your Biology folder has two notes; the terminal below shows the full list.</p>
+        </div>
+      </div>
+    </div>
+    <div class="composer-wrap" style="padding-bottom: 14px">
+      <div class="composer">
+        <div class="cbox">
+          <button class="mic" aria-label="Start talking"><svg class="ic ic-lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"></path></svg></button>
+          <label class="vh" for="ask-set">Message Ghost-Prime</label>
+          <textarea id="ask-set" class="field" rows="1" placeholder="Ask a follow-up…"></textarea>
+          <button class="btn btn-primary" style="height: 52px; border-radius: 14px" disabled>Send</button>
+        </div>
+      </div>
+    </div>
+
+    <section aria-label="Terminal" style="height: 300px; flex-shrink: 0; border-top: 1px solid #4A1E24; background: #070203; display: flex; flex-direction: column; box-shadow: 0 -20px 50px rgba(0,0,0,.5)">
+      <div style="height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 16px; border-bottom: 1px solid #3A1418; background: #160809">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="color: #FF3B4E"><path d="m4 17 6-6-6-6M12 19h8"></path></svg>
+        <span class="lbl" style="color: #FFF1F1">Terminal</span>
+        <span class="tag tag-ro">PowerShell</span>
+        <span class="tag tag-ro" style="color: #FF3B4E; border-color: rgba(255,59,78,.4)">Ghost-Prime is typing here</span>
+        <div style="flex: 1"></div>
+        <button class="btn btn-ghost btn-sm">Clear</button>
+        <button class="icon-btn" aria-label="Minimise terminal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+        <button class="icon-btn" aria-label="Close terminal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+      </div>
+      <pre style="margin: 0; padding: 14px 20px; flex: 1; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 15px; line-height: 1.65; color: #FFF1F1; white-space: pre"><span style="color: #0A0405; background: #FF3B4E; font-weight: 700; padding: 0 5px; border-radius: 3px">GHOST</span> <span style="color: #C9A3A6">PS C:\Users\student&gt;</span> python --version
+Python 3.12.4
+<span style="color: #0A0405; background: #FF3B4E; font-weight: 700; padding: 0 5px; border-radius: 3px">GHOST</span> <span style="color: #C9A3A6">PS C:\Users\student&gt;</span> dir Documents\Biology
+
+<span style="color: #C9A3A6">Mode     LastWriteTime        Length  Name</span>
+-a---    26/10/2026  11:52       612  photosynthesis.md
+-a---    21/10/2026  09:10      2048  cells-and-tissues.md
+
+<span style="color: #C9A3A6">PS C:\Users\student&gt;</span> <span style="display: inline-block; width: 10px; height: 18px; background: #FFF1F1; vertical-align: -3px"></span></pre>
+    </section>
+  </main>
+</div>
+
+<div class="pop" role="dialog" aria-labelledby="set-title" style="position: absolute; top: 74px; right: 140px; width: 460px; padding: 20px; display: flex; flex-direction: column; gap: 18px">
+  <div style="display: flex; align-items: center; justify-content: space-between">
+    <h2 id="set-title" class="display" style="margin: 0; font-size: 22px">Settings</h2>
+    <button class="icon-btn" aria-label="Close settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <label class="lbl" for="set-voice">Voice</label>
+    <div style="display: flex; gap: 10px">
+      <button id="set-voice" class="btn" style="flex: 1; justify-content: space-between"><span>Amani · calm, clear</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+      <button class="btn" aria-label="Play a voice sample"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"></path></svg></button>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <span class="lbl" id="set-tab">Browser tab</span>
+    <div role="group" aria-labelledby="set-tab" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: #0A0405; border: 1px solid #4A1E24">
+      <button class="btn btn-sm" aria-pressed="true" style="background: #220D10; border-color: #FF3B4E"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true" style="color: #FF3B4E"><path d="M20 6 9 17l-5-5"></path></svg>Reuse one tab</button>
+      <button class="btn btn-sm btn-ghost" aria-pressed="false">New tab each task</button>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <span class="lbl">Site access</span>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+      <span style="font-size: 14px; width: 54px; color: #2EE6A6; font-weight: 600; display: inline-flex; gap: 4px; align-items: center"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Allow</span>
+      <span class="tag tag-ro" style="height: 32px; font-size: 13px; text-transform: none; letter-spacing: 0; color: #FFF1F1">wikipedia.org</span>
+      <span class="tag tag-ro" style="height: 32px; font-size: 13px; text-transform: none; letter-spacing: 0; color: #FFF1F1">khanacademy.org</span>
+      <span class="tag tag-ro" style="height: 32px; font-size: 13px; text-transform: none; letter-spacing: 0; color: #FFF1F1">reb.gov.rw</span>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+      <span style="font-size: 14px; width: 54px; color: #FF5D7A; font-weight: 600; display: inline-flex; gap: 4px; align-items: center"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m5.6 5.6 12.8 12.8"></path></svg>Block</span>
+      <span class="tag tag-ro" style="height: 32px; font-size: 13px; text-transform: none; letter-spacing: 0; color: #FFF1F1">Betting sites</span>
+      <span class="tag tag-ro" style="height: 32px; font-size: 13px; text-transform: none; letter-spacing: 0; color: #FFF1F1">Adult content</span>
+    </div>
+    <div style="display: flex; gap: 8px">
+      <label class="vh" for="set-site">Add a site</label>
+      <input id="set-site" placeholder="Add a site, e.g. bbc.co.uk" style="flex: 1; height: 44px; border-radius: 10px; border: 1px solid #4A1E24; background: #0A0405; color: #FFF1F1; padding: 0 12px; font: 15px Inter, system-ui, sans-serif">
+      <button class="btn btn-sm">Allow</button>
+      <button class="btn btn-sm">Block</button>
+    </div>
+  </div>
+
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+    <div style="display: flex; flex-direction: column; gap: 4px"><span class="lbl">Talk hotkey</span><span style="display: flex; gap: 6px"><span class="kbd" style="font-size: 14px">Ctrl</span><span class="kbd" style="font-size: 14px">Space</span></span></div>
+    <button class="btn btn-sm">Change</button>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <span class="lbl" id="set-hue">Theme hue</span>
+    <div role="group" aria-labelledby="set-hue" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+      <button aria-pressed="true" style="height: 64px; border-radius: 12px; border: 2px solid #FFF1F1; background: #160809; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px"><span style="width: 22px; height: 22px; border-radius: 50%; background: #FF3B4E; display: grid; place-items: center; color: #0A0405"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 3"><path d="M20 6 9 17l-5-5"></path></svg></span>Red</button>
+      <button aria-pressed="false" style="height: 64px; border-radius: 12px; border: 1px solid #4A1E24; background: #160809; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; color: #C9A3A6"><span style="width: 22px; height: 22px; border-radius: 50%; background: #5AA9FF"></span>Sky</button>
+      <button aria-pressed="false" style="height: 64px; border-radius: 12px; border: 1px solid #4A1E24; background: #160809; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; color: #C9A3A6"><span style="width: 22px; height: 22px; border-radius: 50%; background: #3FE0C5"></span>Teal</button>
+      <button aria-pressed="false" style="height: 64px; border-radius: 12px; border: 1px solid #4A1E24; background: #160809; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; color: #C9A3A6"><span style="width: 22px; height: 22px; border-radius: 50%; background: #B9A6FF"></span>Lilac</button>
+    </div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"reducedMotion":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor() {
+    super(...arguments);
+    this.root = null;
+    this.raf = 0;
+    this.setRoot = (el) => {
+      if (el === this.root) return;
+      this.stop();
+      this.root = el;
+      if (el) this.start();
+    };
+  }
+  componentDidUpdate(prev) {
+    if (prev.reducedMotion !== this.props.reducedMotion) { this.stop(); this.start(); }
+  }
+  componentWillUnmount() { this.stop(); }
+  stop() {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+  start() {
+    const root = this.root;
+    if (!root || !root.querySelectorAll) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const reduce = !!this.props.reducedMotion || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    // Glass crystal: octagonal table, girdle, pointed pavilion (centred on the origin)
+    const NS = 8, gv = [], gf = [];
+    for (let i = 0; i < NS; i++) { const a = i / NS * Math.PI * 2; gv.push([Math.cos(a) * 0.46, 0.71, Math.sin(a) * 0.46]); }
+    for (let i = 0; i < NS; i++) { const a = (i + 0.5) / NS * Math.PI * 2; gv.push([Math.cos(a) * 0.84, 0.41, Math.sin(a) * 0.84]); }
+    gv.push([0, -0.71, 0]);
+    gv.push([0, 0.71, 0]);
+    const CUL = NS * 2, TAB = NS * 2 + 1;
+    for (let i = 0; i < NS; i++) {
+      const j = (i + 1) % NS, h = (i - 1 + NS) % NS;
+      gf.push({ v: [TAB, i, j], c: [255, 215, 210] });
+      gf.push({ v: [i, j, NS + i], c: i % 2 ? [255, 59, 78] : [200, 20, 50] });
+      gf.push({ v: [NS + h, i, NS + i], c: i % 3 === 0 ? [255, 138, 61] : [255, 90, 95] });
+      gf.push({ v: [NS + i, NS + j, CUL], c: i % 2 ? [150, 14, 36] : (i % 4 === 0 ? [255, 77, 109] : [224, 40, 60]) });
+    }
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    gf.forEach((f) => {
+      const A = gv[f.v[0]], B = gv[f.v[1]], C = gv[f.v[2]];
+      const n = cross(sub(B, A), sub(C, A));
+      const m = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3];
+      if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0) f.v = [f.v[0], f.v[2], f.v[1]];
+    });
+    const L = [-0.45, 0.6, 0.66];
+    const pal = [[255, 59, 78], [200, 20, 50], [255, 138, 61], [255, 222, 218]];
+
+    const items = [];
+    root.querySelectorAll('canvas.g3').forEach((cv, idx) => {
+      const ctx = cv.getContext ? cv.getContext('2d') : null;
+      if (!ctx) return;
+      const w = cv.clientWidth || +cv.getAttribute('width') || 40;
+      const h = cv.clientHeight || +cv.getAttribute('height') || 48;
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+      const mode = cv.getAttribute('data-mode') || 'crystal';
+      const g = cv.closest ? cv.closest('.gem') : null;
+      const cls = g ? String(g.className) : '';
+      const speed = /thinking/.test(cls) ? 2.6 : /acting/.test(cls) ? 1.7 : /speaking|listening/.test(cls) ? 1.3 : 1;
+      const n = mode === 'crystal' ? 0 : +(cv.getAttribute('data-n') || 1500);
+      let seed = 20261026 + idx * 7919;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const u = rnd() * 2 - 1, th = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+        const r = 1 + (rnd() - 0.5) * 0.08;
+        const band = (u + Math.cos(th) * s * 0.5 + 1.5) / 3;
+        const c = rnd() < 0.3 ? 3 : (band < 0.42 ? 0 : (band < 0.68 ? 1 : 2));
+        pts.push([s * Math.cos(th) * r, u * r, s * Math.sin(th) * r, c, rnd()]);
+      }
+      items.push({ ctx: ctx, W: cv.width, H: cv.height, mode: mode, speed: speed, pts: pts, alpha: +(cv.getAttribute('data-alpha') || 0.9), small: Math.min(w, h) < 56, phase: idx * 977 });
+    });
+    if (!items.length) return;
+
+    const tilt = 0.38, ct = Math.cos(tilt), st = Math.sin(tilt);
+    const drawPts = (it, front, t, R, cx, cy) => {
+      const ctx = it.ctx;
+      const a = t * 0.00022, ca = Math.cos(a), sa = Math.sin(a);
+      const breathe = 1 + Math.sin(t * 0.0012) * 0.015;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < it.pts.length; i++) {
+        const p = it.pts[i];
+        const x1 = p[0] * ca + p[2] * sa, z1 = -p[0] * sa + p[2] * ca;
+        const y1 = p[1] * ct - z1 * st, z2 = p[1] * st + z1 * ct;
+        if ((z2 >= 0) !== front) continue;
+        const k = 3 / (3 - z2), d = (z2 + 1) / 2;
+        const al = it.alpha * (0.15 + 0.85 * d * d);
+        const sz = (0.6 + p[4] * 1.2) * k * dpr;
+        const c = pal[p[3]];
+        ctx.fillStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + al.toFixed(3) + ')';
+        ctx.fillRect(cx + x1 * R * k * breathe - sz / 2, cy - y1 * R * k * breathe - sz / 2, sz, sz);
+      }
+    };
+    const drawGem = (it, t, U, cx, cy) => {
+      const ctx = it.ctx;
+      const b = t * 0.0005 * it.speed, cb = Math.cos(b), sb = Math.sin(b);
+      const gt = 0.3, cg = Math.cos(gt), sg = Math.sin(gt);
+      const bob = Math.sin(t * 0.0011) * 0.04;
+      const rv = gv.map((v) => {
+        const x = v[0], y = v[1] + bob, z = v[2];
+        const x1 = x * cb + z * sb, z1 = -x * sb + z * cb;
+        return [x1, y * cg - z1 * sg, y * sg + z1 * cg];
+      });
+      const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, U * 1.5);
+      halo.addColorStop(0, 'rgba(255,59,78,0.24)');
+      halo.addColorStop(0.5, 'rgba(200,20,50,0.10)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = halo;
+      ctx.fillRect(cx - U * 1.5, cy - U * 1.5, U * 3, U * 3);
+      const vis = [];
+      gf.forEach((f) => {
+        const A = rv[f.v[0]], B = rv[f.v[1]], C = rv[f.v[2]];
+        const n = cross(sub(B, A), sub(C, A));
+        const len = Math.hypot(n[0], n[1], n[2]) || 1;
+        const lit = Math.max(0, (n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) / len);
+        vis.push({ f: f, z: (A[2] + B[2] + C[2]) / 3, lit: lit, back: n[2] <= 0, P: [A, B, C] });
+      });
+      vis.sort((p, q) => p.z - q.z);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = (it.small ? 0.8 : 1) * dpr;
+      vis.forEach((o) => {
+        const sh = 0.38 + 0.75 * o.lit, c = o.f.c;
+        ctx.beginPath();
+        o.P.forEach((p, i) => {
+          const k = 4 / (4 - p[2]);
+          const X = cx + p[0] * U * k, Y = cy - p[1] * U * k;
+          if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+        });
+        ctx.closePath();
+        const fa = it.small ? (o.back ? 0.16 : 0.4 + 0.35 * o.lit) : (o.back ? 0.05 : 0.1 + 0.16 * o.lit);
+        ctx.fillStyle = 'rgba(' + Math.min(255, Math.round(c[0] * sh)) + ',' + Math.min(255, Math.round(c[1] * sh)) + ',' + Math.min(255, Math.round(c[2] * sh)) + ',' + fa.toFixed(3) + ')';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,236,234,' + (o.back ? (it.small ? 0.3 : 0.2) : 0.55 + 0.45 * o.lit).toFixed(2) + ')';
+        ctx.stroke();
+      });
+    };
+    const paint = (it, t0) => {
+      const t = t0 + it.phase, ctx = it.ctx, W = it.W, H = it.H, cx = W / 2, cy = H / 2;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.clearRect(0, 0, W, H);
+      if (it.mode === 'crystal') { drawGem(it, t, Math.min(W / 2.1, H / 1.8), cx, cy); return; }
+      const R = Math.min(W, H) * (it.mode === 'sphere' ? 0.37 : 0.31);
+      drawPts(it, false, t, R, cx, cy);
+      if (it.mode === 'orb') drawGem(it, t, R * 0.52, cx, cy);
+      drawPts(it, true, t, R, cx, cy);
+    };
+    const frame = (t) => { for (let i = 0; i < items.length; i++) paint(items[i], t); };
+    if (reduce) { frame(4000); return; }
+    const loop = (t) => { frame(t); this.raf = requestAnimationFrame(loop); };
+    this.raf = requestAnimationFrame(loop);
+  }
+  renderVals() {
+    return { motion: this.props.reducedMotion ? 'rm' : '', setRoot: this.setRoot };
+  }
+}
+</script>
+</body>
+</html>

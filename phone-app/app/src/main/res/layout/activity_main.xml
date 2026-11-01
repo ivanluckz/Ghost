@@ -1,0 +1,624 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Header (mark, name, live status, Assistant icon buttons) over three tabs: ASSISTANT (built in
+     AssistantPanel), CONNECTION (pairing, permissions, status) and CONTROL LAPTOP (mirrored chat,
+     task box, mic, quick actions). Styled after design/Phone.dc.html and the kit's components;
+     the window background (bg_window) is the aurora. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <!-- Header (.ph-head): mark 28, italic display name, live status line, 44dp glass icon buttons. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/gp_head_h"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp">
+
+        <ImageView
+            android:id="@+id/headMark"
+            android:layout_width="@dimen/gp_mark"
+            android:layout_height="@dimen/gp_mark"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_ghost" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Ghost.Name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Ghost-Prime" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:accessibilityLiveRegion="polite"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/headerDot"
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_dot" />
+
+                <TextView
+                    android:id="@+id/headerStatus"
+                    style="@style/Ghost.Small"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Offline"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/headNew"
+            android:layout_width="@dimen/gp_iconbtn"
+            android:layout_height="@dimen/gp_iconbtn"
+            android:background="@drawable/bg_iconbtn"
+            android:contentDescription="New chat"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_new_chat"
+            android:stateListAnimator="@animator/press" />
+
+        <ImageButton
+            android:id="@+id/headSettings"
+            android:layout_width="@dimen/gp_iconbtn"
+            android:layout_height="@dimen/gp_iconbtn"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_iconbtn"
+            android:contentDescription="Settings"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_settings"
+            android:stateListAnimator="@animator/press" />
+    </LinearLayout>
+
+    <!-- Tabs: a glass track; the open tab is accent-tinted (.gp-chip.is-selected). -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/bg_tabs"
+        android:orientation="horizontal"
+        android:padding="4dp">
+
+        <TextView
+            android:id="@+id/tabAssistant"
+            style="@style/Ghost.Tab"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_tab_on"
+            android:text="Assistant" />
+
+        <TextView
+            android:id="@+id/tabConnection"
+            style="@style/Ghost.Tab"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_tab_off"
+            android:text="Connection" />
+
+        <TextView
+            android:id="@+id/tabControl"
+            style="@style/Ghost.Tab"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_tab_off"
+            android:text="Control laptop" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- ======================= ASSISTANT (built in AssistantPanel) ======================= -->
+        <FrameLayout
+            android:id="@+id/assistantPane"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- ============================== CONNECTION ============================== -->
+        <ScrollView
+            android:id="@+id/connectionPane"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="24dp">
+
+                <!-- Laptop link -->
+                <LinearLayout
+                    style="@style/Ghost.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        style="@style/Ghost.Label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Laptop" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:id="@+id/linkDot"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:layout_marginEnd="10dp"
+                            android:background="@drawable/bg_dot" />
+
+                        <TextView
+                            android:id="@+id/linkStatus"
+                            style="@style/Ghost.Name"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Not connected"
+                            android:textSize="24sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/linkDetail"
+                        style="@style/Ghost.Small"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text=""
+                        android:textColor="@color/gp_text_2"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/start"
+                            style="@style/Ghost.Button.Primary"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1.35"
+                            android:text="Start connector" />
+
+                        <Button
+                            android:id="@+id/stop"
+                            style="@style/Ghost.Button.Danger"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Stop" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Permissions, each with its status word and a fix-it button -->
+                <LinearLayout
+                    style="@style/Ghost.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        style="@style/Ghost.Label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Let Ghost-Prime use this phone" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <FrameLayout
+                            android:layout_width="38dp"
+                            android:layout_height="38dp"
+                            android:background="@drawable/bg_iconbtn">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_cursor"
+                                android:tint="@color/gp_accent_ink" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Ghost.Body"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="1 · Accessibility service" />
+
+                            <TextView
+                                android:id="@+id/a11yStatus"
+                                style="@style/Ghost.Small"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Off" />
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/accessibility"
+                            style="@style/Ghost.Button"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="44dp"
+                            android:text="Turn on" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@color/gp_line_1" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <FrameLayout
+                            android:layout_width="38dp"
+                            android:layout_height="38dp"
+                            android:background="@drawable/bg_iconbtn">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_screen"
+                                android:tint="@color/gp_accent_ink" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Ghost.Body"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="2 · Screen capture" />
+
+                            <TextView
+                                android:id="@+id/screenStatus"
+                                style="@style/Ghost.Small"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Not granted" />
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/screen"
+                            style="@style/Ghost.Button"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="44dp"
+                            android:text="Grant" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Ghost.Small"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="Accessibility switch greyed out? Settings → Apps → Ghost-Prime → ⋮ → Allow restricted settings, then try again." />
+                </LinearLayout>
+
+                <!-- Pairing -->
+                <LinearLayout
+                    style="@style/Ghost.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        style="@style/Ghost.Label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Pairing" />
+
+                    <TextView
+                        style="@style/Ghost.Body.Muted"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Easiest: in Ghost-Prime open Settings → Pair your phone and scan the QR with the camera. Or paste the pairing link, or fill in the fields."
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/pastePair"
+                        style="@style/Ghost.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:drawableStart="@drawable/ic_copy"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:text="Paste pairing link" />
+
+                    <TextView
+                        style="@style/Ghost.Label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="Laptop address (IP)" />
+
+                    <EditText
+                        android:id="@+id/host"
+                        style="@style/Ghost.Input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:autofillHints=""
+                        android:hint="e.g. 192.168.1.20"
+                        android:inputType="text" />
+
+                    <TextView
+                        style="@style/Ghost.Label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="Port" />
+
+                    <EditText
+                        android:id="@+id/port"
+                        style="@style/Ghost.Input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:autofillHints=""
+                        android:fontFamily="monospace"
+                        android:hint="8731"
+                        android:inputType="number"
+                        android:text="8731" />
+
+                    <TextView
+                        style="@style/Ghost.Label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="Shared token" />
+
+                    <EditText
+                        android:id="@+id/token"
+                        style="@style/Ghost.Input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:autofillHints=""
+                        android:fontFamily="monospace"
+                        android:hint="GHOST_BRIDGE_TOKEN from the laptop"
+                        android:inputType="text"
+                        android:text="ghost-local" />
+
+                    <Button
+                        android:id="@+id/save"
+                        style="@style/Ghost.Button.Primary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:drawableStart="@drawable/ic_reload"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:text="Save and reconnect" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/deviceLine"
+                    style="@style/Ghost.Mono"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center"
+                    android:text="This phone" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ============================ CONTROL LAPTOP ============================ -->
+        <LinearLayout
+            android:id="@+id/controlPane"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/controlBanner"
+                style="@style/Ghost.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_note_warn"
+                android:padding="12dp"
+                android:text=""
+                android:textSize="13.5sp"
+                android:visibility="gone" />
+
+            <ScrollView
+                android:id="@+id/chatScroll"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:fillViewport="true"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/chatList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/chatEmpty"
+                        style="@style/Ghost.Body.Muted"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="32dp"
+                        android:gravity="center"
+                        android:text="Tell the laptop what to do. The conversation from the Ghost-Prime window shows here." />
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- "Are you sure?" cards waiting on the laptop, answered from here. -->
+            <LinearLayout
+                android:id="@+id/confirmList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:visibility="gone" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/chips"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingStart="14dp"
+                    android:paddingTop="6dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="8dp" />
+            </HorizontalScrollView>
+
+            <!-- Composer (.ph-composer): one glass pill with field, mic and send. -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_marginEnd="14dp"
+                android:layout_marginBottom="14dp"
+                android:background="@drawable/bg_composer"
+                android:gravity="center_vertical"
+                android:minHeight="@dimen/gp_composer_h"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="8dp">
+
+                <EditText
+                    android:id="@+id/taskInput"
+                    style="@style/Ghost.Input.Bare"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:autofillHints=""
+                    android:hint="Ask the laptop to do something"
+                    android:imeOptions="actionSend"
+                    android:inputType="textCapSentences|textMultiLine"
+                    android:maxLines="4" />
+
+                <ImageButton
+                    android:id="@+id/mic"
+                    android:layout_width="@dimen/gp_round"
+                    android:layout_height="@dimen/gp_round"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_mic"
+                    android:contentDescription="Speak a task"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_mic"
+                    android:stateListAnimator="@animator/press" />
+
+                <ImageButton
+                    android:id="@+id/send"
+                    android:layout_width="@dimen/gp_round"
+                    android:layout_height="@dimen/gp_round"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_send"
+                    android:contentDescription="Send to laptop"
+                    android:padding="13dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_send"
+                    android:stateListAnimator="@animator/press"
+                    android:tint="@color/gp_text_on_accent" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>
+
+    <!-- Energy frame (.gp-edge) round the screen while the Assistant drives the phone. Drawn by
+         AssistantPanel; never takes touches and is hidden from accessibility. -->
+    <View
+        android:id="@+id/energyEdge"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="noHideDescendants"
+        android:visibility="gone" />
+</FrameLayout>

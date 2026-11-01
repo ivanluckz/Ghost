@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Danger button (.gp-btn-danger). -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ripple">
+<item>
+<selector>
+<item android:state_enabled="false">
+<shape android:shape="rectangle">
+<corners android:radius="15dp" />
+<solid android:color="@color/gp_danger_tint" />
+<stroke android:width="1dp" android:color="@color/gp_line_1" />
+</shape>
+</item>
+<item>
+<shape android:shape="rectangle">
+<corners android:radius="15dp" />
+<solid android:color="@color/gp_danger_tint" />
+<stroke android:width="1dp" android:color="@color/gp_danger_line" />
+</shape>
+</item>
+</selector>
+</item>
+</ripple>

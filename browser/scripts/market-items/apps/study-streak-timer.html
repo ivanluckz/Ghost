@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Study Streak Timer</title>
+<style>/*BASE*/
+  .clock { font: 700 76px/1 ui-monospace, "Cascadia Code", Consolas, monospace; text-align: center; letter-spacing: .02em; margin: 6px 0 4px; }
+  .ring { height: 6px; background: var(--glass-2); border-radius: 99px; overflow: hidden; margin: 10px 0 16px; } .ring i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .5s linear; }
+  .phase { text-align: center; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .1em; }
+  .bars { display: flex; align-items: flex-end; gap: 6px; height: 110px; padding-top: 6px; } .bars div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
+  .bars i { display: block; width: 100%; border-radius: 6px 6px 3px 3px; background: rgba(255,77,106,.55); min-height: 2px; } .bars i.goal { background: var(--accent); } .bars span { font-size: 10px; color: var(--faint); }
+  .stat b { font-size: 26px; display: block; } .stat span { color: var(--muted); font-size: 12px; }
+</style></head><body><div class="wrap">
+<header class="top"><h1>Study Streak Timer<span>.</span></h1><p>Pomodoro sessions tagged by subject, a daily goal and a streak that grows each day you hit it.</p></header>
+<div class="grid g2">
+  <div class="card">
+    <div class="phase" id="phase">Focus</div><div class="clock" id="clock">25:00</div><div class="ring"><i id="bar"></i></div>
+    <div class="row" style="justify-content:center"><button class="main" id="go">Start</button><button id="skip">Skip</button><button id="reset">Reset</button></div>
+    <div class="row" style="margin-top:14px;justify-content:center"><label class="f">Subject<select id="subject"></select></label><label class="f">Focus (min)<input id="fMin" type="number" min="5" max="120" style="width:80px"></label><label class="f">Break (min)<input id="bMin" type="number" min="1" max="60" style="width:80px"></label><label class="f">Daily goal<input id="goal" type="number" min="1" max="20" style="width:80px"></label></div>
+    <p class="muted small" style="text-align:center;margin:10px 0 0">Every 4th break is a long one (3× your break). The timer keeps time even if this tab is in the background.</p>
+  </div>
+  <div class="card">
+    <div class="grid g3" style="grid-template-columns:repeat(3,1fr)"><div class="stat"><b id="sToday">0</b><span>sessions today</span></div><div class="stat"><b id="sStreak">0</b><span>day streak 🔥</span></div><div class="stat"><b id="sBest">0</b><span>best streak</span></div></div>
+    <h3>Last 14 days</h3><div class="bars" id="bars"></div>
+    <h3>Minutes per subject (all time)</h3><div id="subjects"></div>
+  </div>
+</div>
+</div>
+<script>/*HELPERS*/
+  const SUBJECTS = ["Language and literature", "Language acquisition", "Individuals and societies", "Sciences", "Mathematics", "Arts", "Physical and health education", "Design", "Personal project", "Other"];
+  const cfg = store.get("cfg", { focus: 25, brk: 5, goal: 4, subject: "Mathematics" });
+  const log = store.get("log", {}); // { "YYYY-MM-DD": [{ subject, min }] }
+  let phase = "focus", endAt = 0, left = cfg.focus * 60, running = false, timer = null, breaks = store.get("breaks", 0);
+  const fmt = (s) => pad(Math.floor(s / 60)) + ":" + pad(s % 60);
+  const total = () => (phase === "focus" ? cfg.focus : (breaks % 4 === 3 ? cfg.brk * 3 : cfg.brk)) * 60;
+  $("#subject").innerHTML = SUBJECTS.map((s) => `<option ${s === cfg.subject ? "selected" : ""}>${s}</option>`).join("");
+  $("#fMin").value = cfg.focus; $("#bMin").value = cfg.brk; $("#goal").value = cfg.goal;
+  const saveCfg = () => { cfg.focus = Math.min(120, Math.max(5, +$("#fMin").value || 25)); cfg.brk = Math.min(60, Math.max(1, +$("#bMin").value || 5)); cfg.goal = Math.min(20, Math.max(1, +$("#goal").value || 4)); cfg.subject = $("#subject").value; store.set("cfg", cfg); if (!running) { left = total(); show(); } stats(); };
+  ["#fMin", "#bMin", "#goal", "#subject"].forEach((s) => $(s).onchange = saveCfg);
+  function streaks() {
+    const hit = (k) => (log[k] || []).length >= cfg.goal;
+    let cur = 0, k = today(); if (!hit(k)) k = addDays(k, -1);
+    while (hit(k)) { cur++; k = addDays(k, -1); }
+    let best = 0, run = 0; const keys = Object.keys(log).sort();
+    if (keys.length) { for (let d = keys[0]; d <= today(); d = addDays(d, 1)) { run = hit(d) ? run + 1 : 0; best = Math.max(best, run); } }
+    return { cur, best };
+  }
+  function stats() {
+    $("#sToday").textContent = (log[today()] || []).length + " / " + cfg.goal;
+    const s = streaks(); $("#sStreak").textContent = s.cur; $("#sBest").textContent = s.best;
+    const days = Array.from({ length: 14 }, (_, i) => addDays(today(), i - 13));
+    const max = Math.max(cfg.goal, ...days.map((d) => (log[d] || []).length));
+    $("#bars").innerHTML = days.map((d) => { const n = (log[d] || []).length; return `<div title="${d}: ${n} session${n === 1 ? "" : "s"}"><i class="${n >= cfg.goal ? "goal" : ""}" style="height:${(n / max) * 100}%"></i><span>${d.slice(8)}</span></div>`; }).join("");
+    const per = {}; Object.values(log).flat().forEach((e) => per[e.subject] = (per[e.subject] || 0) + e.min);
+    const rows = Object.entries(per).sort((a, b) => b[1] - a[1]); const top = rows.length ? rows[0][1] : 1;
+    $("#subjects").innerHTML = rows.length ? rows.map(([s, m]) => `<div class="row small" style="margin:5px 0"><span style="width:170px" class="muted">${esc(s)}</span><span class="grow" style="height:8px;border-radius:9px;background:var(--glass-2);position:relative"><i style="position:absolute;inset:0;width:${(m / top) * 100}%;background:var(--accent);border-radius:9px"></i></span><span class="num" style="width:56px;text-align:right">${m} min</span></div>`).join("") : `<div class="empty">Finish a focus session to see your subjects here.</div>`;
+  }
+  function show() {
+    $("#clock").textContent = fmt(Math.max(0, left));
+    $("#phase").textContent = phase === "focus" ? "Focus · " + cfg.subject : (breaks % 4 === 3 ? "Long break" : "Break");
+    $("#go").textContent = running ? "Pause" : "Start";
+    $("#bar").style.width = (100 - (left / total()) * 100) + "%";
+    document.title = (running ? fmt(Math.max(0, left)) + " · " : "") + "Study Streak Timer";
+  }
+  function finish(counted) {
+    clearInterval(timer); running = false;
+    if (phase === "focus") {
+      if (counted) { (log[today()] = log[today()] || []).push({ subject: cfg.subject, min: cfg.focus }); store.set("log", log); toast((log[today()].length >= cfg.goal ? "Daily goal reached! " : "") + "Session saved. Take a break."); }
+      phase = "break";
+    } else { breaks++; store.set("breaks", breaks); phase = "focus"; if (counted) toast("Break over. Ready when you are."); }
+    left = total(); show(); stats();
+  }
+  function tick() { left = Math.round((endAt - Date.now()) / 1000); if (left <= 0) finish(true); else show(); }
+  $("#go").onclick = () => { if (running) { clearInterval(timer); running = false; } else { endAt = Date.now() + left * 1000; running = true; timer = setInterval(tick, 500); } show(); };
+  $("#skip").onclick = () => finish(false);
+  $("#reset").onclick = () => { clearInterval(timer); running = false; left = total(); show(); };
+  show(); stats();
+</script></body></html>

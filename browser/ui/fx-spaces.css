@@ -1,0 +1,30 @@
+/* Spaces: the switcher, the current space's tint, pinned tabs (ui/fx-spaces.js, electron/spaces.js). */
+
+.gp-spaces { flex: none; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 12px;
+  background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-1); -webkit-app-region: no-drag; }
+.gp-spaces[hidden] { display: none; }
+.gp-space { --sc: var(--gp-accent); position: relative; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px;
+  background: transparent; color: var(--gp-text-2); font: 400 13px/1 var(--gp-ui); cursor: pointer; opacity: .62;
+  transition: opacity var(--gp-d-2) var(--gp-ease-out), background var(--gp-d-2), transform var(--gp-d-2) var(--gp-ease-out); }
+.gp-space:hover { opacity: 1; background: var(--gp-hover); }
+.gp-space.is-on { opacity: 1; background: color-mix(in srgb, var(--sc) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sc) 55%, transparent); }
+.gp-space.is-on::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 1px; height: 2px; border-radius: 2px; background: var(--sc); }
+.gp-space:active { transform: scale(.92); }
+.gp-space-add .gp-i { width: 14px; height: 14px; }
+.gp-space-add { opacity: .45; }
+
+/* Vertical tabs: a row at the bottom of the panel; a column when collapsed. */
+.gp.tabs-vertical .gp-spaces { margin: 6px; justify-content: center; flex-wrap: wrap; }
+.gp.vt-collapsed:not(.vt-peek) .gp-spaces { flex-direction: column; margin: 6px 4px; }
+
+/* The current space's colour, subtly: a wash over the tab strip and the active tab's underline. */
+.gp.has-space-tint .gp-tabs::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gp-space) 16%, transparent), transparent 90%); }
+.gp.has-space-tint .gp-vtabs { background-image: linear-gradient(180deg, color-mix(in srgb, var(--gp-space) 10%, transparent), transparent 40%); }
+.gp.has-space-tint .gp-tab.is-active::after { background: linear-gradient(90deg, transparent, var(--gp-space), transparent); box-shadow: 0 0 10px var(--gp-space); }
+
+/* Pinned tabs: just the icon in the top strip, no close button; first in either layout. */
+.gp:not(.tabs-vertical) .gp-tab.is-pinned { flex: none; max-width: 44px; min-width: 44px; }
+.gp:not(.tabs-vertical) .gp-tab.is-pinned .gp-tab-title { display: none; }
+.gp-tab.is-pinned .gp-tab-x { display: none; }
+.gp.tabs-vertical .gp-tab.is-pinned .gp-tab-title { font-weight: 600; }

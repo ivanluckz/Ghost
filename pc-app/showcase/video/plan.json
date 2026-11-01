@@ -1,0 +1,249 @@
+{
+  "madeAt": "2026-09-27T10:53:51.002Z",
+  "size": [
+    1920,
+    1080
+  ],
+  "totalSeconds": 96.196,
+  "layout": {
+    "footage": {
+      "x": 128,
+      "y": 16,
+      "w": 1664,
+      "h": 936
+    },
+    "band": {
+      "x": 128,
+      "y": 952,
+      "w": 1664,
+      "h": 128
+    },
+    "caption": {
+      "x": 124,
+      "y": 968,
+      "w": 1100,
+      "h": 96
+    }
+  },
+  "title": {
+    "start": 0,
+    "end": 5.576
+  },
+  "footage": {
+    "start": 5.576,
+    "end": 90.196,
+    "source": "footage/replay.webm",
+    "sourceStart": 13.238,
+    "sourceEnd": 107.345,
+    "segments": [
+      {
+        "start": 13.238,
+        "end": 21.145,
+        "speed": 1,
+        "outStart": 5.576,
+        "outEnd": 13.483
+      },
+      {
+        "start": 21.145,
+        "end": 25.201,
+        "speed": 1.5,
+        "shot": "hero",
+        "what": "typing",
+        "outStart": 13.483,
+        "outEnd": 16.187
+      },
+      {
+        "start": 25.201,
+        "end": 54.14,
+        "speed": 1,
+        "outStart": 16.187,
+        "outEnd": 45.126
+      },
+      {
+        "start": 54.14,
+        "end": 62.861,
+        "speed": 4,
+        "shot": "remember→recall",
+        "what": "idle",
+        "outStart": 45.126,
+        "outEnd": 47.306
+      },
+      {
+        "start": 62.861,
+        "end": 79.187,
+        "speed": 1,
+        "outStart": 47.306,
+        "outEnd": 63.632
+      },
+      {
+        "start": 79.187,
+        "end": 83.971,
+        "speed": 1.5,
+        "shot": "study-plan",
+        "what": "typing",
+        "outStart": 63.632,
+        "outEnd": 66.822
+      },
+      {
+        "start": 83.971,
+        "end": 107.345,
+        "speed": 1,
+        "outStart": 66.822,
+        "outEnd": 90.196
+      }
+    ]
+  },
+  "closing": {
+    "start": 90.196,
+    "end": 96.196
+  },
+  "badge": null,
+  "shots": [
+    {
+      "id": "hello",
+      "caption": "Talk or type. It does the task.",
+      "start": 6.576,
+      "end": 13.433,
+      "typingStart": 6.576,
+      "enter": 7.557,
+      "answerDone": 10.191,
+      "finish": 13.376,
+      "narrationStart": 6.576,
+      "narrationSeconds": 6.366
+    },
+    {
+      "id": "hero",
+      "caption": "Reads the web, explains it simply",
+      "start": 13.483,
+      "end": 36.927,
+      "typingStart": 13.483,
+      "enter": 16.187,
+      "answerDone": 31.863,
+      "finish": 36.868,
+      "narrationStart": 13.483,
+      "narrationSeconds": 11.111
+    },
+    {
+      "id": "remember",
+      "caption": "It remembers what you tell it",
+      "start": 36.977,
+      "end": 47.081,
+      "typingStart": 36.977,
+      "enter": 39.547,
+      "answerDone": 43.023,
+      "finish": 44.826,
+      "narrationStart": 36.977,
+      "narrationSeconds": 6.121
+    },
+    {
+      "id": "recall",
+      "caption": "A new chat. It still knows.",
+      "start": 47.131,
+      "end": 55.985,
+      "typingStart": 47.606,
+      "enter": 48.725,
+      "answerDone": 52.895,
+      "finish": 55.9,
+      "narrationStart": 47.606,
+      "narrationSeconds": 5.042
+    },
+    {
+      "id": "reminder",
+      "caption": "Reminders that speak up",
+      "start": 56.035,
+      "end": 63.582,
+      "typingStart": 56.035,
+      "enter": 57.831,
+      "answerDone": 61.176,
+      "finish": 63.473,
+      "narrationStart": 56.035,
+      "narrationSeconds": 6.476
+    },
+    {
+      "id": "study-plan",
+      "caption": "Makes files, with undo",
+      "start": 63.632,
+      "end": 76.62,
+      "typingStart": 63.632,
+      "enter": 66.822,
+      "answerDone": 73.164,
+      "finish": 76.668,
+      "narrationStart": 63.632,
+      "narrationSeconds": 8.191
+    },
+    {
+      "id": "plan-mode",
+      "caption": "PLAN mode: it only looks",
+      "start": 76.67,
+      "end": 90.196,
+      "typingStart": 78.156,
+      "enter": 79.314,
+      "answerDone": 83.78,
+      "finish": 89.796,
+      "narrationStart": 78.156,
+      "narrationSeconds": 10.442
+    }
+  ],
+  "narration": [
+    {
+      "shot": "title",
+      "start": 0.4,
+      "seconds": 4.389,
+      "file": "voice/title.wav"
+    },
+    {
+      "shot": "hello",
+      "start": 6.576,
+      "seconds": 6.366,
+      "file": "voice/hello.wav"
+    },
+    {
+      "shot": "hero",
+      "start": 13.483,
+      "seconds": 11.111,
+      "file": "voice/hero.wav"
+    },
+    {
+      "shot": "remember",
+      "start": 36.977,
+      "seconds": 6.121,
+      "file": "voice/remember.wav"
+    },
+    {
+      "shot": "recall",
+      "start": 47.606,
+      "seconds": 5.042,
+      "file": "voice/recall.wav"
+    },
+    {
+      "shot": "reminder",
+      "start": 56.035,
+      "seconds": 6.476,
+      "file": "voice/reminder.wav"
+    },
+    {
+      "shot": "study-plan",
+      "start": 63.632,
+      "seconds": 8.191,
+      "file": "voice/study-plan.wav"
+    },
+    {
+      "shot": "plan-mode",
+      "start": 78.156,
+      "seconds": 10.442,
+      "file": "voice/plan-mode.wav"
+    },
+    {
+      "shot": "closing",
+      "start": 90.596,
+      "seconds": 3.782,
+      "file": "voice/closing.wav"
+    }
+  ],
+  "voice": {
+    "engine": "gemini",
+    "voice": "Kore",
+    "model": "gemini-2.5-flash-preview-tts",
+    "revoicedAt": "2026-09-29T09:17:02.334Z"
+  }
+}

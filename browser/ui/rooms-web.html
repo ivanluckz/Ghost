@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b10">
+  <title>Ghost-Prime room</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <!-- A shared room in any browser on the same Wi-Fi (electron/rooms.js serves it to members only): view, vote, chat. -->
+  <header class="top"><div><h1 id="title">Room</h1><p id="goal"></p></div></header>
+  <main>
+    <p id="state" class="status" role="status"></p>
+    <section class="card"><h2>In the room</h2><p id="members"></p>
+      <form id="name-form" class="row"><input id="name" maxlength="40" placeholder="Your name" aria-label="Your name"><button class="btn ghost" type="submit">Set name</button></form></section>
+    <section class="card"><h2>Agent timeline</h2><ol id="timeline" class="timeline"></ol></section>
+    <section class="card"><h2>Options</h2><div id="options" class="options"></div><p id="winner"></p></section>
+    <section class="card"><h2>Payments</h2><p class="hint">Paying your share happens in Ghost-Prime Browser, with your own approval. This page only shows what was proposed.</p><ul id="proposals" class="list"></ul></section>
+    <section class="card"><h2>Chat</h2><ul id="chat" class="list"></ul>
+      <form id="chat-form" class="row"><input id="text" maxlength="500" placeholder="Message the room" aria-label="Message" autocomplete="off"><button class="btn" type="submit">Send</button></form></section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

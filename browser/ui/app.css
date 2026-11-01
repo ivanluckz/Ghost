@@ -1,0 +1,380 @@
+/* App-specific additions on top of the Ghost-Prime UI kit (ghost-prime.css).
+   Keep the kit file identical to the design; put anything the live app needs here. */
+
+html, body { height: 100%; margin: 0; }
+body.gp-window { width: 100vw; height: 100vh; border-radius: 0; user-select: none; }
+body.gp-window::after { border-radius: 0; }
+body.is-maximized.gp-window::after { box-shadow: none; }
+[hidden] { display: none !important; }
+
+/* Tabs: keyed rendering animates opening and closing (Motion board: open 220 ms ease-out,
+   width 0 → 216 and scale .92 → 1; close 160 ms ease-in; tokens in fx-motion.css). */
+.gp-tab { transition: background var(--gp-d-2) var(--gp-ease-out), color var(--gp-d-2), box-shadow var(--gp-d-2), transform var(--gp-d-tab-in, 220ms) var(--gp-ease-out), max-width var(--gp-d-tab-in, 220ms) var(--gp-ease-out), min-width var(--gp-d-tab-in, 220ms) var(--gp-ease-out), opacity var(--gp-d-tab-in, 220ms) var(--gp-ease-out); max-width: 216px; }
+.gp-tab.is-entering { max-width: 0; min-width: 0; opacity: 0; transform: scale(.92); }
+.gp-tab.is-leaving { max-width: 0; min-width: 0; opacity: 0; transform: scale(.92); pointer-events: none; transition-duration: var(--gp-d-tab-out, 160ms); transition-timing-function: var(--gp-ease-in); }
+.gp-tablist { overflow: hidden; padding: 4px 2px 6px; margin: -4px 0 -6px; }
+.gp-fav img { width: 16px; height: 16px; border-radius: 3px; }
+.fav-default { background: var(--gp-hover); color: var(--gp-text-2); box-shadow: inset 0 0 0 1px var(--gp-line-2); font-family: var(--gp-ui); }
+.gp-tab.is-agent .gp-tab-title { color: var(--gp-text-1); }
+.gp-tab-audio { flex: none; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--gp-accent-ink); cursor: pointer; }
+.gp-tab-audio .gp-i { width: 14px; height: 14px; }
+.gp-tab-audio:hover { background: var(--gp-press); }
+.gp-tab-audio.is-muted { color: var(--gp-text-3); }
+.gp.vt-collapsed:not(.vt-peek) .gp-tab-audio { display: none; }
+
+/* Toolbar */
+#reload .i-stop, #reload.is-loading .i-reload { display: none; }
+#reload.is-loading .i-stop { display: block; }
+.gp-omni-field { position: relative; flex: 1; min-width: 0; height: 100%; }
+#address, #address-pretty { position: absolute; inset: 0; display: flex; align-items: center; width: 100%; padding: 0; border: 0; outline: 0; background: transparent; font: inherit; }
+#address { color: var(--gp-text-1); user-select: text; }
+#address::placeholder { color: var(--gp-text-3); }
+#address-pretty { pointer-events: none; }
+.gp-omni:not(:focus-within) #address.pretty { color: transparent; }
+.gp-omni:focus-within #address-pretty, #address:not(.pretty) + #address-pretty { display: none; }
+.gp .gp-omni:focus-within { outline: none; background: var(--gp-sheen), var(--gp-glass-3); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint), var(--gp-glow-1); }
+.gp :focus:not(:focus-visible) { outline: none; }
+
+/* The page rect: the native page view covers it, so it only shows while a tab loads in. */
+.gp-page { background: var(--gp-bg-1); }
+
+/* Sidebar */
+.gp-sbhost { height: 100%; }
+.gp-sb-scroll > #empty { margin-top: auto; }
+.gp-steps-list[hidden] { display: none; }
+.gp-steps-sum .gp-sum-dots i.r { background: var(--gp-accent); animation: gp-pulse 1s var(--gp-ease-io) infinite; }
+.gp-approve-dl:empty { display: none; }
+.gp-approve-desc { margin: 0 2px 12px; font-size: 12.5px; line-height: 1.5; color: var(--gp-text-2); }
+.gp-approve-what.no-amt { grid-template-columns: minmax(0, 1fr); }
+.gp-msg-agent .gp-by { user-select: none; }
+.gp-msg-user, .gp-msg-agent, .gp-step-txt, .gp-ask-q, .gp-approve-item { user-select: text; }
+#run-hand { width: 18px; height: 18px; color: var(--gp-text-2); }
+#ctx { cursor: default; }
+
+/* Chat history panel: covers the conversation area of the sidebar. */
+.gp-chats { position: absolute; top: 52px; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; flex-direction: column;
+  background: var(--gp-sheen), var(--gp-glass-solid); border-radius: 0 0 16px 16px; animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both; }
+.gp-chats-head { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 8px; }
+.gp-chats-title { font: italic 600 18px/1 var(--gp-display); color: var(--gp-text-1); }
+.gp-chats-search .gp-field { width: 100%; height: 34px; }
+.gp-chats-list { flex: 1; min-height: 0; overflow: hidden auto; padding: 4px 8px 12px; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; }
+.gp-chat-day { margin: 10px 8px 4px; font: 600 10.5px/1 var(--gp-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--gp-text-3); }
+.gp-chat-row { display: flex; align-items: center; gap: 6px; border-radius: 10px; transition: background var(--gp-d-2); animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both; }
+.gp-chat-row:hover, .gp-chat-row.is-current { background: var(--gp-hover); }
+.gp-chat-row.is-current { box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+.gp-chat-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 9px 4px 9px 12px; border: 0; background: none; color: var(--gp-text-1); text-align: left; cursor: pointer; font: inherit; }
+.gp-chat-open b { font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-chat-open small { font: 400 11px/1 var(--gp-mono); color: var(--gp-text-3); }
+.gp-chat-row .gp-ibtn { opacity: 0; margin-right: 4px; }
+.gp-chat-row:hover .gp-ibtn, .gp-chat-row .gp-ibtn:focus-visible { opacity: 1; }
+.gp-chats-empty { padding: 40px 16px; text-align: center; color: var(--gp-text-3); font-size: 12.5px; }
+#chat-history[aria-expanded="true"] { color: var(--gp-text-1); background: var(--gp-accent-tint); }
+/* Redrawing a saved chat: no entrance animations. */
+.gp-sb-scroll.replaying, .gp-sb-scroll.replaying * { animation: none !important; }
+#ctx .gp-mark, #ctx img { width: 14px; height: 14px; flex: none; }
+
+/* Compact windows hide the URL path, as in the design. */
+.gp.is-compact #address-pretty .path { display: none; }
+
+/* ---------- Browser basics: info bars, star, zoom, downloads ---------- */
+
+/* Info bars (find, permission prompts, finished downloads) sit between the
+   toolbar and the page and push the page down: nothing may cover the page. */
+.gp-bars { position: absolute; top: calc(var(--gp-tabs-h) + var(--gp-toolbar-h)); left: var(--gp-gutter); right: calc(var(--gp-sb-w) + var(--gp-gutter) * 2);
+  z-index: 5; display: flex; flex-direction: column; gap: 6px; transition: right var(--gp-d-4) var(--gp-ease-out); }
+.gp.sb-closed .gp-bars { right: var(--gp-gutter); }
+.gp-pagewrap { top: calc(var(--gp-tabs-h) + var(--gp-toolbar-h) + var(--gp-bars-h, 0px)); transition: right var(--gp-d-4) var(--gp-ease-out), top var(--gp-d-3) var(--gp-ease-out); }
+.gp-bar { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 4px 6px 4px 12px; border-radius: 12px; font-size: 13px; color: var(--gp-text-1);
+  background: var(--gp-sheen), var(--gp-glass-3); -webkit-backdrop-filter: blur(var(--gp-blur-1)) saturate(var(--gp-sat)); backdrop-filter: blur(var(--gp-blur-1)) saturate(var(--gp-sat));
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1); animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both; }
+.gp-bar > .gp-i { width: 17px; height: 17px; color: var(--gp-accent-ink); }
+.gp-bar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-bar-text b { font-weight: 600; }
+.gp-bar.is-alert { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-shadow-1), var(--gp-glow-1); }
+.gp-find-input { flex: 0 1 300px; height: 30px; font-size: 13px; }
+/* Teach by showing: the recording bar. */
+.gp-rec-dot { flex: none; width: 10px; height: 10px; margin: 0 3px; border-radius: 50%; background: var(--gp-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gp-danger) 25%, transparent); animation: gp-rec-pulse 1.6s ease-in-out infinite; }
+@keyframes gp-rec-pulse { 50% { opacity: .45; box-shadow: 0 0 0 6px color-mix(in srgb, var(--gp-danger) 0%, transparent); } }
+.gp.gp-rm .gp-rec-dot { animation: none; }
+.gp-rec-status { color: var(--gp-text-2); }
+.gp-rec-name { flex: 0 1 260px; height: 30px; font-size: 13px; }
+
+/* Tasks: the header button's badge, the drawer and its cards (background jobs, schedules, watchers). */
+.gp-tasks-btn { position: relative; }
+.gp-tasks-badge { position: absolute; top: -3px; right: -3px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; box-sizing: border-box;
+  display: grid; place-items: center; font: 700 9.5px/1 var(--gp-ui); color: #fff; background: var(--gp-accent); box-shadow: 0 0 0 2px var(--gp-glass-solid), 0 0 10px var(--gp-accent-glow, rgba(255, 40, 70, .5)); }
+.gp-tasks-badge[hidden] { display: none; }
+.gp-tasks-badge.is-alert { animation: gp-badge-pulse 1.2s ease-in-out infinite; }
+@keyframes gp-badge-pulse { 50% { transform: scale(1.25); } }
+.gp-tasks-btn.is-ping { animation: gp-ping .9s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes gp-ping { 30% { transform: scale(1.25) rotate(-8deg); } 60% { transform: scale(.95) rotate(4deg); } }
+.gp-tasks-new { display: flex; flex-wrap: wrap; gap: 6px; }
+.gp-task { display: flex; flex-direction: column; gap: 8px; margin: 3px 2px; padding: 11px 12px; border-radius: 12px; background: var(--gp-glass-1);
+  box-shadow: inset 0 0 0 1px var(--gp-line-2); animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both; }
+.gp-task.is-waiting { box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 18px -6px var(--gp-accent); }
+.gp-task.is-hit { box-shadow: inset 0 0 0 1px color-mix(in srgb, #3ddc84 60%, transparent), 0 0 18px -8px #3ddc84; }
+.gp-task.is-paused { opacity: .65; }
+.gp-task-head { display: grid; grid-template-columns: auto 1fr; column-gap: 9px; row-gap: 3px; align-items: center; }
+.gp-task-head b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-task-head small { grid-column: 2; font: 400 11px/1.35 var(--gp-ui); color: var(--gp-text-3); }
+.gp-task-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gp-text-3); }
+.gp-task-dot.is-running, .gp-task-dot.is-queued { background: var(--gp-accent); animation: gp-badge-pulse 1.1s ease-in-out infinite; }
+.gp-task-dot.is-waiting { background: #ffb020; box-shadow: 0 0 8px #ffb020; }
+.gp-task-dot.is-done { background: #3ddc84; }
+.gp-task-dot.is-error { background: var(--gp-danger); }
+.gp-task-dot.is-scheduled { background: #7aa7ff; }
+.gp-task-dot.is-watching { background: #b48cff; animation: gp-badge-pulse 2.4s ease-in-out infinite; }
+.gp-task-ask { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; border-radius: 10px; background: var(--gp-accent-tint); font-size: 12.5px; }
+.gp-task-ask p { margin: 0; } .gp-task-ask small { color: var(--gp-text-2); font-size: 11.5px; }
+.gp-task-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gp-task-btns .gp-field { flex: 1; min-width: 0; height: 30px; font-size: 12.5px; }
+.gp-task-out { max-height: 180px; overflow: auto; font-size: 12.5px; scrollbar-width: thin; }
+.gp-task-out p { margin: 0 0 6px; }
+.gp-task-err { margin: 0; font-size: 12px; color: var(--gp-danger); }
+.gp-task-watch { display: flex; align-items: center; gap: 10px; }
+.gp-task-now { font: 600 18px/1 var(--gp-mono); }
+.gp-spark { width: 110px; height: 28px; margin-left: auto; overflow: visible; }
+.gp-spark path { fill: none; stroke: var(--gp-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px var(--gp-accent)); }
+.gp-bg[aria-pressed="true"] { background: var(--gp-accent-tint); color: var(--gp-text-1); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+.gp-bg .gp-i { width: 14px; height: 14px; }
+
+/* Running a skill that takes inputs. */
+.gp-skill-form { display: flex; flex-direction: column; gap: 10px; margin: 6px 0; padding: 14px; border-radius: 14px; background: var(--gp-glass-1);
+  box-shadow: inset 0 0 0 1px var(--gp-line-accent); animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both; }
+.gp-skill-form h3 { margin: -4px 0 2px; font: italic 600 17px/1.2 var(--gp-display); }
+.gp-skill-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--gp-text-2); }
+.gp-skill-field .gp-field { height: 32px; font-size: 13px; }
+.gp-find-count { min-width: 64px; font: 400 11.5px/1 var(--gp-mono); color: var(--gp-text-3); text-align: center; }
+.gp-find-count.none { color: var(--gp-danger); }
+
+.gp-star.is-on { color: var(--gp-accent); }
+.gp-star.is-on .gp-i path { fill: currentColor; }
+.gp-star { flex: none; }
+.gp-omni-chip { flex: none; height: 24px; padding: 0 9px; border: 0; border-radius: var(--gp-r-pill); background: var(--gp-hover); color: var(--gp-text-2);
+  font: 500 11.5px/1 var(--gp-mono); box-shadow: inset 0 0 0 1px var(--gp-line-2); cursor: pointer; }
+.gp-omni-chip:hover { background: var(--gp-press); color: var(--gp-text-1); }
+
+.gp-dl-ring { position: absolute; inset: 1px; width: 32px; height: 32px; transform: rotate(-90deg); fill: none; stroke-width: 2; pointer-events: none; opacity: 0; transition: opacity var(--gp-d-3); }
+.gp-dl-ring circle { stroke: var(--gp-line-2); }
+.gp-dl-ring circle.v { stroke: var(--gp-accent); stroke-dasharray: 100; stroke-dashoffset: calc(100 - var(--p, 0) * 100); stroke-linecap: round; transition: stroke-dashoffset var(--gp-d-3); filter: drop-shadow(0 0 3px var(--gp-accent)); }
+.gp-dl.is-active { color: var(--gp-text-1); }
+.gp-dl.is-active .gp-dl-ring { opacity: 1; }
+.gp-dl.is-indeterminate .gp-dl-ring circle.v { stroke-dasharray: 22 78; stroke-dashoffset: 0; animation: gp-spin 1s linear infinite; transform-origin: 50% 50%; }
+.gp-dl.is-done { animation: gp-dl-pop 600ms var(--gp-ease-spring); color: var(--gp-success); }
+@keyframes gp-dl-pop { 40% { transform: scale(1.18); } }
+
+/* ---------- Vertical tabs ---------- */
+.gp { --gp-vt-w: 236px; }
+.gp.vt-collapsed { --gp-vt-w: 56px; }
+.gp.is-compact:not(.vt-collapsed) { --gp-vt-w: 200px; }
+.gp-vtabs { display: none; }
+.gp.tabs-vertical .gp-vtabs {
+  position: absolute; top: var(--gp-tabs-h); left: var(--gp-gutter); bottom: var(--gp-gutter); width: var(--gp-vt-w); z-index: 4;
+  display: flex; flex-direction: column; border-radius: 16px; overflow: hidden;
+  background: var(--gp-sheen), var(--gp-glass-2); -webkit-backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat)); backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat));
+  box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-2);
+  transition: width var(--gp-d-4) var(--gp-ease-out); animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both;
+}
+.gp-vtabs-head { flex: none; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 7px 0 14px; border-bottom: 1px solid var(--gp-line-1); }
+.gp-vtabs-title { flex: 1; font: 600 10.5px/1 var(--gp-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--gp-text-3); white-space: nowrap; overflow: hidden; }
+.gp-vtabs-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 6px; gap: 2px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--gp-line-2) transparent; }
+
+/* Everything right of the panel shifts over. */
+.gp.tabs-vertical .gp-toolbar,
+.gp.tabs-vertical .gp-bars,
+.gp.tabs-vertical .gp-pagewrap { left: calc(var(--gp-gutter) * 2 + var(--gp-vt-w)); }
+.gp-toolbar, .gp-bars { transition: right var(--gp-d-4) var(--gp-ease-out), left var(--gp-d-4) var(--gp-ease-out); }
+.gp-pagewrap { transition: right var(--gp-d-4) var(--gp-ease-out), left var(--gp-d-4) var(--gp-ease-out), top var(--gp-d-3) var(--gp-ease-out); }
+
+/* The list itself, stacked. */
+.gp.tabs-vertical #tabs { flex-direction: column; align-items: stretch; gap: 2px; padding: 0; margin: 0; overflow: visible; flex: none; }
+.gp.tabs-vertical .gp-tab { flex: none; width: 100%; max-width: none; min-width: 0; height: 36px; max-height: 36px; transform: none; }
+.gp.tabs-vertical .gp-tab.is-active { transform: none; }
+.gp.tabs-vertical .gp-tab.is-active::after { left: 0; right: auto; top: 9px; bottom: 9px; width: 2px; height: auto; border-radius: 2px;
+  background: linear-gradient(180deg, transparent, var(--gp-accent), transparent); }
+.gp.tabs-vertical .gp-tab.is-entering,
+.gp.tabs-vertical .gp-tab.is-leaving { max-width: none; max-height: 0; opacity: 0; transform: translateX(-8px); }
+.gp.tabs-vertical .gp-tab { transition: background var(--gp-d-2) var(--gp-ease-out), color var(--gp-d-2), box-shadow var(--gp-d-2), max-height var(--gp-d-tab-in, 220ms) var(--gp-ease-out), opacity var(--gp-d-tab-in, 220ms) var(--gp-ease-out), transform var(--gp-d-tab-in, 220ms) var(--gp-ease-out); }
+.gp.tabs-vertical .gp-tab.is-leaving { transition-duration: var(--gp-d-tab-out, 160ms); transition-timing-function: var(--gp-ease-in); }
+.gp.tabs-vertical .gp-tab-title { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+.gp.tabs-vertical #new-tab { width: 100%; height: 36px; flex: none; justify-content: start; display: flex; gap: 9px; padding: 0 10px; border-radius: 10px; color: var(--gp-text-3); font: 500 12.5px/1 var(--gp-ui); }
+.gp.tabs-vertical #new-tab::after { content: "New tab"; }
+.gp.tabs-vertical #new-tab:hover { color: var(--gp-text-1); }
+
+/* Collapsed: an icon rail. */
+.gp.vt-collapsed:not(.vt-peek) .gp-vtabs-title,
+.gp.vt-collapsed:not(.vt-peek) .gp-tab-title,
+.gp.vt-collapsed:not(.vt-peek) .gp-tab-x,
+.gp.vt-collapsed:not(.vt-peek) #new-tab::after { display: none; }
+.gp.vt-collapsed:not(.vt-peek) .gp-vtabs-head { padding: 0; justify-content: center; }
+.gp.vt-collapsed:not(.vt-peek) .gp-tab-hit { justify-content: center; padding: 0; }
+.gp.vt-collapsed:not(.vt-peek) #new-tab { justify-content: center; padding: 0; }
+.gp.vt-collapsed #vt-collapse .gp-i { transform: scaleX(-1); }
+
+/* Peek: resting on the rail opens it over the page (ui/fx-peek.js). The rail widens while
+   everything beside it stays put (--gp-vt-w keeps the rail's width); the page under it is a
+   still for that moment, dimmed a little so the open rail reads as floating above it. */
+.gp-peek-shots { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+.gp-peek-shots img { position: absolute; display: block; border-radius: 10px; object-fit: fill; }
+.gp-peek-shots::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, .22); opacity: 0; transition: opacity var(--gp-d-4) var(--gp-ease-out); }
+.gp.vt-peek .gp-peek-shots::after { opacity: 1; }
+.gp.theme-day .gp-peek-shots::after { background: rgba(20, 10, 14, .12); }
+.gp.vt-collapsed.vt-peek .gp-vtabs { width: 236px; z-index: 30;
+  box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-2), 0 18px 48px rgba(0, 0, 0, .42), 0 0 0 1px var(--gp-line-2); }
+.gp.vt-collapsed.vt-peek .gp-tab-title,
+.gp.vt-collapsed.vt-peek .gp-vtabs-title,
+.gp.vt-collapsed.vt-peek #new-tab::after { animation: gp-fade-in var(--gp-d-3) var(--gp-ease-out) 90ms both; white-space: nowrap; }
+.gp-rm.vt-peek .gp-tab-title, .gp-rm.vt-peek .gp-vtabs-title, .gp-rm.vt-peek #new-tab::after { animation: none; }
+.gp-setup-modes { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.gp-setup-modes .gp-chip { height: 28px; font-size: 12px; }
+.gp-setup .gp-setup-login { align-self: center; }
+
+/* Model picker chip in the composer row (looks like the "This tab" chip, but it's a button). */
+.gp-model { font: inherit; font: 500 11.5px/1 var(--gp-ui); }
+.gp-model .gp-model-chev { width: 12px; height: 12px; margin-left: -2px; opacity: .7; }
+
+/* Ads & trackers blocked on this page (address bar). */
+.gp-shield { display: inline-flex; align-items: center; gap: 4px; }
+.gp-shield .gp-i { width: 13px; height: 13px; }
+.gp-setup-more { margin-top: -2px; }
+.gp-setup-modes .gp-chip.is-open { box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+.gp-setup > .gp-field { width: 100%; box-sizing: border-box; }
+.gp-setup input:disabled { opacity: .55; }
+/* Tabs put to sleep by the resource limits, and renaming a tab (resource-limits.js, tab-names.js). */
+.gp-tab.is-asleep .gp-fav, .gp-tab.is-asleep .gp-tab-title { opacity: .5; }
+.gp-tab-rename { position: absolute; inset: 4px 30px 4px 32px; min-width: 0; padding: 0 8px; border: 0; border-radius: 7px; outline: 0; color: var(--gp-text-1); background: var(--gp-glass-2, #222); box-shadow: inset 0 0 0 1px var(--gp-line-accent); font: 500 12.5px/1 var(--gp-ui); z-index: 2; }
+/* A page tried to instruct the AI (src/untrusted.js): a warning, not an error. */
+.gp-note-inject { background: color-mix(in srgb, var(--gp-warn) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 32%, transparent); }
+.gp-note-inject > .gp-i { color: var(--gp-warn); }
+
+/* ---------- Composer: one row (options, where it works, tags, mic, send) ---------- */
+.gp-composer { position: relative; }
+.gp-composer-row { min-width: 0; }
+.gp-composer-row #ctx { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.gp-composer-row #ctx > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gp-opts-btn { position: relative; flex: none; width: 28px; height: 28px; margin-left: -6px; color: var(--gp-text-2); }
+.gp-opts-btn[aria-expanded="true"] { color: var(--gp-text-1); background: var(--gp-accent-tint); }
+.gp-opts-btn.has-set::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--gp-accent); box-shadow: 0 0 0 2px var(--gp-glass-solid); }
+/* Only what differs from the defaults: Background on, this message's plan setting, Local AI. */
+.gp-ctags { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+.gp-ctags:not(:has(> :not([hidden]))) { display: none; }
+.gp-ctag { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 0; border-radius: 999px; box-sizing: border-box;
+  font: 600 10.5px/1 var(--gp-ui); letter-spacing: .02em; white-space: nowrap; color: var(--gp-accent-ink); background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+.gp-ctag[hidden] { display: none; }
+.gp-ctag.is-clear { cursor: pointer; padding-right: 6px; }
+.gp-ctag.is-clear::after { content: "×"; font-size: 12px; font-weight: 500; opacity: .65; }
+.gp-ctag.is-clear:hover::after { opacity: 1; }
+.gp-ctag.gp-local-badge { color: var(--gp-text-2); background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+/* The options popover, above the composer like the @ companions list. */
+.gp-opts { position: absolute; left: 8px; bottom: calc(100% + 6px); z-index: 20; width: 252px; padding: 6px; border-radius: 14px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--gp-sheen), var(--gp-glass-solid); -webkit-backdrop-filter: blur(var(--gp-blur-1)) saturate(var(--gp-sat)); backdrop-filter: blur(var(--gp-blur-1)) saturate(var(--gp-sat));
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-2); animation: gp-msg-in var(--gp-d-2) var(--gp-ease-out) both; }
+.gp-opts[hidden] { display: none; }
+.gp-composer .gp-opt { width: 100%; height: 34px; padding: 0 10px; gap: 10px; border-radius: 9px; justify-content: flex-start; text-align: left; opacity: 1;
+  color: var(--gp-text-1); background: transparent; box-shadow: none; font: 500 12.5px/1 var(--gp-ui); }
+.gp-composer .gp-opt:hover, .gp-composer .gp-opt:focus-visible { background: var(--gp-hover); outline: none; }
+.gp-composer .gp-opt:focus-visible { box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+.gp-composer .gp-opt > .gp-i { flex: none; width: 15px; height: 15px; color: var(--gp-text-2); }
+.gp-opt-l { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-opt-v { flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gp-text-2); text-transform: capitalize; }
+.gp-opt-k { flex: none; padding: 3px 5px; border-radius: 5px; font: 500 10px/1 var(--gp-mono); color: var(--gp-text-3); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+.gp-opt-sw { position: relative; flex: none; width: 26px; height: 15px; border-radius: 999px; background: var(--gp-line-2); transition: background var(--gp-d-2); }
+.gp-opt-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--gp-text-1); transition: transform var(--gp-d-2) var(--gp-ease-out); }
+.gp-opt[aria-pressed="true"] .gp-opt-sw { background: var(--gp-accent); }
+.gp-opt[aria-pressed="true"] .gp-opt-sw::after { transform: translateX(11px); background: #fff; }
+.gp-composer .gp-opt.gp-plan-chip[aria-pressed="true"] .gp-opt-v { color: var(--gp-accent-ink); }
+.gp-composer .gp-model.gp-opt .gp-model-chev { width: 13px; height: 13px; margin: 0 -3px 0 -4px; opacity: .6; }
+
+/* ---------- Sidebar cards: one shape for approvals, questions, plans, warnings and tasks ----------
+   14px radius and padding; a header of a small icon and an uppercase kicker; buttons end-aligned,
+   the main one on the right. */
+.gp-sb .gp-ask, .gp-sb .gp-approve, .gp-sb .gp-skill-form { border-radius: 14px; padding: 14px; }
+.gp-sb .gp-approve { animation: gp-approve-in var(--gp-d-5) var(--gp-ease-spring) both, gp-attn 2.4s var(--gp-ease-io) .6s 3; }
+.gp-sb .gp-approve-head { gap: 10px; }
+.gp-sb .gp-approve-icon { width: 30px; height: 30px; border-radius: 9px; }
+.gp-sb .gp-approve-icon .gp-i { width: 16px; height: 16px; }
+.gp-sb .gp-approve-title { font-size: 14.5px; }
+.gp-sb .gp-approve-what { margin: 12px 0 8px; }
+.gp-sb .gp-approve-dl { margin-bottom: 12px; }
+.gp-approve-always { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; margin: 8px -4px -4px 0; }
+.gp-approve-always .gp-btn.sm { height: 28px; padding: 0 9px; font: 500 11.5px/1 var(--gp-ui); }
+.gp-sb .gp-approve-note { margin-top: 8px; }
+.gp-sb .gp-note-err { border-radius: 14px; padding: 11px 14px; }
+.gp-sb .gp-ask-head { margin-bottom: 10px; }
+.gp-plan-help { margin-top: -4px; }
+.gp-plan-btns { margin-top: 12px; }
+.gp-task { border-radius: 14px; padding: 12px 14px; }
+.gp-task-btns { justify-content: flex-end; }
+.gp-task-ask .gp-task-btns { justify-content: flex-end; }
+.gp-task-ask { border-radius: 10px; }
+
+/* The window itself never scrolls: a focus() into the sliding sidebar used to scroll the root sideways
+   (hidden scrollbars, so it stuck). clip also stops programmatic scrolling; app.js snaps back as well. */
+html:has(body.gp-window), body.gp-window { overflow: clip; }
+
+/* An AI failed and the task moved to the next one (main.js fallbackChain). */
+.gp-note-fallback { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; font-size: 12.5px;
+  background: color-mix(in srgb, var(--gp-accent) 8%, var(--gp-glass-1)); box-shadow: inset 0 0 0 1px var(--gp-line-accent); animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both; }
+.gp-note-fallback .gp-i { flex: none; width: 16px; height: 16px; color: var(--gp-accent-ink); margin-top: 1px; }
+.gp-note-fallback p { margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gp-note-fallback span { color: var(--gp-text-3); overflow-wrap: anywhere; }
+
+/* ---------- Pinned tabs, tab groups, sleeping tabs (electron/tabs.js) ---------- */
+.gp [data-color="crimson"] { --tg: #ff3b5c; } .gp [data-color="amber"] { --tg: #f5a524; } .gp [data-color="mint"] { --tg: #2bd6a0; }
+.gp [data-color="cyan"] { --tg: #22c3ee; } .gp [data-color="violet"] { --tg: #9b6bff; } .gp [data-color="rose"] { --tg: #ff5fa8; } .gp [data-color="grey"] { --tg: #8d8d99; }
+
+/* Pinned: just the icon, no close button, always first. */
+.gp .gp-tab.is-pinned { flex: 0 0 40px; min-width: 40px; max-width: 40px; }
+.gp .gp-tab.is-pinned .gp-tab-title, .gp .gp-tab.is-pinned .gp-tab-x { display: none; }
+.gp .gp-tab.is-pinned .gp-tab-hit { justify-content: center; padding: 0; }
+
+/* A group's header chip, then its tabs, marked with its colour. */
+.gp-tgroup { position: relative; flex: none; align-self: center; height: 24px; max-width: 140px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px;
+  border: 0; border-radius: 8px; cursor: default; font: 600 11.5px/1 var(--gp-ui); color: var(--tg);
+  background: color-mix(in srgb, var(--tg) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tg) 35%, transparent);
+  transition: background var(--gp-d-2), transform var(--gp-d-2) var(--gp-ease-out); animation: gp-fade-in var(--gp-d-2) var(--gp-ease-out); }
+.gp-tgroup:hover { background: color-mix(in srgb, var(--tg) 28%, transparent); }
+.gp-tgroup:active { transform: scale(.95); }
+.gp-tgroup-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tg); box-shadow: 0 0 8px var(--tg); }
+.gp-tgroup-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-tgroup.is-unnamed .gp-tgroup-name { display: none; }
+.gp-tgroup-count:empty { display: none; }
+.gp-tgroup-count { min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; display: grid; place-items: center; border-radius: 8px; background: var(--tg); color: #111; font-size: 10px; }
+.gp-tgroup.is-collapsed { box-shadow: inset 0 0 0 1px var(--tg), 0 0 10px color-mix(in srgb, var(--tg) 30%, transparent); }
+.gp-tgroup-input { position: absolute; inset: 0; width: 100%; min-width: 120px; box-sizing: border-box; padding: 0 8px; border: 0; border-radius: 8px; outline: 0;
+  background: var(--gp-glass-3); color: var(--gp-text-1); font: 500 12px var(--gp-ui); box-shadow: inset 0 0 0 1px var(--tg), 0 0 0 3px color-mix(in srgb, var(--tg) 25%, transparent); }
+.gp .gp-tab.in-group::before { content: ""; position: absolute; left: 10px; right: 10px; bottom: 1px; height: 2px; border-radius: 2px; background: var(--tg); opacity: .85; }
+.gp .gp-tab.is-folded { display: none; }
+
+/* Asleep: the icon fades and greys; waking brings the tab back in. */
+.gp .gp-tab.is-asleep .gp-fav { opacity: .4; filter: grayscale(1); transition: opacity var(--gp-d-4), filter var(--gp-d-4); }
+.gp .gp-tab.is-asleep .gp-tab-title { opacity: .55; }
+.gp .gp-tab.is-asleep:not(.is-pinned) .gp-fav::after { content: "z"; position: absolute; margin: -9px 0 0 13px; font: italic 700 8px/1 var(--gp-ui); color: var(--gp-text-3); }
+.gp .gp-tab.is-waking .gp-fav { animation: gp-wake 640ms var(--gp-ease-out); }
+.gp .gp-tab.is-waking .gp-tab-title { animation: gp-fade-in 520ms var(--gp-ease-out); }
+@keyframes gp-wake { 0% { opacity: .3; filter: grayscale(1) blur(1.5px); transform: scale(.75); } 60% { opacity: 1; filter: none; transform: scale(1.12); } 100% { transform: none; } }
+.gp-rm .gp-tab.is-waking .gp-fav, .gp-rm .gp-tab.is-waking .gp-tab-title { animation: none; }
+
+/* Vertical tabs: pinned icons share rows at the top, groups are indented under their header. */
+.gp.tabs-vertical #tabs { flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
+.gp.tabs-vertical .gp-tab.is-pinned { width: 40px; flex: 0 0 40px; }
+.gp.tabs-vertical .gp-tgroup { align-self: stretch; width: 100%; max-width: none; height: 28px; margin-top: 4px; justify-content: flex-start; }
+.gp.tabs-vertical .gp-tab.in-group { width: calc(100% - 8px); margin-left: 8px; }
+.gp.tabs-vertical .gp-tab.in-group::before { left: -6px; right: auto; top: 6px; bottom: 6px; width: 2px; height: auto; }
+.gp.vt-collapsed:not(.vt-peek) .gp-tgroup { justify-content: center; padding: 0; gap: 0; }
+.gp.vt-collapsed:not(.vt-peek) .gp-tgroup .gp-tgroup-name { display: none; }
+.gp.vt-collapsed:not(.vt-peek) .gp-tab.in-group { width: 100%; margin-left: 0; }
+.gp.vt-collapsed:not(.vt-peek) .gp-tab.in-group::before { left: 2px; }
+/* Reader mode's book in the address bar (electron/reader.js). */
+.gp .gp-reader { padding: 0 6px; animation: gp-fade-in var(--gp-d-3) var(--gp-ease-out); }
+.gp .gp-reader .gp-i { width: 16px; height: 16px; }
+.gp .gp-reader.is-on { color: var(--gp-accent-ink); background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+
+/* Profile chip (electron/profiles.js): this window's profile, in its colour. */
+.gp-profile { flex: none; align-self: center; width: 26px; height: 26px; margin: 0 6px 0 4px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: default;
+  -webkit-app-region: no-drag; font: 700 12px/1 var(--gp-ui); color: #fff; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tg, #ff3b5c) 70%, #fff), var(--tg, #ff3b5c) 70%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tg, #ff3b5c) 30%, transparent), 0 2px 10px color-mix(in srgb, var(--tg, #ff3b5c) 40%, transparent);
+  transition: transform var(--gp-d-2) var(--gp-ease-out), box-shadow var(--gp-d-2); }
+.gp-profile:hover { transform: scale(1.08); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tg, #ff3b5c) 40%, transparent), 0 2px 14px color-mix(in srgb, var(--tg, #ff3b5c) 55%, transparent); }
+.gp-profile:active { transform: scale(.94); }

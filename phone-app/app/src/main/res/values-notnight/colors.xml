@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ghost-Prime UI kit tokens, DAY ("pale smoked glass"), used when the phone is in light mode.
+     Source: design/ghost-prime.css section 2. -->
+<resources>
+    <color name="gp_void">#F3EEF0</color>
+    <color name="gp_bg_1">#FAF8F8</color>
+    <color name="gp_bg_3">#EBE4E6</color>
+    <color name="gp_glass_1">#D9FFFFFF</color>
+    <color name="gp_glass_2">#E0FFFBFC</color>
+    <color name="gp_glass_3">#EBFFFFFF</color>
+    <color name="gp_glass_3_soft">#A6FFFFFF</color>
+    <color name="gp_glass_4">#F5FFFDFD</color>
+    <color name="gp_hover">#0D460010</color>
+    <color name="gp_press">#17460010</color>
+    <color name="gp_sheen_top">#B8FFFFFF</color>
+    <color name="gp_sheen_mid">#38FFFFFF</color>
+    <color name="gp_sheen_end">#00FFFFFF</color>
+    <color name="gp_rim_start">#FAFFFFFF</color>
+    <color name="gp_rim_mid">#213C000E</color>
+    <color name="gp_rim_end">#42FF3C5A</color>
+
+    <color name="gp_text_1">#1B0B0F</color>
+    <color name="gp_text_2">#4D3C41</color>
+    <color name="gp_text_3">#716267</color>
+    <color name="gp_text_on_accent">#FFFFFF</color>
+
+    <color name="gp_accent">#E0102F</color>
+    <color name="gp_accent_2">#A30018</color>
+    <color name="gp_ember">#FF4D2E</color>
+    <color name="gp_accent_ink">#C40C2B</color>
+    <color name="gp_accent_hi">#F0405A</color>
+    <color name="gp_accent_mid">#C80C28</color>
+    <color name="gp_accent_tint">#1AE0102F</color>
+    <color name="gp_line_accent">#73E0102F</color>
+    <color name="gp_fr_dim">#2A0008</color>
+
+    <color name="gp_danger">#CF1240</color>
+    <color name="gp_danger_tint">#12CF1240</color>
+    <color name="gp_danger_line">#52CF1240</color>
+    <color name="gp_warn">#9A5C00</color>
+    <color name="gp_warn_tint">#149A5C00</color>
+    <color name="gp_warn_line">#4D9A5C00</color>
+    <color name="gp_success">#0B7D55</color>
+    <color name="gp_success_tint">#140B7D55</color>
+    <color name="gp_success_line">#4D0B7D55</color>
+
+    <color name="gp_line_1">#143C000E</color>
+    <color name="gp_line_2">#213C000E</color>
+    <color name="gp_line_3">#383C000E</color>
+
+    <color name="gp_au_1">#8CFFB3BF</color>
+    <color name="gp_au_2">#80FF8A9C</color>
+    <color name="gp_au_3">#73FFC4AB</color>
+    <color name="gp_au_4">#99EAD6DC</color>
+    <color name="gp_au_clear">#00F3EEF0</color>
+
+    <color name="gp_mk_eye">#FFF8F8</color>
+
+    <color name="gp_island">#EBFFFFFF</color>
+    <color name="gp_island_text">#1B0B0F</color>
+    <color name="gp_island_sub">#5A4A4E</color>
+    <color name="gp_scrim">#3D280A10</color>
+
+    <color name="ripple">#17460010</color>
+    <color name="gp_approve_glow">#1FE0102F</color>
+    <color name="gp_user_top">#FFFCE3E6</color>
+    <color name="gp_user_bot">#FFFDF0F2</color>
+    <color name="gp_user_line">#42E0102F</color>
+</resources>

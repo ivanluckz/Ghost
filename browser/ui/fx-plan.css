@@ -1,0 +1,45 @@
+/* Plan preview & edit (ui/fx-plan.js): the editable plan card and its progress. The Plan row in
+   the composer's options popover is styled with the other rows (app.css, .gp-opt). */
+
+.gp-plan .gp-ask-head .gp-i { width: 15px; height: 15px; }
+.gp-plan-help { margin: 0 0 10px; font-size: 11.5px; color: var(--gp-text-3); }
+.gp-plan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.gp-plan-step { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border-radius: 10px; background: var(--gp-hover);
+  font-size: 13px; line-height: 1.45; color: var(--gp-text-1); transition: background var(--gp-d-2), opacity var(--gp-d-2), box-shadow var(--gp-d-2); }
+.gp-plan-step.is-drag { opacity: .45; box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+.gp-plan-grip { flex: none; cursor: grab; color: var(--gp-text-3); font-size: 11px; letter-spacing: -2px; line-height: 19px; user-select: none; }
+.gp-plan-n { flex: none; min-width: 16px; font: 600 11.5px/19px var(--gp-mono, monospace); color: var(--gp-accent-ink); }
+.gp-plan-txt { flex: 1; min-width: 0; outline: none; border-radius: 6px; padding: 0 3px; overflow-wrap: anywhere; user-select: text; }
+.gp-plan-txt[contenteditable]:focus { box-shadow: 0 0 0 1px var(--gp-line-accent); background: var(--gp-glass-1); }
+.gp-plan-txt:empty::before { content: "Describe the step…"; color: var(--gp-text-3); }
+.gp-plan-del { flex: none; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: none;
+  color: var(--gp-text-3); cursor: pointer; opacity: 0; transition: opacity var(--gp-d-2), background var(--gp-d-2); }
+.gp-plan-del .gp-i { width: 11px; height: 11px; }
+.gp-plan-step:hover .gp-plan-del, .gp-plan-del:focus-visible { opacity: 1; }
+.gp-plan-del:hover { background: var(--gp-hover); color: var(--gp-text-1); }
+.gp-plan-add { margin: 6px 0 0; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--gp-text-2); font: 500 12px/1.4 var(--gp-ui); cursor: pointer; }
+.gp-plan-add:hover { background: var(--gp-hover); color: var(--gp-text-1); }
+.gp-plan-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.gp-plan-btns .gp-i { width: 12px; height: 12px; }
+
+/* Running: ticks for done steps, the current one lit. */
+.gp-plan-st { flex: none; width: 16px; height: 19px; display: grid; place-items: center; color: var(--gp-accent-ink); }
+.gp-plan-st .gp-i { width: 13px; height: 13px; stroke-width: 2.4; }
+.gp-plan-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gp-text-3); opacity: .6; }
+.gp-plan-step.is-current { background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+.gp-plan-step.is-current .gp-plan-dot { background: var(--gp-accent); opacity: 1; animation: gp-plan-pulse 1.2s ease-in-out infinite; }
+.gp-plan-step.is-done { color: var(--gp-text-2); }
+.gp-plan-step.is-done .gp-plan-txt { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--gp-text-3) 70%, transparent); }
+.gp-plan-note { display: none; }
+.gp-plan-note:not(:empty) { display: block; flex-basis: 100%; }
+.gp-plan.is-running .gp-plan-step { flex-wrap: wrap; }
+.gp-plan.is-running .gp-plan-note:not(:empty) { margin: -2px 0 0 48px; font-size: 11.5px; color: var(--gp-text-3); }
+.gp-plan.is-finished .gp-plan-step.is-current { background: var(--gp-hover); box-shadow: none; }
+@keyframes gp-plan-pulse { 50% { transform: scale(1.5); opacity: .55; } }
+.gp-rm .gp-plan-step.is-current .gp-plan-dot { animation: none; }
+
+/* In the Tasks drawer. */
+#plan-tasks .gp-plan { margin: 3px 2px 8px; }
+.gp-plan-job { margin: 2px 0; }
+.gp-plan-job .gp-plan-step { padding: 4px 6px; font-size: 12px; }
+.gp-plan-wait .gp-spin { width: 12px; height: 12px; }

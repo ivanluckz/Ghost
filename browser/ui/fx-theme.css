@@ -1,0 +1,77 @@
+/* Look-and-feel layer for the main window: theme cross-fade, page-load shimmer,
+   moving tabs, focus mode. Accent tokens and letter favicons are in fx-accent.css.
+   Remember the page is a native layer above this document: everything here
+   lives around the page rect, never on it. */
+
+/* ---------- Night/Day: a soft circle spreading from the menu (ui/fx-theme.js) ---------- */
+@property --fx-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+html.fx-vt::view-transition-old(root) { animation: none; }
+html.fx-vt::view-transition-new(root) {
+  animation: fx-reveal var(--gp-d-6) var(--gp-ease-io) both;
+  -webkit-mask-image: radial-gradient(circle at var(--fx-x) var(--fx-y), #000 calc(var(--fx-r) - 140px), transparent var(--fx-r));
+  mask-image: radial-gradient(circle at var(--fx-x) var(--fx-y), #000 calc(var(--fx-r) - 140px), transparent var(--fx-r));
+}
+@keyframes fx-reveal { from { --fx-r: 0px; } to { --fx-r: var(--fx-rmax); } }
+
+/* ---------- Page-load shimmer: a thin accent light along the top edge of the page ---------- */
+.gp .gp-progress { display: none; }
+.gp-pagewrap::before {
+  content: ""; position: absolute; z-index: 3; left: 12px; right: 12px; top: -4px; height: 2px; border-radius: 2px;
+  pointer-events: none; opacity: 0; transition: opacity var(--gp-d-4) var(--gp-ease-out);
+  background:
+    linear-gradient(90deg, transparent, var(--gp-accent-2) 25%, var(--gp-accent) 60%, var(--gp-hot) 80%, transparent) -40% 0 / 38% 100% no-repeat,
+    linear-gradient(90deg, transparent, color-mix(in srgb, var(--gp-accent) 30%, transparent) 20%, color-mix(in srgb, var(--gp-accent) 30%, transparent) 80%, transparent);
+  filter: drop-shadow(0 0 4px var(--gp-accent)) drop-shadow(0 0 10px color-mix(in srgb, var(--gp-accent) 60%, transparent));
+}
+.gp.is-loading .gp-pagewrap::before { opacity: 1; animation: fx-shimmer 1.25s cubic-bezier(.45, 0, .25, 1) infinite; }
+@keyframes fx-shimmer { from { background-position: -40% 0, 0 0; } to { background-position: 140% 0, 0 0; } }
+
+/* ---------- Tabs that move ----------
+   Open/close sizes and timings are in app.css (Motion board: scale .92, 220/160 ms). */
+/* The active tab's underline: a soft accent glow that draws in from the centre.
+   It holds still afterwards: only the agent's indicators loop. */
+.gp-tab.is-active::after {
+  left: 16px; right: 16px; bottom: -2px; height: 2px; border-radius: 2px;
+  box-shadow: 0 0 6px var(--gp-accent), 0 0 16px color-mix(in srgb, var(--gp-accent) 55%, transparent);
+  animation: fx-line-in var(--gp-d-4) var(--gp-ease-out) both;
+}
+.gp.tabs-vertical .gp-tab.is-active::after { box-shadow: 0 0 6px var(--gp-accent), 0 0 14px color-mix(in srgb, var(--gp-accent) 50%, transparent);
+  animation: fx-line-in-v var(--gp-d-4) var(--gp-ease-out) both; }
+.gp-tab.is-active { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-2), 0 6px 18px -12px color-mix(in srgb, var(--gp-accent) 70%, transparent); }
+@keyframes fx-line-in { from { transform: scaleX(0); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fx-line-in-v { from { transform: scaleY(0); opacity: 0; } to { transform: none; opacity: 1; } }
+.gp.is-paused .gp-tab.is-active::after { animation: none; }
+
+/* ---------- Focus mode (F9): just the page and a floating address pill ---------- */
+.fx-focus-hot { display: none; }
+.gp.focus-mode { --fx-top: var(--gp-gutter); }
+.gp.focus-mode.focus-reveal { --fx-top: 54px; }
+.gp.focus-mode .fx-focus-hot { display: block; position: absolute; top: 0; left: 0; right: 0; height: var(--fx-top); z-index: 4; }
+.gp.focus-mode .gp-tabs,
+.gp.focus-mode .gp-vtabs,
+.gp.focus-mode .gp-sbslot { opacity: 0; pointer-events: none; transform: translateY(-12px); transition: opacity var(--gp-d-3) var(--gp-ease-out), transform var(--gp-d-4) var(--gp-ease-out); }
+.gp.focus-mode .gp-sbslot { transform: translateX(calc(100% + 16px)); }
+.gp.focus-mode .gp-pagewrap { top: calc(var(--fx-top) + var(--gp-bars-h, 0px)); left: var(--gp-gutter); right: var(--gp-gutter); }
+.gp.focus-mode .gp-bars { top: var(--fx-top); left: var(--gp-gutter); right: var(--gp-gutter); }
+.gp.focus-mode .gp-toolbar {
+  top: 8px; left: 50%; right: auto; width: min(640px, calc(100% - 40px)); height: 38px; padding: 0; z-index: 6;
+  transform: translate(-50%, -64px); opacity: 0; pointer-events: none;
+  transition: transform var(--gp-d-4) var(--gp-ease-out), opacity var(--gp-d-3) var(--gp-ease-out);
+}
+.gp.focus-mode.focus-reveal .gp-toolbar { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.gp.focus-mode .gp-toolbar > :not(#omni) { display: none; }
+.gp.focus-mode #omni { margin: 0; height: 38px; border-radius: var(--gp-r-pill); padding-left: 16px;
+  background: var(--gp-sheen), var(--gp-glass-3); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-2), var(--gp-glow-1); }
+/* A small handle in the top gutter says where the pill lives. */
+.gp.focus-mode .gp-pagewrap::after {
+  content: ""; position: absolute; top: -7px; left: 50%; width: 56px; height: 4px; margin-left: -28px; border-radius: 4px; pointer-events: none;
+  background: color-mix(in srgb, var(--gp-accent) 55%, var(--gp-line-3)); box-shadow: 0 0 10px color-mix(in srgb, var(--gp-accent) 50%, transparent);
+  transition: opacity var(--gp-d-3);
+}
+.gp.focus-mode.focus-reveal .gp-pagewrap::after { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gp.is-loading .gp-pagewrap::before { animation: none; background-position: 50% 0, 0 0; }
+  .gp-tab.is-active::after, .gp.tabs-vertical .gp-tab.is-active::after { animation: none; }
+  .gp-tab.is-entering, .gp-tab.is-leaving { transform: none; }
+}

@@ -1,0 +1,210 @@
+/* Media island (fx-island.js): a glass pill in the title bar while a tab plays media.
+   Compact: artwork, a live equaliser, the title and play/pause. Hover (or keyboard
+   focus) grows it to show the artist, previous/next, picture-in-picture and hide. */
+
+/* The island's own colours (fx-artcolor.js sets them from the artwork); registered so a
+   track change cross-fades them. Until then they are the accent. */
+@property --isl-c1 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --isl-c2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --isl-c3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+
+.gp-island {
+  --isl-w: 250px;
+  --isl-c1: var(--gp-accent); --isl-c2: var(--gp-accent-2); --isl-c3: var(--gp-accent);
+  position: relative; flex: none; align-self: center; height: 32px; width: calc(var(--isl-w) + var(--isl-chips, 0px)); max-width: 42vw; margin: 0 10px 0 6px;
+  display: flex; align-items: center; gap: 8px; padding: 0 6px 0 3px; box-sizing: border-box; overflow: hidden;
+  border-radius: 999px; -webkit-app-region: no-drag;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .02) 45%, rgba(255, 255, 255, .05)),
+    color-mix(in srgb, var(--gp-glass-3) 85%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.8); backdrop-filter: blur(18px) saturate(1.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 0 0 1px var(--gp-line-2), 0 6px 20px -8px rgba(0, 0, 0, .6),
+    0 0 18px -6px color-mix(in srgb, var(--isl-c1) 55%, transparent);
+  transition: width 420ms cubic-bezier(.2, .9, .25, 1.15), box-shadow 300ms var(--gp-ease-out), opacity 260ms, transform 420ms cubic-bezier(.2, .9, .25, 1.15),
+    --isl-c1 900ms var(--gp-ease-out), --isl-c2 900ms var(--gp-ease-out), --isl-c3 900ms var(--gp-ease-out);
+}
+.gp-island[hidden] { display: none; }
+.gp-island.is-entering { opacity: 0; transform: scale(.6) translateY(-6px); width: 34px; }
+
+/* In the middle of the title bar, like a dynamic island; the tabs keep clear of it. */
+.gp-island { position: absolute; left: 50%; top: 50%; translate: -50% -50%; margin: 0; z-index: 7; }
+/* The strip starts ~48px in (app button), and the new-tab button (40px) follows it; half the island is 125px. */
+body.has-island:not(.tabs-vertical) .gp-tablist { max-width: calc(50% - 48px - 40px - 125px - var(--isl-chips, 0px) / 2 - 16px); }
+.gp-island.is-open { --isl-w: 440px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 0 0 1px var(--gp-line-accent), 0 8px 26px -8px rgba(0, 0, 0, .65),
+  0 0 30px -4px color-mix(in srgb, var(--isl-c1) 75%, transparent); }
+.gp-isl-text { cursor: pointer; }
+
+/* Activity mode: nothing playing, but Ghost-Prime (or a task, a recording, a download) is busy. */
+.gp-isl-ghost { display: none; position: absolute; inset: 4px; width: 18px; height: 18px; fill: #fff; }
+.gp-isl-ghost .eyes { fill: var(--gp-accent); }
+.gp-island.is-activity { --isl-w: 290px; }
+.gp-island.is-activity .gp-isl-art { background: var(--gp-accent-fill); box-shadow: 0 0 12px var(--gp-accent), inset 0 0 0 1px rgba(255, 255, 255, .25); animation: gp-isl-breathe 1.8s ease-in-out infinite; }
+.gp-island.is-activity .gp-isl-ghost { display: block; }
+.gp-island.is-activity .gp-isl-eq, .gp-island.is-activity .gp-isl-ctl, .gp-island.is-activity .gp-isl-bar { display: none; }
+.gp-island.is-activity .gp-isl-artist { color: var(--gp-text-2); }
+.gp-island.needs-you { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 1px #ffb020, 0 0 22px -4px #ffb020; }
+.gp-island.needs-you .gp-isl-art { background: #ffb020; box-shadow: 0 0 14px #ffb020; }
+@keyframes gp-isl-breathe { 50% { box-shadow: 0 0 20px var(--gp-accent), inset 0 0 0 1px rgba(255, 255, 255, .35); transform: scale(1.06); } }
+/* A new message (Discord, Gmail, Instagram) takes the pill for a few seconds. */
+.gp-island.is-message { --isl-w: 380px; animation: gp-isl-msg 560ms cubic-bezier(.2, 1.4, .35, 1) both;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 0 0 1px color-mix(in srgb, #7aa7ff 60%, transparent), 0 0 26px -4px #7aa7ff; }
+.gp-island.is-message .gp-isl-eq, .gp-island.is-message .gp-isl-ctl, .gp-island.is-message .gp-isl-bar, .gp-island.is-message .gp-isl-ghost { display: none; }
+.gp-island.is-message .gp-isl-art img { animation: none; }
+.gp-island.is-message .gp-isl-art { background: linear-gradient(135deg, #7aa7ff, #b48cff); }
+.gp-island.is-message .gp-isl-artist { color: var(--gp-text-2); }
+@keyframes gp-isl-msg { 0% { scale: .8 1; } 45% { scale: 1.06 1.12; } 100% { scale: 1 1; } }
+
+/* With music on, other activity is a small count beside the artwork. */
+.gp-isl-act { flex: none; min-width: 8px; height: 8px; margin-left: -6px; padding: 0 3px; border-radius: 999px; box-sizing: border-box; display: grid; place-items: center;
+  font: 700 9px/1 var(--gp-ui); color: #fff; background: var(--gp-accent); box-shadow: 0 0 8px var(--gp-accent); animation: gp-isl-breathe 1.6s ease-in-out infinite; }
+.gp-isl-act:not(:empty) { height: 14px; min-width: 14px; }
+.gp-isl-act.is-alert { background: #ffb020; box-shadow: 0 0 8px #ffb020; }
+.gp-isl-act[hidden] { display: none; }
+.gp-island:hover, .gp-island:focus-within { --isl-w: 440px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 0 0 1px var(--gp-line-accent), 0 8px 26px -8px rgba(0, 0, 0, .65),
+  0 0 26px -6px color-mix(in srgb, var(--isl-c1) 70%, transparent), 0 0 34px -12px color-mix(in srgb, var(--isl-c2) 60%, transparent); }
+
+/* Artwork, with a tiny equaliser over it while playing */
+.gp-isl-art { position: relative; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; overflow: hidden; cursor: pointer;
+  background: var(--gp-accent-fill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
+.gp-isl-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gp-isl-art img[src=""] { display: none; }
+.gp-island.is-playing .gp-isl-art img { animation: gp-isl-spin 14s linear infinite; }
+@keyframes gp-isl-spin { to { rotate: 360deg; } }
+.gp-isl-eq { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; gap: 2px; padding-bottom: 7px;
+  background: radial-gradient(circle, rgba(0, 0, 0, .1), rgba(0, 0, 0, .45)); opacity: 0; transition: opacity 260ms; }
+.gp-isl-eq i { width: 2.5px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--isl-c1) 35%, #fff); box-shadow: 0 0 4px color-mix(in srgb, var(--isl-c1) 70%, transparent); }
+.gp-isl-eq i:nth-child(2n) { background: color-mix(in srgb, var(--isl-c2) 35%, #fff); }
+.gp-island.is-playing .gp-isl-eq { opacity: 1; }
+.gp-island.is-playing .gp-isl-eq i { animation: gp-isl-eq 900ms ease-in-out infinite alternate; }
+.gp-isl-eq i:nth-child(2) { animation-delay: -300ms !important; }
+.gp-isl-eq i:nth-child(3) { animation-delay: -600ms !important; }
+.gp-isl-eq i:nth-child(4) { animation-delay: -150ms !important; }
+@keyframes gp-isl-eq { from { height: 3px; } to { height: 12px; } }
+
+/* Title and artist (long titles scroll gently on hover) */
+.gp-isl-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; overflow: hidden; }
+.gp-isl-title { font: 600 12px/1.15 var(--gp-ui); color: var(--gp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-isl-artist { font: 500 10.5px/1.15 var(--gp-ui); color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-height: 0; opacity: 0; transition: max-height 300ms var(--gp-ease-out), opacity 300ms; }
+.gp-island:hover .gp-isl-artist, .gp-island:focus-within .gp-isl-artist { max-height: 14px; opacity: 1; }
+.gp-island.is-marquee:hover .gp-isl-title { overflow: visible; text-overflow: clip; animation: gp-isl-marquee var(--marquee-s, 8s) linear infinite; }
+@keyframes gp-isl-marquee { 0%, 15% { translate: 0 0; } 85%, 100% { translate: var(--marquee-x, 0) 0; } }
+
+/* Controls */
+.gp-isl-ctl { flex: none; display: flex; align-items: center; gap: 1px; }
+.gp-isl-btn { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; cursor: pointer; color: var(--gp-text-1); background: transparent;
+  transition: background var(--gp-d-2), transform var(--gp-d-2) var(--gp-ease-out), opacity 260ms, width 300ms var(--gp-ease-out); }
+.gp-isl-btn .gp-i { width: 15px; height: 15px; }
+.gp-isl-btn .f { fill: currentColor; stroke: none; }
+.gp-isl-btn:hover { background: var(--gp-hover); }
+.gp-isl-btn:active { transform: scale(.88); }
+.gp-isl-btn[hidden], .gp-isl-btn.is-off { display: none; }
+.gp-isl-play { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); box-shadow: var(--gp-glow-1); }
+.gp-isl-play:hover { background: var(--gp-accent-fill); filter: brightness(1.12); }
+.gp-isl-play .i-play { display: none; }
+.gp-island:not(.is-playing) .gp-isl-play .i-play { display: block; }
+.gp-island:not(.is-playing) .gp-isl-play .i-pause { display: none; }
+/* The extra buttons only appear in the wide (hover) state. */
+.gp-isl-more { width: 0; opacity: 0; pointer-events: none; }
+.gp-island:hover .gp-isl-more, .gp-island:focus-within .gp-isl-more { width: 26px; opacity: 1; pointer-events: auto; }
+
+/* Progress along the bottom edge; taller and clickable on hover */
+.gp-isl-bar { position: absolute; left: 14px; right: 14px; bottom: 1px; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .1); cursor: pointer; transition: height 200ms, bottom 200ms; }
+.gp-isl-bar[hidden] { display: none; }
+.gp-isl-bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--isl-c3), var(--isl-c2) 45%, var(--isl-c1)); box-shadow: 0 0 6px var(--isl-c1); }
+.gp-island:hover .gp-isl-bar { height: 3px; }
+
+.theme-day .gp-island, .gp.theme-day .gp-island {
+  background: linear-gradient(160deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .55)), color-mix(in srgb, var(--gp-glass-3) 60%, transparent);
+}
+.theme-day .gp-isl-bar { background: rgba(0, 0, 0, .08); }
+
+/* Synced lyrics (fx-lyrics.js): the current line, and the next one dimmed, in place of
+   the title and artist. Two lines, so the pill keeps its title-bar height. */
+.gp-isl-lyric { display: none; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; }
+.gp-island.show-lyrics .gp-isl-title, .gp-island.show-lyrics .gp-isl-artist { display: none; }
+.gp-island.show-lyrics .gp-isl-lyric { display: flex; }
+.gp-island.show-lyrics:not(:hover):not(:focus-within) { --isl-w: 320px; }
+.gp-isl-lyr-cur { font: 600 12px/1.2 var(--gp-ui); color: var(--gp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-isl-lyr-next { font: 500 10.5px/1.15 var(--gp-ui); color: var(--gp-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-isl-lyr-next:empty { display: none; }
+.gp-island.lyr-tick .gp-isl-lyr-cur { animation: gp-isl-lyr 420ms var(--gp-ease-out); }
+.gp-island.lyr-tick .gp-isl-lyr-next { animation: gp-isl-lyr-next 520ms var(--gp-ease-out); }
+@keyframes gp-isl-lyr { from { translate: 0 7px; opacity: .25; } }
+@keyframes gp-isl-lyr-next { from { translate: 0 6px; opacity: 0; } }
+.gp-isl-btn[aria-pressed="true"] { color: var(--isl-c1); }
+.theme-day .gp-isl-btn[aria-pressed="true"] { color: color-mix(in srgb, var(--isl-c1) 75%, var(--gp-text-1)); }
+
+/* Per-tab volume (fx-volume.js): a slider that opens inside the tab, over its title. */
+.gp-tab-vol { position: absolute; inset: 2px; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 0 9px 0 3px; border-radius: 8px;
+  background: var(--gp-glass-solid); box-shadow: inset 0 0 0 1px var(--gp-line-accent), var(--gp-shadow-1); -webkit-app-region: no-drag;
+  animation: gp-tab-vol-in 180ms var(--gp-ease-out); }
+.gp-tab-vol.is-leaving { opacity: 0; scale: .96; transition: opacity 150ms, scale 150ms; }
+@keyframes gp-tab-vol-in { from { opacity: 0; scale: .94; } }
+.gp-tab-vol-mute { flex: none; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--gp-accent-ink); cursor: pointer; }
+.gp-tab-vol-mute .gp-i { width: 14px; height: 14px; }
+.gp-tab-vol-mute:hover { background: var(--gp-press); }
+.gp-tab-vol.is-muted .gp-tab-vol-mute { color: var(--gp-text-3); }
+.gp-tab-vol-range { flex: 1; min-width: 36px; height: 16px; margin: 0; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.gp-tab-vol-range::-webkit-slider-runnable-track { height: 4px; border-radius: 4px;
+  background: linear-gradient(90deg, var(--gp-accent) var(--vol, 100%), var(--gp-line-2) var(--vol, 100%)); }
+.gp-tab-vol-range::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%;
+  background: var(--gp-text-1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gp-accent) 30%, transparent), var(--gp-shadow-1); }
+.gp-tab-vol-range:focus-visible { outline: none; }
+.gp-tab-vol-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--gp-focus); }
+.gp-tab-vol.is-muted .gp-tab-vol-range { opacity: .5; }
+.gp-tab-vol-pct { flex: none; min-width: 3.4em; font: 600 10.5px/1 var(--gp-mono); color: var(--gp-text-2); text-align: right; font-variant-numeric: tabular-nums; }
+.gp-tab-audio.is-quiet { color: color-mix(in srgb, var(--gp-accent-ink) 60%, var(--gp-text-3)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .gp-island, .gp-isl-btn, .gp-isl-artist { transition: none; }
+  .gp-island.lyr-tick .gp-isl-lyr-cur, .gp-island.lyr-tick .gp-isl-lyr-next, .gp-tab-vol { animation: none; }
+  .gp-tab-vol.is-leaving { transition: none; }
+  .gp-island.is-playing .gp-isl-art img, .gp-island.is-playing .gp-isl-eq i, .gp-island.is-marquee:hover .gp-isl-title { animation: none; }
+}
+
+/* Timer and focus sessions (electron/island-timer.js). With nothing playing the pill counts
+   down, a ring round the dot; otherwise the time left is a small chip beside the title. */
+.gp-isl-ring { display: none; position: absolute; inset: 0; width: 26px; height: 26px; rotate: -90deg; }
+.gp-isl-ring circle { fill: none; stroke-width: 2.6; }
+.gp-isl-ring .trk { stroke: rgba(255, 255, 255, .16); }
+.gp-isl-ring .val { stroke: #fff; stroke-linecap: round; stroke-dasharray: 100; transition: stroke-dashoffset 900ms linear; filter: drop-shadow(0 0 3px rgba(255, 255, 255, .7)); }
+.gp-island.is-timer { --isl-w: 168px; }
+.gp-island.is-timer .gp-isl-art { background: linear-gradient(135deg, #ff7a59, #ff3d7f); box-shadow: 0 0 12px #ff5a6e; }
+.gp-island.is-timer.timer-break .gp-isl-art { background: linear-gradient(135deg, #34d399, #22b8cf); box-shadow: 0 0 12px #2dd4bf; }
+.gp-island.is-timer .gp-isl-ring { display: block; }
+.gp-island.is-timer .gp-isl-eq, .gp-island.is-timer .gp-isl-ctl, .gp-island.is-timer .gp-isl-bar, .gp-island.is-timer .gp-isl-ghost { display: none; }
+.gp-island.is-timer .gp-isl-title { font: 650 13px/1.1 var(--gp-mono, var(--gp-ui)); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.gp-island.is-timer .gp-isl-artist { max-height: 14px; opacity: 1; }
+.gp-island.is-timer.timer-paused .gp-isl-title { animation: gp-isl-blink 1.4s steps(2, start) infinite; }
+.gp-island.is-timer.timer-paused .gp-isl-art { filter: saturate(.4); }
+.gp-island.is-timer:hover, .gp-island.is-timer:focus-within { --isl-w: 200px; }
+@keyframes gp-isl-blink { to { opacity: .45; } }
+.gp-isl-timer { flex: none; padding: 2px 7px; border-radius: 999px; font: 650 10.5px/1.2 var(--gp-mono, var(--gp-ui)); font-variant-numeric: tabular-nums; color: #fff;
+  background: linear-gradient(135deg, #ff7a59, #ff3d7f); box-shadow: 0 0 10px -2px #ff5a6e; order: 5; }
+.gp-island.timer-break .gp-isl-timer { background: linear-gradient(135deg, #34d399, #22b8cf); box-shadow: 0 0 10px -2px #2dd4bf; }
+.gp-island.timer-paused .gp-isl-timer { opacity: .6; }
+.gp-isl-timer[hidden] { display: none; }
+/* A timer running out pops like a message, in warm colours. */
+.gp-island.is-message.is-done { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 0 0 1px color-mix(in srgb, #ff7a59 60%, transparent), 0 0 30px -4px #ff7a59; }
+.gp-island.is-message.is-done .gp-isl-art { background: linear-gradient(135deg, #ff7a59, #ff3d7f); animation: gp-isl-breathe 1s ease-in-out 3; }
+
+/* Chips beside the title: fx-island.js keeps the two most important (notes, needs-you, timer,
+   queue, activity) and hides the rest, so they never crowd out the title or spill over. */
+.gp-island .is-overflow { display: none !important; }
+.gp-isl-timer, .gp-isl-queue, .gp-isl-notes { flex: none; white-space: nowrap; }
+.gp-isl-text { min-width: 48px; }
+
+/* More messages waiting behind the one showing. */
+.gp-isl-queue { flex: none; padding: 2px 6px; border-radius: 999px; font: 700 10px/1.2 var(--gp-ui); color: #fff; background: rgba(122, 167, 255, .55); order: 5; }
+.gp-isl-queue[hidden] { display: none; }
+
+/* Scroll-to-change volume readout, over the title for a moment. */
+.gp-isl-vol { position: absolute; left: 36px; right: 8px; top: 50%; translate: 0 -50%; height: 18px; border-radius: 999px; overflow: hidden; z-index: 2;
+  display: grid; place-items: center; background: #1b1418; box-shadow: inset 0 0 0 1px var(--gp-line-2), 0 0 0 4px #1b1418;
+  animation: gp-isl-vol-in 160ms var(--gp-ease-out); }
+.gp-isl-vol[hidden] { display: none; }
+.gp-isl-vol i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--isl-c2), var(--isl-c1)); opacity: .55; transition: width 120ms; }
+.gp-isl-vol b { position: relative; font: 650 10.5px/1 var(--gp-ui); color: var(--gp-text-1); }
+@keyframes gp-isl-vol-in { from { opacity: 0; scale: .96; } }
+.theme-day .gp-isl-vol { background: #fff; box-shadow: inset 0 0 0 1px var(--gp-line-2), 0 0 0 4px #fff; }

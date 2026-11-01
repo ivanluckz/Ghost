@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kit radii and 4-pt spacing (design/ghost-prime.css "radii", "space"), plus the phone sizes
+     from design/ghost-prime-surfaces.css (.ph-*): touch targets are 44-54dp on the phone. -->
+<resources>
+    <dimen name="gp_r_xs">6dp</dimen>
+    <dimen name="gp_r_sm">8dp</dimen>
+    <dimen name="gp_r_md">10dp</dimen>
+    <dimen name="gp_r_lg">12dp</dimen>
+    <dimen name="gp_r_xl">16dp</dimen>
+    <dimen name="gp_r_2xl">22dp</dimen>
+
+    <dimen name="gp_s1">4dp</dimen>
+    <dimen name="gp_s2">8dp</dimen>
+    <dimen name="gp_s3">12dp</dimen>
+    <dimen name="gp_s4">16dp</dimen>
+    <dimen name="gp_s5">20dp</dimen>
+    <dimen name="gp_s6">24dp</dimen>
+    <dimen name="gp_s7">32dp</dimen>
+
+    <dimen name="gp_gutter">16dp</dimen>
+    <dimen name="gp_head_h">56dp</dimen>
+    <dimen name="gp_mark">28dp</dimen>
+    <dimen name="gp_iconbtn">44dp</dimen>
+    <dimen name="gp_btn_h">48dp</dimen>
+    <dimen name="gp_btn_r">15dp</dimen>
+    <dimen name="gp_composer_h">62dp</dimen>
+    <dimen name="gp_round">46dp</dimen>
+    <dimen name="gp_icon">20dp</dimen>
+    <dimen name="gp_icon_sm">16dp</dimen>
+    <dimen name="gp_edge">3dp</dimen>
+</resources>

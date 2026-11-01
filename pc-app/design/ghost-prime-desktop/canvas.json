@@ -1,0 +1,172 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Components.dc.html": {
+      "h": 2080,
+      "title": "12 · Components & tokens",
+      "w": 1440,
+      "x": 0,
+      "y": 4060
+    },
+    "Confirm.dc.html": {
+      "h": 900,
+      "title": "06 · Are you sure?",
+      "w": 1440,
+      "x": 3040,
+      "y": 1320
+    },
+    "Finished.dc.html": {
+      "h": 900,
+      "title": "03 · Finished answer",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "HudEmpty.dc.html": {
+      "h": 900,
+      "title": "B2 · HUD: empty state",
+      "w": 1440,
+      "x": 1520,
+      "y": -1620
+    },
+    "HudRunning.dc.html": {
+      "h": 900,
+      "title": "B1 · HUD: task running",
+      "w": 1440,
+      "x": 0,
+      "y": -1620
+    },
+    "Main.dc.html": {
+      "h": 900,
+      "title": "01 · Empty state",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "ModelPicker.dc.html": {
+      "h": 900,
+      "title": "07 · /model picker",
+      "w": 1440,
+      "x": 4560,
+      "y": 1320
+    },
+    "Moments.dc.html": {
+      "h": 1000,
+      "title": "09 · PLAN, errors, reminder, slash menu",
+      "w": 1440,
+      "x": 1520,
+      "y": 2640
+    },
+    "Narrow.dc.html": {
+      "h": 900,
+      "title": "11 · Narrow window 900px",
+      "w": 900,
+      "x": 4560,
+      "y": 2640
+    },
+    "Presenter.dc.html": {
+      "h": 900,
+      "title": "10 · Presenter mode",
+      "w": 1440,
+      "x": 3040,
+      "y": 2640
+    },
+    "Running.dc.html": {
+      "h": 900,
+      "title": "02 · Task running",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "Settings.dc.html": {
+      "h": 900,
+      "title": "08 · Settings + terminal dock",
+      "w": 1440,
+      "x": 0,
+      "y": 2640
+    },
+    "VoiceListening.dc.html": {
+      "h": 900,
+      "title": "04 · Voice: listening",
+      "w": 1440,
+      "x": 0,
+      "y": 1320
+    },
+    "VoiceStates.dc.html": {
+      "h": 900,
+      "title": "05 · Voice: transcribing, speaking, failed",
+      "w": 1440,
+      "x": 1520,
+      "y": 1320
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-10-26T09:48:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "row1": {
+      "kind": "title1",
+      "maxW": 4480,
+      "text": "Main window · 1440 × 900",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "row2": {
+      "kind": "title1",
+      "maxW": 6000,
+      "text": "Voice, confirmation & model picker",
+      "w": 240,
+      "x": 0,
+      "y": 1020
+    },
+    "row3": {
+      "kind": "title1",
+      "maxW": 5460,
+      "text": "Overlays, presenter & narrow layout",
+      "w": 240,
+      "x": 0,
+      "y": 2340
+    },
+    "row4": {
+      "kind": "title1",
+      "maxW": 1440,
+      "text": "Component sheet & tokens",
+      "w": 240,
+      "x": 0,
+      "y": 3760
+    },
+    "rowB": {
+      "kind": "title1",
+      "maxW": 2960,
+      "text": "Mission HUD · hero screens",
+      "w": 240,
+      "x": 0,
+      "y": -1920
+    }
+  },
+  "order": [
+    "HudRunning.dc.html",
+    "HudEmpty.dc.html",
+    "Main.dc.html",
+    "Running.dc.html",
+    "Finished.dc.html",
+    "VoiceListening.dc.html",
+    "VoiceStates.dc.html",
+    "Confirm.dc.html",
+    "ModelPicker.dc.html",
+    "Settings.dc.html",
+    "Moments.dc.html",
+    "Presenter.dc.html",
+    "Narrow.dc.html",
+    "Components.dc.html"
+  ],
+  "pages": [],
+  "title": "Ghost-Prime Desktop"
+}

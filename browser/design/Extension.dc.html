@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime · Browser extension</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ghost-prime.css">
+<link rel="stylesheet" href="ghost-prime-surfaces.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootClass}}" style="width: 1440px; height: 900px; font-family: var(--gp-ui); color: var(--gp-text-1)">
+
+  <div class="ex-tabs">
+    <div class="ex-tab on"><span class="fav fav-parcel">p</span>Anker USB-C Hub · Parcel</div>
+    <div class="ex-tab"><span class="fav fav-guide">B</span>Best USB-C hubs, tested</div>
+  </div>
+  <div class="ex-bar">
+    <button class="ex-btn" type="button" aria-label="Back"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5l-7 7 7 7"></path></svg></button>
+    <button class="ex-btn" type="button" aria-label="Forward"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"></path></svg></button>
+    <button class="ex-btn" type="button" aria-label="Reload"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"></path><path d="M20 4v5h-5"></path></svg></button>
+    <div class="ex-url"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg>parcel.shop<span>/p/anker-7in1</span></div>
+    <button class="ex-btn" type="button" aria-label="Extensions"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4.5a2 2 0 0 1 4 0V6h4v4h-1.5a2 2 0 0 0 0 4H18v4h-4v-1.5a2 2 0 0 0-4 0V18H6v-4h1.5a2 2 0 0 0 0-4H6V6h4z"></path></svg></button>
+    <button class="{{pinClass}}" type="button" aria-label="Ghost-Prime" aria-expanded="{{popupStr}}">
+      <span class="gp-orbit" aria-hidden="true" style="opacity: {{orbitOp}}"></span>
+      <svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+      <sc-if value="{{needsYou}}" hint-placeholder-val="{{ false }}"><span class="ex-pin-dot" aria-hidden="true"></span></sc-if>
+    </button>
+    <button class="ex-btn" type="button" aria-label="Side panel" style="color: var(--ex-ink)"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="M14.5 4.5v15"></path></svg></button>
+    <span style="width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #5b6170, #2c3038); margin: 0 4px"></span>
+  </div>
+
+  <div class="ex-body">
+    <div class="ex-page">
+      <div class="pc">
+        <div class="pc-top">
+          <div class="pc-logo"><i></i>parcel</div>
+          <div class="pc-steps"><span>Electronics</span><i class="sep"></i><span>Hubs &amp; docks</span><i class="sep"></i><span class="on">Anker 7-in-1</span></div>
+          <div class="pc-secure">Cart (0)</div>
+        </div>
+        <div class="pc-body" style="grid-template-columns: minmax(0, 1fr) 320px">
+          <div style="height: 420px; border-radius: 16px; background: #eef0f3; display: grid; place-items: center"><i class="pc-hub" style="transform: scale(4)"></i></div>
+          <div>
+            <h1 class="pc-h1" style="margin-bottom: 8px">Anker USB-C Hub, 7-in-1</h1>
+            <p style="margin: 0 0 14px; color: #5f6470; font-size: 13.5px">4K HDMI · 100W pass-through · SD and microSD · 2× USB-A</p>
+            <p style="margin: 0 0 18px; font-size: 30px; font-weight: 700; letter-spacing: -.02em">$24.99</p>
+            <div class="pc-opt on" style="margin: 0 0 18px"><i class="pc-radio"></i><div><b>Free delivery</b><span>Arrives Fri, Nov 6</span></div></div>
+            <button class="pc-place" type="button" style="background: #fff; color: #16181d; box-shadow: inset 0 0 0 1.5px #16181d; margin-bottom: 10px">Add to cart</button>
+            <div class="pc-cta" style="margin-top: 0">
+              <button class="pc-place" type="button">Buy now</button>
+              <sc-if value="{{agentOn}}" hint-placeholder-val="{{ true }}">
+                <div class="gpc" aria-hidden="true">
+                  <div class="gpc-box" style="left: -7px; top: -7px; right: -7px; bottom: -7px"></div>
+                  <div class="gpc-at" style="left: 58%; top: 60%">
+                    <svg class="gpc-ptr" viewBox="0 0 26 26"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+                    <div class="gpc-tag"><svg class="gp-mark" viewBox="0 0 32 32"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime<span class="act">· e22</span></div>
+                  </div>
+                </div>
+              </sc-if>
+            </div>
+          </div>
+        </div>
+      </div>
+      <sc-if value="{{agentOn}}" hint-placeholder-val="{{ true }}">
+        <div class="ex-inpage" aria-hidden="true"><div class="gp-edgewrap"><i class="gp-edge-glow"></i><i class="gp-edge"></i></div></div>
+      </sc-if>
+    </div>
+
+    <sc-if value="{{showPanel}}" hint-placeholder-val="{{ true }}">
+      <aside class="ex-panelhost" aria-label="Side panel">
+        <div class="ex-panelhead">
+          <svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+          <span>Ghost-Prime</span>
+          <button class="ex-btn" type="button" aria-label="Close side panel"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+        </div>
+        <div class="ex-panelslot">
+          <dc-import name="Sidebar" scene="{{sbScene}}" theme="{{theme}}" h="766" hint-size="380px,766px"></dc-import>
+        </div>
+      </aside>
+    </sc-if>
+  </div>
+
+  <sc-if value="{{showPopup}}" hint-placeholder-val="{{ false }}">
+    <section class="ex-popup" aria-label="Ghost-Prime">
+      <div class="ex-popup-head">
+        <span class="gp-sb-mark"><span class="gp-orbit" aria-hidden="true"></span><svg class="gp-mark is-working" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>
+        <div class="gp-sb-id"><span class="gp-sb-name">Ghost-Prime</span><span class="gp-sb-live"><span class="gp-live" aria-hidden="true" style="width: 8px; height: 8px"></span>Working on parcel.shop · step 6</span></div>
+      </div>
+      <div class="gp-steps" style="animation: none">
+        <ol class="gp-steps-list">
+          <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Clicking <span class="gp-code">e19</span> · Under $30</span></li>
+          <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Scrolling down</span></li>
+          <li class="gp-step is-run"><span class="gp-st"><i class="gp-spin"></i></span><span class="gp-step-txt gp-shimmer">Reading reviews · <b>Anker 7-in-1</b></span></li>
+        </ol>
+      </div>
+      <div class="ex-popup-row">
+        <button class="gp-btn gp-btn-glass" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>Take over</button>
+        <button class="gp-btn gp-btn-danger" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg>Stop</button>
+      </div>
+      <button class="gp-btn gp-btn-primary" type="button" style="width: 100%"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="M14.5 4.5v15"></path></svg>Open side panel<kbd class="gp-kbd on-accent">Ctrl+Shift+E</kbd></button>
+      <div class="ex-perm"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l7.5 2.9v5.6c0 4.4-3.1 8.2-7.5 9.4-4.4-1.2-7.5-5-7.5-9.4V6.1z"></path><path d="M9 12l2 2 4-4"></path></svg><span>Can act on <b>parcel.shop</b> · asks before buying</span><span class="ex-switch" aria-hidden="true"></span></div>
+    </section>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","day"],"default":"dark"},"scene":{"editor":"enum","options":["panel","popup","approval"],"default":"panel"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props || {};
+    const theme = p.theme === 'day' ? 'day' : 'dark';
+    const scenes = ['panel', 'popup', 'approval'];
+    const scene = scenes.indexOf(p.scene) >= 0 ? p.scene : 'panel';
+    const popup = scene === 'popup';
+    return {
+      theme: theme,
+      rootClass: 'gp ex theme-' + theme,
+      showPanel: !popup,
+      showPopup: popup,
+      popupStr: popup ? 'true' : 'false',
+      agentOn: true,
+      needsYou: scene === 'approval',
+      sbScene: scene === 'approval' ? 'approval' : 'working',
+      pinClass: popup ? 'ex-pin on' : 'ex-pin',
+      orbitOp: scene === 'approval' ? 0 : 1
+    };
+  }
+}
+</script>
+</body>
+</html>

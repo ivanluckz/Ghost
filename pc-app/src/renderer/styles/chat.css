@@ -1,0 +1,563 @@
+/* chat — the conversation: start screen, messages, system lines and Markdown (loaded after
+   styles.css). From the kit: the user's words sit in a crimson-tinted glass bubble, Ghost-Prime's
+   replies are open text under a small "by" line with the mark. Streaming bubbles never use
+   backdrop-filter or animated shadows: only the caret blinks (opacity). */
+
+:root {
+  --chat-brd: var(--gp-line-2);
+  --chat-code: color-mix(in srgb, var(--gp-bg-2) 82%, transparent);
+  --chat-code-bar: color-mix(in srgb, var(--gp-bg-3) 70%, transparent);
+  /* Syntax colours: warm hues on the red-black code surface (Night), deeper ones on Day. */
+  --hl-kw: #ff8a93;
+  --hl-str: #ffd08a;
+  --hl-num: #ffb454;
+  --hl-cmt: #918689;
+  --hl-fn: #3fe0a4;
+  --hl-type: #ffa3cf;
+  --hl-op: #ff6b82;
+}
+html.theme-day {
+  --chat-code: rgba(255, 255, 255, 0.72);
+  --chat-code-bar: rgba(245, 238, 240, 0.9);
+  --hl-kw: #b0102c;
+  --hl-str: #8a5200;
+  --hl-num: #9a4b00;
+  --hl-cmt: #716267;
+  --hl-fn: #0b7d55;
+  --hl-type: #a3236b;
+  --hl-op: #c40c2b;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Thread ---------- */
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px var(--col-inset) 18px;
+  scroll-padding-bottom: 24px;
+}
+/* Thread items never shrink to fit the scroller (a card with overflow:hidden would collapse). */
+.messages > * {
+  flex-shrink: 0;
+}
+.messages > .msg-user {
+  margin-top: 8px;
+}
+.messages > .msg-user:first-child {
+  margin-top: 0;
+}
+
+/* ---------- Start screen (kit: .gp-first) ---------- */
+.empty {
+  margin: auto 0;
+  padding: 8px 0 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.hero-mark {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+}
+.hero-mark .gp-mark {
+  position: relative;
+  z-index: 1;
+  width: 88px;
+  height: 88px;
+  filter: drop-shadow(0 0 22px color-mix(in srgb, var(--gp-accent) 55%, transparent));
+}
+.empty-title {
+  margin: 0;
+  font: 500 clamp(28px, 3.4vw, 38px) / 1.1 var(--gp-display);
+  letter-spacing: -0.01em;
+  color: var(--gp-text-1);
+  text-wrap: balance;
+}
+.empty-title em {
+  font-style: italic;
+  color: var(--gp-accent-ink);
+}
+.empty-sub {
+  margin: 12px 0 26px;
+  max-width: 460px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--gp-text-2);
+  text-wrap: pretty;
+}
+.empty-examples {
+  width: 100%;
+  max-width: 700px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@container pane (max-width: 620px) {
+  .empty-examples {
+    grid-template-columns: 1fr;
+  }
+}
+/* Suggestions: glass cards that lift and pick up a crimson rim on hover (kit: .gp-chip). */
+.example-chip {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 76px;
+  padding: 13px 14px;
+  text-align: left;
+  border: 0;
+  border-radius: 16px;
+  background: var(--gp-sheen), var(--gp-glass-2);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-1);
+  color: var(--gp-text-1);
+  font: inherit;
+  cursor: pointer;
+  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both;
+  transition: transform var(--gp-d-2) var(--gp-ease-out), box-shadow var(--gp-d-2), background var(--gp-d-2);
+}
+.example-chip:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(var(--gp-hover), var(--gp-hover)), var(--gp-sheen), var(--gp-glass-2);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-shadow-1), var(--gp-glow-1);
+}
+.example-chip:active {
+  transform: scale(0.98);
+}
+.chip-glyph {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+  color: var(--gp-accent-ink);
+}
+.chip-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.chip-kind {
+  font: 600 10.5px/1.2 var(--gp-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gp-text-3);
+}
+.chip-text {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* ---------- Messages ---------- */
+.msg {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both;
+}
+/* The "by" line (kit: .gp-by): the mark and the name, small and quiet. */
+.msg-role {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 600 11.5px/1 var(--gp-ui);
+  letter-spacing: 0.02em;
+  color: var(--gp-text-3);
+}
+.msg-role .gp-mark {
+  width: 15px;
+  height: 15px;
+}
+.msg-user .msg-role {
+  display: none;
+}
+.msg-content {
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.62;
+  color: var(--gp-text-1);
+  overflow-wrap: anywhere;
+}
+.msg-user {
+  align-self: flex-end;
+  max-width: min(80%, 640px);
+}
+/* Kit: .gp-msg-user. */
+.msg-user .msg-content {
+  padding: 10px 15px 11px;
+  border-radius: 18px 18px 6px 18px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 24%, transparent), color-mix(in srgb, var(--gp-accent-2) 16%, transparent)), var(--gp-glass-3);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 26%, transparent);
+  white-space: pre-wrap;
+}
+html.theme-day .msg-user .msg-content {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 11%, #fff), color-mix(in srgb, var(--gp-accent) 6%, #fff));
+}
+.msg-assistant .msg-content,
+.msg-system .msg-content {
+  padding: 0;
+}
+/* Live reply: a blinking crimson caret after the newest text (opacity only). */
+.msg-assistant.msg-streaming .md > :last-child::after,
+.msg-assistant.msg-streaming .msg-content:not(:has(.md))::after {
+  content: '';
+  display: inline-block;
+  width: 0.45em;
+  height: 1.05em;
+  margin-left: 3px;
+  vertical-align: -0.15em;
+  border-radius: 2px;
+  background: var(--gp-accent);
+  box-shadow: 0 0 8px var(--gp-accent);
+  animation: blink 1s steps(2, start) infinite;
+}
+.msg-streaming .md > .md-codeblock:last-child::after,
+.msg-streaming .md > .md-table-wrap:last-child::after,
+.msg-streaming .md > .md-ul:last-child::after,
+.msg-streaming .md > .md-ol:last-child::after {
+  display: none;
+}
+
+/* Parallel-task tracks: the accent is set inline on .msg. */
+.msg-tracked {
+  border-left: 2px solid;
+  padding-left: 12px;
+}
+.track-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.brain-tag {
+  padding: 3px 7px;
+  border-radius: var(--gp-r-pill);
+  font: 500 10.5px/1 var(--gp-mono);
+  letter-spacing: 0.02em;
+  color: var(--gp-text-2);
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-2);
+}
+.brain-claude {
+  color: var(--gp-accent-ink);
+  box-shadow: inset 0 0 0 1px var(--gp-line-accent);
+}
+.brain-gemini {
+  color: var(--gp-warn);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 40%, transparent);
+}
+
+/* ---------- Failed replies (kit: .gp-note-err) ---------- */
+.msg-failure {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 11px 12px 11px 13px;
+  border-radius: 12px;
+  background: var(--gp-danger-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 32%, transparent);
+  color: var(--gp-text-1);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.md + .msg-failure {
+  margin-top: 14px;
+}
+.msg-failure-icon {
+  flex: 0 0 auto;
+  color: var(--gp-danger);
+  padding-top: 1px;
+}
+
+/* ---------- System lines (/command confirmations, reminders, queue notices) ---------- */
+/* Kit: .gp-note-line — a centred note with hairlines either side: it's the app talking. */
+.sys-note {
+  align-self: center;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 0;
+  font: 500 12px/1.5 var(--gp-ui);
+  color: var(--gp-text-3);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.sys-note::before,
+.sys-note::after {
+  content: '';
+  flex: 1 0 24px;
+  height: 1px;
+  background: var(--gp-line-1);
+}
+.sys-reminder {
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gp-warn) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 42%, transparent);
+  color: var(--gp-text-1);
+  font: 500 13.5px/1.45 var(--gp-ui);
+}
+.sys-reminder::before,
+.sys-reminder::after {
+  display: none;
+}
+.sys-warn {
+  color: var(--gp-warn);
+}
+/* "You took over at 14:06" (kit: .gp-note-line with the hand). */
+.sys-takeover .ic {
+  flex: 0 0 auto;
+  color: var(--gp-text-3);
+}
+
+/* ---------- Markdown (kit: .gp-msg-agent) ---------- */
+.md {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.md-p {
+  margin: 0;
+  line-height: 1.62;
+  text-wrap: pretty;
+}
+.md strong {
+  font-weight: 600;
+  color: var(--gp-text-1);
+}
+.md-h {
+  margin: 8px 0 0;
+  font-family: var(--gp-ui);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.005em;
+  color: var(--gp-text-1);
+}
+.md > .md-h:first-child {
+  margin-top: 0;
+}
+.md-h1 {
+  font: 500 24px/1.15 var(--gp-display);
+}
+.md-h2 {
+  font: 500 20px/1.2 var(--gp-display);
+}
+.md-h3 {
+  font-size: 16px;
+}
+.md-h4 {
+  font: 600 10.5px/1.3 var(--gp-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gp-text-3);
+}
+.md-ul,
+.md-ol {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.md-ul > li,
+.md-ol > li {
+  padding-left: 4px;
+}
+.md-ul > li::marker {
+  color: var(--gp-accent);
+}
+.md-ol > li::marker {
+  color: var(--gp-accent-ink);
+  font-family: var(--gp-mono);
+  font-weight: 500;
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+.md li > .md-ul,
+.md li > .md-ol {
+  margin-top: 5px;
+}
+.md li .md-ul {
+  list-style-type: circle;
+}
+/* Inline code (kit: .gp-code). */
+.md-code {
+  font: 500 0.84em/1 var(--gp-mono);
+  padding: 2px 5px;
+  border-radius: 5px;
+  color: var(--gp-text-1);
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+}
+.md a {
+  color: var(--gp-accent-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--gp-accent-ink) 45%, transparent);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.md a:hover {
+  text-decoration-color: currentColor;
+}
+.md a:focus-visible {
+  border-radius: 2px;
+}
+.md-hr {
+  width: 100%;
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--gp-line-1);
+}
+/* Blockquote: a quiet rule (links and code own the accent), holds any blocks. */
+.md-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 14px;
+  border-left: 2px solid var(--gp-line-3);
+  border-radius: 0 10px 10px 0;
+  background: var(--gp-hover);
+  color: var(--gp-text-2);
+}
+/* Tables: scroll sideways inside their own frame rather than widening the bubble. */
+.md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gp-glass-3) 70%, transparent);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1);
+}
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.md-table th,
+.md-table td {
+  padding: 9px 13px;
+  text-align: left;
+  vertical-align: top;
+}
+.md-table th {
+  font: 600 10.5px/1.3 var(--gp-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gp-text-3);
+  border-bottom: 1px solid var(--gp-line-2);
+  white-space: nowrap;
+}
+.md-table td {
+  border-bottom: 1px solid var(--gp-line-1);
+}
+.md-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+/* Fenced code: a slim bar (language + copy) over the code. */
+.md-codeblock {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--chat-code);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1);
+}
+.md-codebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 4px 13px;
+  border-bottom: 1px solid var(--gp-line-1);
+  background: var(--chat-code-bar);
+}
+.md-lang {
+  font: 500 11px/1 var(--gp-mono);
+  color: var(--gp-text-3);
+}
+.md-copy {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gp-text-2);
+  font: 500 12px/1 var(--gp-ui);
+  cursor: pointer;
+}
+.md-copy:hover {
+  background: var(--gp-hover);
+  color: var(--gp-text-1);
+}
+.md-copy.copied {
+  color: var(--gp-success);
+}
+/* Long lines scroll sideways. The "local" cover layers travel with the code and hide the accent edge
+   hints until there is more code off that side: a pure-CSS overflow cue. */
+.md-pre {
+  margin: 0;
+  padding: 12px 15px;
+  overflow-x: auto;
+  white-space: pre;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(90deg, var(--gp-bg-2) 40%, transparent) left / 28px 100% no-repeat local,
+    linear-gradient(270deg, var(--gp-bg-2) 40%, transparent) right / 28px 100% no-repeat local,
+    linear-gradient(90deg, color-mix(in srgb, var(--gp-accent) 18%, transparent), transparent) left / 16px 100% no-repeat scroll,
+    linear-gradient(270deg, color-mix(in srgb, var(--gp-accent) 18%, transparent), transparent) right / 16px 100% no-repeat scroll,
+    var(--gp-bg-2);
+}
+.md-pre code {
+  font: 400 13px/1.6 var(--gp-mono);
+  color: var(--gp-text-1);
+}
+.hl-kw { color: var(--hl-kw); font-weight: 600; }
+.hl-str { color: var(--hl-str); }
+.hl-num { color: var(--hl-num); }
+.hl-cmt { color: var(--hl-cmt); font-style: italic; }
+.hl-fn { color: var(--hl-fn); }
+.hl-type { color: var(--hl-type); }
+.hl-op { color: var(--hl-op); }
+.hl-tag { color: var(--hl-kw); font-weight: 600; }
+.hl-attr { color: var(--hl-str); }
+
+/* ---------- Narrow panes ---------- */
+@container pane (max-width: 560px) {
+  .msg-user {
+    max-width: 92%;
+  }
+}
+.sys-note > .ic {
+  flex: 0 0 auto;
+  margin-right: -6px;
+}

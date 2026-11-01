@@ -1,0 +1,26 @@
+/* Gaming mode (electron/gaming.js): body.gaming. Lighter for the GPU, not heavier: no glass blur,
+   no ambient animation, a neon accent, and a still neon edge. The island shows a readout. */
+
+body.gp.gaming {
+  --gp-accent: #19f5a0; --gp-accent-2: #00a86b; --gp-ember: #5dffc4; --gp-accent-ink: #4dffb8;
+  --gp-focus: #7affcc; --gp-fr-dim: #00140c; --gp-hot: #d8ffef; --gp-text-on-accent: #00170e;
+  --gp-au-1: #003b26; --gp-au-2: #0a6e4a; --gp-au-3: #19f5a0; --gp-au-4: #001a10;
+  --gp-mk-1: #9dffd8; --gp-mk-2: #19f5a0; --gp-mk-3: #00804f; --gp-mk-4: #001a10;
+}
+/* The GPU's two biggest costs in the UI: live blur behind glass, and moving light. */
+body.gaming *, body.gaming *::before, body.gaming *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body.gaming .gp-aurora i, body.gaming .gp-smoke { animation: none !important; }
+body.gaming .gp-aurora { filter: saturate(.6) brightness(.55); }
+/* A still neon line along the window's top edge. */
+body.gaming::after { content: ""; position: fixed; left: 0; right: 0; top: 0; height: 2px; z-index: 99; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #19f5a0 20%, #18c8ff 50%, #b48cff 80%, transparent); box-shadow: 0 0 12px #19f5a0; }
+
+/* The island's readout: frame rate, CPU, memory. */
+.gp-island.is-gaming { --isl-w: 300px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 0 0 1px rgba(25, 245, 160, .55), 0 0 18px -4px rgba(25, 245, 160, .6); }
+.gp-island.is-gaming .gp-isl-eq, .gp-island.is-gaming .gp-isl-ctl, .gp-island.is-gaming .gp-isl-bar, .gp-island.is-gaming .gp-isl-ghost { display: none; }
+.gp-island.is-gaming .gp-isl-art { background: #062a1c; box-shadow: inset 0 0 0 1px rgba(25, 245, 160, .6); }
+.gp-isl-pad { display: none; position: absolute; inset: 5px; width: 16px; height: 16px; fill: none; stroke: #19f5a0; stroke-width: 1.8; stroke-linecap: round; }
+.gp-island.is-gaming .gp-isl-pad { display: block; }
+.gp-island.is-gaming .gp-isl-title { font: 700 12px/1.2 var(--gp-mono); letter-spacing: .02em; color: #9dffd8; }
+.gp-island.is-gaming .gp-isl-artist { font: 500 10.5px/1.2 var(--gp-mono); color: var(--gp-text-2); }
+.gp-fps-low { color: #ffb020 !important; }

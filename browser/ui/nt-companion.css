@@ -1,0 +1,85 @@
+/* The ghost companion on the new-tab page (ui/nt-companion.js). Bottom-left, opposite Customize.
+   States on .ntc: is-sleep, is-happy, is-working, is-sad, is-peek, is-talking; one-shots is-blink,
+   is-hop, is-wave, is-look, is-wiggle, is-pop. Colours follow the accent. */
+.ntc { position: fixed; left: 22px; bottom: 16px; z-index: 3; width: 70px; height: 78px; --ex: 0px; --ey: 0px; pointer-events: none; }
+.ntc[hidden] { display: none; }
+.ntc-ghost { position: absolute; left: 0; bottom: 0; width: 70px; height: 70px; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto;
+  animation: ntc-float 4.2s ease-in-out infinite; transform-origin: 50% 90%; }
+.ntc-ghost:focus-visible { outline: 2px solid var(--gp-accent); outline-offset: 4px; border-radius: 50%; }
+.ntc-ghost svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--gp-accent) 45%, transparent)); transition: filter .3s, transform .3s cubic-bezier(.2,.9,.3,1.3); }
+.ntc-ghost:hover svg { transform: scale(1.06) rotate(-3deg); filter: drop-shadow(0 6px 20px color-mix(in srgb, var(--gp-accent) 70%, transparent)); }
+.ntc #ntcBody .s1 { stop-color: color-mix(in srgb, var(--gp-accent-ink) 55%, #fff); } .ntc #ntcBody .s2 { stop-color: var(--gp-accent); } .ntc #ntcBody .s3 { stop-color: var(--gp-accent-2); }
+.ntc-body { fill: url(#ntcBody); }
+.ntc-spec { fill: none; stroke: rgba(255, 255, 255, .7); stroke-width: 1.2; stroke-linecap: round; }
+.ntc-eyes { fill: #fff; transform: translate(var(--ex), var(--ey)); transform-origin: 16px 14.5px; transition: transform .18s ease-out; }
+.ntc-shut, .ntc-joy, .ntc-mouth { fill: none; stroke: #fff; stroke-width: 1.4; stroke-linecap: round; opacity: 0; transition: opacity .2s; }
+.ntc-shadow { position: absolute; left: 50%; bottom: -6px; width: 40px; height: 8px; margin-left: -20px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--gp-accent) 40%, rgba(0,0,0,.5)), transparent); animation: ntc-shadow 4.2s ease-in-out infinite; }
+@keyframes ntc-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+@keyframes ntc-shadow { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(.78); opacity: .55; } }
+
+/* Blink: the eyes squash for a moment. */
+.ntc.is-blink .ntc-eyes { transform: translate(var(--ex), var(--ey)) scaleY(.1); transition-duration: .07s; }
+
+/* Speech bubble above the head. */
+.ntc-bubble { position: absolute; left: 6px; bottom: 82px; width: max-content; max-width: 230px; margin: 0; padding: 9px 12px; border-radius: 14px 14px 14px 4px;
+  font: 500 12.5px/1.35 var(--gp-ui); color: var(--gp-text-1); pointer-events: none;
+  background: var(--gp-sheen), var(--gp-glass-3); backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat));
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-2);
+  opacity: 0; transform: translateY(6px) scale(.92); transform-origin: 10px 100%; transition: opacity .2s, transform .25s cubic-bezier(.2,.9,.3,1.3); }
+.ntc.is-talking .ntc-bubble { opacity: 1; transform: none; }
+
+/* Asleep: eyes shut, slow breathing, z's drifting up. */
+.ntc.is-sleep .ntc-eyes { opacity: 0; }
+.ntc.is-sleep .ntc-shut { opacity: 1; }
+.ntc.is-sleep .ntc-ghost { animation: ntc-breathe 5s ease-in-out infinite; }
+.ntc.is-sleep .ntc-ghost svg { filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--gp-accent) 25%, transparent)) saturate(.75) brightness(.85); }
+.ntc-z { position: absolute; left: 52px; top: 0; display: none; }
+.ntc.is-sleep .ntc-z { display: block; }
+.ntc-z i { position: absolute; left: 0; top: 18px; font: italic 700 13px var(--gp-ui); color: var(--gp-accent-ink); opacity: 0; animation: ntc-z 3.6s ease-out infinite; }
+.ntc-z i:nth-child(2) { animation-delay: 1.2s; font-size: 11px; } .ntc-z i:nth-child(3) { animation-delay: 2.4s; font-size: 9px; }
+@keyframes ntc-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.04, .97) translateY(1px); } }
+@keyframes ntc-z { 0% { opacity: 0; transform: translate(0, 0) scale(.6); } 20% { opacity: .9; } 100% { opacity: 0; transform: translate(14px, -30px) scale(1.2); } }
+
+/* Happy: smiling eyes and mouth. Sad: a frown and a droop. */
+.ntc.is-happy .ntc-eyes { opacity: 0; } .ntc.is-happy .ntc-joy, .ntc.is-happy .ntc-mouth { opacity: 1; }
+.ntc.is-sad .ntc-mouth { opacity: 1; transform: rotate(180deg); transform-origin: 16px 21.8px; }
+.ntc.is-sad .ntc-ghost svg { transform: translateY(4px) rotate(-4deg); filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .4)) grayscale(.5); }
+
+/* Working: eyes narrow, a ring orbits. */
+.ntc-orbit { position: absolute; inset: 2px; border-radius: 50%; opacity: 0; transition: opacity .3s;
+  background: conic-gradient(from 0deg, transparent 0 70%, var(--gp-accent) 85%, transparent 100%);
+  -webkit-mask: radial-gradient(closest-side, transparent 88%, #000 90%); mask: radial-gradient(closest-side, transparent 88%, #000 90%); animation: ntc-spin 1.4s linear infinite; }
+.ntc.is-working .ntc-orbit { opacity: 1; }
+.ntc.is-working .ntc-eyes { transform: translate(var(--ex), var(--ey)) scaleY(.6); }
+@keyframes ntc-spin { to { transform: rotate(360deg); } }
+
+/* Peek: holds up the downloaded file. */
+.ntc-file { position: absolute; left: 23px; top: -6px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px; opacity: 0;
+  background: var(--gp-accent); box-shadow: 0 4px 14px color-mix(in srgb, var(--gp-accent) 55%, transparent); transform: translateY(14px) scale(.5); transition: opacity .25s, transform .35s cubic-bezier(.2,.9,.3,1.4); }
+.ntc-file svg { width: 15px; height: 15px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ntc.is-peek .ntc-file { opacity: 1; transform: none; }
+
+/* One-shots. */
+.ntc.is-hop .ntc-ghost { animation: ntc-hop .7s cubic-bezier(.3,.7,.4,1.3); }
+.ntc.is-wave .ntc-ghost { animation: ntc-wave 1.4s ease-in-out; }
+.ntc.is-wiggle .ntc-ghost { animation: ntc-wiggle 1.2s ease-in-out; }
+.ntc.is-pop .ntc-ghost { animation: ntc-pop .9s cubic-bezier(.2,.9,.3,1.4); }
+.ntc.is-look .ntc-eyes { animation: ntc-look 1.6s ease-in-out; }
+@keyframes ntc-hop { 0% { transform: none; } 25% { transform: scale(1.12, .86); } 55% { transform: translateY(-22px) scale(.94, 1.08) rotate(-6deg); } 80% { transform: translateY(0) scale(1.06, .94); } 100% { transform: none; } }
+@keyframes ntc-wave { 0%, 100% { transform: rotate(0); } 15%, 45%, 75% { transform: rotate(-12deg); } 30%, 60%, 90% { transform: rotate(10deg); } }
+@keyframes ntc-wiggle { 0%, 100% { transform: none; } 20% { transform: translateX(-4px) rotate(-5deg); } 40% { transform: translateX(4px) rotate(5deg); } 60% { transform: translateX(-2px) rotate(-2deg); } 80% { transform: translateX(2px); } }
+@keyframes ntc-pop { 0% { transform: translateY(30px) scale(.6); opacity: .2; } 60% { transform: translateY(-8px) scale(1.08); opacity: 1; } 100% { transform: none; } }
+@keyframes ntc-look { 0%, 100% { transform: none; } 25%, 40% { transform: translateX(-2.6px); } 60%, 75% { transform: translateX(2.6px); } }
+
+/* Sparks and confetti from a click or a finished task. */
+.ntc-spark, .ntc-confetti { position: absolute; left: 35px; top: 34px; width: 6px; height: 6px; margin: -3px; border-radius: 50%; pointer-events: none;
+  background: var(--gp-accent); box-shadow: 0 0 8px var(--gp-accent); animation: ntc-fly .8s cubic-bezier(.2,.7,.3,1) forwards; }
+.ntc-spark.h1 { background: #fff; } .ntc-confetti { border-radius: 2px; width: 6px; height: 9px; box-shadow: none; }
+.ntc-confetti.h1 { background: var(--gp-accent-ink); } .ntc-confetti.h2 { background: color-mix(in srgb, var(--gp-accent) 35%, #fff); }
+@keyframes ntc-fly { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 18px)) rotate(200deg) scale(1); } }
+
+/* Reduced motion: the faces and words stay, the movement goes. */
+.gp-rm .ntc-ghost, .gp-rm .ntc-shadow, .gp-rm .ntc-z i, .gp-rm .ntc-orbit { animation: none !important; }
+.gp-rm .ntc-z i { opacity: .7; } .gp-rm .ntc-z i:nth-child(2) { transform: translate(8px, -12px); } .gp-rm .ntc-z i:nth-child(3) { transform: translate(15px, -24px); }
+@media (prefers-reduced-motion: reduce) { .ntc-ghost, .ntc-shadow, .ntc-z i, .ntc-orbit { animation: none !important; } }

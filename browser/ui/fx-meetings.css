@@ -1,0 +1,14 @@
+/* Meeting notes: the red "Notes on" light on the island pill and on the tab (fx-meetings.js, electron/meetings.js). */
+.gp-isl-notes { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; margin: 0 4px 0 2px; padding: 0 8px 0 7px; border: 0; border-radius: 999px;
+  cursor: pointer; font: 600 10.5px/1 var(--gp-ui); letter-spacing: .02em; color: #fff; background: #e5354c; box-shadow: 0 0 12px -2px #ff3b4e; -webkit-app-region: no-drag; }
+.gp-isl-notes[hidden] { display: none; }
+/* Compact pill: just the pulsing light; the words show when the pill opens up on hover. */
+.gp-island:not(:hover):not(:focus-within) .gp-isl-notes { width: 20px; padding: 0; justify-content: center; margin: 0 2px; }
+.gp-island:not(:hover):not(:focus-within) .gp-isl-notes span { display: none; }
+.gp-isl-notes i { width: 6px; height: 6px; border-radius: 50%; background: #fff; animation: gp-notes-pulse 1.6s ease-in-out infinite; }
+.gp-island.is-notes { box-shadow: 0 0 0 1px color-mix(in srgb, #ff3b4e 55%, transparent), 0 0 18px -6px #ff3b4e; }
+.gp-tab.is-notes .gp-fav { position: relative; }
+.gp-tab.is-notes .gp-fav::after { content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%;
+  background: #ff3b4e; box-shadow: 0 0 0 2px var(--gp-glass-1, rgba(0, 0, 0, .6)), 0 0 8px #ff3b4e; animation: gp-notes-pulse 1.6s ease-in-out infinite; }
+@keyframes gp-notes-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .gp-isl-notes i, .gp-tab.is-notes .gp-fav::after { animation: none; } }

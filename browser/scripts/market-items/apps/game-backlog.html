@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Game Backlog</title>
+<style>/*BASE*/
+  .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .g { padding: 14px; border-radius: 14px; background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px var(--line); display: grid; gap: 8px; }
+  .g h4 { margin: 0; font-size: 15px; } .g .meta { display: flex; gap: 6px; flex-wrap: wrap; } .g textarea { min-height: 0; font: 12.5px/1.4 system-ui; }
+  .stat b { font-size: 24px; display: block; } .stat span { color: var(--muted); font-size: 12px; }
+  .stars { color: var(--warn); letter-spacing: 1px; }
+</style></head><body><div class="wrap">
+<header class="top"><h1>Game Backlog<span>.</span></h1><p>Everything you're playing, want to play, finished or dropped, with hours, ratings and notes. Pick what to play next without the guilt.</p></header>
+<div class="card grid g3" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))" id="stats"></div>
+<div class="card"><div class="row"><input class="grow" id="title" placeholder="Game title"><input id="plat" placeholder="Platform (PC, PS5, Switch…)" style="width:180px"><select id="status"></select><select id="prio"><option value="2">Normal priority</option><option value="3">High priority</option><option value="1">Low priority</option></select><button class="main" id="add">Add game</button></div></div>
+<div class="row" style="margin-bottom:10px"><div class="tabs" id="tabs" style="margin:0"></div><span class="right"></span><input id="q" placeholder="Search" style="width:160px"><select id="sort"><option value="prio">Sort: priority</option><option value="title">Sort: A–Z</option><option value="hours">Sort: hours</option><option value="rating">Sort: rating</option><option value="new">Sort: newest</option></select><button class="sm" id="pick">🎲 What should I play?</button></div>
+<div class="games" id="games"></div>
+</div>
+<script>/*HELPERS*/
+  const STATUS = ["Playing", "Backlog", "Wishlist", "Finished", "Dropped"];
+  const SC = { Playing: "acc", Backlog: "", Wishlist: "warn", Finished: "good", Dropped: "bad" };
+  let games = store.get("games", [{ id: uid(), title: "Hollow Knight", plat: "PC", status: "Playing", prio: 3, hours: 18, rating: 9, notes: "Find the Mantis Lords next", at: Date.now() }, { id: uid(), title: "Celeste", plat: "Switch", status: "Backlog", prio: 2, hours: 0, rating: 0, notes: "", at: Date.now() - 1 }]);
+  let tab = store.get("tab", "All");
+  $("#status").innerHTML = STATUS.map((s) => `<option>${s}</option>`).join(""); $("#status").value = "Backlog";
+  const save = () => { store.set("games", games); store.set("tab", tab); };
+  function render() {
+    $("#tabs").innerHTML = ["All", ...STATUS].map((s) => `<button class="${s === tab ? "on" : ""}" data-s="${s}">${s} <span class="faint">${s === "All" ? games.length : games.filter((g) => g.status === s).length}</span></button>`).join("");
+    $$("#tabs button").forEach((b) => b.onclick = () => { tab = b.dataset.s; save(); render(); });
+    const q = $("#q").value.toLowerCase(), so = $("#sort").value;
+    const list = games.filter((g) => (tab === "All" || g.status === tab) && (!q || (g.title + g.plat + g.notes).toLowerCase().includes(q))).sort((a, b) => so === "title" ? a.title.localeCompare(b.title) : so === "hours" ? b.hours - a.hours : so === "rating" ? b.rating - a.rating : so === "new" ? b.at - a.at : b.prio - a.prio || a.title.localeCompare(b.title));
+    $("#games").innerHTML = list.map((g) => `<div class="g" data-id="${g.id}"><div class="row"><h4 class="grow">${esc(g.title)}</h4><button class="sm danger del">✕</button></div>
+      <div class="meta"><span class="chip ${SC[g.status]}">${g.status}</span>${g.plat ? `<span class="chip">${esc(g.plat)}</span>` : ""}${g.prio === 3 ? `<span class="chip warn">High</span>` : ""}${g.rating ? `<span class="stars">${"★".repeat(Math.round(g.rating / 2))}</span><span class="faint small">${g.rating}/10</span>` : ""}</div>
+      <div class="row small"><select class="st">${STATUS.map((s) => `<option ${s === g.status ? "selected" : ""}>${s}</option>`).join("")}</select><label class="row" style="gap:4px">⏱<input class="hr num" type="number" min="0" value="${g.hours}" style="width:64px">h</label><label class="row" style="gap:4px">★<input class="rt num" type="number" min="0" max="10" value="${g.rating}" style="width:56px"></label></div>
+      <textarea class="nt" rows="2" placeholder="Notes: where you left off, what to try next">${esc(g.notes)}</textarea></div>`).join("") || `<div class="card empty">Nothing here yet.</div>`;
+    $$(".g").forEach((el) => { const g = games.find((x) => x.id === el.dataset.id);
+      el.querySelector(".st").onchange = (e) => { g.status = e.target.value; save(); render(); };
+      el.querySelector(".hr").onchange = (e) => { g.hours = Math.max(0, +e.target.value || 0); save(); stats(); };
+      el.querySelector(".rt").onchange = (e) => { g.rating = Math.min(10, Math.max(0, +e.target.value || 0)); save(); render(); };
+      el.querySelector(".nt").onchange = (e) => { g.notes = e.target.value; save(); };
+      el.querySelector(".del").onclick = (e) => armed(e.target, () => { games = games.filter((x) => x.id !== g.id); save(); render(); }); });
+    stats();
+  }
+  function stats() {
+    const fin = games.filter((g) => g.status === "Finished"), rated = games.filter((g) => g.rating);
+    $("#stats").innerHTML = [[games.filter((g) => g.status === "Playing").length, "playing now"], [games.filter((g) => g.status === "Backlog").length, "in the backlog"], [fin.length, "finished"], [games.reduce((a, g) => a + (+g.hours || 0), 0), "hours logged"], [rated.length ? (rated.reduce((a, g) => a + g.rating, 0) / rated.length).toFixed(1) : "–", "average rating"]].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+  }
+  $("#add").onclick = () => { const t = $("#title").value.trim(); if (!t) { $("#title").focus(); return; } games.push({ id: uid(), title: t, plat: $("#plat").value.trim(), status: $("#status").value, prio: +$("#prio").value, hours: 0, rating: 0, notes: "", at: Date.now() }); $("#title").value = ""; save(); render(); toast("Added " + t); };
+  $("#q").oninput = render; $("#sort").onchange = render;
+  $("#pick").onclick = () => { const pool = games.filter((g) => g.status === "Backlog" || g.status === "Playing"); if (!pool.length) { toast("Add some games to your backlog first"); return; } const w = pool.flatMap((g) => Array(g.prio * (g.status === "Playing" ? 2 : 1)).fill(g)); const g = w[Math.floor(Math.random() * w.length)]; toast("Tonight: " + g.title + " 🎮"); };
+  render();
+</script></body></html>

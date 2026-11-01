@@ -1,0 +1,95 @@
+/* ghost://research: research reports (electron/research.js), on the Ghost-Prime kit's tokens. */
+
+.rs-kicker { margin: 0 0 8px; font: 600 11px/1 var(--gp-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--gp-accent-ink); }
+.rs-kicker a { color: var(--gp-text-2); text-transform: none; letter-spacing: 0; font-weight: 500; }
+.rs-title { margin: 0 0 12px; font: italic 600 42px/1.06 var(--gp-display); letter-spacing: -.01em; text-wrap: balance; }
+.rs-meta { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; color: var(--gp-text-3); font-size: 12.5px; }
+.rs-stack { display: inline-flex; }
+.rs-stack .rs-fav { margin-left: -5px; box-shadow: 0 0 0 2px var(--gp-au-base); }
+.rs-stack .rs-fav:first-child { margin-left: 0; }
+.rs-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 22px; }
+
+.rs-fav { position: relative; overflow: hidden; width: 20px; height: 20px; border-radius: 6px; font-size: 10px; }
+.rs-fav img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--gp-glass-solid); }
+
+.rs-answer { padding: 16px 20px 6px; border-radius: 20px;
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-inner-glow), var(--gp-glow-1), var(--gp-shadow-2); }
+.rs-answer .day { padding: 0 0 10px; }
+.rs-answer-text p { margin: 0 0 12px; font-size: 16.5px; line-height: 1.6; color: var(--gp-text-1); }
+
+.rs-toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.rs-toc a { padding: 5px 10px; border-radius: var(--gp-r-pill); font-size: 12px; color: var(--gp-text-2); text-decoration: none; box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+.rs-toc a:hover { color: var(--gp-text-1); background: var(--gp-hover); }
+
+.rs-article { margin: 6px 0 18px; }
+.rs-sec { padding: 4px 4px 2px; }
+.rs-sec h2, .rs-disagree h2, .rs-sources h2 { margin: 22px 0 10px; font: 600 22px/1.2 var(--gp-display); font-style: italic; color: var(--gp-text-1); }
+.rs-sec p, .rs-sec li { font-size: 14.5px; line-height: 1.7; color: var(--gp-text-2); }
+.rs-sec p { margin: 0 0 12px; }
+.rs-sec b, .rs-answer b { color: var(--gp-text-1); font-weight: 600; }
+.rs-sec ul, .rs-disagree ul { margin: 0 0 12px; padding-left: 20px; }
+
+/* [1]: a numbered chip that links to the source; hovering shows the quote. */
+.cite { position: relative; display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; margin: 0 1px; vertical-align: 2px;
+  border-radius: 6px; font: 600 10.5px/1 var(--gp-mono); color: var(--gp-accent-ink); text-decoration: none;
+  background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent); transition: background .15s var(--gp-ease-out); }
+.cite:hover, .cite:focus-visible { background: var(--gp-accent); color: var(--gp-text-on-accent); outline: none; }
+.cite .tip { position: absolute; z-index: 20; left: 50%; bottom: calc(100% + 8px); width: 300px; transform: translateX(-50%) translateY(4px);
+  display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 14px; text-align: left; white-space: normal;
+  font: italic 400 13px/1.5 var(--gp-ui); color: var(--gp-text-1); background: var(--gp-sheen), var(--gp-glass-4);
+  backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat)); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-3);
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s var(--gp-ease-out), transform .15s var(--gp-ease-out), visibility .15s; }
+.cite .tip b { font: 600 12px/1.3 var(--gp-ui); font-style: normal; color: var(--gp-text-1); }
+.cite .tip small { font: 400 11px/1 var(--gp-mono); font-style: normal; color: var(--gp-text-3); }
+.cite:hover .tip, .cite:focus-visible .tip { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+
+.rs-disagree { padding: 2px 20px 8px; box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 35%, transparent), var(--gp-shadow-2); }
+.rs-disagree h2 { color: var(--gp-warn); font-size: 19px; margin-top: 16px; }
+.rs-disagree li { margin-bottom: 8px; font-size: 14px; line-height: 1.6; color: var(--gp-text-2); }
+.rs-disagree li b { color: var(--gp-text-1); }
+
+.rs-sources { padding: 2px 14px 8px; }
+.rs-sources h2 { font-size: 19px; margin: 16px 6px 8px; }
+.rs-sources ol { list-style: none; margin: 0; padding: 0; }
+.rs-sources li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 8px; border-radius: 12px; }
+.rs-sources li:hover, .rs-sources li:target { background: var(--gp-hover); }
+.rs-sources .rs-n { flex: none; width: 18px; padding-top: 3px; font: 600 11px/1 var(--gp-mono); color: var(--gp-text-3); text-align: right; }
+.rs-sources .rs-fav { flex: none; margin-top: -1px; }
+.rs-sources .main a { white-space: normal; }
+.rs-sources q { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.5; font-style: italic; color: var(--gp-text-2); }
+.rs-flag { color: var(--gp-warn); }
+
+.rs-follow { margin: 8px 0 0; }
+.rs-follow .day { padding: 6px 2px 10px; }
+.rs-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.rs-chips .gp-btn { height: auto; min-height: 32px; padding-top: 7px; padding-bottom: 7px; white-space: normal; text-align: left; line-height: 1.35; }
+
+/* While it runs. */
+.rs-stages { padding: 18px 22px 14px; }
+.rs-stages ol { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; }
+.rs-stages li { display: flex; align-items: center; gap: 12px; color: var(--gp-text-3); font-size: 14px; }
+.rs-stages li i { flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--gp-line-3); }
+.rs-stages li.is-done { color: var(--gp-text-2); }
+.rs-stages li.is-done i { background: var(--gp-success); box-shadow: 0 0 8px color-mix(in srgb, var(--gp-success) 60%, transparent); }
+.rs-stages li.is-run { color: var(--gp-text-1); font-weight: 500; }
+.rs-stages li.is-run i { box-shadow: inset 0 0 0 2px var(--gp-accent), var(--gp-glow-1); animation: gp-eyeglow .8s ease-in-out infinite alternate; }
+.rs-now { margin: 0 0 12px; font-size: 13px; }
+.rs-stages .rs-actions { margin: 0; }
+.rs-plan ul { margin: 0; padding: 4px 16px 12px 32px; color: var(--gp-text-2); font-size: 13.5px; line-height: 1.7; }
+
+.rs-row { text-decoration: none; color: inherit; }
+.rs-row b { font-size: 13.5px; font-weight: 500; color: var(--gp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gp-success); }
+.rs-dot.is-running { background: var(--gp-accent); box-shadow: var(--gp-glow-1); }
+.rs-dot.is-error { background: var(--gp-danger); }
+.rs-dot.is-stopped { background: var(--gp-text-3); }
+
+@media print {
+  .gp-aurora, .gp-smoke, nav.links, .rs-actions, .rs-follow, .rs-ask { display: none !important; }
+  body.gp { background: #fff !important; color: #111; }
+  .card { backdrop-filter: none; background: #fff; box-shadow: 0 0 0 1px #ddd; break-inside: avoid; }
+  .rs-sec p, .rs-sec li, .rs-answer-text p, .rs-disagree li, .rs-sources q { color: #222; }
+  .rs-title, .rs-sec h2, .rs-sources h2, .rs-sec b, .rs-answer b { color: #111; }
+  .cite { background: none; box-shadow: none; color: #b0001a; }
+  .cite .tip { display: none; }
+}
