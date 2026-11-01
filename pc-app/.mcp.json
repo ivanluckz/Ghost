@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ghost-prime": {
+      "type": "sse",
+      "url": "http://localhost:3749/sse"
+    }
+  }
+}

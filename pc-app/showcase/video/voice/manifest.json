@@ -1,0 +1,114 @@
+{
+  "generatedAt": "2026-09-29T09:15:04.570Z",
+  "engine": {
+    "name": "gemini",
+    "voice": "Kore",
+    "model": "gemini-2.5-flash-preview-tts",
+    "style": "Read this aloud like a friendly presenter: warm, clear and natural, at a lively pace",
+    "wpm": null,
+    "command": "POST generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent (voice Kore)"
+  },
+  "format": "24 kHz mono 16-bit WAV, peak -3 dBFS, 0.25 s of room at the end",
+  "replace": "To use the real Ghost-Prime voice, save each line as the same file name (any sample rate; edit.mjs resamples), keep `text`, update `seconds` and `engine`, then run edit.mjs.",
+  "lines": [
+    {
+      "shot": "title",
+      "file": "voice/title.wav",
+      "seconds": 4.389,
+      "text": "Ghost-Prime, by Ivan Lucky. Use a computer just by talking.",
+      "spoken": "Ghost Prime, by Ivan Lucky. Use a computer just by talking.",
+      "words": 11,
+      "engine": "gemini Kore",
+      "meanDb": -20.8,
+      "peakDb": -3
+    },
+    {
+      "shot": "hello",
+      "file": "voice/hello.wav",
+      "seconds": 6.366,
+      "text": "Ghost-Prime is an AI assistant on a school Chromebook. You talk or type, and it does the task.",
+      "spoken": "Ghost Prime is an AI assistant on a school Chromebook. You talk or type, and it does the task.",
+      "words": 19,
+      "engine": "gemini Kore",
+      "meanDb": -19.4,
+      "peakDb": -3
+    },
+    {
+      "shot": "hero",
+      "file": "voice/hero.wav",
+      "seconds": 11.111,
+      "text": "Now it reads the web for you. It opens Wikipedia, types the search itself, reads the article, and explains it in three simple sentences. Every step shows as a card.",
+      "spoken": "Now it reads the web for you. It opens Wikipedia, types the search itself, reads the article, and explains it in three simple sentences. Every step shows as a card.",
+      "words": 30,
+      "engine": "gemini Kore",
+      "meanDb": -18.1,
+      "peakDb": -3
+    },
+    {
+      "shot": "remember",
+      "file": "voice/remember.wav",
+      "seconds": 6.121,
+      "text": "It remembers you from one day to the next. Tell it something once; the memory is stored on the Chromebook.",
+      "spoken": "It remembers you from one day to the next. Tell it something once; the memory is stored on the Chromebook.",
+      "words": 20,
+      "engine": "gemini Kore",
+      "meanDb": -16.7,
+      "peakDb": -3
+    },
+    {
+      "shot": "recall",
+      "file": "voice/recall.wav",
+      "seconds": 5.042,
+      "text": "In a brand-new chat, it still knows: what you just said, and what it learned before.",
+      "spoken": "In a brand-new chat, it still knows: what you just said, and what it learned before.",
+      "words": 16,
+      "engine": "gemini Kore",
+      "meanDb": -17.8,
+      "peakDb": -3
+    },
+    {
+      "shot": "reminder",
+      "file": "voice/reminder.wav",
+      "seconds": 6.476,
+      "text": "Reminders, for homework and revision. Two minutes from now it speaks up, in the chat and out loud.",
+      "spoken": "Reminders, for homework and revision. Two minutes from now it speaks up, in the chat and out loud.",
+      "words": 18,
+      "engine": "gemini Kore",
+      "meanDb": -16.9,
+      "peakDb": -3
+    },
+    {
+      "shot": "study-plan",
+      "file": "voice/study-plan.wav",
+      "seconds": 8.191,
+      "text": "Files too. It writes a three-day revision plan and saves it in a new folder. What it creates with its file tools can be undone.",
+      "spoken": "Files too. It writes a three-day revision plan and saves it in a new folder. What it creates with its file tools can be undone.",
+      "words": 25,
+      "engine": "gemini Kore",
+      "meanDb": -19.4,
+      "peakDb": -3
+    },
+    {
+      "shot": "plan-mode",
+      "file": "voice/plan-mode.wav",
+      "seconds": 10.442,
+      "text": "Safety for teachers. In plan mode it only looks: asked to delete that folder, it explains what it would do and changes nothing. An 'are you sure?' pop-up is next.",
+      "spoken": "Safety for teachers. In plan mode it only looks: asked to delete that folder, it explains what it would do and changes nothing. An 'are you sure?' pop-up is next.",
+      "words": 30,
+      "engine": "gemini Kore",
+      "meanDb": -20.2,
+      "peakDb": -3
+    },
+    {
+      "shot": "closing",
+      "file": "voice/closing.wav",
+      "seconds": 3.782,
+      "text": "That's Ghost-Prime. Come and try it live at the booth.",
+      "spoken": "That's Ghost Prime. Come and try it live at the booth.",
+      "words": 11,
+      "engine": "gemini Kore",
+      "meanDb": -17.8,
+      "peakDb": -3
+    }
+  ]
+}

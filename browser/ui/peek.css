@@ -1,0 +1,34 @@
+/* Link peek's frame (electron/peek.js): a dimmed backdrop and the card the peeked page sits in. */
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+.pk-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .46); backdrop-filter: blur(2px);
+  animation: pk-fade var(--gp-d-2, .18s) var(--gp-ease-out) both; }
+.gp.theme-day .pk-backdrop { background: rgba(40, 10, 20, .28); }
+.pk-card { position: fixed; display: flex; flex-direction: column; border-radius: 16px; box-sizing: border-box;
+  background: var(--gp-sheen), var(--gp-glass-solid);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), 0 30px 80px -20px rgba(0,0,0,.75);
+  animation: pk-in var(--gp-d-3, .24s) var(--gp-ease-out) both; }
+.gp.theme-day .pk-card { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), 0 30px 80px -24px rgba(70,10,24,.4); }
+@keyframes pk-fade { from { opacity: 0; } }
+@keyframes pk-in { from { opacity: 0; transform: translateY(14px) scale(.975); } }
+.gp-rm .pk-backdrop, .gp-rm .pk-card { animation: none; }
+.pk-top { flex: none; }
+.pk-head { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 10px 0 16px; box-sizing: border-box; }
+.pk-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pk-title { font: 500 13px/1.25 var(--gp-ui); color: var(--gp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-host { font: 400 11px/1 var(--gp-mono); color: var(--gp-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-btn { flex: none; height: 30px; padding: 0 12px; border: 0; border-radius: 9px; cursor: pointer;
+  font: 500 12px/1 var(--gp-ui); color: var(--gp-text-2); background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-1); }
+.pk-btn:hover { background: var(--gp-press); color: var(--gp-text-1); }
+.pk-main { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+.pk-main:hover { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); filter: brightness(1.08); }
+.pk-x { width: 30px; padding: 0; font-size: 13px; }
+.pk-sum { margin: 0 12px 10px; padding: 8px 12px; border-radius: 11px; background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-1); }
+.pk-sum-head { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; font: 600 11px/1 var(--gp-ui); letter-spacing: .02em; color: var(--gp-accent-ink); }
+.pk-caret { transition: transform var(--gp-d-2, .18s) var(--gp-ease-out); }
+.pk-sum.closed .pk-caret { transform: rotate(-90deg); }
+.pk-sum-text { margin: 7px 0 0; font: 400 12.5px/1.5 var(--gp-ui); color: var(--gp-text-1);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pk-sum.closed .pk-sum-text { display: none; }
+.pk-sum.wait .pk-sum-text { color: var(--gp-text-3); }
+.pk-sum.wait .pk-spark { animation: pk-pulse 1.1s ease-in-out infinite; }
+@keyframes pk-pulse { 50% { opacity: .35; } }

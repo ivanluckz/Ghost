@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; media-src gp-wall:; connect-src 'self' gp-wall:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+  <title>Ghost-Prime Browser</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+  <link rel="stylesheet" href="ghost-prime.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="fx-theme.css">
+  <link rel="stylesheet" href="fx-island.css">
+  <link rel="stylesheet" href="fx-meetings.css">
+  <link rel="stylesheet" href="fx-gaming.css">
+  <link rel="stylesheet" href="fx-appchat.css">
+  <link rel="stylesheet" href="fx-agent.css">
+  <link rel="stylesheet" href="fx-wallpaper.css">
+  <link rel="stylesheet" href="fx-video-wall.css">
+  <link rel="stylesheet" href="fx-intro.css">
+  <link rel="stylesheet" href="fx-overlays.css">
+  <link rel="stylesheet" href="fx-panels.css">
+  <link rel="stylesheet" href="fx-motion.css">
+  <link rel="stylesheet" href="fx-delight.css">
+  <link rel="stylesheet" href="fx-spaces.css">
+  <link rel="stylesheet" href="fx-plan.css">
+</head>
+<body class="gp gp-window">
+  <script src="fx-intro.js"></script>
+  <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+  <div class="gp-smoke" aria-hidden="true"></div>
+
+  <header class="gp-tabs">
+    <button id="app-menu" class="gp-appbtn" type="button" aria-label="Ghost-Prime menu">
+      <svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+    </button>
+    <div id="tabs" class="gp-tablist" role="tablist"></div>
+    <button id="new-tab" class="gp-ibtn sm gp-newtab" type="button" aria-label="New tab (Ctrl+T)" title="New tab (Ctrl+T)"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+    <div class="gp-drag"></div>
+    <!-- Media island, in the middle of the title bar: what a tab is playing, or what Ghost-Prime is doing.
+         Click it for the expanded panel (ui/fx-island.js, electron/media.js, electron/island-panel.js). -->
+    <div id="island" class="gp-island" role="group" aria-label="Now playing" hidden>
+      <button id="isl-open" class="gp-isl-art" type="button" title="Go to the tab">
+        <img id="isl-img" alt="">
+        <span class="gp-isl-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <svg class="gp-isl-ring" viewBox="0 0 26 26" aria-hidden="true"><circle class="trk" cx="13" cy="13" r="10.5"></circle><circle id="isl-ring" class="val" cx="13" cy="13" r="10.5" pathLength="100"></circle></svg>
+        <svg class="gp-isl-pad" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 8.5h9a4.5 4.5 0 0 1 4.3 5.8l-1 3.4a2.2 2.2 0 0 1-3.8.8L14 16.5h-4l-2 2a2.2 2.2 0 0 1-3.8-.8l-1-3.4A4.5 4.5 0 0 1 7.5 8.5z"></path><path d="M8 11.5v3M6.5 13h3"></path><circle cx="15.5" cy="12" r=".6"></circle><circle cx="17" cy="13.8" r=".6"></circle></svg>
+        <svg class="gp-isl-ghost" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+      </button>
+      <span id="isl-act" class="gp-isl-act" hidden></span>
+      <span id="isl-timer" class="gp-isl-timer" hidden></span>
+      <span id="isl-queue" class="gp-isl-queue" hidden></span>
+      <span id="isl-vol" class="gp-isl-vol" aria-live="polite" hidden><i id="isl-vol-fill"></i><b id="isl-vol-n"></b></span>
+      <button id="isl-text" class="gp-isl-text" type="button" title="Open the island" aria-expanded="false">
+        <span id="isl-title" class="gp-isl-title"></span>
+        <span id="isl-artist" class="gp-isl-artist"></span>
+        <span id="isl-lyric" class="gp-isl-lyric" aria-live="off"><span id="isl-lyr-cur" class="gp-isl-lyr-cur"></span><span id="isl-lyr-next" class="gp-isl-lyr-next"></span></span>
+      </button>
+      <div class="gp-isl-ctl">
+        <button id="isl-prev" class="gp-isl-btn gp-isl-more" type="button" aria-label="Previous" title="Previous"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M17 6.5v11L9 12z"></path><path d="M7 6.5v11"></path></svg></button>
+        <button id="isl-play" class="gp-isl-btn gp-isl-play" type="button" aria-label="Pause" title="Pause">
+          <svg class="gp-i i-pause" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M7.5 6h3v12h-3zM13.5 6h3v12h-3z"></path></svg>
+          <svg class="gp-i i-play" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M8 5.5v13l10.5-6.5z"></path></svg>
+        </button>
+        <button id="isl-next" class="gp-isl-btn gp-isl-more" type="button" aria-label="Next" title="Next"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M7 6.5v11l8-5.5z"></path><path d="M17 6.5v11"></path></svg></button>
+        <button id="isl-lyrics" class="gp-isl-btn gp-isl-more" type="button" aria-label="Lyrics" aria-pressed="false" title="Show lyrics" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h9M4.5 11.5h9M4.5 16h5"></path><path d="M17 16.5V6.5l3.5-1"></path><circle class="f" cx="15.5" cy="16.5" r="2"></circle></svg></button>
+        <button id="isl-pip" class="gp-isl-btn gp-isl-more" type="button" aria-label="Picture in picture" title="Picture in picture" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"></rect><rect class="f" x="12" y="11.5" width="6.5" height="5" rx="1"></rect></svg></button>
+        <button id="isl-x" class="gp-isl-btn gp-isl-more" type="button" aria-label="Hide" title="Hide until something plays again"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg></button>
+      </div>
+      <span id="isl-bar" class="gp-isl-bar" title="Seek"><i id="isl-progress"></i></span>
+    </div>
+    <button id="profile-btn" class="gp-profile" type="button" aria-label="Profile" title="Profile"><span id="profile-initial">P</span></button>
+    <div class="gp-winctl">
+      <button id="win-min" class="gp-winbtn" type="button" aria-label="Minimize"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"></path></svg></button>
+      <button id="win-max" class="gp-winbtn" type="button" aria-label="Maximize"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"></rect></svg></button>
+      <button id="win-close" class="gp-winbtn close" type="button" aria-label="Close window"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+    </div>
+  </header>
+
+  <!-- Vertical tabs: the tab list and new-tab button move in here (ui/app.js). -->
+  <aside id="vtabs" class="gp-vtabs" aria-label="Tabs">
+    <div class="gp-vtabs-head">
+      <span class="gp-vtabs-title">Tabs</span>
+      <button id="vt-collapse" class="gp-ibtn sm" type="button" aria-label="Collapse tabs" title="Collapse tabs">
+        <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="M9.5 4.5v15"></path><path d="M16 10l-2 2 2 2"></path></svg>
+      </button>
+    </div>
+    <div id="vtabs-slot" class="gp-vtabs-slot"></div>
+  </aside>
+
+  <nav class="gp-toolbar" aria-label="Navigation">
+    <button id="back" class="gp-ibtn" type="button" aria-label="Back" title="Back (Alt+←)"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5l-7 7 7 7"></path></svg></button>
+    <button id="forward" class="gp-ibtn" type="button" aria-label="Forward" title="Forward (Alt+→)"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"></path></svg></button>
+    <button id="reload" class="gp-ibtn" type="button" aria-label="Reload" title="Reload (Ctrl+R)">
+      <svg class="gp-i i-reload" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"></path><path d="M20 4v5h-5"></path></svg>
+      <svg class="gp-i i-stop" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg>
+    </button>
+
+    <form id="omni" class="gp-omni">
+      <svg id="omni-icon" class="gp-i gp-omni-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.3-4.3"></path></svg>
+      <div class="gp-omni-field">
+        <input id="address" spellcheck="false" autocomplete="off" aria-label="Search or enter address" placeholder="Search or enter address">
+        <span id="address-pretty" class="gp-omni-url" aria-hidden="true"></span>
+      </div>
+      <button id="reader" class="gp-omni-chip gp-reader" type="button" title="Reader mode (Ctrl+Alt+R)" aria-label="Reader mode" aria-pressed="false" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7.2 4.5 4 4.8v13c3.2-.3 6 .2 8 1.7 2-1.5 4.8-2 8-1.7v-13c-3.2-.3-6 .2-8 1.7z"></path><path d="M12 6.5v13"></path></svg></button>
+      <button id="zoom" class="gp-omni-chip" type="button" title="Reset zoom (Ctrl+0)" hidden>100%</button>
+      <button id="shield" class="gp-omni-chip gp-shield" type="button" title="Ads & trackers blocked on this page" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l7 2.6v5.4c0 4.4-3 7.9-7 9-4-1.1-7-4.6-7-9V6.1z"></path><path d="M9 12l2 2 4-4"></path></svg><span id="shield-n">0</span></button>
+      <button id="star" class="gp-ibtn sm gp-star" type="button" aria-label="Bookmark this page (Ctrl+D)" title="Bookmark this page (Ctrl+D)" aria-pressed="false">
+        <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg>
+      </button>
+      <span id="agent-badge" class="gp-omni-badge" role="status" hidden>
+        <span class="gp-mini"><span class="gp-orbit" aria-hidden="true"></span><svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>
+        <span class="gp-badge-long">Ghost-Prime is working here</span><span class="gp-badge-short">Working</span>
+      </span>
+      <span id="paused-badge" class="gp-omni-badge is-paused" role="status" hidden>
+        <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>
+        <span class="gp-badge-long">Paused · you're driving</span><span class="gp-badge-short">Paused</span>
+      </span>
+      <span class="gp-progress" aria-hidden="true"><i></i></span>
+    </form>
+
+    <button id="ext-btn" class="gp-ibtn gp-ext" type="button" aria-label="Extensions" title="Extensions" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.5a2 2 0 0 1 4 0V6h3.5a1.5 1.5 0 0 1 1.5 1.5V11h-1.5a2 2 0 0 0 0 4h1.5v3.5a1.5 1.5 0 0 1-1.5 1.5H13.5v-1.5a2 2 0 0 0-4 0V20H6a1.5 1.5 0 0 1-1.5-1.5V15H6a2 2 0 0 0 0-4H4.5V7.5A1.5 1.5 0 0 1 6 6h3.5z"></path></svg></button>
+    <button id="split-btn" class="gp-ibtn" type="button" aria-label="Split view (Ctrl+Shift+\)" title="Split view (Ctrl+Shift+\)" aria-pressed="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="M12 4.5v15"></path></svg></button>
+    <button id="dl" class="gp-ibtn gp-dl" type="button" aria-label="Downloads (Ctrl+J)" title="Downloads (Ctrl+J)" hidden>
+      <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"></path></svg>
+      <svg class="gp-dl-ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16"></circle><circle class="v" cx="18" cy="18" r="16" pathLength="100"></circle></svg>
+    </button>
+    <button id="toggle-sidebar" class="gp-ibtn is-on" type="button" aria-label="Ghost-Prime sidebar (Ctrl+E)" title="Ghost-Prime (Ctrl+E)" aria-pressed="true">
+      <svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+    </button>
+  </nav>
+
+  <div id="bars" class="gp-bars" aria-live="polite"></div>
+
+  <main class="gp-pagewrap">
+    <div class="gp-energy" aria-hidden="true"><i class="gp-frame-glow"></i><i class="gp-frame"></i></div>
+    <!-- The tab's WebContentsView is laid exactly over this element. -->
+    <div id="page" class="gp-page"></div>
+  </main>
+
+  <aside class="gp-sbslot" aria-label="Ghost-Prime agent">
+    <div class="gp-sbhost">
+      <section id="sb" class="gp-sb is-idle" aria-label="Ghost-Prime">
+        <header class="gp-sb-head">
+          <span class="gp-sb-mark">
+            <span class="gp-orbit" aria-hidden="true"></span>
+            <svg id="sb-mark" class="gp-mark is-idle" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+          </span>
+          <div class="gp-sb-id">
+            <span class="gp-sb-name">Ghost-Prime</span>
+            <span class="gp-sb-live" role="status"><i class="gp-dot"></i><span id="sb-status">Ready</span></span>
+          </div>
+          <button id="teach" class="gp-ibtn sm" type="button" aria-label="Teach Ghost-Prime a skill: record what you do" title="Teach a skill: record what you do" aria-pressed="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><circle class="f" cx="12" cy="12" r="3.5"></circle></svg></button>
+          <button id="tasks-btn" class="gp-ibtn sm gp-tasks-btn" type="button" aria-label="Tasks: background, scheduled and watched" title="Tasks" aria-expanded="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 7.5V12l3 2"></path></svg><span id="tasks-badge" class="gp-tasks-badge" hidden>0</span></button>
+          <button id="chat-history" class="gp-ibtn sm" type="button" aria-label="Chat history" title="Chat history" aria-expanded="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"></path><path d="M4 4.5v4h4"></path><path d="M12 8v4.2l2.8 1.8"></path></svg></button>
+          <button id="new-chat" class="gp-ibtn sm" type="button" aria-label="New chat" title="New chat"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5"></path><path d="M17.6 3.6a1.9 1.9 0 0 1 2.8 2.8L13 13.8l-3.6.8.8-3.6z"></path></svg></button>
+          <button id="close-sidebar" class="gp-ibtn sm" type="button" aria-label="Collapse sidebar (Ctrl+E)" title="Hide (Ctrl+E)"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="M14.5 4.5v15"></path><path d="M8 10l2 2-2 2"></path></svg></button>
+        </header>
+
+        <div id="chats" class="gp-chats" hidden>
+          <div class="gp-chats-head">
+            <span class="gp-chats-title">Chats</span>
+            <label class="gp-chats-search"><span class="gp-sr">Search chats</span><input id="chats-q" class="gp-field" placeholder="Search chats" autocomplete="off"></label>
+          </div>
+          <div id="chats-list" class="gp-chats-list" role="list"></div>
+        </div>
+
+        <!-- Tasks: background agents, schedules and page watchers (electron/jobs.js, schedules.js, watchers.js). -->
+        <div id="tasks" class="gp-chats gp-tasks" hidden>
+          <div class="gp-chats-head">
+            <span class="gp-chats-title">Tasks</span>
+            <div class="gp-tasks-new">
+              <button class="gp-ctx" type="button" data-prefill="In the background, ">Background task</button>
+              <button class="gp-ctx" type="button" data-prefill="Every ">Schedule</button>
+              <button class="gp-ctx" type="button" data-prefill="Watch this page and tell me when ">Watch a page</button>
+            </div>
+          </div>
+          <div id="tasks-list" class="gp-chats-list" role="list"></div>
+        </div>
+
+        <div id="log" class="gp-sb-scroll">
+          <div id="empty" class="gp-first">
+            <div class="gp-first-mark">
+              <span class="gp-halo" aria-hidden="true"></span>
+              <svg class="gp-mark hot is-idle" viewBox="0 0 32 32" aria-hidden="true">
+                <defs><linearGradient id="gpFirstBody" x1="0" y1="0" x2="0" y2="1"><stop class="s1" offset="0"></stop><stop class="s2" offset=".38"></stop><stop class="s3" offset=".78"></stop><stop class="s4" offset="1"></stop></linearGradient></defs>
+                <path d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z" fill="url(#gpFirstBody)"></path>
+                <path class="gp-mark-spec" d="M9.2 9.6C10.5 6.7 13 5 16 5"></path>
+                <path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path>
+              </svg>
+            </div>
+            <h2 class="gp-first-title">Hello. I'm <em>Ghost-Prime</em>.</h2>
+            <p class="gp-first-sub">I browse, click, type and fill in forms for you, and <b>I always ask before I buy, send, post or delete</b> anything.</p>
+            <div class="gp-chips">
+              <button class="gp-chip" type="button" data-prompt="Summarize the page I'm on"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4.5 4.5v12.5H7z"></path><path d="M14 3.5V8h4.5M9.5 13h6M9.5 16.5h6"></path></svg>Summarize this page</button>
+              <button class="gp-chip" type="button" data-prompt="Find a well-reviewed USB-C hub under $30"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5h2.2l2.1 10.5h10.4l2-7.5H6.8"></path><circle cx="9.5" cy="19" r="1.3"></circle><circle cx="17" cy="19" r="1.3"></circle></svg>Find a USB-C hub under $30</button>
+              <button class="gp-chip" type="button" data-prompt="Fill in the form on this page for me. Ask me for anything you don't know."><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="15" rx="2.5"></rect><path d="M8 9.5h8M8 13h8M8 16.5h4.5"></path></svg>Fill in this form for me</button>
+              <button class="gp-chip" type="button" data-prompt="Compare prices for this product on 3 different sites"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3"></path></svg>Compare prices on 3 sites</button>
+              <button class="gp-chip" type="button" data-prompt="Using all my open tabs, compare them in a table: what each one offers, the price if there is one, and the pros and cons. Then tell me which you'd pick and why."><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7.5" width="13" height="12" rx="2"></rect><path d="M7.5 4.5h11a2 2 0 0 1 2 2v9"></path></svg>Compare my open tabs</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="runbar" class="gp-runbar" role="status" hidden>
+          <span id="run-live" class="gp-live" aria-hidden="true"></span>
+          <svg id="run-hand" class="gp-i" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>
+          <div class="gp-runbar-txt"><b id="run-title">Working…</b><span id="run-sub"></span></div>
+          <button id="takeover" class="gp-btn gp-btn-glass sm" type="button"></button>
+        </div>
+
+        <form id="composer" class="gp-composer">
+          <label class="gp-sr" for="prompt">Message Ghost-Prime</label>
+          <textarea id="prompt" class="gp-input" rows="1" placeholder="Ask Ghost-Prime to do anything…"></textarea>
+          <!-- One row: options (popover), where it works, any non-default choices as small tags, then mic and send (ui/app.js). -->
+          <div class="gp-composer-row">
+            <button id="composer-opts" class="gp-ibtn sm gp-opts-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="composer-pop" aria-label="Options: background, plan, model, companions" title="Options"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7.5h8M16.5 7.5h3M4.5 16.5h3M11.5 16.5h8"></path><circle cx="14.5" cy="7.5" r="2"></circle><circle cx="9.5" cy="16.5" r="2"></circle></svg></button>
+            <span id="ctx" class="gp-ctx" title="Ghost-Prime works in this tab"><span class="fav fav-default">·</span><span>This tab</span></span>
+            <span id="composer-tags" class="gp-ctags"></span>
+            <span class="gp-flex"></span>
+            <button id="send" class="gp-send" type="submit" aria-label="Send">
+              <span class="gp-send-ring" aria-hidden="true"></span>
+              <svg class="gp-i i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>
+              <svg class="gp-i i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg>
+            </button>
+          </div>
+          <!-- The options popover; ui/fx-plan.js adds the Plan row after Background. -->
+          <div id="composer-pop" class="gp-opts" role="group" aria-label="Options for the next request" hidden>
+            <button id="bg-toggle" class="gp-ctx gp-bg gp-opt" type="button" aria-pressed="false" title="Run in the background, in its own tab (Alt+Enter)"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11M4 12h7M4 17h11"></path><path d="M16 9l4 3-4 3"></path></svg><span class="gp-opt-l">Background</span><kbd class="gp-opt-k">Alt+Enter</kbd><i class="gp-opt-sw" aria-hidden="true"></i></button>
+            <button id="model" class="gp-ctx gp-model gp-opt" type="button" aria-haspopup="menu" title="Model for the next task"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"></rect><path d="M10 3.5v3M14 3.5v3M10 17.5v3M14 17.5v3M3.5 10h3M3.5 14h3M17.5 10h3M17.5 14h3"></path></svg><span class="gp-opt-l">Model</span><span id="model-label" class="gp-opt-v">Opus 5.5</span><svg class="gp-i gp-model-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 8l4 4-4 4"></path></svg></button>
+            <button id="companions-opt" class="gp-ctx gp-opt" type="button" title="Send this request to one of your companions"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"></circle><path d="M15.5 12v1.3a2.2 2.2 0 0 0 4.4 0V12a7.9 7.9 0 1 0-3.1 6.3"></path></svg><span class="gp-opt-l">Ask a companion</span><kbd class="gp-opt-k">@</kbd></button>
+          </div>
+        </form>
+
+        <footer class="gp-sb-foot"><span id="foot-l">Ctrl+E to show or hide</span><span id="foot-r"></span></footer>
+      </section>
+    </div>
+  </aside>
+
+  <script src="gp-voice.js"></script>
+  <script src="app.js"></script>
+  <script src="fx-motion.js"></script>
+  <script src="fx-overlays.js"></script>
+  <script src="fx-panels.js"></script>
+  <script src="fx-live.js"></script>
+  <script src="fx-gradient.js"></script>
+  <script src="fx-video-wall.js"></script>
+  <script src="fx-video-chrome.js"></script>
+  <script src="fx-wallpaper.js"></script>
+  <script src="fx-theme.js"></script>
+  <script src="fx-island.js"></script>
+  <script src="fx-meetings.js"></script>
+  <script src="fx-appchat.js"></script>
+  <script src="fx-lyrics.js"></script>
+  <script src="fx-artcolor.js"></script>
+  <script src="fx-volume.js"></script>
+  <script src="fx-agent.js"></script>
+  <script src="fx-voice.js"></script>
+  <script src="fx-sound.js"></script>
+  <script src="fx-delight.js"></script>
+  <script src="fx-peek.js"></script>
+  <script src="fx-spaces.js"></script>
+  <script src="fx-companions.js"></script>
+  <script src="gp-slash.js"></script>
+  <script src="fx-negotiator.js"></script>
+  <script src="fx-library.js"></script>
+  <script src="fx-rewind.js"></script>
+  <script src="fx-plan.js"></script>
+  <script src="fx-shadow.js"></script>
+  <script src="ghost-drop-tabs.js"></script>
+  <script src="fx-duels.js"></script>
+  <script src="fx-tricks.js"></script>
+  <script src="gp-build-card.js"></script>
+</body>
+</html>

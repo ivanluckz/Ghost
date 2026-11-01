@@ -1,0 +1,1370 @@
+/* shell — the frame around the conversation (loaded after styles.css): window, backdrop, the
+   command bar, the chat-history pane, the composer, menus and the run bar. Built from the
+   Ghost-Prime kit (styles/kit/ghost-prime.css): a still aurora under smoked glass panes, crimson
+   only where the agent is, Night and Day from the same tokens.
+   Cheap on Crostini: the aurora is static gradients (no blur filter, no drift), panes are tinted
+   instead of backdrop-blurred, and the only loops belong to the agent (orbit, live dot, spinner). */
+
+:root {
+  --shell-bar-h: 56px;
+  --shell-ctl-h: 36px; /* icon buttons, the mode badge and the status pill share this height */
+  --shell-line: var(--gp-line-1);
+  --shell-hover: var(--gp-hover);
+  --shell-on: var(--gp-accent-tint);
+  --shell-on-brd: var(--gp-line-accent);
+  --shell-ink-meta: var(--gp-text-2);
+  --shell-guide: var(--gp-line-2);
+  --shell-drop: var(--gp-shadow-2);
+  --shell-surface: var(--gp-glass-solid);
+  --side-w: 272px;
+  --act-w: 336px;
+  --pane-gap: 10px;
+  /* One frame gutter, and one column inset shared by everything inside the chat pane (thread,
+     composer, terminal, chips): edge-aligned on narrow panes, a centred --chat-col on wide ones.
+     Percentages resolve against the chat pane. */
+  --gutter: 16px;
+  --chat-col: 780px;
+  --col-inset: max(var(--gutter), calc((100% - var(--chat-col)) / 2));
+  /* A pane of smoked glass: tint + sheen, specular top edge, inner ember glow, hairline. */
+  --pane-bg: var(--gp-sheen), var(--gp-glass-2);
+  --pane-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-inner-glow), var(--gp-shadow-2);
+  --card-bg: var(--gp-sheen), var(--gp-glass-3);
+  --card-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-1);
+  --pop-bg: var(--gp-sheen), var(--gp-glass-4);
+  --pop-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-3);
+}
+
+/* ---------- Window + backdrop ---------- */
+html,
+body {
+  background: var(--gp-au-base);
+}
+body {
+  color: var(--gp-text-1);
+  font-family: var(--gp-ui);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+}
+/* The aurora, held still: four soft blooms from the kit's palette under its smoke. */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+body::before {
+  background:
+    radial-gradient(48% 62% at 6% -14%, color-mix(in srgb, var(--gp-au-2) 62%, transparent), transparent 72%),
+    radial-gradient(56% 70% at 108% 118%, color-mix(in srgb, var(--gp-au-1) 70%, transparent), transparent 72%),
+    radial-gradient(24% 32% at 80% -8%, color-mix(in srgb, var(--gp-au-3) 40%, transparent), transparent 72%),
+    radial-gradient(46% 52% at 34% 124%, color-mix(in srgb, var(--gp-au-4) 85%, transparent), transparent 72%),
+    var(--gp-au-base);
+  opacity: var(--gp-au-op);
+  transition: filter var(--gp-d-6) var(--gp-ease-io);
+}
+body::after {
+  background: radial-gradient(120% 85% at 50% 45%, transparent 42%, rgba(0, 0, 0, 0.5) 100%), var(--gp-smoke);
+}
+html.theme-day body::after {
+  background: radial-gradient(120% 85% at 50% 45%, transparent 50%, rgba(255, 255, 255, 0.35) 100%), var(--gp-smoke);
+}
+/* Paused: the aurora drains of colour too (Motion board: 640 ms). */
+body:has(.main.is-paused)::before {
+  filter: saturate(0.18) brightness(0.72);
+}
+html.theme-day body:has(.main.is-paused)::before {
+  filter: saturate(0.2) brightness(1.03);
+}
+.window-shell {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  /* clip, not hidden: a hidden box can still be scrolled by scrollIntoView(), which used to shift
+     the whole window up under the frame. */
+  overflow: clip;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--gp-line-2), inset 0 1px 0 var(--gp-spec);
+}
+html.native-frame .window-shell {
+  border-radius: 0;
+  box-shadow: none;
+}
+.app {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+::selection {
+  background: color-mix(in srgb, var(--gp-accent) 34%, transparent);
+  color: var(--gp-text-1);
+}
+
+/* ---------- Intro ---------- */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  cursor: pointer;
+}
+.intro-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.intro-skip {
+  position: absolute;
+  bottom: 30px;
+  right: 34px;
+  font: 500 12px/1 var(--gp-ui);
+  color: #c4b8bb;
+}
+
+/* ---------- Layout ---------- */
+.main {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  /* The bar's pieces drop out by the window's width, not the viewport's. */
+  container: shell / inline-size;
+}
+.cols {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--pane-gap);
+  padding: 0 var(--pane-gap) var(--pane-gap);
+  overflow: clip;
+}
+.chat-pane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  container: pane / inline-size;
+}
+.fade-in {
+  animation: fade var(--gp-d-4) var(--gp-ease-out) both;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ping {
+  from {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.3);
+  }
+}
+.ic {
+  flex: 0 0 auto;
+  display: block;
+}
+.ic-spin {
+  animation: spin 0.9s linear infinite;
+}
+.ic-spin-kit {
+  flex: 0 0 auto;
+}
+/* A mark with room for its orbit ring. */
+.mark-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+}
+.mark-wrap > .gp-orbit {
+  inset: 0;
+}
+
+.main,
+.chat-pane,
+.sidebar,
+.messages,
+.chat-input,
+.sidebar-list,
+.example-chip,
+.session-item,
+.toolcard,
+.msg-content,
+button,
+textarea,
+input {
+  -webkit-app-region: no-drag;
+}
+
+/* ---------- Shared controls (kit: .gp-ibtn) ---------- */
+.icon-btn {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--shell-ctl-h);
+  height: var(--shell-ctl-h);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gp-text-2);
+  cursor: pointer;
+  transition:
+    background var(--gp-d-2) var(--gp-ease-out),
+    color var(--gp-d-2),
+    transform var(--gp-d-1) var(--gp-ease-out),
+    box-shadow var(--gp-d-2);
+}
+.icon-btn:hover:not(:disabled) {
+  background: var(--gp-hover);
+  color: var(--gp-text-1);
+}
+.icon-btn:active:not(:disabled) {
+  background: var(--gp-press);
+  transform: scale(0.94);
+}
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* "On" is never colour alone: a lit glass tile with a crimson rim, plus a short underline. */
+.icon-btn.on {
+  color: var(--gp-text-1);
+  background: var(--gp-sheen), var(--gp-accent-tint);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1);
+}
+.icon-btn.on::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--gp-accent-ink);
+}
+button:focus-visible,
+[role='button']:focus-visible,
+input:not([type='range']):focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+.session-item:focus-visible {
+  outline: 2px solid var(--gp-focus);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+/* Keys (kit: .gp-kbd). */
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 18px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font: 500 10.5px/1 var(--gp-mono);
+  color: var(--gp-text-2);
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-2), inset 0 -1px 0 var(--gp-line-2);
+  white-space: nowrap;
+}
+
+/* ============================================================
+   COMMAND BAR
+   ============================================================ */
+.topbar {
+  position: relative;
+  z-index: 20;
+  flex: 0 0 auto;
+  height: var(--shell-bar-h);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 10px;
+  -webkit-app-region: drag; /* the bar moves the window; controls opt out */
+}
+html.native-frame .topbar,
+html.native-frame .topbar-drag {
+  -webkit-app-region: no-drag;
+}
+.topbar button,
+.topbar .mode,
+.topbar .win-controls {
+  -webkit-app-region: no-drag;
+}
+.topbar-drag {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  padding-left: 4px;
+  cursor: default;
+  user-select: none;
+}
+
+/* Wordmark: the mark, then "Ghost-Prime" in italic Bodoni (the kit's pane name). */
+.brand {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  font: italic 600 19px/1 var(--gp-display);
+  letter-spacing: 0.005em;
+  color: var(--gp-text-1);
+}
+.brand .gp-mark {
+  width: 22px;
+  height: 22px;
+  margin-right: 9px;
+}
+.brand-version {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 400 10.5px/1 var(--gp-mono);
+  color: var(--gp-text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Live status pill (the desktop HUD in small): Ready, Working, or You have control. Always worded. */
+.status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--gp-r-pill);
+  background: var(--gp-sheen), var(--gp-glass-1);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2);
+  color: var(--gp-text-2);
+  font: 500 12px/1 var(--gp-ui);
+  white-space: nowrap;
+  transition: box-shadow var(--gp-d-4) var(--gp-ease-out), color var(--gp-d-4);
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gp-success);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--gp-success) 60%, transparent);
+}
+.status-busy {
+  color: var(--gp-text-1);
+  background: var(--gp-sheen), var(--gp-accent-tint);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1);
+}
+.status-busy .gp-live {
+  width: 10px;
+  height: 10px;
+}
+.status-paused {
+  color: var(--gp-text-1);
+}
+.status-paused .ic {
+  color: var(--gp-text-2);
+}
+
+.topbar-right {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tb-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 22px;
+  margin: 0 5px;
+  background: var(--gp-line-2);
+}
+.tb-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Mode badge: PLAN dashed and calm, AUTO a lit crimson pill, FULL AUTO amber with its warning. */
+.mode {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px 0 11px;
+  border-radius: var(--gp-r-pill);
+  font: 600 12px/1 var(--gp-ui);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  cursor: default;
+}
+.mode .ic {
+  width: 15px;
+  height: 15px;
+}
+.mode-sub {
+  font: 400 12px/1 var(--gp-ui);
+  letter-spacing: 0;
+  color: var(--gp-text-2);
+}
+.mode-label-short {
+  display: none;
+}
+.mode-hint {
+  margin-left: 2px;
+}
+.mode-plan {
+  color: var(--gp-text-1);
+  box-shadow: inset 0 0 0 1px transparent;
+  border: 1px dashed var(--gp-line-3);
+}
+.mode-auto {
+  color: var(--gp-text-1);
+  background: var(--gp-sheen), var(--gp-accent-tint);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent);
+}
+.mode-auto .ic {
+  color: var(--gp-accent-ink);
+}
+.mode-full {
+  color: var(--gp-warn);
+  background: color-mix(in srgb, var(--gp-warn) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 48%, transparent), 0 0 14px color-mix(in srgb, var(--gp-warn) 16%, transparent);
+}
+.mode-full .mode-sub {
+  color: var(--gp-text-1);
+}
+
+/* Live-terminal badge: a success dot cut out of the button. */
+.term-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gp-success);
+  box-shadow: 0 0 0 2px var(--gp-void);
+}
+
+/* Window buttons (kit: .gp-winbtn). */
+.win-controls {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+.win-btn {
+  width: 42px;
+  border-radius: 9px;
+}
+.win-btn .ic {
+  width: 16px;
+  height: 16px;
+}
+.win-close:hover:not(:disabled) {
+  background: #c0001a;
+  color: #fff;
+}
+
+/* Presenter mode only: a labelled way back (same as /showcase off). Kit: glass button. */
+.btn-exit-presenter {
+  height: var(--shell-ctl-h);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--gp-sheen), var(--gp-glass-3);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
+  color: var(--gp-text-1);
+  font: 600 13px/1 var(--gp-ui);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-exit-presenter:hover {
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-3), var(--gp-shadow-1);
+}
+
+/* Narrower windows shed the least useful pieces first and never clip the window controls. */
+@container shell (max-width: 1360px) {
+  .brand-version { display: none; }
+}
+@container shell (max-width: 1240px) {
+  .mode-hint { display: none; }
+}
+@container shell (max-width: 1100px) {
+  .mode-sub { display: none; }
+}
+@container shell (max-width: 920px) {
+  .brand-accent { display: none; }
+  .tb-tools { gap: 0; }
+  .icon-btn { width: 34px; }
+  .icon-btn.on::after { left: 11px; right: 11px; }
+}
+@container shell (max-width: 760px) {
+  .status-label { display: none; }
+  .status { padding: 0 9px; }
+  .mode-label { display: none; }
+  .mode-label-short { display: inline; }
+}
+@container shell (max-width: 600px) {
+  .brand-word { display: none; }
+  .tb-sep { display: none; }
+  .icon-btn { width: 32px; }
+}
+
+/* ============================================================
+   HISTORY PANE
+   ============================================================ */
+.sidebar {
+  flex: 0 0 var(--side-w);
+  width: var(--side-w);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 10px 10px;
+  border-radius: var(--gp-r-xl);
+  background: var(--pane-bg);
+  box-shadow: var(--pane-shadow);
+}
+.sidebar-head {
+  flex: 0 0 auto;
+}
+/* New chat: a glass button (kit: .gp-btn-glass). */
+.btn-new {
+  width: 100%;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--gp-sheen), var(--gp-glass-3);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
+  color: var(--gp-text-1);
+  font: 600 13.5px/1 var(--gp-ui);
+  cursor: pointer;
+  transition: box-shadow var(--gp-d-2), transform var(--gp-d-1) var(--gp-ease-out);
+}
+.btn-new:hover {
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-shadow-1), var(--gp-glow-1);
+}
+.btn-new:active {
+  transform: scale(0.98);
+}
+.btn-new .ic {
+  color: var(--gp-accent-ink);
+}
+.btn-new-label {
+  flex: 1;
+  text-align: left;
+}
+
+.sidebar-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+.session-band + .session-band {
+  margin-top: 12px;
+}
+/* Section heads (kit: .gp-mhead). */
+.session-band-label {
+  margin: 0 0 4px;
+  padding: 6px 10px 4px;
+  font: 600 10.5px/1 var(--gp-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gp-text-3);
+}
+
+.session-branch {
+  display: flex;
+  flex-direction: column;
+}
+.session-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  border-radius: 10px;
+  transition: background var(--gp-d-2) var(--gp-ease-out);
+}
+.session-row:hover {
+  background: var(--gp-hover);
+}
+/* The open chat: lifted glass with the ember underglow of the kit's active tab. */
+.session-row.is-active {
+  background: var(--gp-sheen), var(--gp-glass-3);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-1);
+}
+.session-row.is-active::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gp-accent), transparent);
+  box-shadow: 0 0 10px var(--gp-accent);
+  pointer-events: none;
+}
+.session-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gp-text-1);
+  text-align: left;
+  cursor: pointer;
+}
+.session-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 13.5px/1.3 var(--gp-ui);
+  color: var(--gp-text-2);
+}
+.session-item.active .session-title {
+  color: var(--gp-text-1);
+  font-weight: 600;
+}
+.session-meta {
+  font: 400 11px/1.2 var(--gp-mono);
+  color: var(--gp-text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.session-twisty,
+.session-twisty-spacer {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin-left: 4px;
+}
+.session-twisty {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gp-text-3);
+  cursor: pointer;
+}
+.session-twisty .ic {
+  transition: transform var(--gp-d-3) var(--gp-ease-out);
+}
+.session-twisty.open .ic {
+  transform: rotate(90deg);
+}
+.session-twisty:hover {
+  color: var(--gp-text-1);
+  background: var(--gp-press);
+}
+/* Hover actions (branch · delete): take room only while shown, so titles keep the full width. */
+.session-actions {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+}
+.session-row:hover .session-actions,
+.session-row:focus-within .session-actions,
+.session-row .session-del.confirming {
+  display: flex;
+}
+.session-row:has(.session-del.confirming) .session-actions {
+  display: flex;
+}
+.session-sub,
+.session-del {
+  height: 28px;
+  min-width: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gp-text-3);
+  cursor: pointer;
+  transition: background var(--gp-d-2), color var(--gp-d-2);
+}
+.session-sub:hover {
+  color: var(--gp-text-1);
+  background: var(--gp-press);
+}
+.session-del:hover {
+  color: var(--gp-danger);
+  background: var(--gp-danger-tint);
+}
+.session-del.confirming {
+  font: 600 11.5px/1 var(--gp-ui);
+  color: var(--gp-danger);
+  background: var(--gp-danger-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 50%, transparent);
+}
+.session-children {
+  margin-left: 15px;
+  padding-left: 8px;
+  border-left: 1px solid var(--gp-line-2);
+}
+.session-children .session-row {
+  min-height: 42px;
+}
+.session-children .session-title {
+  font-size: 13px;
+}
+.session-kids {
+  color: var(--gp-text-3);
+}
+
+.sidebar-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--gp-text-3);
+}
+.sidebar-empty-title {
+  color: var(--gp-text-1);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.sidebar-empty-sub {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.sidebar-presenter {
+  flex: 0 0 auto;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gp-text-2);
+  font: 500 13px/1 var(--gp-ui);
+  cursor: pointer;
+}
+.sidebar-presenter .ic {
+  color: var(--gp-text-3);
+}
+.sidebar-presenter:hover {
+  background: var(--gp-hover);
+  color: var(--gp-text-1);
+}
+
+/* Collapsed: a slim rail. */
+.sidebar.collapsed {
+  flex: 0 0 56px;
+  width: 56px;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+}
+.rail-btn {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gp-text-2);
+  cursor: pointer;
+}
+.rail-btn:hover {
+  color: var(--gp-text-1);
+  background: var(--gp-hover);
+}
+.rail-new {
+  color: var(--gp-accent-ink);
+  background: var(--gp-sheen), var(--gp-glass-3);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2);
+}
+.rail-fill {
+  flex: 1;
+}
+
+/* Smaller windows: a slimmer history column leaves the conversation its room. */
+@media (max-width: 1100px) {
+  :root {
+    --side-w: 236px;
+  }
+}
+@media (max-width: 980px) {
+  :root {
+    --side-w: 204px;
+    --gutter: 12px;
+  }
+  .btn-new-kbd {
+    display: none;
+  }
+}
+
+/* One quiet scrollbar everywhere. */
+* {
+  scrollbar-color: var(--gp-line-2) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--gp-line-2);
+  border-radius: 10px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--gp-line-3);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+/* ============================================================
+   RUN BAR — working / waiting for you / you have control (kit: .gp-runbar)
+   ============================================================ */
+.runbar {
+  flex: 0 0 auto;
+  min-height: 48px;
+  margin: 0 var(--col-inset) 8px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 14px;
+  background: var(--card-bg);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-1);
+  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both;
+}
+.runbar > .ic {
+  color: var(--gp-text-2);
+}
+.runbar .gp-runbar-txt b {
+  font-size: 13px;
+}
+.runbar .gp-runbar-txt span {
+  font-size: 12px;
+}
+.runbar .gp-btn {
+  -webkit-app-region: no-drag;
+}
+
+/* ============================================================
+   COMPOSER (kit: .gp-composer)
+   ============================================================ */
+/* The composer sits on the shared column inset, so its edges line up with the thread above it. */
+.chat-input {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 var(--col-inset) 10px;
+}
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--gp-sheen), var(--gp-glass-3);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-inner-glow), var(--gp-shadow-2);
+  transition: box-shadow var(--gp-d-2) var(--gp-ease-out);
+}
+.composer:focus-within {
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-inner-glow), var(--gp-shadow-2), 0 0 0 4px var(--gp-accent-tint);
+}
+/* While listening the whole composer carries the edge, not just the mic. */
+.composer-listening {
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-accent), var(--gp-inner-glow), var(--gp-shadow-2), var(--gp-glow-2);
+}
+.chat-input textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 170px;
+  padding: 11px 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gp-text-1);
+  font: 400 15px/1.5 var(--gp-ui);
+  resize: none;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.chat-input textarea::placeholder {
+  color: var(--gp-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The composer's own ring shows focus; the field inside needs no second one. */
+.chat-input textarea:focus,
+.chat-input textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.chat-input .btn {
+  position: relative;
+  flex: 0 0 auto;
+  align-self: flex-end;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--gp-text-1);
+  font: 600 13.5px/1 var(--gp-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-radius 220ms var(--gp-ease-io),
+    background var(--gp-d-3),
+    box-shadow var(--gp-d-3),
+    color var(--gp-d-3),
+    transform var(--gp-d-1) var(--gp-ease-out),
+    filter var(--gp-d-2);
+}
+/* The labels stay for screen readers; the kit's send and stop are icon buttons. */
+.chat-input .btn-send-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.chat-input .btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+/* Mic: a quiet glass circle; listening, it lights up crimson with a ping ring. */
+.chat-input .btn-mic {
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-2);
+  color: var(--gp-text-2);
+}
+.chat-input .btn-mic:hover:not(:disabled) {
+  background: var(--gp-press);
+  color: var(--gp-text-1);
+}
+.chat-input .btn-mic.mic-listening,
+.chat-input .btn-mic.mic-listening:hover:not(:disabled) {
+  background: var(--gp-accent-fill);
+  color: var(--gp-text-on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 225, 228, 0.5), 0 0 0 1px color-mix(in srgb, var(--gp-accent-2) 80%, #000), 0 0 0 6px var(--gp-accent-tint), var(--gp-glow-2);
+}
+.chat-input .btn-mic:disabled {
+  cursor: progress;
+}
+/* Send (kit: .gp-send): a crimson circle. */
+.chat-input .btn-send {
+  color: var(--gp-text-on-accent);
+  background: var(--gp-accent-fill);
+  box-shadow: inset 0 1px 0 rgba(255, 225, 228, 0.5), 0 0 0 1px color-mix(in srgb, var(--gp-accent-2) 80%, #000), 0 6px 16px -6px color-mix(in srgb, var(--gp-accent) 80%, transparent);
+}
+.chat-input .btn-send:hover:not(:disabled) {
+  filter: brightness(1.1);
+  box-shadow: inset 0 1px 0 rgba(255, 225, 228, 0.5), 0 0 0 1px color-mix(in srgb, var(--gp-accent-2) 80%, #000), 0 6px 16px -6px color-mix(in srgb, var(--gp-accent) 80%, transparent), 0 0 18px color-mix(in srgb, var(--gp-accent) 50%, transparent);
+}
+/* Nothing to send: a quiet circle, still readable. */
+.chat-input .btn-send:disabled {
+  color: var(--gp-text-3);
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+  cursor: default;
+}
+/* Stop (kit: .gp-send.is-stop): a rounded square with the comet ring running round it. */
+.chat-input .btn-stop {
+  border-radius: 13px;
+  color: var(--gp-text-1);
+  background: var(--gp-accent-tint);
+  box-shadow: inset 0 0 0 1px var(--gp-line-accent);
+}
+.chat-input .btn-stop::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 15px;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(from var(--gp-angle), transparent 0 55%, var(--gp-accent-2) 75%, var(--gp-accent) 92%, #ffd1c4);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: gp-angle 1.2s linear infinite;
+}
+.chat-input .btn-stop:hover {
+  background: color-mix(in srgb, var(--gp-accent) 24%, transparent);
+}
+
+/* Key hints under the box. */
+.input-hint {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 11.5px;
+  color: var(--gp-text-3);
+  user-select: none;
+  pointer-events: none;
+}
+.input-hint span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+@container pane (max-width: 560px) {
+  .input-hint span:nth-child(2),
+  .input-hint span:last-child {
+    display: none;
+  }
+}
+
+/* Voice state: a glass card above the composer, readable from across a room. */
+.voice-banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 18px;
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--gp-accent) 18%, transparent), transparent 60%), var(--card-bg);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-shadow-2), var(--gp-glow-1);
+  color: var(--gp-text-1);
+  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both;
+}
+.voice-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: var(--gp-text-2);
+}
+.voice-banner-text strong {
+  font: italic 600 26px/1.1 var(--gp-display);
+  color: var(--gp-text-1);
+}
+.voice-banner-transcribing .voice-banner-text strong {
+  font-size: 21px;
+}
+.voice-banner-note {
+  background: var(--card-bg);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 45%, transparent), var(--gp-shadow-2);
+}
+.voice-banner-note .voice-banner-text {
+  color: var(--gp-text-1);
+}
+/* Recording: the kit's live dot, bigger (ping ring is transform + opacity only). */
+.voice-banner-dot {
+  position: relative;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+}
+.voice-banner-dot::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--gp-accent);
+  box-shadow: 0 0 12px var(--gp-accent);
+}
+.voice-banner-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--gp-accent);
+  animation: gp-ping 1.6s var(--gp-ease-out) infinite;
+}
+.voice-banner .tool-spinner {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---------- Slash menu + model picker (kit: .gp-menu / .gp-mi) ---------- */
+.cmd-menu {
+  position: absolute;
+  left: var(--col-inset);
+  right: var(--col-inset);
+  bottom: calc(100% - 2px);
+  z-index: 30;
+  max-height: min(440px, 60vh);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--gp-sheen), var(--gp-glass-solid);
+  box-shadow: var(--pop-shadow);
+  transform-origin: bottom center;
+  animation: gp-menu-in var(--gp-d-2) var(--gp-ease-out) both;
+}
+.cmd-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--gp-text-1);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--gp-d-1), box-shadow var(--gp-d-1);
+}
+.cmd-item.sel {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 28%, transparent), color-mix(in srgb, var(--gp-accent-2) 22%, transparent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 35%, transparent);
+}
+html.theme-day .cmd-item.sel {
+  background: color-mix(in srgb, var(--gp-accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 22%, transparent);
+}
+.cmd-name {
+  flex: 0 0 auto;
+  min-width: 100px;
+  font: 500 13px/1.3 var(--gp-mono);
+}
+.cmd-desc {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--gp-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd-item.sel .cmd-desc {
+  color: var(--gp-text-1);
+}
+.cmd-enter,
+.model-enter {
+  flex: 0 0 auto;
+}
+.cmd-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 4px;
+  padding: 9px 10px 4px;
+  border-top: 1px solid var(--gp-line-1);
+  font-size: 11.5px;
+  color: var(--gp-text-3);
+}
+.cmd-hint span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.model-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px 6px;
+}
+.model-head-title {
+  font: 600 10.5px/1 var(--gp-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gp-text-3);
+}
+.model-head-note {
+  font-size: 11.5px;
+  color: var(--gp-text-3);
+}
+.model-item {
+  min-height: 54px;
+}
+.model-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.model-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.model-desc {
+  font-size: 12.5px;
+  color: var(--gp-text-2);
+}
+.model-current {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 500 12px/1 var(--gp-ui);
+  color: var(--gp-success);
+}
+
+/* ---------- Attachments + drop ---------- */
+.attach-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 var(--col-inset) 6px;
+}
+/* Kit: .gp-ctx chips. */
+.attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 240px;
+  height: 32px;
+  padding: 0 4px 0 6px;
+  border-radius: 10px;
+  background: var(--card-bg);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2);
+  font: 500 12.5px/1 var(--gp-ui);
+  color: var(--gp-text-1);
+}
+.attach-ico {
+  display: grid;
+  place-items: center;
+  color: var(--gp-text-2);
+}
+.attach-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.attach-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attach-del {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gp-text-3);
+  cursor: pointer;
+}
+.attach-del:hover {
+  color: var(--gp-danger);
+  background: var(--gp-danger-tint);
+}
+.drop-note {
+  margin: 0 var(--col-inset) 6px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gp-warn) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 40%, transparent);
+  font-size: 13px;
+  color: var(--gp-text-1);
+}
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--gp-void) 70%, transparent);
+  pointer-events: none;
+  animation: fade var(--gp-d-1) var(--gp-ease-out) both;
+}
+.drop-overlay-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 28px;
+  border-radius: 20px;
+  background: var(--pop-bg);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1.5px var(--gp-line-accent), var(--gp-shadow-3), var(--gp-glow-2);
+  color: var(--gp-text-1);
+  font-size: 15px;
+}
+.drop-overlay-inner .ic {
+  color: var(--gp-accent-ink);
+}
+.status-label {
+  display: inline-block;
+}
+.status-label::first-letter {
+  text-transform: uppercase;
+}

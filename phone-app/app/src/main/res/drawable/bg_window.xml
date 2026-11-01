@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aurora behind every screen: crimson top-left, blood bottom-right, ember and wine accents (Night); pale rose in Day. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+<item>
+<shape android:shape="rectangle">
+<solid android:color="@color/gp_void" />
+</shape>
+</item>
+<item>
+<shape android:shape="rectangle">
+<gradient android:type="radial" android:centerX="0.12" android:centerY="0.0" android:gradientRadius="300dp" android:startColor="@color/gp_au_2" android:endColor="@color/gp_au_clear" />
+</shape>
+</item>
+<item>
+<shape android:shape="rectangle">
+<gradient android:type="radial" android:centerX="0.95" android:centerY="1.0" android:gradientRadius="360dp" android:startColor="@color/gp_au_1" android:endColor="@color/gp_au_clear" />
+</shape>
+</item>
+<item>
+<shape android:shape="rectangle">
+<gradient android:type="radial" android:centerX="0.82" android:centerY="0.04" android:gradientRadius="160dp" android:startColor="@color/gp_au_3" android:endColor="@color/gp_au_clear" />
+</shape>
+</item>
+<item>
+<shape android:shape="rectangle">
+<gradient android:type="radial" android:centerX="0.4" android:centerY="1.05" android:gradientRadius="280dp" android:startColor="@color/gp_au_4" android:endColor="@color/gp_au_clear" />
+</shape>
+</item>
+</layer-list>

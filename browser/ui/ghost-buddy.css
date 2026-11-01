@@ -1,0 +1,178 @@
+/* The ghost buddy (ui/ghost-buddy.html). Everything is CSS animation on a few small elements;
+   the window itself moves for drags and flights (electron/ghost-buddy.js). */
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
+body.gp { background: transparent !important; min-height: 0; user-select: none; -webkit-user-select: none; cursor: default; font: 500 12.5px/1.35 var(--gp-ui); }
+body.gp::before, body.gp::after { display: none !important; }
+body.paused *, body.paused *::before, body.paused *::after { animation-play-state: paused !important; }
+
+#ghost { --s: 62px; --dir: 1; position: absolute; left: 50%; top: 50%; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  transition: opacity .35s ease, transform .45s cubic-bezier(.3, 1.4, .5, 1); }
+#ghost .hit { position: absolute; inset: 4% 10% 0; border-radius: 45% 45% 30% 30%; cursor: pointer; }
+#ghost .fly, #ghost .bob, #ghost .act { position: absolute; inset: 0; transform-origin: 50% 60%; }
+.face { position: absolute; left: -31%; top: -31%; width: 162%; height: 162%; overflow: visible;
+  filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)) drop-shadow(0 0 10px color-mix(in srgb, var(--gp-accent) 45%, transparent)); }
+.face .s1 { stop-color: var(--gp-mk-1); } .face .s2 { stop-color: var(--gp-mk-2); } .face .s3 { stop-color: var(--gp-mk-3); } .face .s4 { stop-color: var(--gp-mk-4); }
+.face .body { fill: url(#gbBody); }
+.face .sheen { fill: url(#gbSheen); opacity: .55; }
+.face .spec { fill: none; stroke: rgba(255,255,255,.6); stroke-width: .8; stroke-linecap: round; }
+.face .tail { transform-box: fill-box; transform-origin: 50% 0; animation: gb-tail 2.4s ease-in-out infinite alternate; }
+.face .look { transition: transform .22s ease-out; }
+.face .eyes { fill: var(--gp-mk-eye); transform-box: fill-box; transform-origin: 50% 55%; animation: gb-blink 5.4s infinite; transition: transform .25s; }
+.face .eyes-happy, .face .eyes-shut { fill: none; stroke: var(--gp-mk-eye); stroke-width: 1.5; stroke-linecap: round; opacity: 0; transition: opacity .2s; }
+.face .mouth { fill: var(--gp-mk-eye); opacity: 0; transform-box: fill-box; transform-origin: 50% 50%; transform: scale(.3); transition: opacity .2s, transform .3s; }
+.face .smile { fill: none; stroke: var(--gp-mk-eye); stroke-width: 1.2; stroke-linecap: round; opacity: 0; transition: opacity .2s; }
+.face .blush { fill: #ff8fa3; opacity: 0; transition: opacity .3s; }
+.face .arm { fill: none; stroke: var(--gp-mk-2); stroke-width: 3.1; stroke-linecap: round; opacity: 0; transition: opacity .18s; }
+.face .arm-l, .face .arm-r { opacity: 1; stroke-width: 2.8; }
+.face .arm-wave { transform-box: view-box; transform-origin: 25px 16px; }
+.face .arm-up-l { transform-box: view-box; transform-origin: 7px 16px; }
+
+.shadow { position: absolute; left: 22%; right: 22%; bottom: -14%; height: 12%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.35), transparent);
+  animation: gb-shadow 3.6s ease-in-out infinite alternate; }
+.theme-day .shadow { background: radial-gradient(closest-side, rgba(60,0,10,.22), transparent); }
+
+/* idle: float, blink */
+#ghost .bob { animation: gb-float 3.6s ease-in-out infinite alternate; }
+
+/* working: swirl, sparkles orbiting */
+.orbit { position: absolute; inset: -18%; opacity: 0; transition: opacity .3s; animation: gb-orbit 1.5s linear infinite; }
+.orbit i { position: absolute; width: 7%; height: 7%; left: 46.5%; top: 0; border-radius: 50%; background: var(--gp-ember); box-shadow: 0 0 8px var(--gp-accent); }
+.orbit i:nth-child(2) { transform: rotate(120deg); transform-origin: 50% 714%; }
+.orbit i:nth-child(3) { transform: rotate(240deg); transform-origin: 50% 714%; background: #fff; }
+#ghost[data-mood="working"] .orbit { opacity: 1; }
+#ghost[data-mood="working"] .act { animation: gb-swirl 1.7s ease-in-out infinite; }
+#ghost[data-mood="working"] .look { transform: translate(-1.2px, -1.6px); }
+#ghost[data-mood="working"] .eyes { animation: gb-blink 5.4s infinite, gb-scan 1.7s ease-in-out infinite; }
+
+/* waiting: wave, hop, a pulsing ring and a badge */
+.ring { position: absolute; inset: -12%; border-radius: 50%; box-shadow: 0 0 0 2px var(--gp-accent), 0 0 18px var(--gp-accent); opacity: 0; }
+.badge { position: absolute; right: -8%; top: -10%; width: 34%; height: 34%; border-radius: 50%; display: grid; place-items: center; font: 800 calc(var(--s) * .22)/1 var(--gp-ui);
+  color: #fff; background: var(--gp-ember-grad, var(--gp-accent)); box-shadow: 0 2px 8px rgba(0,0,0,.4); transform: scale(0); transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+#ghost[data-mood="waiting"] .badge { transform: scale(1); }
+#ghost[data-mood="waiting"] .ring { animation: gb-ring 1.4s ease-out infinite; }
+#ghost[data-mood="waiting"] .act { animation: gb-hop .9s ease-in-out infinite; }
+#ghost[data-mood="waiting"] .arm-r { opacity: 0; }
+#ghost[data-mood="waiting"] .arm-wave { opacity: 1; animation: gb-wave .42s ease-in-out infinite alternate; }
+#ghost[data-mood="waiting"] .look { transform: translate(.8px, -.6px); }
+#ghost[data-mood="waiting"] .eyes { transform: scale(1.12); }
+
+/* doze (focus timer) and sleep */
+.zzz { position: absolute; right: -14%; top: -20%; width: 40%; height: 60%; pointer-events: none; opacity: 0; transition: opacity .4s; }
+.zzz i { position: absolute; left: 0; bottom: 0; font: italic 700 calc(var(--s) * .2)/1 var(--gp-ui); color: var(--gp-text-1); opacity: 0; text-shadow: 0 0 6px var(--gp-accent); animation: gb-z 3s ease-out infinite; }
+.zzz i:nth-child(2) { animation-delay: 1s; } .zzz i:nth-child(3) { animation-delay: 2s; font-size: calc(var(--s) * .27); }
+#ghost[data-mood="sleep"] .zzz, #ghost[data-mood="doze"] .zzz { opacity: 1; }
+#ghost[data-mood="doze"] .zzz i:nth-child(n+2) { display: none; }
+#ghost[data-mood="sleep"] .eyes, #ghost[data-mood="doze"] .eyes { opacity: 0; animation: none; }
+#ghost[data-mood="sleep"] .eyes-shut, #ghost[data-mood="doze"] .eyes-shut { opacity: 1; }
+#ghost[data-mood="sleep"] .bob { animation: gb-breathe 4.6s ease-in-out infinite alternate; }
+#ghost[data-mood="doze"] .bob { animation-duration: 6s; }
+#ghost[data-mood="sleep"], #ghost[data-mood="doze"] { opacity: .88; }
+#ghost[data-mood="sleep"] .blush { opacity: .5; }
+
+/* gaming: tiny, still, quiet */
+#ghost.minimal .bob, #ghost.minimal .shadow, #ghost.minimal .tail { animation: none; }
+#ghost.minimal .shadow, #ghost.minimal .orbit, #ghost.minimal .zzz { display: none; }
+#ghost.minimal { opacity: .82; }
+#ghost.minimal .face { filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+#ghost.minimal .act { animation: none !important; }
+#ghost.off { opacity: 0; pointer-events: none; }
+#ghost.off.peeking { opacity: 1; transform: translateY(calc(var(--s) * 1.25)); }
+
+/* reactions (data-react, a few seconds each) */
+#ghost[data-react="celebrate"] .act { animation: gb-spin 1.05s cubic-bezier(.3, .1, .3, 1); }
+#ghost[data-react="celebrate"] .eyes, #ghost[data-react="cheer"] .eyes { opacity: 0; }
+#ghost[data-react="celebrate"] .eyes-happy, #ghost[data-react="cheer"] .eyes-happy { opacity: 1; }
+#ghost[data-react="celebrate"] .smile, #ghost[data-react="cheer"] .smile { opacity: 1; }
+#ghost[data-react="celebrate"] .blush, #ghost[data-react="cheer"] .blush, #ghost[data-react="peek"] .blush { opacity: .75; }
+#ghost[data-react="cheer"] .act { animation: gb-jump .5s ease-in-out 3; }
+#ghost[data-react="cheer"] .arm-l, #ghost[data-react="cheer"] .arm-r, #ghost[data-react="celebrate"] .arm-l, #ghost[data-react="celebrate"] .arm-r { opacity: 0; }
+#ghost[data-react="cheer"] .arm-wave, #ghost[data-react="cheer"] .arm-up-l, #ghost[data-react="celebrate"] .arm-wave, #ghost[data-react="celebrate"] .arm-up-l { opacity: 1; }
+#ghost[data-react="peek"] .act { animation: gb-peek 2.6s cubic-bezier(.3, 1.3, .5, 1); }
+#ghost[data-react="peek"] .eyes { transform: scale(1.25); }
+#ghost[data-react="peek"] .look { transform: translate(2px, -.5px) !important; }
+#ghost[data-react="yawn"] .act { animation: gb-yawn 2.8s ease-in-out; }
+#ghost[data-react="yawn"] .mouth { opacity: 1; transform: scale(1); }
+#ghost[data-react="yawn"] .eyes { opacity: 0; }
+#ghost[data-react="yawn"] .eyes-shut { opacity: 1; }
+#ghost[data-react="oops"] .act { animation: gb-shake .5s ease-in-out 2; }
+#ghost[data-react="wake"] .act { animation: gb-stretch .9s ease-in-out; }
+#ghost[data-react="launch"] .act { animation: gb-crouch .2s ease-in; }
+#ghost[data-react="spin"] .act { animation: gb-spin .9s ease-in-out; }
+
+/* flying and pointing */
+#ghost.flying .fly { animation: gb-flight var(--fd, 900ms) ease-in-out; }
+#ghost.flying .bob { animation: none; }
+#ghost.flying .shadow { opacity: 0; }
+#ghost.flying .arm-l { transform: translate(-.5px, -1.5px); }
+#ghost.fading { opacity: 0; transition: opacity .17s; }
+#ghost.pointing .arm-r { opacity: 0; }
+#ghost.pointing .arm-point { opacity: 1; animation: gb-poke .7s ease-in-out infinite alternate; }
+#ghost.pointing .look { transform: translate(2px, .2px) !important; }
+#ghost.pointing.left .face { transform: scaleX(-1); }
+#ghost.pointing .bob { animation-duration: 2.2s; }
+
+/* bubble and menu */
+#bubble, #menu { position: absolute; z-index: 2; box-sizing: border-box; color: var(--gp-text-1); border-radius: 14px;
+  background: color-mix(in srgb, var(--gp-bg-2) 93%, transparent); box-shadow: 0 10px 28px rgba(0,0,0,.4), inset 0 0 0 1px var(--gp-line-2, rgba(255,255,255,.12)), inset 0 1px 0 rgba(255,255,255,.08);
+  animation: gb-pop .28s cubic-bezier(.3, 1.5, .5, 1); }
+#bubble { max-width: 240px; padding: 8px 12px; font: 500 12.5px/1.38 var(--gp-ui); }
+#bubble.need { box-shadow: 0 10px 28px rgba(0,0,0,.4), inset 0 0 0 1.5px var(--gp-accent), 0 0 16px color-mix(in srgb, var(--gp-accent) 35%, transparent); cursor: pointer; }
+#bubble.point { font-weight: 600; box-shadow: 0 10px 28px rgba(0,0,0,.4), inset 0 0 0 1.5px var(--gp-accent); }
+#bubble::after { content: ""; position: absolute; left: var(--tx, 50%); width: 10px; height: 10px; margin-left: -5px; background: inherit; transform: rotate(45deg); }
+#bubble.above::after { bottom: -5px; box-shadow: 1px 1px 0 var(--gp-line-2, rgba(255,255,255,.12)); }
+#bubble.below::after { top: -5px; box-shadow: -1px -1px 0 var(--gp-line-2, rgba(255,255,255,.12)); }
+#bubble[hidden], #menu[hidden] { display: none; }
+#menu { width: 184px; padding: 5px; display: flex; flex-direction: column; gap: 1px; }
+#menu button { all: unset; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; padding: 0 10px; border-radius: 9px; cursor: pointer; color: var(--gp-text-1); }
+#menu button b { font: 500 13px/1 var(--gp-ui); }
+#menu button kbd { font: 500 10.5px/1 var(--gp-mono, monospace); color: var(--gp-text-3); }
+#menu button:hover { background: var(--gp-accent-tint, rgba(255,26,60,.14)); }
+#menu button[disabled] { opacity: .4; cursor: default; background: none; }
+.theme-day #bubble, .theme-day #menu { box-shadow: 0 10px 28px rgba(60,0,10,.18), inset 0 0 0 1px rgba(0,0,0,.08); }
+
+/* confetti */
+#fx { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+#fx i { position: absolute; width: 7px; height: 11px; border-radius: 2px; left: var(--x); top: var(--y); background: var(--c); opacity: 0;
+  animation: gb-confetti var(--d, 1.1s) cubic-bezier(.15, .7, .4, 1) forwards; }
+#fx i.dot { width: 7px; height: 7px; border-radius: 50%; }
+
+@keyframes gb-float { from { transform: translateY(-3px); } to { transform: translateY(4px); } }
+@keyframes gb-shadow { from { transform: scale(.82); opacity: .7; } to { transform: scale(1); opacity: 1; } }
+@keyframes gb-tail { from { transform: skewX(-2.5deg); } to { transform: skewX(2.5deg); } }
+@keyframes gb-blink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(.1); } }
+@keyframes gb-scan { 0%, 100% { translate: -1px 0; } 50% { translate: 1.4px 0; } }
+@keyframes gb-swirl { 0% { transform: rotate(-9deg) scale(1, .97); } 50% { transform: rotate(9deg) scale(.97, 1.03); } 100% { transform: rotate(-9deg) scale(1, .97); } }
+@keyframes gb-orbit { to { transform: rotate(360deg); } }
+@keyframes gb-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-14%) rotate(-3deg); } 60% { transform: translateY(-14%) rotate(3deg); } }
+@keyframes gb-wave { from { transform: rotate(-22deg); } to { transform: rotate(26deg); } }
+@keyframes gb-ring { 0% { transform: scale(.85); opacity: .9; } 100% { transform: scale(1.45); opacity: 0; } }
+@keyframes gb-z { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 20% { opacity: .9; } 100% { transform: translate(120%, -160%) scale(1.15); opacity: 0; } }
+@keyframes gb-breathe { from { transform: translateY(2px) scale(1.02, .97); } to { transform: translateY(4px) scale(.98, 1.03); } }
+@keyframes gb-spin { 0% { transform: none; } 25% { transform: translateY(-24%) scale(1.08) rotate(30deg); } 70% { transform: translateY(-30%) rotate(360deg); } 85% { transform: translateY(4%) scale(1.1, .9) rotate(360deg); } 100% { transform: rotate(360deg); } }
+@keyframes gb-jump { 0%, 100% { transform: none; } 35% { transform: translateY(-26%) scale(.95, 1.06); } 80% { transform: translateY(2%) scale(1.08, .93); } }
+@keyframes gb-peek { 0% { transform: translate(40%, 20%) rotate(28deg) scale(.7); } 20%, 80% { transform: translate(-6%, 0) rotate(-14deg); } 100% { transform: none; } }
+@keyframes gb-yawn { 0%, 100% { transform: none; } 30%, 65% { transform: scale(.96, 1.1) rotate(-4deg); } }
+@keyframes gb-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-7%) rotate(-5deg); } 75% { transform: translateX(7%) rotate(5deg); } }
+@keyframes gb-stretch { 0%, 100% { transform: none; } 50% { transform: scale(.94, 1.12); } }
+@keyframes gb-crouch { to { transform: translateY(6%) scale(1.1, .88); } }
+@keyframes gb-flight { 0% { transform: none; } 45% { transform: scale(1.36) rotate(calc(var(--dir) * 11deg)); } 85% { transform: scale(1.08) rotate(calc(var(--dir) * -4deg)); } 100% { transform: none; } }
+@keyframes gb-poke { from { transform: translateX(0); } to { transform: translateX(2.2px); } }
+@keyframes gb-pop { from { transform: scale(.7) translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gb-confetti { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
+
+/* The 3D ghost (ui/ghost-buddy-3d.js): a canvas centred on #ghost, 2.6× its size (room for jumps,
+   flights' scale-up and the glow). The SVG ghost, its shadow, sparks and Zzz step aside; the badge and
+   ring stay (crisp text). The hit area is an ellipse fitted to the model and follows it. */
+#ghost canvas.gl { position: absolute; pointer-events: none; display: none; }
+body.gl #ghost canvas.gl { display: block; }
+body.gl .face, body.gl .shadow, body.gl .orbit, body.gl .zzz { display: none !important; }
+body.gl #ghost .fly, body.gl #ghost .bob, body.gl #ghost .act { animation: none !important; }
+body.gl #ghost .hit { inset: 3% 14%; border-radius: 50%; transform-origin: 50% 50%; }
+body.gl #ghost.minimal { opacity: .92; }
+
+/* reduced motion: still, no confetti, flights fade */
+body.gp-rm #ghost .bob, body.gp-rm .shadow, body.gp-rm .tail, body.gp-rm .orbit, body.gp-rm #ghost .act, body.gp-rm .arm, body.gp-rm .ring, body.gp-rm .zzz i, body.gp-rm .fly { animation: none !important; }
+body.gp-rm #ghost[data-mood="working"] .orbit { opacity: .8; }
+body.gp-rm #ghost[data-mood="waiting"] .ring { opacity: .8; transform: scale(1.1); }
+body.gp-rm .zzz i:nth-child(1) { opacity: .9; transform: translate(40%, -60%); }
+body.gp-rm #bubble, body.gp-rm #menu { animation: none; }

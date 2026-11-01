@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime video cards</title>
+<!--
+  Cards and overlays for the demo video (16:9 only), rendered to PNG by edit.mjs with Playwright:
+    cards.html?view=title            1920x1080 title card
+    cards.html?view=closing          1920x1080 closing card
+    cards.html?view=badge&text=…     an optional small chip (transparent); the current cut has none
+    cards.html?view=caption&text=…   one lower-third caption (transparent)
+    cards.html?view=thumb&img=…      1920x1080 thumbnail with an app frame (&chip=… adds a chip)
+  Name, class and school come in as ?name=&class=&school= (edit.mjs passes storyboard.json → presenter).
+  Look: a RED variant of showcase/DESIGN.md, as the presenter asked ("the theme red like the slides").
+  Same system (dark ground, Archivo display, Inter body, JetBrains Mono labels, HUD brackets, one accent,
+  the gradient only on the wordmark), with red as the accent in place of cyan. Fonts are the kit's bundled
+  ones (../slides/assets/fonts), so this works offline. Wordmark outlines and gem shape: ../slides/slides.html.
+-->
+<style>
+@font-face { font-family: 'Archivo Kit'; src: url('../slides/assets/fonts/archivo-latin-var.woff2') format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: block; }
+@font-face { font-family: 'Inter Kit'; src: url('../slides/assets/fonts/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+@font-face { font-family: 'JetBrains Kit'; src: url('../slides/assets/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 800; font-display: block; }
+:root {
+  color-scheme: dark;
+  /* red variant of DESIGN.md: Ground/Deck/Ink/Mist/Line warmed toward red, Red is the one accent */
+  --ground: #0A0507;
+  --deck: #160A0D;
+  --ink: #FFF1F1;
+  --mist: #C9A7AD;
+  --line: #3A1A21;
+  --red: #FF3B47;
+  --red-soft: #FF6B73;
+  --crimson: #C8102E;
+  --bracket: rgba(255, 59, 71, 0.45);
+  --display: 'Archivo Kit', 'Inter Kit', 'Liberation Sans', Arial, sans-serif;
+  --sans: 'Inter Kit', 'Liberation Sans', Arial, sans-serif;
+  --mono: 'JetBrains Kit', 'Liberation Mono', 'DejaVu Sans Mono', monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+body.card { background: var(--ground); }
+.eyebrow { margin: 0; font: 500 24px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mist); font-variant-numeric: tabular-nums; }
+.statement { margin: 0; font-family: var(--display); font-stretch: 125%; font-weight: 820; letter-spacing: -0.02em; line-height: 1.02; text-wrap: balance; }
+.display2 { margin: 0; font-family: var(--display); font-stretch: 112%; font-weight: 760; letter-spacing: -0.02em; line-height: 1.08; text-wrap: balance; }
+.wordmark { margin: 0; display: block; line-height: 0; }
+.wordmark svg { display: block; width: 827px; height: 76px; overflow: visible; }
+.presenter { margin: 0; font-size: 36px; font-weight: 600; line-height: 1; padding-top: 30px; border-top: 2px solid var(--line); }
+.presenter i { font-style: normal; color: var(--red); font-weight: 400; margin: 0 0.45em; }
+.gem { width: 420px; height: 630px; }
+/* HUD corner brackets, as on the slides, in red */
+.slide { position: relative; overflow: hidden; width: 1920px; height: 1080px; padding: 96px 120px;
+  background: radial-gradient(1200px 700px at 82% 50%, rgba(255, 59, 71, 0.07), transparent 70%), var(--ground); }
+.slide::before, .slide::after { content: ''; position: absolute; width: 48px; height: 48px; border: 2px solid var(--bracket); }
+.slide::before { left: 40px; top: 40px; border-right: 0; border-bottom: 0; }
+.slide::after { right: 40px; bottom: 40px; border-left: 0; border-top: 0; }
+
+.s-title .frame { display: grid; grid-template-columns: minmax(0, 1fr) 420px; column-gap: 40px; height: 100%; }
+.s-title .main { display: flex; flex-direction: column; justify-content: space-between; }
+.s-title .tag { margin-top: 48px; font-size: 124px; }
+.s-title .one { margin: 40px 0 0; font-size: 38px; line-height: 1.35; color: var(--mist); max-width: 900px; }
+.s-title .gem { align-self: center; }
+.s-closing .frame { display: grid; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 40px; height: 100%; }
+.s-closing .main { display: flex; flex-direction: column; justify-content: space-between; }
+.s-closing .replay { margin-top: 56px; font-size: 56px; color: var(--red-soft); max-width: 1180px; }
+.s-closing .come { margin-top: 40px; font-size: 112px; max-width: 1240px; }
+.s-closing .gem { width: 360px; height: 540px; align-self: start; margin-top: 10px; }
+.chip { display: inline-block; font: 500 24px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--red-soft); border: 1.5px solid rgba(255, 59, 71, 0.5); border-radius: 999px; padding: 12px 22px; background: rgba(10, 5, 7, 0.82); white-space: nowrap; }
+
+/* badge: the small persistent chip, rendered alone on a transparent background */
+.badge-wrap { display: inline-block; padding: 4px; }
+.badge { display: inline-flex; align-items: center; gap: 12px; font: 500 19px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink); border: 1.5px solid rgba(255, 59, 71, 0.6); border-radius: 999px; padding: 12px 20px 12px 16px; background: rgba(22, 10, 13, 0.92); white-space: nowrap; }
+.badge::before { content: ''; width: 11px; height: 11px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px rgba(255, 59, 71, 0.9); }
+
+/* caption: one lower third, in the band under the footage, transparent */
+.cap { width: 1100px; height: 96px; display: flex; align-items: center; gap: 22px; padding: 0 4px; }
+.cap .bar { width: 6px; height: 48px; border-radius: 3px; background: var(--red); box-shadow: 0 0 14px rgba(255, 59, 71, 0.5); flex: none; }
+.cap .text { font: 600 40px/1.1 var(--sans); letter-spacing: -0.01em; color: var(--ink); white-space: nowrap; }
+
+/* thumbnail: wordmark and tagline left, an app frame right */
+.s-thumb .frame { display: grid; grid-template-columns: 780px minmax(0, 1fr); column-gap: 56px; align-items: center; height: 100%; }
+.s-thumb .wordmark { margin-top: 36px; }
+.s-thumb .wordmark svg { width: 700px; height: 64px; }
+.s-thumb .statement { margin-top: 36px; font-size: 96px; }
+.s-thumb .one { margin: 36px 0 0; font-size: 34px; line-height: 1.35; color: var(--mist); }
+.s-thumb .chip { margin-top: 44px; }
+.s-thumb .shot { margin: 0; border: 2px solid rgba(255, 59, 71, 0.35); border-radius: 18px; overflow: hidden; background: var(--deck); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 60px rgba(255, 59, 71, 0.12); }
+.s-thumb .shot img { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gUL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb4a6"/><stop offset="1" stop-color="#ff4448"/></linearGradient>
+    <linearGradient id="gUR" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a8f"/><stop offset="1" stop-color="#d2123a"/></linearGradient>
+    <linearGradient id="gLL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8142f"/><stop offset="1" stop-color="#3c0613"/></linearGradient>
+    <linearGradient id="gLR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff3b47"/><stop offset="1" stop-color="#7c0a2c"/></linearGradient>
+    <radialGradient id="gGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff3b47" stop-opacity="0.32"/>
+      <stop offset="0.5" stop-color="#c0103a" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#0a0507" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gCore" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="0.5" stop-color="#ffd2d2" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#ff3b47" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gPad" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff3b47" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#ff3b47" stop-opacity="0"/>
+    </radialGradient>
+    <!-- wordmark gradient (the one gradient text): ember, red at 55 %, crimson -->
+    <linearGradient id="wmGrad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="457" y2="0">
+      <stop offset="0" stop-color="#FF8A5C"/><stop offset="0.55" stop-color="#FF3B47"/><stop offset="1" stop-color="#D0104A"/>
+    </linearGradient>
+  </defs>
+  <symbol id="gem" viewBox="0 0 400 600">
+    <ellipse cx="200" cy="318" rx="200" ry="260" fill="url(#gGlow)"/>
+    <ellipse cx="200" cy="318" rx="190" ry="42" fill="none" stroke="#ff3b47" stroke-opacity="0.28" stroke-width="2" transform="rotate(-12 200 318)"/>
+    <g stroke="#ffe3e3" stroke-opacity="0.26" stroke-width="2" fill="none"><path d="M200 30 L176 286 L60 318 M176 286 L340 318 M176 286 L200 566"/></g>
+    <polygon points="200,30 60,318 222,350" fill="url(#gUL)" fill-opacity="0.9"/>
+    <polygon points="200,30 222,350 340,318" fill="url(#gUR)" fill-opacity="0.88"/>
+    <polygon points="60,318 222,350 200,566" fill="url(#gLL)" fill-opacity="0.92"/>
+    <polygon points="222,350 340,318 200,566" fill="url(#gLR)" fill-opacity="0.9"/>
+    <ellipse cx="200" cy="318" rx="70" ry="84" fill="url(#gCore)" opacity="0.7"/>
+    <polygon points="200,262 168,320 200,378" fill="#ffffff" fill-opacity="0.92"/>
+    <polygon points="200,262 232,320 200,378" fill="#ffb3b8" fill-opacity="0.85"/>
+    <g stroke="#fff4f4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-opacity="0.95">
+      <path d="M200 30 L60 318 L200 566 L340 318 Z"/>
+      <path d="M200 30 L222 350 L200 566 M60 318 L222 350 L340 318"/>
+    </g>
+    <path d="M196 70 L96 300" stroke="#ffffff" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round"/>
+    <g fill="#ffffff"><circle cx="200" cy="30" r="6"/><circle cx="60" cy="318" r="6"/><circle cx="340" cy="318" r="6"/><circle cx="200" cy="566" r="6"/><circle cx="222" cy="350" r="5"/></g>
+    <ellipse cx="200" cy="588" rx="150" ry="12" fill="url(#gPad)"/>
+  </symbol>
+</svg>
+<div id="root"></div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var view = q.get('view') || 'title';
+  var esc = function (s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var wordmark = "<svg viewBox=\"0 0 457 42\" role=\"img\" aria-label=\"Ghost-Prime\"><title>GHOST-PRIME</title><path fill=\"url(#wmGrad)\" d=\"M19.85 35.5Q11.09 35.5 6.7 31.81Q2.31 28.11 2.31 20.57Q2.31 15.63 4.59 12.31Q6.88 8.98 11.2 7.3Q15.53 5.62 21.59 5.62Q25.34 5.62 28.55 6.29Q31.76 6.97 34.16 8.31Q36.56 9.66 37.89 11.7Q39.22 13.74 39.22 16.47H30.91Q30.91 15.3 30.18 14.43Q29.46 13.56 28.2 13.02Q26.94 12.48 25.34 12.22Q23.73 11.96 21.95 11.96Q19.43 11.96 17.41 12.46Q15.4 12.96 13.98 13.98Q12.56 15.01 11.82 16.52Q11.08 18.04 11.08 20.05V21.06Q11.08 23.9 12.27 25.69Q13.45 27.48 15.73 28.32Q18 29.17 21.25 29.17Q24.21 29.17 26.38 28.63Q28.54 28.1 29.71 27.07Q30.88 26.03 30.88 24.61V24.37H20.78V18.87H39.26V35H34.27L33.46 31.54Q31.84 32.89 29.75 33.78Q27.67 34.67 25.19 35.09Q22.71 35.5 19.85 35.5ZM51.93 35V6.12H60.49V16.87H77.82V6.12H86.37V35H77.82V23.75H60.49V35ZM117.05 35.5Q111.24 35.5 106.98 33.73Q102.72 31.95 100.42 28.61Q98.11 25.27 98.11 20.57Q98.11 15.83 100.42 12.49Q102.72 9.15 106.98 7.38Q111.24 5.62 117.05 5.62Q122.93 5.62 127.17 7.38Q131.41 9.15 133.71 12.49Q136.02 15.83 136.02 20.57Q136.02 25.27 133.71 28.61Q131.41 31.95 127.17 33.73Q122.93 35.5 117.05 35.5ZM117.07 29.17Q119.33 29.17 121.19 28.61Q123.06 28.06 124.41 27Q125.77 25.95 126.5 24.43Q127.23 22.91 127.23 21.01V20.03Q127.23 18.14 126.5 16.63Q125.77 15.13 124.41 14.09Q123.06 13.05 121.19 12.5Q119.33 11.96 117.07 11.96Q114.8 11.96 112.94 12.5Q111.08 13.05 109.72 14.09Q108.37 15.13 107.64 16.63Q106.92 18.14 106.92 20.03V21.01Q106.92 22.91 107.64 24.43Q108.37 25.95 109.72 27Q111.08 28.06 112.94 28.61Q114.8 29.17 117.07 29.17ZM163.19 35.5Q159.67 35.5 156.61 35.08Q153.54 34.66 151.24 33.61Q148.94 32.56 147.64 30.67Q146.34 28.79 146.34 25.89Q146.34 25.81 146.34 25.67Q146.34 25.54 146.38 25.41H154.76Q154.72 25.57 154.71 25.76Q154.7 25.94 154.7 26.15Q154.7 27.43 155.67 28.17Q156.65 28.9 158.43 29.2Q160.21 29.5 162.57 29.5Q163.56 29.5 164.59 29.44Q165.62 29.38 166.59 29.23Q167.55 29.08 168.31 28.79Q169.08 28.5 169.54 28.05Q169.99 27.6 169.99 26.96Q169.99 26.05 169.03 25.52Q168.06 24.99 166.42 24.68Q164.77 24.36 162.73 24.11Q160.69 23.86 158.5 23.52Q156.31 23.17 154.26 22.56Q152.22 21.95 150.58 20.94Q148.93 19.93 147.97 18.34Q147 16.75 147 14.46Q147 12.17 148.16 10.5Q149.32 8.83 151.42 7.75Q153.51 6.67 156.37 6.14Q159.22 5.62 162.58 5.62Q166.01 5.62 168.8 6.15Q171.6 6.68 173.6 7.75Q175.6 8.82 176.68 10.44Q177.76 12.07 177.76 14.25V14.84H169.47V14.49Q169.47 13.62 168.71 12.94Q167.95 12.26 166.5 11.85Q165.06 11.44 162.99 11.44Q160.51 11.44 158.92 11.75Q157.32 12.06 156.57 12.6Q155.81 13.13 155.81 13.77Q155.81 14.62 156.77 15.12Q157.74 15.62 159.38 15.9Q161.03 16.19 163.07 16.44Q165.12 16.69 167.31 17.03Q169.5 17.38 171.54 17.95Q173.58 18.53 175.23 19.53Q176.87 20.53 177.84 22.05Q178.8 23.58 178.8 25.81Q178.8 29.28 176.79 31.42Q174.78 33.56 171.25 34.53Q167.73 35.5 163.19 35.5ZM200.06 35V13.01H187.55V6.12H221.12V13.01H208.61V35ZM230.12 26.68V20.26H243.39V26.68ZM254.92 35V6.12H277.21Q280.04 6.12 282.18 7.38Q284.31 8.63 285.5 10.84Q286.69 13.05 286.69 15.94Q286.69 18.85 285.48 21.09Q284.27 23.34 282.12 24.58Q279.96 25.82 277.13 25.82H263.47V35ZM263.47 19.48H274.75Q276.65 19.48 277.63 18.57Q278.61 17.66 278.61 15.98Q278.61 14.84 278.16 14.06Q277.72 13.28 276.86 12.87Q276.01 12.46 274.75 12.46H263.47ZM296.96 35V6.12H321Q324.15 6.12 326.22 7.42Q328.29 8.72 329.32 10.83Q330.36 12.95 330.36 15.45Q330.36 18.19 329.06 20.44Q327.76 22.69 325.14 23.99L331.05 35H321.4L316.61 25.39H305.51V35ZM305.51 19.08H318.2Q319.75 19.08 320.67 18.15Q321.59 17.22 321.59 15.69Q321.59 14.65 321.17 13.93Q320.76 13.21 320 12.83Q319.25 12.46 318.2 12.46H305.51ZM341.99 35V6.12H350.54V35ZM363.53 35V6.12H376.91L381.86 18.64Q382.18 19.43 382.58 20.6Q382.99 21.78 383.4 23.01Q383.81 24.24 384.11 25.2H384.41Q384.69 24.32 385.1 23.15Q385.5 21.98 385.92 20.78Q386.35 19.57 386.68 18.68L391.63 6.12H404.64V35H396.09V20.1Q396.09 19.2 396.11 18.11Q396.13 17.03 396.18 15.97Q396.22 14.92 396.24 14.15H395.9Q395.64 14.96 395.27 16.06Q394.9 17.16 394.53 18.24Q394.16 19.31 393.85 20.1L387.8 35H379.96L373.89 20.1Q373.47 18.99 373.06 17.85Q372.66 16.72 372.35 15.74Q372.05 14.77 371.84 14.15H371.5Q371.54 14.75 371.56 15.72Q371.58 16.7 371.6 17.83Q371.63 18.97 371.63 20.1V35ZM417.63 35V6.12H447.73V12.46H426.2V17.31H445.05V23.44H426.2V28.66H448.07V35Z\"/></svg>";
+  var gem = '<svg class="gem" aria-hidden="true"><use href="#gem"/></svg>';
+  var eyebrow = esc(q.get('eyebrow') || 'Rwanda Innovation Showcase · 2026');
+  var who = [q.get('name') || 'Ivan Lucky KUNDWA', q.get('class') || '', q.get('school') || 'Ntare-louisenlund'].filter(Boolean).map(esc).join('<i>·</i>');
+  var html = '';
+  if (view === 'title') {
+    document.body.classList.add('card');
+    html = '<section class="slide s-title"><div class="frame"><div class="main">' +
+      '<p class="eyebrow">' + eyebrow + '</p>' +
+      '<div><h1 class="wordmark">' + wordmark + '</h1>' +
+      '<p class="statement tag">' + esc(q.get('statement') || 'Use a computer just by talking.') + '</p>' +
+      '<p class="one">' + esc(q.get('one') || 'A voice assistant that does the task for you, built on a school Chromebook.') + '</p></div>' +
+      '<p class="presenter">' + who + '</p>' +
+      '</div>' + gem + '</div></section>';
+  } else if (view === 'closing') {
+    document.body.classList.add('card');
+    html = '<section class="slide s-closing"><div class="frame"><div class="main">' +
+      '<p class="eyebrow">' + eyebrow + '</p>' +
+      '<div><h1 class="wordmark">' + wordmark + '</h1>' +
+      '<p class="display2 replay">' + esc(q.get('line1') || 'Use a computer just by talking.') + '</p>' +
+      '<p class="statement come">' + esc(q.get('line2') || 'Come and try it live at the booth') + '</p></div>' +
+      '<p class="presenter">' + who + '</p>' +
+      '</div>' + gem + '</div></section>';
+  } else if (view === 'badge') {
+    html = '<div class="badge-wrap" id="el"><span class="badge">' + esc(q.get('text') || '') + '</span></div>';
+  } else if (view === 'caption') {
+    html = '<div class="cap" id="el"><span class="bar"></span><div class="text">' + esc(q.get('text')) + '</div></div>';
+  } else if (view === 'thumb') {
+    document.body.classList.add('card');
+    html = '<section class="slide s-thumb"><div class="frame"><div>' +
+      '<p class="eyebrow">' + eyebrow + '</p>' +
+      '<h1 class="wordmark">' + wordmark + '</h1>' +
+      '<p class="statement">' + esc(q.get('statement') || 'Use a computer just by talking.') + '</p>' +
+      '<p class="one">' + esc(q.get('one') || 'A voice assistant that does the task for you, built on a school Chromebook.') + '</p>' +
+      (q.get('chip') ? '<span class="chip">' + esc(q.get('chip')) + '</span>' : '') +
+      '</div><figure class="shot"><img src="' + esc(q.get('img') || '') + '" alt="The Ghost-Prime app mid demo"></figure></div></section>';
+  }
+  document.getElementById('root').innerHTML = html;
+})();
+</script>
+</body>
+</html>

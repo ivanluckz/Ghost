@@ -1,0 +1,12 @@
+/* Digital twin in the expanded island (ui/twin-island.js). */
+.ip-twin-card { padding: 10px 12px; border-radius: 14px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); margin: 4px 0; }
+.ip-twin-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ip-twin-left { font: 600 12px/1 var(--gp-mono); color: var(--gp-accent-ink, var(--gp-accent)); }
+.ip-twin-text { margin: 6px 0 8px; font-size: 13.5px; color: var(--gp-text-1); }
+.ip-twin-bar { display: block; height: 3px; border-radius: 3px; background: var(--gp-line-2); overflow: hidden; }
+.ip-twin-bar i { display: block; height: 100%; background: var(--gp-accent); transition: width .25s linear; }
+.ip-twin-btns { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.ip-twin-btns small { font-size: 11.5px; color: var(--gp-text-3); }
+.ip-twin-toggle[aria-pressed="true"] { color: var(--gp-accent-ink, var(--gp-accent)); }
+.ip-twin-conf { display: block; font-size: 11.5px; color: var(--gp-text-3); margin-top: 2px; }
+.ip-twin-conf.is-high { color: #3ddc97; } .ip-twin-conf.is-low { color: #f5b942; }

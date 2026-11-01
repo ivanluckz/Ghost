@@ -1,0 +1,16 @@
+/* The mini window's toolbar (electron/mini-window.js); the page is a view below it. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-glass-solid); }
+.mn-bar { height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 6px; box-sizing: border-box;
+  background: var(--gp-sheen), var(--gp-glass-solid); box-shadow: inset 0 -1px 0 var(--gp-line-1); -webkit-app-region: drag; }
+.mn-bar > * { -webkit-app-region: no-drag; }
+.mn-btn { flex: none; height: 28px; min-width: 28px; padding: 0 8px; border: 0; border-radius: 8px; cursor: pointer; background: transparent;
+  font: 500 12px/1 var(--gp-ui); color: var(--gp-text-2); }
+.mn-btn:hover { background: var(--gp-hover); color: var(--gp-text-1); }
+.mn-btn:disabled { opacity: .35; cursor: default; background: transparent; }
+.mn-btn[aria-pressed="true"] { color: var(--gp-accent-ink); background: var(--gp-accent-tint); }
+.mn-main { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); padding: 0 10px; }
+.mn-main:hover { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); filter: brightness(1.08); }
+.mn-addr { flex: 1; min-width: 60px; height: 28px; padding: 0 10px; border: 0; border-radius: 8px; box-sizing: border-box;
+  font: 400 12px/1 var(--gp-mono); color: var(--gp-text-1); background: var(--gp-hover); outline: none; text-overflow: ellipsis; }
+.mn-addr:focus { box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+body.loading .mn-addr { background: linear-gradient(90deg, var(--gp-accent-tint), transparent) var(--gp-hover); }

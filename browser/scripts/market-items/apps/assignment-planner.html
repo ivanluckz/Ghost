@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MYP Assignment Planner</title>
+<style>/*BASE*/
+  .task { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+  .task.done .t { text-decoration: line-through; color: var(--faint); }
+  .due { font: 700 12px/1 system-ui; padding: 6px 8px; border-radius: 8px; background: var(--glass-2); white-space: nowrap; text-align: center; min-width: 74px; }
+  .due.over { background: rgba(255,107,107,.2); color: #ffb0b0; } .due.soon { background: rgba(245,177,76,.2); color: #fadcab; }
+  .crits { display: inline-flex; gap: 3px; } .crits b { width: 18px; height: 18px; border-radius: 5px; display: inline-grid; place-items: center; font-size: 10.5px; background: rgba(255,77,106,.2); color: #ffc6d0; }
+  .ck { display: inline-flex; gap: 4px; } .ck label { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); }
+  h3.sec { margin: 16px 0 8px; }
+</style></head><body><div class="wrap">
+<header class="top"><h1>Assignment Planner<span>.</span></h1><p>Deadlines by subject, tagged with the MYP criteria each task is assessed on. Overdue and due-this-week work floats to the top.</p></header>
+<div class="card"><h2>Add a task</h2>
+  <div class="row"><input class="grow" id="title" placeholder="e.g. Criterion B/C: osmosis lab report"><select id="subject"></select><select id="kind"><option>Summative</option><option>Formative</option><option>Homework</option><option>Test / exam</option></select><input type="date" id="due"></div>
+  <div class="row" style="margin-top:8px"><span class="ck" id="crit"></span><input class="grow" id="notes" placeholder="Notes (optional): task-specific clarifications, word limit, format"><button class="main" id="add">Add task</button></div>
+</div>
+<div class="card"><div class="row"><div class="tabs" id="filters" style="margin:0"></div><span class="right"></span><label class="small muted row" style="gap:6px"><input type="checkbox" id="showDone"> show done</label></div><div id="list"></div></div>
+</div>
+<script>/*HELPERS*/
+  const SUBJECTS = ["Language and literature", "Language acquisition", "Individuals and societies", "Sciences", "Mathematics", "Arts", "Physical and health education", "Design", "Personal project", "Service as action", "Other"];
+  let tasks = store.get("tasks", []);
+  let filter = store.get("filter", "All");
+  const save = () => { store.set("tasks", tasks); store.set("filter", filter); };
+  $("#subject").innerHTML = SUBJECTS.map((s) => `<option>${s}</option>`).join("");
+  $("#crit").innerHTML = "<span class='small muted'>Criteria:</span>" + ["A", "B", "C", "D"].map((k) => `<label><input type="checkbox" value="${k}">${k}</label>`).join("");
+  $("#due").value = addDays(today(), 7);
+  function dueLabel(t) {
+    const n = daysBetween(today(), t.due);
+    if (t.done) return ["Done", ""];
+    if (n < 0) return [-n + "d overdue", "over"];
+    if (n === 0) return ["Today", "over"];
+    if (n === 1) return ["Tomorrow", "soon"];
+    return [n <= 7 ? "In " + n + " days" : t.due, n <= 7 ? "soon" : ""];
+  }
+  function render() {
+    const subs = ["All", ...SUBJECTS.filter((s) => tasks.some((t) => t.subject === s))];
+    if (!subs.includes(filter)) filter = "All";
+    $("#filters").innerHTML = subs.map((s) => `<button class="${s === filter ? "on" : ""}" data-s="${esc(s)}">${esc(s === "All" ? "All" : s)}</button>`).join("");
+    $$("#filters button").forEach((b) => b.onclick = () => { filter = b.dataset.s; save(); render(); });
+    const shown = tasks.filter((t) => (filter === "All" || t.subject === filter) && ($("#showDone").checked || !t.done)).sort((a, b) => (a.done - b.done) || a.due.localeCompare(b.due));
+    const groups = [["Overdue", (t) => !t.done && daysBetween(today(), t.due) < 0], ["This week", (t) => !t.done && daysBetween(today(), t.due) >= 0 && daysBetween(today(), t.due) <= 7], ["Later", (t) => !t.done && daysBetween(today(), t.due) > 7], ["Done", (t) => t.done]];
+    const html = groups.map(([name, fn]) => { const g = shown.filter(fn); return g.length ? `<h3 class="sec">${name} <span class="faint">${g.length}</span></h3><div class="list">${g.map((t) => { const [lab, cls] = dueLabel(t);
+      return `<div class="item task ${t.done ? "done" : ""}" data-id="${t.id}"><input type="checkbox" class="tick" ${t.done ? "checked" : ""} aria-label="Done"><div style="min-width:0"><div class="t">${esc(t.title)}</div><div class="row small muted" style="gap:6px;margin-top:3px"><span class="chip">${esc(t.subject)}</span><span class="chip">${esc(t.kind)}</span>${t.crit.length ? `<span class="crits">${t.crit.map((c) => `<b>${c}</b>`).join("")}</span>` : ""}${t.notes ? `<span class="faint">${esc(t.notes)}</span>` : ""}</div></div><div class="row" style="gap:6px"><span class="due ${cls}">${lab}</span><button class="sm danger del" aria-label="Delete">✕</button></div></div>`; }).join("")}</div>` : ""; }).join("");
+    $("#list").innerHTML = html || `<div class="empty">Nothing here. Add your next deadline above.</div>`;
+    $$(".tick").forEach((c) => c.onchange = () => { const t = tasks.find((x) => x.id === c.closest(".task").dataset.id); t.done = c.checked; save(); render(); if (t.done) toast("Nice, one less thing"); });
+    $$(".del").forEach((b) => b.onclick = () => armed(b, () => { tasks = tasks.filter((x) => x.id !== b.closest(".task").dataset.id); save(); render(); }));
+  }
+  $("#showDone").onchange = render;
+  $("#add").onclick = () => {
+    const title = $("#title").value.trim(); if (!title) { toast("Give the task a name"); $("#title").focus(); return; }
+    tasks.push({ id: uid(), title, subject: $("#subject").value, kind: $("#kind").value, due: $("#due").value || today(), crit: $$("#crit input:checked").map((i) => i.value), notes: $("#notes").value.trim(), done: false });
+    $("#title").value = ""; $("#notes").value = ""; $$("#crit input").forEach((i) => i.checked = false); save(); render(); toast("Added");
+  };
+  render();
+</script></body></html>

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ghost-Prime UI kit tokens, NIGHT (the default). Day overrides live in values-notnight/ and
+     follow the phone's own dark/light setting. Source: design/ghost-prime.css section 1.
+     Glass tints are the kit's alpha glass, made ~90% opaque because Android views can't blur
+     what's behind them (the kit's glass-solid rule); a little of the aurora still shows. -->
+<resources>
+    <!-- surfaces -->
+    <color name="gp_void">#050505</color>
+    <color name="gp_bg_1">#0A0A0C</color>
+    <color name="gp_bg_3">#16141A</color>
+    <color name="gp_glass_1">#E6140A0D</color>
+    <color name="gp_glass_2">#EB1A0B0F</color>
+    <color name="gp_glass_3">#F01F0C11</color>
+    <color name="gp_glass_3_soft">#A61F0C11</color>
+    <color name="gp_glass_4">#F5190A0D</color>
+    <color name="gp_hover">#11FFE2E7</color>
+    <color name="gp_press">#1CFFE2E7</color>
+    <!-- liquid glass: sheen (top → 36% → 62%) and the 145° chromatic rim (pink → line → ember) -->
+    <color name="gp_sheen_top">#16FFF2F5</color>
+    <color name="gp_sheen_mid">#06FFF2F5</color>
+    <color name="gp_sheen_end">#00FFF2F5</color>
+    <color name="gp_rim_start">#6BFF96A8</color>
+    <color name="gp_rim_mid">#1FFFE4E9</color>
+    <color name="gp_rim_end">#47FF5C3C</color>
+
+    <!-- text -->
+    <color name="gp_text_1">#F6F0F1</color>
+    <color name="gp_text_2">#C4B8BB</color>
+    <color name="gp_text_3">#918689</color>
+    <color name="gp_text_on_accent">#FFF8F6</color>
+
+    <!-- brand: crimson, blood, ember -->
+    <color name="gp_accent">#FF1A3C</color>
+    <color name="gp_accent_2">#C0001A</color>
+    <color name="gp_ember">#FF4D2E</color>
+    <color name="gp_accent_ink">#FF4A63</color>
+    <color name="gp_accent_hi">#FF4F66</color>
+    <color name="gp_accent_mid">#E3122F</color>
+    <color name="gp_accent_tint">#26FF1A3C</color>
+    <color name="gp_line_accent">#8CFF1A3C</color>
+    <color name="gp_fr_dim">#1C0006</color>
+
+    <!-- status -->
+    <color name="gp_danger">#FF3D5E</color>
+    <color name="gp_danger_tint">#1AFF3D5E</color>
+    <color name="gp_danger_line">#52FF3D5E</color>
+    <color name="gp_warn">#FFB547</color>
+    <color name="gp_warn_tint">#1AFFB547</color>
+    <color name="gp_warn_line">#52FFB547</color>
+    <color name="gp_success">#3FE0A4</color>
+    <color name="gp_success_tint">#1A3FE0A4</color>
+    <color name="gp_success_line">#4D3FE0A4</color>
+
+    <!-- lines -->
+    <color name="gp_line_1">#14FFE4E9</color>
+    <color name="gp_line_2">#24FFE4E9</color>
+    <color name="gp_line_3">#3DFFE4E9</color>
+
+    <!-- aurora blobs (radial, behind everything) -->
+    <color name="gp_au_1">#4DC0001A</color>
+    <color name="gp_au_2">#59FF1A3C</color>
+    <color name="gp_au_3">#33FF4D2E</color>
+    <color name="gp_au_4">#664A0012</color>
+    <color name="gp_au_clear">#00050505</color>
+
+    <!-- mark -->
+    <color name="gp_mk_eye">#050505</color>
+
+    <!-- the run "island" and the approval scrim -->
+    <color name="gp_island">#E60D0608</color>
+    <color name="gp_island_text">#F6F0F1</color>
+    <color name="gp_island_sub">#B9AEB0</color>
+    <color name="gp_scrim">#73050505</color>
+
+    <color name="ripple">#1FFFE2E7</color>
+    <color name="ic_launcher_background">#0A0405</color>
+    <!-- approval glow and your message bubble -->
+    <color name="gp_approve_glow">#38FF1A3C</color>
+    <color name="gp_user_top">#3DFF1A3C</color>
+    <color name="gp_user_bot">#29C0001A</color>
+    <color name="gp_user_line">#42FF1A3C</color>
+</resources>

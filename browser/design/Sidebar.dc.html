@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime · Agent sidebar</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ghost-prime.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{hostClass}}" style="width: 380px; height: {{h}}px; font-family: var(--gp-ui); color: var(--gp-text-1)">
+
+  <sc-if value="{{showBackdrop}}" hint-placeholder-val="{{ true }}">
+    <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+  </sc-if>
+
+  <section class="{{paneClass}}" aria-label="Ghost-Prime">
+
+    <header class="gp-sb-head">
+      <span class="gp-sb-mark">
+        <span class="gp-orbit" aria-hidden="true"></span>
+        <svg class="{{markClass}}" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+      </span>
+      <div class="gp-sb-id">
+        <span class="gp-sb-name">Ghost-Prime</span>
+        <span class="gp-sb-live" role="status"><i class="gp-dot"></i>{{statusText}}</span>
+      </div>
+      <button class="gp-ibtn sm" type="button" aria-label="New chat"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5"></path><path d="M17.6 3.6a1.9 1.9 0 0 1 2.8 2.8L13 13.8l-3.6.8.8-3.6z"></path></svg></button>
+      <button class="gp-ibtn sm" type="button" aria-label="Collapse sidebar (Ctrl+E)" onClick="{{collapse}}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="M14.5 4.5v15"></path><path d="M8 10l2 2-2 2"></path></svg></button>
+    </header>
+
+    <div class="gp-sb-scroll">
+
+      <sc-if value="{{sFirst}}" hint-placeholder-val="{{ false }}">
+        <div class="gp-first">
+          <div class="gp-first-mark">
+            <span class="gp-halo" aria-hidden="true"></span>
+            <svg class="gp-mark hot is-idle" viewBox="0 0 32 32" aria-hidden="true">
+              <defs><linearGradient id="gpFirstBody" x1="0" y1="0" x2="0" y2="1"><stop class="s1" offset="0"></stop><stop class="s2" offset=".38"></stop><stop class="s3" offset=".78"></stop><stop class="s4" offset="1"></stop></linearGradient></defs>
+              <path d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z" fill="url(#gpFirstBody)"></path>
+              <path class="gp-mark-spec" d="M9.2 9.6C10.5 6.7 13 5 16 5"></path>
+              <path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path>
+            </svg>
+          </div>
+          <h2 class="gp-first-title">Hello. I'm <em>Ghost-Prime</em>.</h2>
+          <p class="gp-first-sub">I browse, click, type and fill in forms for you, and <b>I always ask before I buy, send, post or delete</b> anything.</p>
+          <div class="gp-chips">
+            <button class="gp-chip" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4.5 4.5v12.5H7z"></path><path d="M14 3.5V8h4.5M9.5 13h6M9.5 16.5h6"></path></svg>Summarize this page</button>
+            <button class="gp-chip" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5h2.2l2.1 10.5h10.4l2-7.5H6.8"></path><circle cx="9.5" cy="19" r="1.3"></circle><circle cx="17" cy="19" r="1.3"></circle></svg>Find a USB-C hub under $30</button>
+            <button class="gp-chip" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="15" rx="2.5"></rect><path d="M8 9.5h8M8 13h8M8 16.5h4.5"></path></svg>Fill in this form for me</button>
+            <button class="gp-chip" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3"></path></svg>Compare prices on 3 sites</button>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{sWorking}}" hint-placeholder-val="{{ false }}">
+        <div class="gp-msg-user">Find me a USB-C hub under $30 with HDMI and order it to my home address.</div>
+        <div class="gp-msg-agent">
+          <div class="gp-by"><svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime</div>
+          <p>On it. I'll compare a few on parcel.shop and check out with your saved address. <strong>I'll ask before placing the order.</strong></p>
+        </div>
+        <div class="gp-steps">
+          <div class="gp-steps-head"><i class="gp-spin" style="width: 12px; height: 12px"></i>Working<span class="gp-meta">6 steps · 1 retried</span></div>
+          <ol class="gp-steps-list">
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Opening <b>parcel.shop</b></span></li>
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Typing <span class="gp-k">usb-c hub hdmi</span> <kbd class="gp-kbd"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v6a3 3 0 0 1-3 3H6M10 10l-4 4 4 4"></path></svg></kbd></span></li>
+            <li class="gp-step is-fail"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></span><span class="gp-step-txt">Clicking <span class="gp-code">e14</span> · Under $30<small>Element moved after the page loaded. Retried.</small></span></li>
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Clicking <span class="gp-code">e19</span> · Under $30</span></li>
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Scrolling down</span></li>
+            <li class="gp-step is-run"><span class="gp-st"><i class="gp-spin"></i></span><span class="gp-step-txt gp-shimmer">Reading reviews · <b>Anker 7-in-1</b></span></li>
+          </ol>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{sThinking}}" hint-placeholder-val="{{ false }}">
+        <button class="gp-steps-sum" type="button" aria-expanded="false">
+          <span class="gp-sum-dots" aria-hidden="true"><i></i><i></i><i class="f"></i><i></i><i></i></span>
+          <span>9 steps</span><span class="gp-sum-sep">·</span><span>1 retried</span>
+          <svg class="gp-i gp-sum-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+        </button>
+        <div class="gp-msg-agent">
+          <div class="gp-by"><svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime</div>
+          <p>Two hubs fit your budget:</p>
+          <ul>
+            <li><strong>Anker 7-in-1</strong>: 4K HDMI, 100W pass-through, SD slot. <strong>$24.99</strong></li>
+            <li><strong>Volta 6-in-1</strong>: 4K HDMI, no SD slot. $27.49</li>
+          </ul>
+          <p>The Anker has more ports and a 90-day return window. Listing: <a href="#">parcel.shop/p/anker-7in1</a>, item <code>PX-20417</code>.</p>
+        </div>
+        <div class="gp-msg-user">Which one has the longer warranty?</div>
+        <div class="gp-thinking" role="status">
+          <svg class="gp-mark is-thinking" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+          <span class="gp-shimmer">Thinking</span><span class="gp-think-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{sApproval}}" hint-placeholder-val="{{ true }}">
+        <div class="gp-msg-user">Find me a USB-C hub under $30 with HDMI and order it to my home address.</div>
+        <div class="gp-steps">
+          <button class="{{sumClass}}" type="button" aria-expanded="{{expStr}}" onClick="{{toggleExp}}">
+            <span class="gp-sum-dots" aria-hidden="true"><i></i><i></i><i class="f"></i><i></i><i></i><i></i></span>
+            <span>9 steps</span><span class="gp-sum-sep">·</span><span>1 retried</span>
+            <svg class="gp-i gp-sum-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+          </button>
+          <sc-if value="{{exp}}" hint-placeholder-val="{{ false }}">
+            <ol class="gp-steps-list">
+              <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Opening <b>parcel.shop</b></span></li>
+              <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Typing <span class="gp-k">usb-c hub hdmi</span></span></li>
+              <li class="gp-step is-fail"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></span><span class="gp-step-txt">Clicking <span class="gp-code">e14</span><small>Element moved. Retried as e19.</small></span></li>
+              <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Clicking <span class="gp-code">e19</span> · Under $30</span></li>
+              <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Clicking <b>Add to cart</b></span></li>
+              <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Opening <b>checkout</b> · saved address</span></li>
+            </ol>
+          </sc-if>
+        </div>
+        <div class="gp-msg-agent">
+          <div class="gp-by"><svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime</div>
+          <p>Found it. The <strong>Anker 7-in-1 USB-C hub</strong> has 4K HDMI and 100W pass-through for <strong>$24.99</strong>. Checkout is filled in and ready.</p>
+        </div>
+
+        <sc-if value="{{apPending}}" hint-placeholder-val="{{ true }}">
+          <section class="gp-approve" aria-labelledby="gp-ap-title">
+            <span class="gp-approve-ring" aria-hidden="true"></span>
+            <div class="gp-approve-head">
+              <span class="gp-approve-icon"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l7.5 2.9v5.6c0 4.4-3.1 8.2-7.5 9.4-4.4-1.2-7.5-5-7.5-9.4V6.1z"></path><path d="M12 8.2v4.6"></path><path d="M12 16.1v.01"></path></svg></span>
+              <div>
+                <p class="gp-kicker">Needs your approval</p>
+                <h3 class="gp-approve-title" id="gp-ap-title">Approve this action?</h3>
+              </div>
+            </div>
+            <div class="gp-approve-what">
+              <span class="gp-approve-verb">Place order</span>
+              <span class="gp-approve-item">Anker USB-C hub, 7-in-1</span>
+              <span class="gp-approve-amt">$24.99</span>
+            </div>
+            <dl class="gp-approve-dl">
+              <div><dt>Site</dt><dd>parcel.shop</dd></div>
+              <div><dt>Pay with</dt><dd>Visa •••• 4417</dd></div>
+              <div><dt>Ship to</dt><dd>Home · 221 Ember Lane</dd></div>
+              <div><dt>Arrives</dt><dd>Fri, Nov 6 · Free</dd></div>
+            </dl>
+            <div class="gp-approve-actions">
+              <button class="gp-btn gp-btn-glass" type="button" onClick="{{deny}}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg>Deny<kbd class="gp-kbd">Esc</kbd></button>
+              <button class="gp-btn gp-btn-primary" type="button" onClick="{{approve}}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Approve<kbd class="gp-kbd on-accent"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v6a3 3 0 0 1-3 3H6M10 10l-4 4 4 4"></path></svg></kbd></button>
+            </div>
+            <p class="gp-approve-note">Nothing happens until you choose.</p>
+          </section>
+        </sc-if>
+        <sc-if value="{{apApproved}}" hint-placeholder-val="{{ false }}">
+          <div class="gp-resolved ok" role="status">
+            <span class="gp-resolved-ic"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+            <span class="what"><b>Approved</b> · Place order: Anker USB-C hub, $24.99</span>
+            <time>12:41</time>
+          </div>
+        </sc-if>
+        <sc-if value="{{apDenied}}" hint-placeholder-val="{{ false }}">
+          <div class="gp-resolved no" role="status">
+            <span class="gp-resolved-ic"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></span>
+            <span class="what"><b>Denied</b> · <s>Place order: Anker USB-C hub, $24.99</s></span>
+            <time>12:41</time>
+          </div>
+          <div class="gp-note-line"><i class="sq"></i>Stopped before ordering</div>
+        </sc-if>
+      </sc-if>
+
+      <sc-if value="{{sQuestion}}" hint-placeholder-val="{{ false }}">
+        <div class="gp-resolved ok">
+          <span class="gp-resolved-ic"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+          <span class="what"><b>Approved</b> · Place order: Anker USB-C hub, $24.99</span>
+          <time>12:41</time>
+        </div>
+        <div class="gp-steps">
+          <ol class="gp-steps-list">
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Clicking <b>Place order</b></span></li>
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Opening <b>card verification</b></span></li>
+          </ol>
+        </div>
+        <div class="gp-msg-agent"><p>Your bank wants to confirm this payment.</p></div>
+        <sc-if value="{{askPending}}" hint-placeholder-val="{{ true }}">
+          <section class="gp-ask" aria-labelledby="gp-ask-q">
+            <div class="gp-ask-head"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"></circle><path d="M10.9 12.1L19.5 3.5M16 7l2.5 2.5M13.8 9.2l1.8 1.8"></path></svg><p class="gp-kicker">Ghost-Prime needs your input</p></div>
+            <p class="gp-ask-q" id="gp-ask-q">Enter the 6-digit code your bank sent to the phone ending in 2210.</p>
+            <div class="gp-ask-row">
+              <label class="gp-sr" for="gp-code">Verification code</label>
+              <input class="gp-field code" id="gp-code" type="text" placeholder="000000">
+              <button class="gp-btn gp-btn-primary" type="button" onClick="{{answer}}" style="height: 38px">Send</button>
+            </div>
+            <p class="gp-ask-help"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg>Typed only into your bank's page. Never saved.</p>
+          </section>
+        </sc-if>
+        <sc-if value="{{askDone}}" hint-placeholder-val="{{ false }}">
+          <div class="gp-resolved key" role="status">
+            <span class="gp-resolved-ic"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg></span>
+            <span class="what"><b>Code sent</b> · <span class="gp-mask">••••••</span></span>
+            <time>12:42</time>
+          </div>
+        </sc-if>
+      </sc-if>
+
+      <sc-if value="{{sPaused}}" hint-placeholder-val="{{ false }}">
+        <div class="gp-resolved key">
+          <span class="gp-resolved-ic"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg></span>
+          <span class="what"><b>Code sent</b> · <span class="gp-mask">••••••</span></span>
+          <time>12:42</time>
+        </div>
+        <div class="gp-steps">
+          <ol class="gp-steps-list">
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Typing <span class="gp-k">••••••</span> into <b>Verification code</b></span></li>
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Clicking <b>Confirm payment</b></span></li>
+          </ol>
+        </div>
+        <div class="gp-msg-agent"><p>Payment confirmed. Waiting for the order page to load.</p></div>
+        <div class="gp-note-line"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>You took over at 12:43</div>
+      </sc-if>
+
+      <sc-if value="{{sEnded}}" hint-placeholder-val="{{ false }}">
+        <div class="gp-msg-user">Now post a 5-star review for it.</div>
+        <div class="gp-resolved no">
+          <span class="gp-resolved-ic"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></span>
+          <span class="what"><b>Denied</b> · <s>Post a review on parcel.shop</s></span>
+          <time>12:47</time>
+        </div>
+        <div class="gp-msg-agent"><p>Okay, I didn't post anything. Want me to check the delivery status instead?</p></div>
+        <div class="gp-msg-user">Yes, check it.</div>
+        <div class="gp-steps">
+          <ol class="gp-steps-list">
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Opening <b>parcel.shop/orders</b></span></li>
+            <li class="gp-step is-fail"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></span><span class="gp-step-txt">Loading order status<small>Timed out after 3 tries</small></span></li>
+          </ol>
+        </div>
+        <div class="gp-note-err" role="alert">
+          <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.2L21 19.5H3z"></path><path d="M12 10v4.2M12 17v.01"></path></svg>
+          <p>parcel.shop isn't responding.<span>Your order is placed. Only the status page is down.</span></p>
+          <button class="gp-btn gp-btn-ghost accent sm" type="button">Retry</button>
+        </div>
+        <div class="gp-note-line"><i class="sq"></i>Stopped by you · 11 steps · 4m 02s</div>
+      </sc-if>
+
+    </div>
+
+    <sc-if value="{{showRun}}" hint-placeholder-val="{{ true }}">
+      <div class="gp-runbar" role="status">
+        <span class="{{liveClass}}" aria-hidden="true"></span>
+        <div class="gp-runbar-txt"><b>{{runTitle}}</b><span>{{runSub}}</span></div>
+        <button class="gp-btn gp-btn-glass sm" type="button" onClick="{{togglePause}}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>Take over</button>
+      </div>
+    </sc-if>
+    <sc-if value="{{paused}}" hint-placeholder-val="{{ false }}">
+      <div class="gp-runbar" role="status">
+        <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>
+        <div class="gp-runbar-txt"><b>You have control.</b><span>Ghost-Prime is paused.</span></div>
+        <button class="gp-btn gp-btn-primary sm" type="button" onClick="{{togglePause}}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M8 5.8v12.4a.8.8 0 0 0 1.2.7l10-6.2a.8.8 0 0 0 0-1.4l-10-6.2A.8.8 0 0 0 8 5.8z"></path></svg>Resume</button>
+      </div>
+    </sc-if>
+
+    <div class="gp-composer">
+      <label class="gp-sr" for="{{inputId}}">Message Ghost-Prime</label>
+      <sc-if value="{{hasDraft}}" hint-placeholder-val="{{ false }}">
+        <textarea class="gp-input" id="{{inputId}}" rows="3">Try again in an hour. If it's still down, email Parcel support with my order number and ask for a delivery date.</textarea>
+      </sc-if>
+      <sc-if value="{{noDraft}}" hint-placeholder-val="{{ true }}">
+        <textarea class="gp-input" id="{{inputId}}" rows="1" placeholder="{{placeholder}}"></textarea>
+      </sc-if>
+      <div class="gp-composer-row">
+        <button class="gp-ctx" type="button" aria-label="Context: this tab"><span class="fav fav-parcel">p</span>This tab</button>
+        <span class="gp-flex"></span>
+        <button class="{{sendClass}}" type="button" aria-label="{{sendLabel}}" disabled="{{sendDisabled}}">
+          <span class="gp-send-ring" aria-hidden="true"></span>
+          <svg class="gp-i i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>
+          <svg class="gp-i i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg>
+        </button>
+      </div>
+    </div>
+
+    <footer class="gp-sb-foot"><span>{{footL}}</span><span>{{footR}}</span></footer>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scene":{"editor":"enum","options":["firstrun","working","thinking","approval","question","paused","ended"],"default":"approval"},"theme":{"editor":"enum","options":["dark","day"],"default":"dark"},"h":{"editor":"int","min":560,"max":1200,"default":880},"paused":{"editor":null},"backdrop":{"editor":null},"onTogglePause":{"editor":null},"onCollapse":{"editor":null},"$preview":{"width":380,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props || {};
+    const s = this.state || {};
+    const scenes = ['firstrun', 'working', 'thinking', 'approval', 'question', 'paused', 'ended'];
+    const scene = scenes.indexOf(p.scene) >= 0 ? p.scene : 'approval';
+    const theme = p.theme === 'day' ? 'day' : 'dark';
+    const h = Number(p.h) || 880;
+    const basePaused = typeof p.paused === 'boolean' ? p.paused : scene === 'paused';
+    const paused = typeof s.lp === 'boolean' ? s.lp : basePaused;
+    const ap = s.ap || 'pending';
+    const exp = s.exp === true;
+    const ans = s.ans === true;
+    const denied = scene === 'approval' && ap === 'denied';
+    const running = ['working', 'thinking', 'approval', 'question'].indexOf(scene) >= 0 && !denied;
+
+    let status = 'idle';
+    let statusText = 'Ready';
+    let markClass = 'gp-mark is-idle';
+    let runTitle = 'Working…';
+    let runSub = '';
+    let wait = false;
+    if (scene === 'working') { status = 'working'; statusText = 'Working · step 6'; markClass = 'gp-mark is-working'; runSub = 'Reading reviews on parcel.shop'; }
+    if (scene === 'thinking') { status = 'working'; statusText = 'Thinking…'; markClass = 'gp-mark is-thinking'; runTitle = 'Thinking…'; runSub = 'Comparing warranty terms'; }
+    if (scene === 'approval') {
+      if (ap === 'pending') { status = 'waiting'; statusText = 'Waiting for your approval'; markClass = 'gp-mark is-waiting'; runTitle = 'Waiting for you'; runSub = 'Approve or deny the order'; wait = true; }
+      if (ap === 'approved') { status = 'working'; statusText = 'Placing your order…'; markClass = 'gp-mark is-working'; runSub = 'Clicking Place order'; }
+      if (ap === 'denied') { status = 'idle'; statusText = 'Stopped · nothing ordered'; }
+    }
+    if (scene === 'question') {
+      if (ans) { status = 'working'; statusText = 'Working · confirming payment'; markClass = 'gp-mark is-working'; runSub = 'Typing the code into your bank page'; }
+      else { status = 'waiting'; statusText = 'Waiting for your answer'; markClass = 'gp-mark is-waiting'; runTitle = 'Waiting for you'; runSub = 'Enter the code to continue'; wait = true; }
+    }
+    if (scene === 'ended') { statusText = 'Stopped · ready when you are'; }
+    if (scene === 'paused' && !paused) { status = 'working'; statusText = 'Working · loading order page'; markClass = 'gp-mark is-working'; runSub = 'Waiting for parcel.shop'; }
+    if (paused) { status = 'paused'; statusText = 'Paused · you have control'; markClass = 'gp-mark is-paused'; }
+
+    const live = (running || (scene === 'paused' && !paused)) && !paused;
+    const isStop = live;
+    const hasDraft = scene === 'ended';
+
+    let placeholder = 'Ask Ghost-Prime to do anything…';
+    if (live) placeholder = 'Add a note while it works…';
+    if (paused) placeholder = 'Tell Ghost-Prime what you changed…';
+
+    const foot = {
+      firstrun: ['Ctrl+E to show or hide', ''],
+      working: ['2 turns · 1m 12s · $0.03', 'Esc to stop'],
+      thinking: ['3 turns · 1m 58s · $0.04', 'Esc to stop'],
+      approval: ['4 turns · 2m 31s · $0.05', 'Esc to stop'],
+      question: ['5 turns · 3m 04s · $0.06', 'Esc to stop'],
+      paused: ['5 turns · 3m 40s · $0.07', paused ? 'Paused' : 'Esc to stop'],
+      ended: ['7 turns · 4m 02s · $0.11', 'Shift+Enter for a new line']
+    }[scene];
+
+    const hostCls = ['gp', 'gp-sbhost', 'theme-' + theme];
+    if (paused) hostCls.push('is-paused');
+
+    return {
+      h: h,
+      hostClass: hostCls.join(' '),
+      paneClass: 'gp-sb is-' + status,
+      showBackdrop: p.backdrop !== 'off',
+      markClass: markClass,
+      statusText: statusText,
+      sFirst: scene === 'firstrun',
+      sWorking: scene === 'working',
+      sThinking: scene === 'thinking',
+      sApproval: scene === 'approval',
+      sQuestion: scene === 'question',
+      sPaused: scene === 'paused',
+      sEnded: scene === 'ended',
+      apPending: ap === 'pending',
+      apApproved: ap === 'approved',
+      apDenied: ap === 'denied',
+      askPending: !ans,
+      askDone: ans,
+      exp: exp,
+      expStr: exp ? 'true' : 'false',
+      sumClass: exp ? 'gp-steps-sum is-open' : 'gp-steps-sum',
+      showRun: live,
+      paused: paused,
+      liveClass: wait ? 'gp-live wait' : 'gp-live',
+      runTitle: runTitle,
+      runSub: runSub,
+      hasDraft: hasDraft,
+      noDraft: !hasDraft,
+      inputId: 'gp-msg-' + scene,
+      placeholder: placeholder,
+      sendClass: isStop ? 'gp-send is-stop' : 'gp-send',
+      sendLabel: isStop ? 'Stop Ghost-Prime (Esc)' : 'Send',
+      sendDisabled: !isStop && !hasDraft,
+      footL: foot[0],
+      footR: foot[1],
+      approve: () => this.setState({ ap: 'approved' }),
+      deny: () => this.setState({ ap: 'denied' }),
+      answer: () => this.setState({ ans: true }),
+      toggleExp: () => this.setState({ exp: !exp }),
+      togglePause: () => {
+        if (typeof p.onTogglePause === 'function') p.onTogglePause();
+        else this.setState({ lp: !paused });
+      },
+      collapse: () => {
+        if (typeof p.onCollapse === 'function') p.onCollapse();
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

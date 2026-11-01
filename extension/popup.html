@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" class="gp">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ghost-Prime</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+    <link rel="stylesheet" href="ghost-prime.css">
+    <link rel="stylesheet" href="ext.css">
+  </head>
+  <body class="ex-popup-page">
+    <section id="pop" class="ex-popup" aria-label="Ghost-Prime">
+      <div class="ex-popup-head">
+        <span class="gp-sb-mark"><span class="gp-orbit" aria-hidden="true"></span><svg id="mark" class="gp-mark is-idle" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>
+        <div class="gp-sb-id"><span class="gp-sb-name">Ghost-Prime</span><span class="gp-sb-live" role="status"><span id="live" class="gp-live" aria-hidden="true" style="width: 8px; height: 8px" hidden></span><i id="dot" class="gp-dot" style="background: var(--gp-success)"></i><span id="status">Ready</span></span></div>
+      </div>
+
+      <div id="steps" class="gp-steps" hidden><ol id="stepList" class="gp-steps-list"></ol></div>
+
+      <div id="controls" class="ex-popup-row" hidden>
+        <button id="takeover" class="gp-btn gp-btn-glass" type="button"></button>
+        <button id="stop" class="gp-btn gp-btn-danger" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg>Stop</button>
+      </div>
+      <p id="note" class="ex-popup-note" hidden></p>
+
+      <button id="open" class="gp-btn gp-btn-primary" type="button" style="width: 100%"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="M14.5 4.5v15"></path></svg>Open side panel<kbd id="kbd" class="gp-kbd on-accent" hidden></kbd></button>
+
+      <label id="perm" class="ex-perm">
+        <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l7.5 2.9v5.6c0 4.4-3.1 8.2-7.5 9.4-4.4-1.2-7.5-5-7.5-9.4V6.1z"></path><path d="M9 12l2 2 4-4"></path></svg>
+        <span id="permText">Checking this site…</span>
+        <input id="permOn" type="checkbox" aria-label="Let Ghost-Prime act on this site"><span class="ex-switch" aria-hidden="true"></span>
+      </label>
+    </section>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

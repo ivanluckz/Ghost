@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Process Journal</title>
+<style>/*BASE*/
+  .entry { padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.035); box-shadow: inset 0 0 0 1px var(--line); }
+  .entry p { margin: 6px 0 0; white-space: pre-wrap; } .entry .ev { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .crit-bars .row { margin: 6px 0; } .crit-bars .bar { flex: 1; height: 8px; border-radius: 9px; background: var(--glass-2); overflow: hidden; } .crit-bars .bar i { display: block; height: 100%; background: var(--accent); }
+  .sc { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); } .sc:last-child { border-bottom: 0; } .sc span { flex: 1; } .sc.met span { color: var(--faint); text-decoration: line-through; }
+  .prompt { font-style: italic; color: #ffc6d0; } textarea:not(#out) { font: 14px/1.5 system-ui, sans-serif; }
+</style></head><body><div class="wrap">
+<header class="top"><h1>Process Journal<span>.</span></h1><p>For the MYP personal project (and practising for it in MYP4): your goals, success criteria and dated journal entries, tagged by criterion (A Planning, B Applying skills, C Reflecting) and ATL skill. The journal is your evidence; keep entries short, honest and frequent.</p></header>
+<div class="grid g2">
+  <div class="card"><h2>Project</h2>
+    <label class="f">Learning goal (what you want to learn)<textarea id="lg" rows="2" placeholder="e.g. Learn how to design and code a simple 2D game in Python"></textarea></label>
+    <label class="f" style="margin-top:8px">Product goal (what you will make)<textarea id="pg" rows="2" placeholder="e.g. A playable platformer with three levels that younger students can test"></textarea></label>
+    <label class="f" style="margin-top:8px">Global context<select id="gc"><option value="">Choose one…</option><option>Identities and relationships</option><option>Orientation in space and time</option><option>Personal and cultural expression</option><option>Scientific and technical innovation</option><option>Globalization and sustainability</option><option>Fairness and development</option></select></label>
+    <h3>Success criteria for the product</h3><div id="scList"></div>
+    <div class="row" style="margin-top:8px"><input class="grow" id="scNew" placeholder="e.g. Each level can be finished in under 3 minutes"><button id="scAdd">Add</button></div>
+  </div>
+  <div class="card"><h2>New entry</h2>
+    <div class="row"><input type="date" id="eDate"><select id="eCrit"><option value="A">A · Planning</option><option value="B">B · Applying skills</option><option value="C">C · Reflecting</option></select><select id="eAtl"><option>Thinking</option><option>Research</option><option>Self-management</option><option>Communication</option><option>Social</option></select></div>
+    <input id="eTitle" placeholder="Title, e.g. Interviewed my mentor about level design" style="width:100%;margin-top:8px">
+    <div class="row small" style="margin-top:8px"><span class="prompt grow" id="prompt"></span><button class="sm ghost" id="nextPrompt">Another prompt</button></div>
+    <textarea id="eText" rows="6" placeholder="What did you do? What did you learn? What will you do next, and why?" style="margin-top:6px"></textarea>
+    <input id="eEv" placeholder="Evidence (optional): photo of sketch, screenshot, link name, survey results…" style="width:100%;margin-top:8px">
+    <div class="row" style="margin-top:8px"><button class="main" id="eAdd">Save entry</button><span class="right faint small" id="count"></span></div>
+    <div class="crit-bars" id="bars" style="margin-top:12px"></div>
+  </div>
+</div>
+<div class="card"><div class="row"><h2 style="margin:0">Journal</h2><span class="right"></span><select id="fCrit"><option value="">All criteria</option><option value="A">A · Planning</option><option value="B">B · Applying skills</option><option value="C">C · Reflecting</option></select><button class="sm" id="export">Export as text</button></div>
+  <div class="list" id="entries" style="margin-top:12px"></div><textarea id="out" rows="8" readonly style="display:none;margin-top:10px"></textarea></div>
+<p class="faint small">Your journal stays in this app on your computer. It's for your own record and your supervisor; the work and the words in your report must be your own.</p>
+</div>
+<script>/*HELPERS*/
+  const PROMPTS = { A: ["How will you know your product is a success? Which success criteria are measurable?", "What do you already know about your topic, and what do you still need to find out?", "What does your timeline look like for the next two weeks, and what could go wrong?", "Why does this goal matter to you, and how does it connect to your global context?"],
+    B: ["Which ATL skill did you use today, and what evidence shows it?", "What source did you use, and how reliable is it?", "What problem did you hit, and how did you solve it?", "What feedback did you get, and what did you change because of it?"],
+    C: ["How has your understanding of the topic changed since you started?", "Which success criterion is hardest to meet right now, and why?", "What would you do differently if you started again?", "How have you grown as a learner through this project?"] };
+  const ATL_C = { Thinking: "critical and creative thinking, transfer", Research: "information and media literacy", "Self-management": "organization, affective skills, reflection", Communication: "exchanging information, reading, writing, using language", Social: "collaboration" };
+  let data = store.get("journal", { lg: "", pg: "", gc: "", sc: [], entries: [] });
+  let promptIdx = 0;
+  const save = () => store.set("journal", data);
+  $("#lg").value = data.lg; $("#pg").value = data.pg; $("#gc").value = data.gc; $("#eDate").value = today();
+  ["lg", "pg", "gc"].forEach((k) => $("#" + k).onchange = () => { data[k] = $("#" + k).value; save(); });
+  function showPrompt() { const list = PROMPTS[$("#eCrit").value]; $("#prompt").textContent = list[promptIdx % list.length]; }
+  $("#eCrit").onchange = () => { promptIdx = 0; showPrompt(); };
+  $("#nextPrompt").onclick = () => { promptIdx++; showPrompt(); };
+  function renderSc() {
+    $("#scList").innerHTML = data.sc.map((s, i) => `<div class="sc ${s.met ? "met" : ""}" data-i="${i}"><input type="checkbox" ${s.met ? "checked" : ""} aria-label="Met"><span>${esc(s.text)}</span><button class="sm danger">✕</button></div>`).join("") || `<div class="faint small">No success criteria yet. Make them specific and measurable.</div>`;
+    $$("#scList .sc").forEach((el) => { const i = +el.dataset.i; el.querySelector("input").onchange = (e) => { data.sc[i].met = e.target.checked; save(); renderSc(); }; el.querySelector("button").onclick = (e) => armed(e.target, () => { data.sc.splice(i, 1); save(); renderSc(); }); });
+  }
+  $("#scAdd").onclick = () => { const t = $("#scNew").value.trim(); if (!t) return; data.sc.push({ text: t, met: false }); $("#scNew").value = ""; save(); renderSc(); };
+  function renderEntries() {
+    const f = $("#fCrit").value; const list = data.entries.filter((e) => !f || e.crit === f).sort((a, b) => b.date.localeCompare(a.date));
+    $("#entries").innerHTML = list.map((e) => `<div class="entry" data-id="${e.id}"><div class="row"><b>${esc(e.title || "Untitled")}</b><span class="chip acc">${e.crit}</span><span class="chip" title="${esc(ATL_C[e.atl] || "")}">${esc(e.atl)}</span><span class="right faint small num">${e.date}</span><button class="sm danger">✕</button></div>${e.text ? `<p>${esc(e.text)}</p>` : ""}${e.ev ? `<div class="ev">📎 ${esc(e.ev)}</div>` : ""}</div>`).join("") || `<div class="empty">No entries yet. A few lines after every work session is plenty.</div>`;
+    $$("#entries .entry button").forEach((b) => b.onclick = () => armed(b, () => { data.entries = data.entries.filter((x) => x.id !== b.closest(".entry").dataset.id); save(); renderEntries(); }));
+    const n = { A: 0, B: 0, C: 0 }; data.entries.forEach((e) => n[e.crit]++); const max = Math.max(1, ...Object.values(n));
+    $("#bars").innerHTML = [["A", "Planning"], ["B", "Applying skills"], ["C", "Reflecting"]].map(([k, l]) => `<div class="row small"><span style="width:130px" class="muted">${k} · ${l}</span><span class="bar"><i style="width:${(n[k] / max) * 100}%"></i></span><span class="num" style="width:24px;text-align:right">${n[k]}</span></div>`).join("");
+    $("#count").textContent = data.entries.length + " entr" + (data.entries.length === 1 ? "y" : "ies");
+  }
+  $("#fCrit").onchange = renderEntries;
+  $("#eAdd").onclick = () => { const text = $("#eText").value.trim(), title = $("#eTitle").value.trim(); if (!text && !title) { toast("Write a few lines first"); return; }
+    data.entries.push({ id: uid(), date: $("#eDate").value || today(), crit: $("#eCrit").value, atl: $("#eAtl").value, title, text, ev: $("#eEv").value.trim() });
+    $("#eText").value = ""; $("#eTitle").value = ""; $("#eEv").value = ""; save(); renderEntries(); toast("Entry saved"); };
+  $("#export").onclick = () => { const o = $("#out");
+    o.value = ["PERSONAL PROJECT — PROCESS JOURNAL", "Learning goal: " + data.lg, "Product goal: " + data.pg, "Global context: " + data.gc, "Success criteria:", ...data.sc.map((s) => (s.met ? " [x] " : " [ ] ") + s.text), "",
+      ...[...data.entries].sort((a, b) => a.date.localeCompare(b.date)).map((e) => `${e.date} · Criterion ${e.crit} · ${e.atl}\n${e.title}\n${e.text}${e.ev ? "\nEvidence: " + e.ev : ""}\n`)].join("\n");
+    o.style.display = "block"; o.select(); copyText(o.value); };
+  showPrompt(); renderSc(); renderEntries();
+</script></body></html>

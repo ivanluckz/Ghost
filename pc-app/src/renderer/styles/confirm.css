@@ -1,0 +1,240 @@
+/* "Are you sure?" dialog (components/ConfirmCard.jsx), over everything: the kit's approval card
+   (.gp-approve, DesktopApproval board) at dialog size. A scrim dims the app (no blur: the thread
+   behind it may still be streaming). The card springs in, a crimson ring turns round its edge and
+   it breathes a glow every 2.4 s until answered; with reduced motion it is a still 1 px crimson
+   outline. Cancel (focused) sits beside the primary Confirm. */
+.confirm-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: rgba(5, 5, 5, 0.62);
+  animation: confirm-fade var(--gp-d-3) var(--gp-ease-out) both;
+}
+html.theme-day .confirm-scrim {
+  background: rgba(240, 234, 236, 0.62);
+}
+@keyframes confirm-fade {
+  from {
+    opacity: 0;
+  }
+}
+.confirm-card {
+  position: relative;
+  isolation: isolate;
+  width: min(560px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 22px 18px;
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--gp-accent) 22%, transparent), transparent 60%),
+    var(--gp-sheen),
+    var(--gp-glass-solid);
+  box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-3);
+  color: var(--gp-text-1);
+  animation:
+    gp-approve-in var(--gp-d-5) var(--gp-ease-spring) both,
+    confirm-attn 2.4s var(--gp-ease-io) 0.6s infinite;
+}
+@keyframes confirm-attn {
+  0%,
+  100% {
+    box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-3), 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-3), 0 0 40px 2px color-mix(in srgb, var(--gp-accent) 42%, transparent);
+  }
+}
+.confirm-ring {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(from var(--gp-angle), var(--gp-line-accent) 0%, var(--gp-accent) 14%, #ffd0c2 21%, var(--gp-ember) 27%, var(--gp-line-accent) 44%, var(--gp-line-accent) 56%, var(--gp-accent-2) 70%, var(--gp-accent) 84%, var(--gp-line-accent) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: gp-angle 3.2s linear infinite;
+}
+.confirm-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.confirm-icon {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  color: #fff;
+  background: var(--gp-accent-fill);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 220, 0.45), var(--gp-glow-2);
+}
+.confirm-heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+/* Kit: .gp-kicker. */
+.confirm-eyebrow {
+  font: 600 10.5px/1 var(--gp-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gp-accent-ink);
+}
+.confirm-title {
+  margin: 0;
+  font: 600 20px/1.25 var(--gp-ui);
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+}
+.confirm-ask {
+  font: italic 600 22px/1 var(--gp-display);
+  color: var(--gp-accent-ink);
+}
+.confirm-sub {
+  margin: 12px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--gp-text-2);
+}
+/* What will happen (kit: .gp-approve-what). */
+.confirm-what {
+  margin: 14px 0 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+}
+.confirm-verb {
+  font: 600 10.5px/1 var(--gp-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gp-text-3);
+}
+.confirm-detail {
+  font: 500 13.5px/1.45 var(--gp-mono);
+  color: var(--gp-text-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow-y: auto;
+}
+/* Facts (kit: .gp-approve-dl). */
+.confirm-grid {
+  margin: 8px 0 16px;
+  display: grid;
+}
+.confirm-grid > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 2px;
+  border-top: 1px solid var(--gp-line-1);
+  font-size: 13.5px;
+}
+.confirm-grid > div:first-child {
+  border-top: 0;
+}
+.confirm-grid dt {
+  color: var(--gp-text-3);
+}
+.confirm-grid dd {
+  margin: 0;
+  color: var(--gp-text-1);
+  text-align: right;
+}
+.confirm-timer {
+  font-family: var(--gp-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 8px;
+}
+/* Buttons: Cancel is the kit's glass button, Confirm its primary. */
+.confirm-btn {
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 13px;
+  font: 600 14.5px/1 var(--gp-ui);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform var(--gp-d-1) var(--gp-ease-out), filter var(--gp-d-2), box-shadow var(--gp-d-2), background var(--gp-d-2);
+}
+.confirm-btn.cancel {
+  color: var(--gp-text-1);
+  background: var(--gp-sheen), var(--gp-glass-3);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
+}
+.confirm-btn.cancel:hover {
+  background: linear-gradient(var(--gp-hover), var(--gp-hover)), var(--gp-sheen), var(--gp-glass-3);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-3), var(--gp-shadow-1);
+}
+.confirm-btn.ok {
+  color: var(--gp-text-on-accent);
+  background: var(--gp-accent-fill);
+  text-shadow: 0 1px 0 rgba(80, 0, 12, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 225, 228, 0.5), inset 0 -1px 0 rgba(50, 0, 8, 0.45), 0 0 0 1px color-mix(in srgb, var(--gp-accent-2) 80%, #000), 0 8px 20px -8px color-mix(in srgb, var(--gp-accent) 70%, transparent);
+}
+.confirm-btn.ok:hover {
+  filter: brightness(1.08) saturate(1.05);
+  box-shadow: inset 0 1px 0 rgba(255, 225, 228, 0.6), inset 0 -1px 0 rgba(50, 0, 8, 0.45), 0 0 0 1px color-mix(in srgb, var(--gp-accent-2) 80%, #000), 0 10px 26px -8px color-mix(in srgb, var(--gp-accent) 85%, transparent), 0 0 18px color-mix(in srgb, var(--gp-accent) 42%, transparent);
+}
+.confirm-btn:active {
+  transform: translateY(1px) scale(0.98);
+}
+/* Cancel is the focused default: a ring that reads from across the room. */
+.confirm-btn:focus-visible,
+.confirm-btn.cancel:focus {
+  outline: 2px solid var(--gp-focus);
+  outline-offset: 3px;
+}
+.confirm-esc {
+  margin: 12px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--gp-text-3);
+}
+@media (max-width: 560px) {
+  .confirm-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confirm-card {
+    animation: none;
+    box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-3), 0 0 0 1px var(--gp-accent);
+  }
+  .confirm-ring {
+    animation: none;
+  }
+}
+.presenter .confirm-card {
+  zoom: var(--presenter-zoom);
+}

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src gp-wall:; connect-src 'self' gp-wall:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+  <title>Ghost-Prime is locked</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Bodoni+Moda:ital,wght@1,500..700&amp;display=swap">
+  <link rel="stylesheet" href="ghost-prime.css">
+  <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="lock.css">
+  <link rel="stylesheet" href="fx-video-wall.css">
+</head>
+<body class="gp lk-body">
+  <!-- The lock screen (electron/lock.js): drawn above everything in the window; tabs aren't created
+       (at startup) or are hidden (later) until it's unlocked. -->
+  <div class="lk-bg" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+  <header class="lk-bar">
+    <span class="lk-brand">Ghost-Prime Browser</span>
+    <span class="lk-wc">
+      <button type="button" data-win="min" title="Minimise" aria-label="Minimise"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+      <button type="button" data-win="max" title="Maximise" aria-label="Maximise"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg></button>
+      <button type="button" data-win="close" class="x" title="Close" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+    </span>
+  </header>
+
+  <main class="lk-main" id="main">
+    <div class="lk-ghost" id="ghost" aria-hidden="true">
+      <span class="lk-halo"></span>
+      <svg class="gp-mark is-idle" viewBox="0 0 32 32"><defs><linearGradient id="lkBody" x1="0" y1="0" x2="0" y2="1"><stop class="s1" offset="0"/><stop class="s2" offset=".38"/><stop class="s3" offset=".78"/><stop class="s4" offset="1"/></linearGradient></defs><path d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z" fill="url(#lkBody)"/><path class="gp-mark-spec" d="M9.2 9.6C10.5 6.7 13 5 16 5"/><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"/></svg>
+      <span class="lk-hand"></span>
+    </div>
+
+    <section class="lk-card" id="card" aria-labelledby="lk-title">
+      <h1 id="lk-title">Ghost-Prime is locked</h1>
+      <p class="lk-sub" id="sub">Confirm it's you to open your tabs.</p>
+
+      <div id="hello-box">
+        <button class="gp-btn gp-btn-primary lk-big" id="hello" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 015.5 4H8M16 4h2.5A1.5 1.5 0 0120 5.5V8M20 16v2.5a1.5 1.5 0 01-1.5 1.5H16M8 20H5.5A1.5 1.5 0 014 18.5V16"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 16c1.4 1 3.6 1 5 0"/></svg>
+          <span>Unlock with fingerprint</span>
+        </button>
+        <button class="lk-link" id="use-pw" type="button">Use password</button>
+      </div>
+
+      <form id="pw-box" class="lk-pw" hidden autocomplete="off">
+        <label class="lk-field"><input id="pw" type="password" placeholder="Ghost-Prime password" aria-label="Ghost-Prime password" maxlength="256" spellcheck="false"></label>
+        <button class="gp-btn gp-btn-primary" id="pw-go" type="submit">Unlock</button>
+        <div class="lk-links"><button class="lk-link" id="use-hello" type="button" hidden>Use fingerprint</button><button class="lk-link" id="forgot" type="button">Forgot password?</button></div>
+      </form>
+
+      <div id="reset-box" class="lk-reset" hidden>
+        <p>The password can't be recovered. Reset the lock: the password is removed and the lock turns off until you set a new one.</p>
+        <button class="gp-btn gp-btn-glass" id="reset" type="button">Reset Ghost-Prime lock</button>
+        <p class="lk-file" id="reset-file" hidden>Close Ghost-Prime and delete <code id="file"></code>. That removes the lock.</p>
+        <button class="lk-link" id="reset-back" type="button">Back</button>
+      </div>
+
+      <p class="lk-status" id="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <p class="lk-greet" id="greet" aria-live="polite"></p>
+  </main>
+  <p class="lk-foot">An app lock: it keeps Ghost-Prime's tabs and settings private on this PC. Windows only tells Ghost-Prime yes or no.</p>
+
+  <script src="overlay-look.js"></script>
+  <script src="gp-voice.js"></script>
+  <script src="fx-video-wall.js"></script>
+  <script src="lock.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Ghost-Prime Browser Bridge",
+  "version": "1.8.0",
+  "description": "Ghost-Prime in your browser's side panel: an AI agent that browses, clicks, types and reads pages for you, using your own Gemini or Claude API key. Can also act as the Ghost-Prime PC app's hands.",
+  "permissions": ["tabs", "scripting", "storage", "alarms", "contextMenus", "tabGroups", "debugger", "sidePanel"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*", "<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "options_page": "options.html",
+  "side_panel": { "default_path": "sidepanel.html" },
+  "icons": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" },
+  "action": {
+    "default_title": "Ghost-Prime",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" }
+  },
+  "commands": {
+    "open-side-panel": {
+      "suggested_key": { "default": "Ctrl+Shift+E", "mac": "Command+Shift+E" },
+      "description": "Open the Ghost-Prime side panel"
+    }
+  }
+}

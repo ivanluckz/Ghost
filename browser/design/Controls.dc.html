@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime · Controls and states</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ghost-prime.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="gp gs theme-{{theme}}" style="width: 1440px; height: 1560px; font-family: var(--gp-ui); color: var(--gp-text-1)">
+  <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+  <div class="gp-smoke" aria-hidden="true"></div>
+
+  <div class="gs-inner" style="display: flex; flex-direction: column; gap: 44px">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end; gap: 48px">
+      <div>
+        <p class="gs-eyebrow">Controls · {{themeName}}</p>
+        <h1 class="gs-h1">Every control, <em>every state</em></h1>
+      </div>
+      <p class="gs-lede" style="max-width: 560px">Hover brightens the glass and adds a crimson rim. Pressed sinks 1–2 px and scales to .94–.98. Focus is a 2 px crimson ring, 2 px out. Disabled drops to muted text at 45–55% and loses all glow.</p>
+    </header>
+
+    <section>
+      <h2 class="gs-h2">Buttons</h2>
+      <div style="display: grid; grid-template-columns: 170px repeat(5, minmax(0, 1fr)); align-items: center; row-gap: 22px; column-gap: 16px">
+        <span></span><span class="gs-label">default</span><span class="gs-label">hover</span><span class="gs-label">pressed</span><span class="gs-label">focus</span><span class="gs-label">disabled</span>
+
+        <span class="gs-label"><b>Primary</b> · one per view</span>
+        <div><button class="gp-btn gp-btn-primary" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Approve</button></div>
+        <div><button class="gp-btn gp-btn-primary is-hover" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Approve</button></div>
+        <div><button class="gp-btn gp-btn-primary is-press" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Approve</button></div>
+        <div><button class="gp-btn gp-btn-primary is-focus" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Approve</button></div>
+        <div><button class="gp-btn gp-btn-primary" type="button" disabled="{{ true }}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Approve</button></div>
+
+        <span class="gs-label"><b>Glass</b> · secondary</span>
+        <div><button class="gp-btn gp-btn-glass" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>Take over</button></div>
+        <div><button class="gp-btn gp-btn-glass is-hover" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>Take over</button></div>
+        <div><button class="gp-btn gp-btn-glass is-press" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>Take over</button></div>
+        <div><button class="gp-btn gp-btn-glass is-focus" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>Take over</button></div>
+        <div><button class="gp-btn gp-btn-glass" type="button" disabled="{{ true }}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>Take over</button></div>
+
+        <span class="gs-label"><b>Ghost</b> · tertiary</span>
+        <div><button class="gp-btn gp-btn-ghost accent" type="button">Retry</button></div>
+        <div><button class="gp-btn gp-btn-ghost accent is-hover" type="button">Retry</button></div>
+        <div><button class="gp-btn gp-btn-ghost accent is-press" type="button">Retry</button></div>
+        <div><button class="gp-btn gp-btn-ghost accent is-focus" type="button">Retry</button></div>
+        <div><button class="gp-btn gp-btn-ghost accent" type="button" disabled="{{ true }}">Retry</button></div>
+
+        <span class="gs-label"><b>Danger</b> · destructive</span>
+        <div><button class="gp-btn gp-btn-danger" type="button">Clear history</button></div>
+        <div><button class="gp-btn gp-btn-danger is-hover" type="button">Clear history</button></div>
+        <div><button class="gp-btn gp-btn-danger is-press" type="button">Clear history</button></div>
+        <div><button class="gp-btn gp-btn-danger is-focus" type="button">Clear history</button></div>
+        <div><button class="gp-btn gp-btn-danger" type="button" disabled="{{ true }}">Clear history</button></div>
+
+        <span class="gs-label"><b>Icon</b> · toolbar 34 px</span>
+        <div><button class="gp-ibtn" type="button" aria-label="Reload"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"></path><path d="M20 4v5h-5"></path></svg></button></div>
+        <div><button class="gp-ibtn is-hover" type="button" aria-label="Reload"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"></path><path d="M20 4v5h-5"></path></svg></button></div>
+        <div><button class="gp-ibtn is-press" type="button" aria-label="Reload"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"></path><path d="M20 4v5h-5"></path></svg></button></div>
+        <div><button class="gp-ibtn is-focus" type="button" aria-label="Reload"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"></path><path d="M20 4v5h-5"></path></svg></button></div>
+        <div><button class="gp-ibtn" type="button" aria-label="Forward" disabled="{{ true }}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"></path></svg></button></div>
+
+        <span class="gs-label"><b>Chip</b> · suggestions</span>
+        <div><button class="gp-chip" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4.5 4.5v12.5H7z"></path><path d="M14 3.5V8h4.5M9.5 13h6M9.5 16.5h6"></path></svg>Summarize</button></div>
+        <div><button class="gp-chip is-hover" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4.5 4.5v12.5H7z"></path><path d="M14 3.5V8h4.5M9.5 13h6M9.5 16.5h6"></path></svg>Summarize</button></div>
+        <div><button class="gp-chip is-press" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4.5 4.5v12.5H7z"></path><path d="M14 3.5V8h4.5M9.5 13h6M9.5 16.5h6"></path></svg>Summarize</button></div>
+        <div><button class="gp-chip is-focus" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4.5 4.5v12.5H7z"></path><path d="M14 3.5V8h4.5M9.5 13h6M9.5 16.5h6"></path></svg>Summarize</button></div>
+        <div><button class="gp-chip" type="button" disabled="{{ true }}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4.5 4.5v12.5H7z"></path><path d="M14 3.5V8h4.5M9.5 13h6M9.5 16.5h6"></path></svg>Summarize</button></div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="gs-h2">Fields</h2>
+      <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 8px"><label class="gs-label" for="f-def-{{theme}}">default</label><input class="gp-field" id="f-def-{{theme}}" type="text" placeholder="Search tabs"></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><label class="gs-label" for="f-hov-{{theme}}">hover</label><input class="gp-field is-hover" id="f-hov-{{theme}}" type="text" placeholder="Search tabs"></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><label class="gs-label" for="f-foc-{{theme}}">focus</label><input class="gp-field is-focus" id="f-foc-{{theme}}" type="text" placeholder="Search tabs"></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><label class="gs-label" for="f-fil-{{theme}}">filled · code</label><input class="gp-field code" id="f-fil-{{theme}}" type="text" value="482913" readonly="{{ true }}"></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><label class="gs-label" for="f-err-{{theme}}">error</label><input class="gp-field is-error" id="f-err-{{theme}}" type="text" value="48291" readonly="{{ true }}"><span style="font-size: 11.5px; color: var(--gp-danger)">Code needs 6 digits</span></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><label class="gs-label" for="f-dis-{{theme}}">disabled</label><input class="gp-field" id="f-dis-{{theme}}" type="text" placeholder="Search tabs" disabled="{{ true }}"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="gs-h2">Address bar</h2>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px">
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span class="gs-label">unfocused · https · domain emphasized</span>
+          <div class="gp-omni" style="margin: 0"><svg class="gp-i gp-omni-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg><span class="gp-omni-url"><span class="dom">parcel.shop</span><span class="path">/checkout/review</span></span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span class="gs-label">focused · full URL, selected</span>
+          <div class="gp-omni is-focus" style="margin: 0"><svg class="gp-i gp-omni-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.3-4.3"></path></svg><span class="gp-omni-url"><span class="sel">https://parcel.shop/checkout/review</span></span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span class="gs-label">loading · reload becomes stop · progress on the bottom edge</span>
+          <div style="display: flex; align-items: center; gap: 4px">
+            <button class="gp-ibtn" type="button" aria-label="Stop loading"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+            <div class="gp-omni" style="margin: 0 0 0 4px"><svg class="gp-i gp-omni-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg><span class="gp-omni-url"><span class="dom">parcel.shop</span><span class="path">/orders</span></span><span class="gp-progress on" aria-hidden="true"><i></i></span></div>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span class="gs-label">agent working on this tab</span>
+          <div class="gp-omni" style="margin: 0"><svg class="gp-i gp-omni-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg><span class="gp-omni-url"><span class="dom">parcel.shop</span><span class="path">/checkout/review</span></span><span class="gp-omni-badge"><span class="gp-mini"><span class="gp-orbit" aria-hidden="true"></span><svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>Ghost-Prime is working here</span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span class="gs-label">agent paused · you have control</span>
+          <div class="gp-omni" style="margin: 0"><svg class="gp-i gp-omni-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg><span class="gp-omni-url"><span class="dom">parcel.shop</span><span class="path">/checkout/review</span></span><span class="gp-omni-badge is-paused"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>Paused · you're driving</span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span class="gs-label">not secure · http</span>
+          <div class="gp-omni" style="margin: 0"><svg class="gp-i gp-omni-ic warn" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 6.9-.9"></path><path d="M12 14.2v2.6"></path></svg><span class="gp-omni-note">Not secure</span><span class="gp-omni-url"><span class="dom">old-forum.example</span><span class="path">/thread/22</span></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="gs-h2">Tabs</h2>
+      <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; align-items: end">
+        <div style="display: flex; flex-direction: column; gap: 10px"><div class="gp-tab" style="width: 100%"><span class="gp-tab-hit"><span class="gp-fav"><span class="fav fav-guide">B</span></span><span class="gp-tab-title">The Bench</span></span><span class="gp-tab-x" aria-hidden="true"><svg class="gp-i" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></span></div><span class="gs-label">inactive</span></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><div class="gp-tab is-hover" style="width: 100%"><span class="gp-tab-hit"><span class="gp-fav"><span class="fav fav-guide">B</span></span><span class="gp-tab-title">The Bench</span></span><span class="gp-tab-x" aria-hidden="true"><svg class="gp-i" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></span></div><span class="gs-label">hover · close appears</span></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><div class="gp-tab is-active" style="width: 100%"><span class="gp-tab-hit"><span class="gp-fav"><span class="fav fav-mail"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"></rect><path d="M4 7l8 6 8-6"></path></svg></span></span><span class="gp-tab-title">Inbox (3)</span></span><span class="gp-tab-x" aria-hidden="true"><svg class="gp-i" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></span></div><span class="gs-label">active · lifted, ember underglow</span></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><div class="gp-tab is-agent" style="width: 100%"><span class="gp-tab-hit"><span class="gp-fav"><span class="gp-orbit" aria-hidden="true"></span><span class="fav fav-parcel">p</span></span><span class="gp-tab-title">Checkout · Parcel</span></span><span class="gp-tab-x" aria-hidden="true"><svg class="gp-i" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></span></div><span class="gs-label">agent working · orbit</span></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><div class="gp-tab" style="width: 100%"><span class="gp-tab-hit"><span class="gp-fav"><i class="gp-spin"></i></span><span class="gp-tab-title">Loading…</span></span><span class="gp-tab-x" aria-hidden="true"><svg class="gp-i" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></span></div><span class="gs-label">loading · spinner favicon</span></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><div class="gp-tab is-closing" style="width: 100%"><span class="gp-tab-hit"><span class="gp-fav"><span class="fav fav-guide">B</span></span><span class="gp-tab-title">The Bench</span></span></div><span class="gs-label">closing · 160 ms</span></div>
+      </div>
+    </section>
+
+    <section style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 28px">
+      <div>
+        <h2 class="gs-h2">Send · stop</h2>
+        <div style="display: flex; gap: 18px; align-items: flex-start">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 10px"><button class="gp-send" type="button" aria-label="Send" disabled="{{ true }}"><span class="gp-send-ring" aria-hidden="true"></span><svg class="gp-i i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg><svg class="gp-i i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg></button><span class="gs-label">empty</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 10px"><button class="gp-send" type="button" aria-label="Send"><span class="gp-send-ring" aria-hidden="true"></span><svg class="gp-i i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg><svg class="gp-i i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg></button><span class="gs-label">ready</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 10px"><button class="gp-send is-hover" type="button" aria-label="Send"><span class="gp-send-ring" aria-hidden="true"></span><svg class="gp-i i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg><svg class="gp-i i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg></button><span class="gs-label">hover</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 10px"><button class="gp-send is-press" type="button" aria-label="Send"><span class="gp-send-ring" aria-hidden="true"></span><svg class="gp-i i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg><svg class="gp-i i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg></button><span class="gs-label">pressed</span></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 10px"><button class="gp-send is-stop" type="button" aria-label="Stop Ghost-Prime"><span class="gp-send-ring" aria-hidden="true"></span><svg class="gp-i i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg><svg class="gp-i i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg></button><span class="gs-label">running</span></div>
+        </div>
+        <p class="gs-cap" style="margin-top: 16px">Circle to 11 px squircle in 220 ms, arrow lifts out as the square spins in, conic progress ring appears.</p>
+      </div>
+      <div>
+        <h2 class="gs-h2">Step rows</h2>
+        <div class="gp-steps" style="animation: none">
+          <ol class="gp-steps-list">
+            <li class="gp-step is-run"><span class="gp-st"><i class="gp-spin"></i></span><span class="gp-step-txt gp-shimmer">Scrolling down</span></li>
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Clicking <span class="gp-code">e14</span> · Add to cart</span></li>
+            <li class="gp-step is-fail"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></span><span class="gp-step-txt">Typing <span class="gp-k">usb-c hub</span><small>Field was read-only. Retried.</small></span></li>
+          </ol>
+        </div>
+        <button class="gp-steps-sum is-hover" type="button" style="margin-top: 10px; animation: none"><span class="gp-sum-dots" aria-hidden="true"><i></i><i></i><i class="f"></i><i></i></span><span>6 steps</span><span class="gp-sum-sep">·</span><span>1 retried</span><svg class="gp-i gp-sum-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+      </div>
+      <div>
+        <h2 class="gs-h2">Toggle, tooltip, status</h2>
+        <div style="display: flex; align-items: center; gap: 14px">
+          <button class="gp-ibtn" type="button" aria-label="Show Ghost-Prime" aria-pressed="false"><svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></button>
+          <button class="gp-ibtn is-on" type="button" aria-label="Hide Ghost-Prime" aria-pressed="true"><svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></button>
+          <span class="gp-tip">Ghost-Prime <span class="gp-kbd">Ctrl</span><span class="gp-kbd">E</span></span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 20px">
+          <div style="display: flex; align-items: center; gap: 10px"><i style="width: 6px; height: 6px; border-radius: 50%; background: var(--gp-success)"></i><span class="gs-label"><b>Ready</b> · success dot, static</span></div>
+          <div style="display: flex; align-items: center; gap: 8px"><span class="gp-live" aria-hidden="true"></span><span class="gs-label"><b>Working</b> · crimson dot + 1.6s ping</span></div>
+          <div style="display: flex; align-items: center; gap: 8px"><span class="gp-live wait" aria-hidden="true"></span><span class="gs-label"><b>Needs you</b> · amber dot + ping</span></div>
+          <div style="display: flex; align-items: center; gap: 10px"><i style="width: 6px; height: 6px; border-radius: 50%; background: var(--gp-text-2)"></i><span class="gs-label"><b>Paused</b> · grey, no motion</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","day"],"default":"dark"},"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme === 'day' ? 'day' : 'dark';
+    return { theme: theme, themeName: theme === 'day' ? 'Day' : 'Night' };
+  }
+}
+</script>
+</body>
+</html>

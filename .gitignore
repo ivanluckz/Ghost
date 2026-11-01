@@ -1,0 +1,8 @@
+# Ghost: browser/, pc-app/, extension/, phone-app/ (each folder's own .gitignore applies too)
+node_modules/
+dist/
+.DS_Store
+*.log
+
+# The extension's local bridge config holds a token for talking to the PC app on this machine.
+extension/bridge-config.json

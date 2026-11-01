@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Comet arc around the mark while working (.gp-orbit), 1.6 s per turn. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="ring" android:innerRadius="18.5dp" android:thickness="1.5dp" android:useLevel="false">
+<gradient android:type="sweep" android:startColor="#00000000" android:centerColor="#00000000" android:endColor="@color/gp_accent" />
+<size android:width="40dp" android:height="40dp" />
+</shape>

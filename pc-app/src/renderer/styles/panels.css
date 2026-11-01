@@ -1,0 +1,703 @@
+/* panels — the Settings popover and the terminal dock (loaded after styles.css). The popover is the
+   kit's menu glass (.gp-menu, solid recipe: it floats over a thread that may be streaming, so no
+   backdrop blur) with .gp-mhead section heads and kit fields and buttons. The terminal is a dark
+   glass well that stays dark in Day too, like any terminal. */
+
+:root {
+  --pnl-line: var(--gp-line-1);
+  --pnl-ctl-h: 36px;
+}
+
+/* ============================================================
+   SETTINGS POPOVER
+   ============================================================ */
+/* Opens under the bar's own Settings button, over the right of the window. */
+.settings-pop {
+  position: absolute;
+  top: calc(var(--shell-bar-h, 56px) + 4px);
+  right: 10px;
+  z-index: 60;
+  width: min(400px, calc(100% - 20px));
+  max-height: calc(100% - var(--shell-bar-h, 56px) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px 12px;
+  border-radius: 18px;
+  background: var(--gp-sheen), var(--gp-glass-solid);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-inner-glow), var(--gp-shadow-3);
+  transform-origin: top right;
+  animation: gp-menu-in var(--gp-d-2) var(--gp-ease-out) both;
+}
+/* Sticky header on an opaque fill, so rows never show through it while the panel scrolls. */
+.set-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 54px;
+  margin: 0 -16px;
+  padding: 0 8px 0 18px;
+  background: var(--gp-glass-solid);
+  border-bottom: 1px solid var(--gp-line-1);
+  font: italic 600 19px/1 var(--gp-display);
+  color: var(--gp-text-1);
+}
+.set-close {
+  width: var(--pnl-ctl-h);
+  height: var(--pnl-ctl-h);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gp-text-2);
+  cursor: pointer;
+}
+.set-close:hover {
+  color: var(--gp-text-1);
+  background: var(--gp-hover);
+}
+.set-section {
+  padding: 14px 0;
+  border-top: 1px solid var(--pnl-line);
+}
+.set-head + .set-section {
+  border-top: 0;
+  padding-top: 12px;
+}
+.set-title {
+  margin-bottom: 9px;
+  font: 600 10.5px/1.3 var(--gp-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gp-text-3);
+}
+.set-note {
+  margin: 9px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--gp-text-2);
+}
+.set-title + .set-note {
+  margin: -2px 0 10px;
+}
+.set-sub {
+  margin: 14px 0 7px;
+  font: 600 12px/1.2 var(--gp-ui);
+  color: var(--gp-text-1);
+}
+.set-warn {
+  color: var(--gp-danger);
+}
+.set-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  cursor: pointer;
+}
+.set-row .set-title + .set-note {
+  margin: 4px 0 0;
+}
+.set-empty {
+  font-size: 12.5px;
+  color: var(--gp-text-3);
+}
+
+/* ---------- Segmented control: the chosen side is lifted glass with a tick ---------- */
+.set-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--gp-hover);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 0 0 1px var(--gp-line-1);
+}
+.set-seg.set-seg-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.set-seg button {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--gp-text-2);
+  font: 500 13px/1 var(--gp-ui);
+  cursor: pointer;
+  transition: background var(--gp-d-2), color var(--gp-d-2), box-shadow var(--gp-d-2);
+}
+.set-seg button:hover {
+  color: var(--gp-text-1);
+  background: var(--gp-hover);
+}
+.set-seg button.on {
+  color: var(--gp-text-1);
+  font-weight: 600;
+  background: var(--gp-sheen), var(--gp-glass-3);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-shadow-1);
+}
+.set-seg button.on::before {
+  content: '';
+  width: 10px;
+  height: 6px;
+  margin-top: -3px;
+  border-left: 1.8px solid var(--gp-accent-ink);
+  border-bottom: 1.8px solid var(--gp-accent-ink);
+  transform: rotate(-45deg);
+}
+.set-seg button .ic {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- Switch (the mirror checkbox, restyled; still a native checkbox) ---------- */
+.set-switch {
+  appearance: none;
+  flex: 0 0 auto;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  margin: 2px 0 0;
+  border-radius: 999px;
+  background: var(--gp-press);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px var(--gp-line-2);
+  cursor: pointer;
+  transition: background var(--gp-d-2) var(--gp-ease-out), box-shadow var(--gp-d-2);
+}
+.set-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--gp-text-2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform var(--gp-d-3) var(--gp-ease-spring), background var(--gp-d-2);
+}
+.set-switch:checked {
+  background: var(--gp-accent-fill);
+  box-shadow: inset 0 1px 0 rgba(255, 225, 228, 0.4), 0 0 0 1px color-mix(in srgb, var(--gp-accent-2) 80%, #000), var(--gp-glow-1);
+}
+.set-switch:checked::after {
+  transform: translateX(18px);
+  background: #fff;
+}
+
+/* ---------- Buttons + fields: one 36px family (kit: .gp-field / .gp-btn-glass) ---------- */
+.settings-pop button:not(.set-close):not(.set-swatch):not(.set-memdel):not(.set-chip button):not(.set-seg button),
+.set-add input,
+.set-pair-host {
+  height: var(--pnl-ctl-h);
+  border-radius: 11px;
+  font: 500 13px/1 var(--gp-ui);
+}
+.set-add,
+.set-hotkey,
+.set-pair-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.set-add input,
+.set-pair-host {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+  border: 0;
+  background: var(--gp-glass-1);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px var(--gp-line-2);
+  color: var(--gp-text-1);
+  outline: none;
+}
+html.theme-day .set-add input,
+html.theme-day .set-pair-host {
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 1px 2px rgba(60, 0, 14, 0.06), inset 0 0 0 1px var(--gp-line-2);
+}
+.set-add input:focus,
+.set-pair-host:focus {
+  outline: none;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px var(--gp-accent), 0 0 0 4px var(--gp-accent-tint);
+}
+.set-pair-host {
+  font-family: var(--gp-mono);
+  font-size: 12.5px;
+}
+.set-add input::placeholder,
+.set-pair-host::placeholder {
+  color: var(--gp-text-3);
+}
+.set-add button,
+.set-hotkey button,
+.set-pair-row button,
+.set-btn {
+  flex: 0 0 auto;
+  padding: 0 14px;
+  border: 0;
+  background: var(--gp-sheen), var(--gp-glass-3);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
+  color: var(--gp-text-1);
+  cursor: pointer;
+}
+.set-add button:hover,
+.set-hotkey button:hover,
+.set-pair-row button:hover,
+.set-btn:hover {
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-3), var(--gp-shadow-1);
+}
+.set-hotkey button.on {
+  background: var(--gp-sheen), var(--gp-accent-tint);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1);
+}
+.hk-combo {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--gp-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Site access chips ---------- */
+.set-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.set-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 2px 0 10px;
+  border-radius: var(--gp-r-pill);
+  background: var(--gp-sheen), var(--gp-glass-1);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2);
+  font: 500 12px/1 var(--gp-mono);
+  color: var(--gp-text-1);
+}
+.set-chip button {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--gp-text-3);
+  font-size: 14px;
+  cursor: pointer;
+}
+.set-chip button:hover {
+  color: var(--gp-danger);
+  background: var(--gp-danger-tint);
+}
+
+/* ---------- Accent colour ---------- */
+.set-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+.set-swatch {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: transform var(--gp-d-1) var(--gp-ease-out);
+}
+.set-swatch:hover {
+  transform: scale(1.08);
+}
+/* Selected: a ring set off by a gap, plus a tick, so it is not colour alone. */
+.set-swatch.on {
+  box-shadow: 0 0 0 2px var(--gp-glass-solid), 0 0 0 4px var(--gp-text-1);
+}
+.set-swatch.on::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 8px;
+  width: 9px;
+  height: 5px;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: rotate(-45deg);
+}
+.set-hue {
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.set-hue::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, hsl(0, 100%, 55%), hsl(60, 100%, 55%), hsl(120, 100%, 55%), hsl(180, 100%, 55%), hsl(240, 100%, 55%), hsl(300, 100%, 55%), hsl(360, 100%, 55%));
+}
+.set-hue::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: var(--gp-accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- Memory ---------- */
+.set-memlist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.set-memrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px 6px 10px;
+  border-radius: 10px;
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+}
+.set-memtype {
+  flex: 0 0 auto;
+  font: 600 10px/1 var(--gp-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gp-text-3);
+}
+.set-memtext {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.set-memdel {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gp-text-3);
+  font-size: 15px;
+  cursor: pointer;
+}
+.set-memdel:hover {
+  color: var(--gp-danger);
+  background: var(--gp-danger-tint);
+}
+
+/* ---------- Danger zone (kit: .gp-btn-danger) ---------- */
+.set-danger .set-title {
+  color: var(--gp-danger);
+}
+.set-danger-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.settings-pop .set-danger-btn {
+  flex: 1 1 auto;
+  padding: 0 14px;
+  border: 0;
+  background: var(--gp-danger-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 40%, transparent);
+  color: var(--gp-danger);
+  cursor: pointer;
+}
+.settings-pop .set-danger-btn:hover {
+  background: color-mix(in srgb, var(--gp-danger) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 65%, transparent), 0 0 16px color-mix(in srgb, var(--gp-danger) 28%, transparent);
+}
+/* Armed (second click deletes): solid danger and different words. */
+.settings-pop .set-danger-btn.armed {
+  background: var(--gp-danger);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ---------- Phone pairing ---------- */
+.set-pair-qr {
+  display: block;
+  width: 220px;
+  height: 220px;
+  margin: 12px auto 4px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #fff; /* QR needs a light quiet zone to scan reliably */
+  image-rendering: pixelated;
+}
+
+/* ============================================================
+   TERMINAL DOCK
+   ============================================================ */
+/* Same edges as the composer below it and the thread above it. Always dark: the xterm theme is. */
+.term-dock {
+  --term-bg: #0d0a0b;
+  flex: 0 0 auto;
+  height: 300px;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  margin: 0 var(--col-inset) 8px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--term-bg); /* = the xterm theme background, so the body reads as one surface */
+  box-shadow: inset 0 1px 0 rgba(255, 232, 236, 0.12), inset 0 0 0 1px rgba(255, 228, 233, 0.12), var(--gp-shadow-2);
+  color: #f6f0f1;
+  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both;
+}
+.term-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 4px 0 14px;
+  border-bottom: 1px solid rgba(255, 228, 233, 0.08);
+  background: linear-gradient(180deg, rgba(255, 242, 245, 0.06), rgba(255, 242, 245, 0.015)), #140c0e;
+}
+.term-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 10.5px/1 var(--gp-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #918689;
+  white-space: nowrap;
+}
+.term-glyph {
+  font: 500 12px/1 var(--gp-mono);
+  letter-spacing: 0;
+  color: #ff4a63;
+}
+.term-tablist {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.term-tablist::-webkit-scrollbar {
+  display: none;
+}
+/* Kit: tabs — the active one is lifted glass with the ember underglow. */
+.term-tab {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #c4b8bb;
+  font: 500 12.5px/1 var(--gp-ui);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.term-tab:hover {
+  color: #f6f0f1;
+  background: rgba(255, 226, 231, 0.065);
+}
+.term-tab.active {
+  color: #f6f0f1;
+  background: linear-gradient(180deg, rgba(255, 242, 245, 0.085), rgba(255, 242, 245, 0.025)), rgba(34, 13, 18, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 236, 0.2), inset 0 0 0 1px rgba(255, 228, 233, 0.08);
+}
+.term-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #ff1a3c, transparent);
+  box-shadow: 0 0 8px #ff1a3c;
+}
+.term-tab.dead {
+  opacity: 0.6;
+}
+/* "Opened by Ghost": the mark, with a tooltip. */
+.term-tab-agent {
+  display: grid;
+  place-items: center;
+}
+.term-tab-agent .gp-mark {
+  width: 13px;
+  height: 13px;
+}
+.term-tab-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #918689;
+}
+.term-tab-dot.live {
+  background: #3fe0a4;
+}
+.term-tab-dot.busy {
+  background: #ff1a3c;
+  box-shadow: 0 0 8px #ff1a3c;
+  animation: gp-pulse 1.4s var(--gp-ease-io) infinite;
+}
+.term-tab-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.term-tab-x {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  font-size: 11px;
+  color: #918689;
+  opacity: 0;
+}
+.term-tab:hover .term-tab-x,
+.term-tab.active .term-tab-x {
+  opacity: 1;
+}
+.term-tab-x:hover {
+  color: #f6f0f1;
+  background: rgba(255, 226, 231, 0.11);
+}
+.term-new,
+.term-collapse {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #c4b8bb;
+  cursor: pointer;
+}
+.term-new:hover,
+.term-collapse:hover {
+  color: #f6f0f1;
+  background: rgba(255, 226, 231, 0.065);
+}
+.term-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--term-bg);
+}
+.term-surface {
+  position: absolute;
+  inset: 8px 8px 8px 12px;
+}
+.term-surface .xterm,
+.term-surface .xterm-viewport {
+  height: 100%;
+}
+.term-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  text-align: center;
+  font-size: 13px;
+  color: #918689;
+}
+.term-empty p {
+  margin: 0;
+  max-width: 44ch;
+  line-height: 1.65;
+}
+.term-error {
+  color: #ffd7df;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.term-error-detail {
+  color: #ff8a9a;
+}
+.term-error-hint {
+  margin-top: 4px;
+  color: #c4b8bb;
+}
+.term-error-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  background: rgba(40, 10, 14, 0.96);
+  border-bottom: 1px solid rgba(255, 61, 94, 0.35);
+}
+.term-error-dismiss {
+  height: 26px;
+  margin-left: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 61, 94, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 61, 94, 0.4);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.term-error-dismiss:hover {
+  background: rgba(255, 61, 94, 0.18);
+}
+
+/* Shorter windows: the dock gives the thread room back. */
+@media (max-height: 760px) {
+  .term-dock {
+    height: 240px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-pop {
+    animation: none;
+  }
+}
+.term-dock kbd {
+  color: #c4b8bb;
+  background: rgba(255, 226, 231, 0.065);
+  box-shadow: inset 0 0 0 1px rgba(255, 228, 233, 0.14), inset 0 -1px 0 rgba(255, 228, 233, 0.14);
+}

@@ -1,0 +1,77 @@
+/* Wallpapers: a layer that sits over the aurora (.gp-aurora) and under the smoke.
+   Used full strength by the new-tab page (newtab.css) and dimmed behind the window
+   chrome (index.html, below). "ghost" means no layer: the aurora shows. */
+
+.gp-wall { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background-color: var(--gp-au-base);
+  background-size: 125% 125%; background-position: 0% 0%; animation: gp-wall-drift 70s var(--gp-ease-io) infinite alternate; }
+.gp-wall[hidden] { display: none; }
+.gp-wall[data-wp="image"] { background-size: cover; background-position: center; background-repeat: no-repeat; animation: gp-wall-zoom 60s var(--gp-ease-io) infinite alternate; }
+@keyframes gp-wall-drift { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+@keyframes gp-wall-zoom { from { transform: scale(1.06); } to { transform: scale(1); } }
+
+/* Night */
+.gp-wall[data-wp="ember"] { background-image:
+  radial-gradient(60% 55% at 22% 92%, rgba(255, 92, 40, .85), transparent 70%),
+  radial-gradient(50% 50% at 82% 12%, rgba(192, 0, 26, .8), transparent 70%),
+  radial-gradient(40% 40% at 60% 60%, rgba(255, 170, 60, .25), transparent 70%),
+  linear-gradient(160deg, #1c0604 0%, #0b0303 55%, #050505 100%); }
+.gp-wall[data-wp="midnight"] { background-image:
+  radial-gradient(55% 55% at 80% 8%, rgba(46, 70, 190, .7), transparent 70%),
+  radial-gradient(50% 50% at 12% 95%, rgba(150, 0, 40, .55), transparent 70%),
+  radial-gradient(35% 35% at 45% 45%, rgba(90, 60, 200, .25), transparent 70%),
+  linear-gradient(170deg, #05061a 0%, #04040c 60%, #020205 100%); }
+.gp-wall[data-wp="rose"] { background-image:
+  radial-gradient(55% 55% at 78% 85%, rgba(255, 70, 130, .75), transparent 70%),
+  radial-gradient(50% 50% at 15% 10%, rgba(170, 20, 80, .7), transparent 70%),
+  radial-gradient(35% 35% at 50% 50%, rgba(255, 150, 180, .2), transparent 70%),
+  linear-gradient(150deg, #1a0510 0%, #0c0308 60%, #050305 100%); }
+.gp-wall[data-wp="ocean"] { background-image:
+  radial-gradient(55% 55% at 15% 85%, rgba(0, 160, 175, .65), transparent 70%),
+  radial-gradient(50% 50% at 85% 15%, rgba(15, 70, 170, .7), transparent 70%),
+  radial-gradient(35% 35% at 55% 55%, rgba(60, 220, 210, .18), transparent 70%),
+  linear-gradient(165deg, #021018 0%, #020a10 60%, #020508 100%); }
+.gp-wall[data-wp="dusk"] { background-image:
+  radial-gradient(60% 50% at 50% 105%, rgba(255, 120, 50, .75), transparent 70%),
+  radial-gradient(55% 55% at 85% 10%, rgba(120, 30, 140, .7), transparent 70%),
+  radial-gradient(40% 40% at 12% 30%, rgba(220, 30, 80, .45), transparent 70%),
+  linear-gradient(180deg, #0e0616 0%, #12060f 60%, #070306 100%); }
+
+/* Day: the same moods, pale */
+.gp.theme-day .gp-wall[data-wp="ember"] { background-image:
+  radial-gradient(60% 55% at 22% 92%, rgba(255, 160, 110, .8), transparent 70%),
+  radial-gradient(50% 50% at 82% 12%, rgba(255, 120, 135, .7), transparent 70%),
+  linear-gradient(160deg, #fff1ea 0%, #fbe6e0 60%, #f6ece9 100%); }
+.gp.theme-day .gp-wall[data-wp="midnight"] { background-image:
+  radial-gradient(55% 55% at 80% 8%, rgba(140, 160, 255, .65), transparent 70%),
+  radial-gradient(50% 50% at 12% 95%, rgba(255, 150, 175, .5), transparent 70%),
+  linear-gradient(170deg, #eef0fb 0%, #ecebf6 60%, #f3eff3 100%); }
+.gp.theme-day .gp-wall[data-wp="rose"] { background-image:
+  radial-gradient(55% 55% at 78% 85%, rgba(255, 140, 180, .7), transparent 70%),
+  radial-gradient(50% 50% at 15% 10%, rgba(255, 180, 200, .75), transparent 70%),
+  linear-gradient(150deg, #fff0f4 0%, #fbe8ee 60%, #f6eef1 100%); }
+.gp.theme-day .gp-wall[data-wp="ocean"] { background-image:
+  radial-gradient(55% 55% at 15% 85%, rgba(120, 220, 225, .7), transparent 70%),
+  radial-gradient(50% 50% at 85% 15%, rgba(140, 180, 255, .65), transparent 70%),
+  linear-gradient(165deg, #ecf8fa 0%, #e8f1f8 60%, #f0f3f5 100%); }
+.gp.theme-day .gp-wall[data-wp="dusk"] { background-image:
+  radial-gradient(60% 50% at 50% 105%, rgba(255, 180, 130, .8), transparent 70%),
+  radial-gradient(55% 55% at 85% 10%, rgba(200, 160, 235, .7), transparent 70%),
+  linear-gradient(180deg, #f6eefa 0%, #fbeef0 60%, #f6eeee 100%); }
+
+/* Behind the window chrome: blurred and dimmed so tab titles stay readable,
+   and so the glass panels only pick up its colour. */
+.gp-window > .gp-wall { inset: -48px; filter: blur(28px) saturate(1.15); }
+.gp-window > .gp-wall::after { content: ""; position: absolute; inset: 0; background: rgba(5, 5, 5, .38); }
+.gp-window.theme-day > .gp-wall::after { background: rgba(246, 241, 242, .55); }
+
+@media (prefers-reduced-motion: reduce) {
+  .gp-wall, .gp-wall[data-wp="image"] { animation: none !important; transform: none; }
+}
+.gp.gp-rm .gp-wall { animation: none !important; transform: none; }
+
+/* Live wallpapers (fx-live.js): the scene's canvas fills the layer, which then needs no gradient drift. */
+.gp-wall[data-wp^="live-"] { animation: none; background-image: none; }
+.gp-wall > .gp-live { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* A custom gradient (fx-gradient.js) sets its own background-image inline; motion can be off. */
+.gp-wall[data-wp="custom"][data-motion="off"] { animation: none; background-size: 100% 100%; }

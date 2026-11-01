@@ -1,0 +1,134 @@
+/* "Show me" overlay (ui/showme.html). It sits over page pixels it can't blur (the page is a
+   native layer), so its glass is a near-opaque tint with the kit's rim, sheen and accent glow. */
+html, body.sm-body { margin: 0; background: transparent !important; overflow: hidden; }
+.sm-body { font-family: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--gp-text-1); -webkit-font-smoothing: antialiased; user-select: none; }
+.sm-body::before, .sm-body::after { display: none !important; }
+.sm-root { position: fixed; left: 0; top: 0; transform-origin: 0 0; }
+[hidden] { display: none !important; }
+
+.sm-body {
+  --sm-glass: linear-gradient(180deg, rgba(42, 16, 22, .955), rgba(20, 9, 12, .965));
+  --sm-edge: color-mix(in srgb, var(--gp-accent) 34%, rgba(255, 255, 255, .10));
+  --sm-shadow: 0 22px 60px -12px rgba(0, 0, 0, .62), 0 8px 22px -8px rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .35);
+  --sm-glow: 0 0 34px -6px color-mix(in srgb, var(--gp-accent) 55%, transparent);
+}
+.sm-body.theme-day {
+  --sm-glass: linear-gradient(180deg, rgba(255, 250, 251, .965), rgba(246, 238, 240, .975));
+  --sm-edge: color-mix(in srgb, var(--gp-accent) 26%, rgba(40, 10, 16, .14));
+  --sm-shadow: 0 22px 54px -14px rgba(60, 10, 20, .32), 0 6px 16px -6px rgba(60, 10, 20, .22), 0 0 0 1px rgba(60, 10, 20, .08);
+}
+
+.sm-glass, .sm-pill, .sm-ask, .sm-group {
+  position: absolute; box-sizing: border-box; background: var(--sm-glass); border: 1px solid var(--sm-edge);
+  box-shadow: var(--sm-shadow), var(--sm-glow), inset 0 1px 0 rgba(255, 240, 243, .10);
+}
+.sm-pill::after, .sm-ask::after, .sm-group::after { /* the kit's sheen */
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: var(--gp-sheen);
+}
+
+/* ---------- The orb: Ghost-Prime listening / thinking ---------- */
+.sm-orb { position: relative; width: 22px; height: 22px; flex: none; border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, color-mix(in srgb, var(--gp-accent), #fff 45%), var(--gp-accent) 52%, var(--gp-accent-2));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gp-accent) 18%, transparent), 0 0 18px color-mix(in srgb, var(--gp-accent) 70%, transparent);
+  transform: scale(calc(1 + var(--lvl, 0) * .35)); transition: transform .08s linear; }
+.sm-orb i { position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--gp-accent) 55%, transparent); animation: sm-halo 1.8s ease-out infinite; }
+.is-thinking .sm-orb { animation: sm-breathe 1.4s ease-in-out infinite; }
+.is-thinking .sm-orb i { border-style: dashed; animation: sm-spin 2.4s linear infinite; inset: -6px; }
+.is-error .sm-orb { background: radial-gradient(circle at 36% 30%, #ffd3a0, var(--gp-warn) 60%, #b86a00); box-shadow: 0 0 16px color-mix(in srgb, var(--gp-warn) 60%, transparent); }
+.is-error .sm-orb i { display: none; }
+@keyframes sm-halo { from { transform: scale(.8); opacity: .9; } to { transform: scale(1.55); opacity: 0; } }
+@keyframes sm-breathe { 50% { transform: scale(.86); filter: brightness(1.25); } }
+@keyframes sm-spin { to { transform: rotate(360deg); } }
+
+/* ---------- The pill ---------- */
+.sm-pill { display: flex; align-items: center; gap: 11px; height: 48px; padding: 0 10px 0 13px; border-radius: 999px; min-width: 200px; max-width: 460px;
+  animation: sm-in .32s cubic-bezier(.2, 1.2, .4, 1) both; }
+.sm-pill-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
+.sm-pill-txt b { font-weight: 600; font-size: 13.5px; letter-spacing: .01em; white-space: nowrap; }
+.sm-pill-txt small { font-size: 11.5px; color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
+.is-thinking .sm-pill-txt b { background: linear-gradient(90deg, var(--gp-text-1) 0%, var(--gp-text-1) 35%, color-mix(in srgb, var(--gp-accent-ink), #fff 30%) 50%, var(--gp-text-1) 65%) 0 0 / 300% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: sm-shimmer 1.6s linear infinite; }
+.is-error .sm-pill-txt b { white-space: normal; font-weight: 500; font-size: 12.5px; }
+.is-error.sm-pill { height: auto; min-height: 48px; padding-top: 8px; padding-bottom: 8px; border-radius: 22px; }
+@keyframes sm-shimmer { to { background-position: -150% 0; } }
+.sm-wave { width: 96px; height: 28px; flex: none; display: none; }
+.is-listening .sm-wave { display: block; }
+.sm-dots { display: none; gap: 4px; padding: 0 4px; }
+.is-thinking .sm-dots, .is-transcribing .sm-dots { display: flex; }
+.sm-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--gp-accent-ink); animation: sm-dot 1s ease-in-out infinite; }
+.sm-dots i:nth-child(2) { animation-delay: .15s; } .sm-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes sm-dot { 0%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.sm-kbd, .sm-foot kbd, .sm-hint kbd { font: 500 10.5px/1 "Geist Mono", ui-monospace, monospace; color: var(--gp-text-2); padding: 3px 6px; border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--gp-text-1) 16%, transparent); background: color-mix(in srgb, var(--gp-text-1) 5%, transparent); flex: none; }
+
+/* ---------- The question box ---------- */
+.sm-ask { width: 440px; padding: 8px 8px 8px 13px; border-radius: 22px; animation: sm-in .3s cubic-bezier(.2, 1.2, .4, 1) both; user-select: text; }
+.sm-ask-row { display: flex; align-items: center; gap: 10px; }
+.sm-q { flex: 1; min-width: 0; height: 34px; border: 0; outline: 0; background: transparent; color: var(--gp-text-1); font: 500 14.5px/1 inherit; font-family: inherit; }
+.sm-q:focus, .sm-q:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }
+.sm-q::placeholder { color: var(--gp-text-3); }
+.sm-go { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 0; display: grid; place-items: center; color: var(--gp-text-on-accent); background: var(--gp-accent-fill);
+  box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--gp-accent) 80%, transparent), inset 0 1px 0 rgba(255, 255, 255, .25); cursor: pointer; }
+.sm-go .gp-i, .sm-ibtn .gp-i { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sm-hint { margin: 6px 4px 1px 34px; font-size: 11.5px; color: var(--gp-text-3); display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.sm-hint.is-warn { color: var(--gp-warn); }
+.sm-ibtn { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 10px; border: 0; background: transparent; color: var(--gp-text-2); cursor: pointer; }
+.sm-ibtn:hover { background: var(--gp-hover); color: var(--gp-text-1); }
+.sm-ibtn:active { background: var(--gp-press); }
+.sm-ibtn:focus-visible, .sm-go:focus-visible { outline: 2px solid var(--gp-accent-ink); outline-offset: 1px; }
+
+/* ---------- The answer: header (what's said), then cards and scenes ---------- */
+.sm-group { width: 400px; border-radius: 20px; display: flex; flex-direction: column; overflow: hidden;
+  animation: sm-group-in .48s cubic-bezier(.2, 1.1, .3, 1) both; }
+.sm-group.has-scene { width: 440px; }
+.sm-group.is-out { animation: sm-out .2s ease-in both; }
+@keyframes sm-in { from { opacity: 0; transform: translateY(6px) scale(.94); filter: blur(4px); } }
+@keyframes sm-group-in { from { opacity: 0; transform: translateY(10px) scale(.95); filter: blur(6px); } }
+@keyframes sm-out { to { opacity: 0; transform: scale(.97); } }
+.sm-head { display: flex; align-items: flex-start; gap: 11px; padding: 13px 10px 11px 15px; cursor: grab; position: relative; z-index: 1; }
+.sm-head:active { cursor: grabbing; }
+.sm-mark { display: flex; align-items: center; gap: 2.5px; height: 20px; width: 20px; margin-top: 1px; flex: none; justify-content: center; }
+.sm-mark i { width: 3px; height: 6px; border-radius: 2px; background: var(--gp-accent-ink); box-shadow: 0 0 8px color-mix(in srgb, var(--gp-accent) 70%, transparent); transition: height .2s; }
+.is-speaking .sm-mark i { animation: sm-eq .9s ease-in-out infinite; }
+.is-speaking .sm-mark i:nth-child(2) { animation-delay: .2s; } .is-speaking .sm-mark i:nth-child(3) { animation-delay: .45s; } .is-speaking .sm-mark i:nth-child(4) { animation-delay: .1s; }
+@keyframes sm-eq { 0%, 100% { height: 5px; } 50% { height: 17px; } }
+.sm-speech { margin: 0; flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.5; font-weight: 450; color: var(--gp-text-2); user-select: text; cursor: auto; }
+.sm-speech:empty { display: none; }
+.sm-speech span { transition: color .25s; }
+.sm-speech span.said, .sm-speech.is-done span, .sm-speech.is-silent span { color: var(--gp-text-1); }
+.sm-tools { display: flex; gap: 2px; margin: -3px 0 0; flex: none; }
+.sm-ibtn .i-off { display: none; }
+.sm-ibtn[aria-pressed="true"] .i-on { display: none; }
+.sm-ibtn[aria-pressed="true"] .i-off { display: block; }
+.sm-follow { padding: 0 12px 10px; position: relative; z-index: 1; }
+.sm-follow .sm-pill, .sm-follow .sm-ask { position: relative; left: auto !important; top: auto !important; width: 100%; max-width: none; box-shadow: none;
+  background: color-mix(in srgb, var(--gp-text-1) 5%, transparent); border-color: color-mix(in srgb, var(--gp-text-1) 12%, transparent); }
+.sm-follow .sm-pill::after, .sm-follow .sm-ask::after { display: none; }
+.sm-list { display: flex; flex-direction: column; gap: 10px; padding: 0 10px 10px; overflow-y: auto; min-height: 0; position: relative; z-index: 1; scrollbar-width: thin; }
+.sm-list:empty { display: none; }
+.sm-card { position: relative; border-radius: 15px; padding: 12px 14px 10px; background: color-mix(in srgb, var(--gp-text-1) 4.5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gp-text-1) 9%, transparent); animation: sm-card-in .5s cubic-bezier(.2, 1, .3, 1) both; flex: none; }
+.sm-card:nth-child(2) { animation-delay: .08s; } .sm-card:nth-child(3) { animation-delay: .16s; } .sm-card:nth-child(4) { animation-delay: .24s; }
+@keyframes sm-card-in { from { opacity: 0; transform: translateY(12px); } }
+.sm-title { margin: 0 0 8px; font: 600 17px/1.2 "Bodoni Moda", Georgia, serif; letter-spacing: .005em; color: var(--gp-text-1); display: flex; align-items: center; gap: 8px; }
+.sm-title::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--gp-accent); box-shadow: 0 0 10px var(--gp-accent); flex: none; }
+.sm-frame { display: block; width: 100%; border: 0; background: transparent; color-scheme: dark; /* = the frame's own, or Chromium paints it opaque */ transition: height .25s ease; }
+.is-scene { padding: 10px 10px 8px; }
+.is-scene .sm-title { margin: 2px 4px 8px; }
+.is-scene .sm-frame { border-radius: 11px; background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--gp-accent) 14%, transparent), transparent 70%), rgba(0, 0, 0, .22); }
+.theme-day .sm-frame { color-scheme: light; }
+.theme-day .is-scene .sm-frame { background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--gp-accent) 10%, transparent), transparent 70%), rgba(40, 10, 16, .04); }
+.sm-tip { margin: 7px 4px 0; font-size: 11px; color: var(--gp-text-3); display: flex; justify-content: space-between; gap: 8px; }
+.sm-tip .sm-credit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sm-foot { padding: 7px 14px 10px; font-size: 11px; color: var(--gp-text-3); display: flex; gap: 5px; align-items: center; position: relative; z-index: 1; border-top: 1px solid color-mix(in srgb, var(--gp-text-1) 7%, transparent); }
+
+/* ---------- Ghost Render cards (ui/ghost-render.js) ---------- */
+.sm-card.is-grs { padding: 13px 14px 12px; }
+.sm-group[data-layout="overlay"] { width: 520px; }
+.sm-group[data-layout="full"] { width: min(780px, calc(100vw - 30px)); }
+.sm-group.has-scene[data-layout="card"], .sm-group.has-scene[data-layout="side"] { width: 440px; }
+.is-grs .sm-card.is-scene.is-embed { padding: 0; margin: 0; background: none; border: 0; animation: none; }
+.is-grs .is-embed .sm-title { font-size: 14px; margin: 0 2px 6px; }
+.is-grs .is-embed .sm-title::before { width: 5px; height: 5px; }
+
+.gp-rm *, .gp-rm *::before, .gp-rm *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition: none !important; }

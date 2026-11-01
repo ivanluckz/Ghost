@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Motion board: press = 120 ms, scale .97 (kit buttons scale .98, send .92); release eases back.
+     Animators follow the phone's animation scale, so "Remove animations" makes this instant. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true" android:state_enabled="true">
+        <set>
+            <objectAnimator android:propertyName="scaleX" android:valueTo="0.97" android:duration="120" android:interpolator="@interpolator/ease_out" />
+            <objectAnimator android:propertyName="scaleY" android:valueTo="0.97" android:duration="120" android:interpolator="@interpolator/ease_out" />
+        </set>
+    </item>
+    <item>
+        <set>
+            <objectAnimator android:propertyName="scaleX" android:valueTo="1" android:duration="180" android:interpolator="@interpolator/ease_out" />
+            <objectAnimator android:propertyName="scaleY" android:valueTo="1" android:duration="180" android:interpolator="@interpolator/ease_out" />
+        </set>
+    </item>
+</selector>

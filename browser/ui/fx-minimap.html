@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+  <title>Ghost-Prime steps</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@1,6..96,600&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+  <link rel="stylesheet" href="ghost-prime.css">
+  <style>
+    html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
+    /* Sizes match MM in ui/fx-agent.js, which sizes this view. The page behind can't
+       be blurred (another native layer), so this is the kit's solid glass. */
+    .card { position: absolute; left: 12px; top: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; border-radius: 16px; cursor: pointer; overflow: hidden;
+      background: radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--gp-accent) 18%, transparent), transparent 60%), var(--gp-sheen), color-mix(in srgb, var(--gp-glass-solid) 94%, transparent);
+      box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-inner-glow), 0 4px 10px rgba(0,0,0,.35), 0 0 18px color-mix(in srgb, var(--gp-accent) 22%, transparent);
+      transition: opacity var(--gp-d-3) var(--gp-ease-out), transform var(--gp-d-4) var(--gp-ease-out), box-shadow var(--gp-d-3); }
+    .card.off { opacity: 0; transform: translateY(10px) scale(.97); }
+    .card:hover { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-inner-glow), 0 4px 10px rgba(0,0,0,.35), 0 0 22px color-mix(in srgb, var(--gp-accent) 40%, transparent); }
+    .gp.theme-day .card { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), 0 4px 12px rgba(60,10,20,.14), 0 0 16px color-mix(in srgb, var(--gp-accent) 14%, transparent); }
+    .head { flex: none; height: 46px; display: flex; align-items: center; gap: 9px; padding: 0 12px; }
+    .mk { position: relative; width: 24px; height: 24px; flex: none; display: grid; place-items: center; }
+    .mk .gp-mark { width: 19px; height: 19px; }
+    .mk .gp-orbit { inset: -2px; opacity: 1; }
+    .gp.is-paused .mk .gp-orbit, .is-ended .mk .gp-orbit { opacity: 0; }
+    .id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .name { font: italic 600 13.5px/1 var(--gp-display); color: var(--gp-text-1); white-space: nowrap; }
+    .state { font-size: 10.5px; line-height: 1; color: var(--gp-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .count { font: 500 10.5px/1 var(--gp-mono); color: var(--gp-text-3); padding: 4px 7px; border-radius: 999px; background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-1); }
+    .open { width: 14px; height: 14px; color: var(--gp-text-3); }
+    .card:hover .open { color: var(--gp-text-1); }
+    ol { list-style: none; margin: 0; padding: 0 8px; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; }
+    li { position: relative; height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 4px; font-size: 11.5px; color: var(--gp-text-2); white-space: nowrap; animation: in var(--gp-d-4) var(--gp-ease-out) both; }
+    li .ic { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 6px; color: var(--gp-text-2); background: var(--gp-hover); }
+    li .ic .gp-i { width: 11px; height: 11px; stroke-width: 2; }
+    li .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    li .st { flex: none; width: 14px; height: 14px; display: grid; place-items: center; border-radius: 50%; }
+    li .st .gp-i { width: 9px; height: 9px; stroke-width: 2.8; }
+    li.done .st { color: var(--gp-success); background: var(--gp-success-tint); }
+    li.fail .st { color: var(--gp-danger); background: var(--gp-danger-tint); }
+    li.run { color: var(--gp-text-1); }
+    li.run .ic { color: var(--gp-accent-ink); background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+    li.run .t { color: transparent; background: linear-gradient(90deg, var(--gp-text-2) 0%, var(--gp-text-2) 38%, var(--gp-text-1) 50%, var(--gp-text-2) 62%, var(--gp-text-2) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; animation: gp-shimmer 1.8s linear infinite; }
+    li .st .gp-spin { width: 12px; height: 12px; }
+    li.old { opacity: .55; }
+    li.empty { color: var(--gp-text-3); }
+    @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    /* The progress line: a dot per step, joined by a rail that fills as steps finish. */
+    .foot { flex: none; height: 20px; display: flex; align-items: center; gap: 8px; padding: 0 12px 4px 14px; }
+    .rail { position: relative; flex: 1; height: 2px; border-radius: 2px; background: var(--gp-line-1); overflow: hidden; }
+    .rail i { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: inherit; background: linear-gradient(90deg, var(--gp-accent-2), var(--gp-accent), var(--gp-ember)); box-shadow: 0 0 8px var(--gp-accent); transition: width var(--gp-d-5) var(--gp-ease-out); }
+    .rail b { position: absolute; top: 0; bottom: 0; width: 40%; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gp-ember) 80%, transparent), transparent); animation: gp-sweep 1.6s var(--gp-ease-io) infinite; }
+    .gp.is-paused .rail b, .is-ended .rail b, .is-waiting .rail b { display: none; }
+    .dots { display: flex; gap: 3px; }
+    .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--gp-success); opacity: .85; }
+    .dots i.fail { background: var(--gp-danger); }
+    .dots i.run { background: var(--gp-accent); animation: gp-pulse 1s var(--gp-ease-io) infinite; }
+    .is-waiting .state { color: var(--gp-warn); }
+    .gp.is-paused .card { filter: saturate(.35); }
+  </style>
+</head>
+<body class="gp">
+  <div id="card" class="card off" role="button" tabindex="-1" aria-label="Ghost-Prime steps. Open the sidebar">
+    <div class="head">
+      <span class="mk"><span class="gp-orbit" aria-hidden="true"></span><svg id="mark" class="gp-mark is-working" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>
+      <div class="id"><span class="name">Ghost-Prime</span><span id="state" class="state">Working</span></div>
+      <span id="count" class="count">0</span>
+      <svg class="gp-i open" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="M14.5 4.5v15"></path><path d="M10 10l-2 2 2 2"></path></svg>
+    </div>
+    <ol id="steps"></ol>
+    <div class="foot"><span class="rail"><i id="fill"></i><b></b></span><span id="dots" class="dots"></span></div>
+  </div>
+  <script src="fx-minimap.js"></script>
+</body>
+</html>

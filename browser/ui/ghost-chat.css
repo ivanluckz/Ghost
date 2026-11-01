@@ -1,0 +1,70 @@
+/* The ghost chat panel (ui/ghost-chat.html). A transparent window: only #panel is drawn. */
+html, body { margin: 0; background: transparent !important; overflow: hidden; }
+body { display: flex; align-items: flex-end; min-height: 100vh; padding: 0; box-sizing: border-box; }
+#panel { --r: 18px; position: relative; display: flex; flex-direction: column; width: 100%; box-sizing: border-box; margin: 6px; max-height: calc(100vh - 12px);
+  border-radius: var(--r); color: var(--gp-text-1); font: 13px/1.45 var(--gp-ui);
+  background: var(--gp-sheen), var(--gp-glass-4); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), 0 10px 28px rgba(0,0,0,.38);
+  animation: gc-in .18s cubic-bezier(.2,.9,.3,1.2); }
+#panel.side-right { transform-origin: 0% 100%; }
+#panel.side-left { transform-origin: 100% 100%; }
+/* A little tail towards the ghost. */
+#panel::after { content: ""; position: absolute; bottom: 22px; width: 12px; height: 12px; background: var(--gp-glass-4); transform: rotate(45deg); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+#panel.side-right::after { left: -5px; clip-path: polygon(0 0, 0 100%, 100% 100%); }
+#panel.side-left::after { right: -5px; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+@keyframes gc-in { from { opacity: 0; transform: scale(.94) translateY(6px); } }
+body.gp-rm #panel { animation: none; }
+
+header { display: flex; align-items: center; gap: 6px; padding: 8px 8px 6px 12px; border-bottom: 1px solid var(--gp-line-1, rgba(255,255,255,.07)); }
+header b { font-weight: 650; }
+header .sp { flex: 1; }
+#status { color: var(--gp-text-3); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 120px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gp-accent); box-shadow: 0 0 8px var(--gp-accent); }
+body.running .dot { animation: gc-pulse 1s ease-in-out infinite; }
+@keyframes gc-pulse { 50% { opacity: .35; } }
+button { font: inherit; color: inherit; cursor: pointer; }
+.ic { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--gp-text-2); font-size: 16px; line-height: 1; }
+.ic:hover { background: var(--gp-hover); color: var(--gp-text-1); }
+.ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#voice svg path:first-child { fill: currentColor; stroke: none; }
+#voice[aria-pressed="false"] .w { opacity: 0; }
+#voice[aria-pressed="false"] { color: var(--gp-text-3); }
+.tx { padding: 3px 8px; border: 0; border-radius: 8px; background: var(--gp-hover); color: var(--gp-text-2); font-size: 11.5px; white-space: nowrap; }
+.tx:hover { color: var(--gp-text-1); }
+
+#log { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 6px; overflow-y: auto; min-height: 36px; max-height: 360px; scrollbar-width: thin; }
+#composer.slash-open ~ #log, #panel:has(#composer.slash-open) #log { min-height: 250px; }
+.empty { color: var(--gp-text-3); text-align: center; padding: 6px 0 2px; font-size: 12.5px; }
+.b { max-width: 86%; padding: 7px 11px; border-radius: 14px; overflow-wrap: anywhere; white-space: pre-wrap; animation: gc-pop .16s ease-out; }
+@keyframes gc-pop { from { opacity: 0; transform: translateY(4px); } }
+body.gp-rm .b { animation: none; }
+.b.user { align-self: flex-end; background: color-mix(in srgb, var(--gp-accent) 30%, transparent); border-bottom-right-radius: 5px; }
+.b.ghost { align-self: flex-start; background: var(--gp-glass-3); box-shadow: inset 0 0 0 1px var(--gp-line-2); border-bottom-left-radius: 5px; }
+.b.ghost.typing::after { content: "▍"; opacity: .6; animation: gc-pulse .8s infinite; }
+.b.note { align-self: center; max-width: 94%; background: none; color: var(--gp-text-3); font-size: 12px; text-align: center; padding: 2px 6px; }
+.b.note.err { color: var(--gp-danger, #ff7a8a); }
+.dots { align-self: flex-start; display: flex; gap: 4px; padding: 9px 12px; border-radius: 14px; background: var(--gp-glass-3); }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--gp-text-2); animation: gc-dot 1s infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes gc-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+.step { align-self: flex-start; color: var(--gp-text-3); font-size: 11.5px; margin: -2px 0 0 4px; }
+
+.card { align-self: stretch; padding: 10px 11px; border-radius: 14px; background: var(--gp-glass-3); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 55%, transparent); }
+.card .k { color: var(--gp-accent); font: 600 10.5px var(--gp-ui); letter-spacing: .06em; text-transform: uppercase; }
+.card .what { margin: 3px 0 2px; font-weight: 600; }
+.card .det { color: var(--gp-text-2); font-size: 12px; }
+.card .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+.card .row button, .card form button { padding: 5px 12px; border: 0; border-radius: 9px; background: var(--gp-hover); font-weight: 600; font-size: 12.5px; }
+.card .row .yes, .card form button { background: var(--gp-accent); color: var(--gp-on-accent, #fff); }
+.card.done { opacity: .62; box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+.card .res { margin-top: 6px; color: var(--gp-text-3); font-size: 12px; }
+.card form { display: flex; gap: 6px; margin-top: 8px; }
+.card form input { flex: 1; min-width: 0; }
+
+#composer { position: relative; display: flex; align-items: center; gap: 4px; padding: 6px 6px 7px 8px; border-top: 1px solid var(--gp-line-1, rgba(255,255,255,.07)); }
+input[type="text"] { height: 32px; padding: 0 10px; border: 0; border-radius: 10px; outline: none; color: var(--gp-text-1); font: 13px var(--gp-ui);
+  background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+#input { flex: 1; min-width: 0; }
+input[type="text"]:focus { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gp-accent) 70%, transparent); }
+#send.go { background: var(--gp-accent); color: var(--gp-on-accent, #fff); width: 30px; height: 30px; border-radius: 10px; }
+#mic.on { color: var(--gp-accent); background: color-mix(in srgb, var(--gp-accent) 18%, transparent); }
+#mic[hidden] { display: none; }

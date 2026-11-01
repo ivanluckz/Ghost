@@ -1,0 +1,88 @@
+/* Motion for the whole UI, from the Motion board (design/Motion.dc.html).
+   The kit's own tokens already match the board (--gp-d-1…6 = 120/180/240/320/
+   480/640 ms, --gp-ease-out/in/io/spring/glide), so this file only adds the
+   few durations the board names that the kit doesn't, shared keyframes, the
+   fixes that keep native page bounds from animating, and the reduced-motion
+   variants (.gp-rm: set by ui/fx-motion.js from the system setting or the app's
+   "Reduce motion" menu item). Loaded last by the main window, and by the
+   new-tab page, the overlays and the ghost:// pages. */
+
+/* ---------- Tokens ---------- */
+.gp {
+  --gp-d-tab-in: 220ms;      /* tab open: width 0 → 216, scale .92 → 1 */
+  --gp-d-tab-out: 160ms;     /* tab close, ease-in */
+  --gp-d-title-lag: 40ms;    /* a new tab's title fades in this late */
+  --gp-d-flip: 200ms;        /* neighbours sliding to their new place */
+  --gp-d-sb-out: 260ms;      /* sidebar close (ease-in); the page widens after it */
+  --gp-d-morph: 220ms;       /* send ↔ stop */
+  --gp-d-collapse: 280ms;    /* finished step group folding into its summary */
+  --gp-d-resume: 400ms;      /* paused → working colours */
+  --gp-d-exit: 160ms;        /* bars, toasts, popovers leaving (ease-in) */
+  --gp-stagger: 60ms;        /* consecutive blocks entering (40–120) */
+  --gp-d-rm: 120ms;          /* reduced motion: every transition is a fade this long */
+}
+
+/* ---------- Shared keyframes ---------- */
+@keyframes gp-fade-in { from { opacity: 0; } }
+@keyframes gp-fade-out { to { opacity: 0; } }
+@keyframes gp-exit { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes gp-check-pop { from { transform: scale(.5); } to { transform: none; } }
+/* "2 px shake twice": two full swings in the duration. */
+@keyframes gp-shake-2 { 0%, 50%, 100% { transform: none; } 12.5%, 62.5% { transform: translateX(-2px); } 37.5%, 87.5% { transform: translateX(2px); } }
+
+/* ---------- Tabs: the new tab's title arrives a beat after its pill ---------- */
+.gp-tab .gp-tab-title { transition: opacity var(--gp-d-2) var(--gp-ease-out) var(--gp-d-title-lag); }
+.gp-tab.is-entering .gp-tab-title { opacity: 0; transition: none; }
+
+/* ---------- Sidebar: never animate the page's bounds ----------
+   The page is a native view laid over #page; a transition on the page rect would
+   move it every frame. Opening snaps the page to its final width at once and the
+   pane slides into the space (kit: 320 ms ease-out, 240 ms fade); closing slides
+   the pane out first (260 ms ease-in) and widens the page in one step after. */
+.gp :where(.gp-pagewrap, .gp-toolbar, .gp-bars) { transition: none; }
+/* (Holding the page's old width while the pane leaves is done in ui/fx-motion.js:
+   a delayed zero-length transition on "right" doesn't fire reliably in Chromium.) */
+
+/* ---------- Energy frame: in on ease-out, out (pause, finish) on ease-in ---------- */
+.gp .gp-energy { transition: opacity var(--gp-d-5) var(--gp-ease-in); }
+.gp.is-agent .gp-energy, .gp .gp-energy.on { transition-timing-function: var(--gp-ease-out); }
+
+/* ---------- Paused → resumed: colours come back in 400 ms (ui/fx-motion.js sets .gp-resuming) ---------- */
+.gp.gp-resuming, .gp.gp-resuming .gp-aurora { transition-duration: var(--gp-d-resume); }
+.gp-mark { transition: filter var(--gp-d-6) var(--gp-ease-io); }
+.gp.gp-resuming .gp-mark { transition-duration: var(--gp-d-resume); }
+
+/* ---------- Press feedback: sink to .94 (Controls board) ---------- */
+.gp .gp-send:active:not(:disabled), .gp .gp-send.is-press { transform: scale(.94); }
+
+/* ---------- Bars and popovers leaving ---------- */
+.gp-bar.is-leaving { pointer-events: none; animation: gp-exit var(--gp-d-exit) var(--gp-ease-in) both; }
+
+/* ================= Reduced motion =================
+   Loops stop (the kit's .gp-rm rules end them at 1 ms) and every transition
+   becomes a 120 ms fade: only opacity and colours move, never position or size,
+   and accent colours (registered properties on .gp) swap instantly. */
+.gp.gp-rm { transition: none !important; }
+.gp.gp-rm *, .gp.gp-rm *::before, .gp.gp-rm *::after {
+  transition-property: opacity, color, background-color, border-color, box-shadow, fill, stroke !important;
+  transition-duration: var(--gp-d-rm) !important; transition-delay: 0s !important; transition-timing-function: linear !important;
+}
+/* Entrances: a plain fade instead of slide, blur, scale or stagger. */
+.gp.gp-rm :is(.gp-msg-user, .gp-msg-agent, .gp-steps, .gp-steps-sum, .gp-thinking, .gp-approve, .gp-ask, .gp-resolved,
+  .gp-note-err, .gp-note-line, .gp-runbar, .gp-bar, .gp-omni-badge, .gp-chat-row, .gp-chats, .gp-menu, .fx-voice-hint,
+  .pal.in, .pal-dim, .pv.in, .nt-panel, .nt-toast, .gp-vtabs) {
+  animation: gp-fade-in var(--gp-d-rm) linear both !important;
+}
+.gp.gp-rm .gp-bar.is-leaving, .gp.gp-rm .pal.out, .gp.gp-rm .nt-toast.is-leaving { animation: gp-fade-out var(--gp-d-rm) linear both !important; }
+/* Sidebar: a cross-fade in place, no slide. */
+.gp.gp-rm.sb-closed .gp-sbslot { transform: none; }
+/* Agent tab: a still, full ring at 60% instead of the orbiting comet and aura. */
+.gp.gp-rm .gp-orbit::before { animation: none !important; opacity: .6;
+  background: conic-gradient(var(--gp-accent), var(--gp-ember), var(--gp-accent)); }
+.gp.gp-rm .gp-orbit::after { display: none; }
+/* Loading: a still accent line rather than the moving shimmer. */
+.gp.gp-rm.is-loading .gp-pagewrap::before { animation: none !important; background-position: 50% 0, 0 0; }
+/* New-tab page: everything shows at once, fading in together. */
+.gp.gp-rm.nt.is-in :is(.nt-hero > *, .nt-card, .nt-main > .nt-hint) { opacity: 1; animation: gp-fade-in var(--gp-d-rm) linear both !important; }
+.gp.gp-rm .nt-card { transform: none !important; }
+.gp.gp-rm .gp-wall { animation: none !important; transform: none; }

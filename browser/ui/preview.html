@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+  <title>Tab preview</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+  <link rel="stylesheet" href="ghost-prime.css">
+  <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="palette.css">
+  <link rel="stylesheet" href="fx-motion.css">
+</head>
+<body class="gp">
+  <div id="card" class="pv" hidden>
+    <div class="pv-head">
+      <span id="fav" class="pv-fav"></span>
+      <span class="pv-txt"><span id="title" class="pv-title"></span><span id="host" class="pv-host"></span></span>
+    </div>
+    <div id="shot" class="pv-shot"></div>
+  </div>
+  <script src="overlay-look.js"></script>
+  <script src="preview.js"></script>
+</body>
+</html>

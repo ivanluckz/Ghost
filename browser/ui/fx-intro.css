@@ -1,0 +1,28 @@
+/* Startup animation (ui/fx-intro.js): the ghost mark fades in, a red energy line
+   sweeps across, then the cover fades to reveal the UI. ~1s; never takes input. */
+
+.gp-intro { position: fixed; inset: 0; z-index: 2147483600; pointer-events: none; display: grid; place-items: center;
+  background: radial-gradient(60% 50% at 50% 50%, color-mix(in srgb, var(--gp-accent-2) 32%, transparent), transparent 70%), var(--gp-void, #050505); }
+.gp-intro.is-day { background: radial-gradient(60% 50% at 50% 50%, color-mix(in srgb, var(--gp-accent) 22%, transparent), transparent 70%), #f3eef0; }
+.gp-intro-mark { position: relative; width: 92px; height: 92px; opacity: 0; }
+.gp-intro-mark .gp-mark { width: 100%; height: 100%; filter: drop-shadow(0 0 26px color-mix(in srgb, var(--gp-accent) 65%, transparent)); }
+.gp-intro-mark .gp-mark-eyes { animation: none; }
+.gp-intro-line { position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; overflow: hidden; }
+.gp-intro-line::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 46%; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--gp-accent-2) 30%, var(--gp-ember) 70%, var(--gp-hot, #fff3ee) 92%, transparent);
+  box-shadow: 0 0 14px 2px color-mix(in srgb, var(--gp-accent) 75%, transparent), 0 0 40px 6px color-mix(in srgb, var(--gp-accent) 35%, transparent); border-radius: 2px; }
+
+.gp-intro.is-playing .gp-intro-mark { animation: gp-intro-mark 1000ms cubic-bezier(.22, 1, .36, 1) both; }
+.gp-intro.is-playing .gp-intro-line::before { animation: gp-intro-sweep 520ms cubic-bezier(.65, 0, .35, 1) 230ms both; }
+.gp-intro.is-playing { animation: gp-intro-out 320ms cubic-bezier(.4, 0, .2, 1) 680ms both; }
+
+@keyframes gp-intro-mark {
+  0% { opacity: 0; transform: scale(.82); filter: blur(6px); }
+  32% { opacity: 1; transform: scale(1); filter: blur(0); }
+  70% { opacity: 1; transform: scale(1.02); }
+  100% { opacity: 0; transform: scale(1.18); filter: blur(3px); }
+}
+@keyframes gp-intro-sweep { from { transform: translateX(-100%); } to { transform: translateX(240%); } }
+@keyframes gp-intro-out { from { opacity: 1; } to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) { .gp-intro { display: none; } }

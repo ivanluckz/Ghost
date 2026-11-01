@@ -1,0 +1,128 @@
+/* The lock screen (ui/lock.html, electron/lock.js): Ghost-Prime's liquid glass on the void,
+   the ghost floating above a glass card. Unlocking: the ghost waves and zooms, the greeting
+   shows, and the whole screen fades so the browser appears underneath. */
+
+html, body { height: 100%; margin: 0; }
+.lk-body { overflow: hidden; color: var(--gp-text-1); background: var(--gp-void, #050505); font-family: var(--gp-ui); user-select: none;
+  transition: background-color 700ms ease; }
+.lk-body.theme-day { background: #f3eef0; }
+
+/* A slow aurora in the accent colour. */
+.lk-bg { position: fixed; inset: 0; overflow: hidden; pointer-events: none; transition: opacity 700ms ease; }
+.lk-bg i { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(80px); opacity: .55; }
+.lk-bg .a { left: -18vmax; top: -22vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--gp-accent) 70%, transparent), transparent); animation: lk-drift 18s ease-in-out infinite alternate; }
+.lk-bg .b { right: -20vmax; bottom: -26vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--gp-accent-2, var(--gp-accent)) 55%, transparent), transparent); animation: lk-drift 22s ease-in-out infinite alternate-reverse; }
+.lk-bg .c { left: 30vw; top: 40vh; width: 40vmax; height: 40vmax; opacity: .25; background: radial-gradient(closest-side, color-mix(in srgb, var(--gp-ember, var(--gp-accent)) 60%, transparent), transparent); animation: lk-drift 26s ease-in-out infinite alternate; }
+.theme-day .lk-bg i { opacity: .3; }
+@keyframes lk-drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(6vmax, 4vmax) scale(1.12); } }
+
+/* Title bar: drag the window, and its buttons (the window has no frame). */
+.lk-bar { position: fixed; top: 0; left: 0; right: 0; height: 40px; display: flex; align-items: center; justify-content: space-between; padding-left: 16px;
+  -webkit-app-region: drag; z-index: 3; transition: opacity 400ms ease; }
+.lk-brand { font: 500 12px/1 var(--gp-ui); letter-spacing: .04em; color: var(--gp-text-3); }
+.lk-wc { display: flex; height: 100%; -webkit-app-region: no-drag; }
+.lk-wc button { width: 46px; height: 100%; border: 0; background: transparent; color: var(--gp-text-2); cursor: pointer; display: grid; place-items: center; }
+.lk-wc button:hover { background: var(--gp-hover); color: var(--gp-text-1); }
+.lk-wc button.x:hover { background: #c42b1c; color: #fff; }
+.lk-wc svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.1; }
+
+.lk-main { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 40px 16px; box-sizing: border-box; }
+
+/* The ghost, floating. */
+.lk-ghost { position: relative; width: 112px; height: 112px; transition: transform 900ms cubic-bezier(.22, 1, .36, 1), opacity 600ms ease; }
+.lk-ghost .gp-mark { position: relative; width: 100%; height: 100%; filter: drop-shadow(0 0 28px color-mix(in srgb, var(--gp-accent) 60%, transparent)); }
+.lk-ghost .gp-mark.is-idle { animation: lk-float 4.6s var(--gp-ease-io, ease-in-out) infinite alternate; }
+.lk-halo { position: absolute; inset: -30%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--gp-accent) 30%, transparent), transparent 70%); animation: lk-pulse 3.2s ease-in-out infinite; }
+@keyframes lk-float { from { transform: translateY(-6px) rotate(-2deg); } to { transform: translateY(8px) rotate(2deg); } }
+@keyframes lk-pulse { 0%, 100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.05); } }
+.lk-hand { position: absolute; right: -10px; top: 46%; width: 22px; height: 12px; border-radius: 12px 12px 12px 4px; background: var(--gp-accent); opacity: 0; transform-origin: 0 50%; }
+.lk-body.is-verifying .lk-ghost .gp-mark { animation: gp-shiver 1.2s var(--gp-ease-io, ease-in-out) infinite; }
+.lk-body.is-denied .lk-ghost { animation: lk-shake 420ms ease both; }
+@keyframes lk-shake { 20% { transform: translateX(-9px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+
+/* The glass card. */
+.lk-card { width: min(400px, 100%); box-sizing: border-box; padding: 26px 26px 18px; border-radius: 22px; text-align: center;
+  background: var(--gp-sheen, linear-gradient(180deg, rgba(255,255,255,.06), transparent)), var(--gp-glass-2, rgba(20,20,22,.55));
+  box-shadow: inset 0 1px 0 var(--gp-spec, rgba(255,255,255,.12)), inset 0 0 0 1px var(--gp-line-2, rgba(255,255,255,.1)), var(--gp-shadow-2, 0 24px 60px rgba(0,0,0,.45));
+  -webkit-backdrop-filter: blur(var(--gp-blur-2, 24px)) saturate(var(--gp-sat, 1.4)); backdrop-filter: blur(var(--gp-blur-2, 24px)) saturate(var(--gp-sat, 1.4));
+  transition: opacity 450ms ease, transform 600ms cubic-bezier(.22, 1, .36, 1), filter 450ms ease; }
+.lk-card h1 { margin: 0; font: italic 600 28px/1.15 var(--gp-display); letter-spacing: -.01em; }
+.lk-sub { margin: 8px 0 20px; font-size: 13px; color: var(--gp-text-3); }
+.lk-big { width: 100%; height: 50px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; font-size: 15px; border-radius: 14px; }
+.lk-big svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.lk-big:disabled { opacity: .7; }
+.lk-link { margin-top: 12px; border: 0; background: none; padding: 4px 6px; color: var(--gp-text-2); font: 500 12.5px var(--gp-ui); cursor: pointer; border-radius: 6px; }
+.lk-link:hover { color: var(--gp-accent-ink, var(--gp-accent)); }
+.lk-link:focus-visible, .lk-big:focus-visible { outline: 2px solid var(--gp-accent); outline-offset: 2px; }
+.lk-pw { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.lk-field { display: flex; height: 44px; border-radius: 12px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+.lk-field:focus-within { box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
+.lk-field input { flex: 1; min-width: 0; padding: 0 14px; border: 0; outline: 0; background: transparent; color: var(--gp-text-1); font: 400 14px var(--gp-ui); }
+.lk-pw .gp-btn { height: 44px; padding: 0 18px; border-radius: 12px; }
+.lk-links { grid-column: 1 / -1; display: flex; justify-content: center; gap: 12px; }
+.lk-links .lk-link { margin-top: 2px; }
+.lk-reset p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--gp-text-2); text-align: left; }
+.lk-reset .lk-file code { font-size: 11px; word-break: break-all; user-select: text; }
+.lk-status { min-height: 18px; margin: 14px 0 0; font-size: 12.5px; color: var(--gp-text-2); }
+.lk-status.err { color: var(--gp-accent-ink, var(--gp-accent)); }
+.lk-foot { position: fixed; left: 0; right: 0; bottom: 14px; margin: 0; text-align: center; font-size: 11.5px; color: var(--gp-text-3); transition: opacity 400ms ease; padding: 0 16px; }
+[hidden] { display: none !important; }
+
+/* The greeting. */
+/* The greeting: a small spaced eyebrow ("WELCOME") over a big Bodoni display line
+   ("Strongest of Today") in a warm white-to-accent gradient, letters rising out of a blur one by
+   one, then a light sweeping across, an energy line drawing out underneath. */
+.lk-greet { position: absolute; left: 0; right: 0; top: calc(50% + 64px); margin: 0; padding: 0 16px; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; opacity: 0; transform: translateY(14px); }
+.lk-eyebrow { font: 600 clamp(11px, 1.1vw, 13px)/1 var(--gp-ui); letter-spacing: .48em; text-transform: uppercase; padding-left: .48em; /* balance the tracking */
+  color: color-mix(in srgb, var(--gp-text-1) 72%, var(--gp-accent)); opacity: 0; animation: lk-eyebrow 700ms cubic-bezier(.22, 1, .36, 1) 260ms both; }
+.lk-eyebrow::before, .lk-eyebrow::after { content: ""; display: inline-block; width: 26px; height: 1px; vertical-align: middle; margin: 0 14px 0 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gp-accent) 80%, transparent)); }
+.lk-eyebrow::after { margin: 0 0 0 calc(14px - .48em); transform: scaleX(-1); }
+@keyframes lk-eyebrow { from { opacity: 0; letter-spacing: .9em; filter: blur(4px); } to { opacity: 1; letter-spacing: .48em; filter: blur(0); } }
+
+.lk-headline { position: relative; display: inline-block; max-width: min(900px, 92vw);
+  font: italic 600 clamp(34px, 5.6vw, 68px)/1.08 var(--gp-display); letter-spacing: -.015em; font-feature-settings: "liga", "dlig";
+  filter: drop-shadow(0 0 26px color-mix(in srgb, var(--gp-accent) 45%, transparent)) drop-shadow(0 2px 1px rgba(0,0,0,.35)); }
+.lk-headline .w { display: inline-block; white-space: nowrap; }
+/* Padding so the clipped gradient keeps the italic overhangs and descenders (g, f, y); margins give the space back. */
+.lk-headline .ch { display: inline-block; padding: .04em .09em .2em; margin: -.04em -.09em -.2em; opacity: 0; transform: translateY(.38em) scale(.96); filter: blur(8px);
+  background: linear-gradient(180deg, #fff 8%, color-mix(in srgb, #fff 55%, var(--gp-ember, var(--gp-accent))) 52%, var(--gp-accent) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: lk-ch 760ms cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes lk-ch { 60% { filter: blur(0); } to { opacity: 1; transform: none; filter: blur(0); } }
+/* The light that sweeps across once the letters are in. */
+.lk-headline::after { content: ""; position: absolute; inset: -6% -4%; pointer-events: none; mix-blend-mode: overlay;
+  background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.9) 50%, transparent 62%) no-repeat; background-size: 250% 100%; background-position: 130% 0;
+  animation: lk-sweep 1100ms cubic-bezier(.65, 0, .35, 1) var(--sweep-at, 1200ms) both; }
+@keyframes lk-sweep { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+.lk-line { width: min(260px, 50vw); height: 2px; border-radius: 2px; transform: scaleX(0); opacity: .9;
+  background: linear-gradient(90deg, transparent, var(--gp-accent-2, var(--gp-accent)) 25%, var(--gp-ember, var(--gp-accent)) 50%, var(--gp-accent-2, var(--gp-accent)) 75%, transparent);
+  box-shadow: 0 0 14px 1px color-mix(in srgb, var(--gp-accent) 70%, transparent); animation: lk-line 900ms cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes lk-line { to { transform: scaleX(1); } }
+.theme-day .lk-headline .ch { background: linear-gradient(180deg, #2a1015 10%, color-mix(in srgb, #2a1015 40%, var(--gp-accent)) 55%, var(--gp-accent) 100%); -webkit-background-clip: text; background-clip: text; }
+.theme-day .lk-headline { filter: drop-shadow(0 0 18px color-mix(in srgb, var(--gp-accent) 25%, transparent)); }
+.theme-day .lk-headline::after { mix-blend-mode: soft-light; }
+
+/* Unlocked: card out, ghost waves and zooms, greeting in, then everything fades to show the browser. */
+.lk-body.is-open .lk-card { opacity: 0; transform: translateY(18px) scale(.97); filter: blur(4px); pointer-events: none; }
+.lk-body.is-open .lk-bar, .lk-body.is-open .lk-foot { opacity: 0; }
+.lk-body.is-open .lk-ghost { transform: translateY(40px) scale(1.35); }
+.lk-body.is-open .lk-hand { animation: lk-wave 1100ms ease-in-out 200ms both; }
+.lk-body.is-open .lk-ghost .gp-mark { animation: lk-hop 1100ms ease-in-out 150ms both; }
+.lk-body.is-open .lk-greet { opacity: 1; transform: none; transition: opacity 500ms ease 250ms, transform 600ms cubic-bezier(.22, 1, .36, 1) 250ms; }
+@keyframes lk-wave { 0% { opacity: 0; transform: rotate(0); } 15% { opacity: 1; } 30% { transform: rotate(-35deg); } 50% { transform: rotate(20deg); } 70% { transform: rotate(-30deg); } 90% { opacity: 1; transform: rotate(10deg); } 100% { opacity: 0; transform: rotate(0); } }
+@keyframes lk-hop { 0% { transform: none; } 25% { transform: translateY(-10px) rotate(-6deg); } 50% { transform: translateY(0) rotate(5deg); } 75% { transform: translateY(-6px) rotate(-3deg); } 100% { transform: none; } }
+.lk-body.is-gone { background-color: transparent !important; }
+.lk-body.is-gone .lk-bg { opacity: 0; }
+.lk-body.is-gone .lk-main { opacity: 0; transform: scale(1.04); transition: opacity 650ms ease, transform 650ms ease; }
+
+/* Reduced motion: no drifting, floating or waving; fades only. */
+.gp-rm .lk-bg i, .gp-rm .lk-ghost .gp-mark, .gp-rm .lk-halo, .gp-rm .lk-hand { animation: none !important; }
+.gp-rm .lk-ghost { transition: opacity 120ms; }
+.gp-rm.is-open .lk-ghost { transform: none; }
+.gp-rm .lk-headline .ch, .gp-rm .lk-eyebrow, .gp-rm .lk-line { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+.gp-rm .lk-headline::after { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .lk-bg i, .lk-ghost .gp-mark, .lk-halo, .lk-hand { animation: none !important; }
+}

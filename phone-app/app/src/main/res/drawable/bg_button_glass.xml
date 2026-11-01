@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glass button (.gp-btn-glass). -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ripple">
+<item>
+<selector>
+<item android:state_enabled="false">
+<shape android:shape="rectangle">
+<corners android:radius="15dp" />
+<solid android:color="@color/gp_glass_1" />
+<stroke android:width="1dp" android:color="@color/gp_line_1" />
+</shape>
+</item>
+<item>
+<layer-list>
+<item>
+<shape android:shape="rectangle">
+<corners android:radius="15dp" />
+<gradient android:angle="315" android:startColor="@color/gp_rim_start" android:centerColor="@color/gp_rim_mid" android:endColor="@color/gp_rim_end" />
+</shape>
+</item>
+<item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+<shape android:shape="rectangle">
+<corners android:radius="14dp" />
+<solid android:color="@color/gp_glass_3" />
+</shape>
+</item>
+<item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+<shape android:shape="rectangle">
+<corners android:radius="14dp" />
+<gradient android:angle="270" android:centerY="0.36" android:startColor="@color/gp_sheen_top" android:centerColor="@color/gp_sheen_mid" android:endColor="@color/gp_sheen_end" />
+</shape>
+</item>
+</layer-list>
+</item>
+</selector>
+</item>
+</ripple>

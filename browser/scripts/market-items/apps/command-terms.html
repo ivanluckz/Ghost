@@ -1,0 +1,100 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MYP Command Terms</title>
+<style>/*BASE*/
+  .term { padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.035); box-shadow: inset 0 0 0 1px var(--line); }
+  .term b { font-size: 15px; } .term p { margin: 4px 0 0; color: var(--muted); } .term .tip { margin-top: 6px; font-size: 12px; color: #ffc6d0; }
+  .q { font-size: 18px; line-height: 1.45; padding: 18px; border-radius: 14px; background: rgba(255,255,255,.045); box-shadow: inset 0 0 0 1px var(--line); min-height: 90px; }
+  .opts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; } .opts button { padding: 12px; font-size: 14px; }
+  .opts button.right-a { background: rgba(76,195,138,.3); } .opts button.wrong-a { background: rgba(255,107,107,.3); }
+</style></head><body><div class="wrap">
+<header class="top"><h1>MYP Command Terms<span>.</span></h1><p>What each command term asks you to do, how "deep" it goes, and a quiz to make them stick. Definitions follow the IB's MYP command-term glossary (paraphrased); the tips are study advice.</p></header>
+<div class="tabs" id="tabs"><button data-v="ref" class="on">Reference</button><button data-v="quiz">Quiz</button></div>
+<div id="ref"><div class="card"><div class="row"><input class="grow" id="search" placeholder="Search terms or definitions"><select id="lvl"><option value="">All levels</option><option value="1">Recall (lower)</option><option value="2">Apply / show (middle)</option><option value="3">Analyse / judge (higher)</option></select></div></div><div class="grid g2" id="terms"></div></div>
+<div id="quiz" style="display:none"><div class="card"><div class="row"><span class="chip acc" id="qMode"></span><span class="right muted small" id="score"></span></div><div class="q" id="question" style="margin-top:10px"></div><div class="opts" id="opts"></div>
+  <div class="row" style="margin-top:12px"><span class="muted small grow" id="feedback"></span><button class="main" id="next">Next</button></div></div></div>
+</div>
+<script>/*HELPERS*/
+  // [term, definition, level 1-3, tip]
+  const TERMS = [
+    ["Analyse", "Break down in order to bring out the essential elements or structure; identify parts and relationships, and interpret information to reach conclusions.", 3, "Go beyond describing: say how the parts work together and what that shows."],
+    ["Annotate", "Add brief notes to a diagram or graph.", 1, "Notes should explain features, not just name them."],
+    ["Apply", "Use knowledge and understanding in response to a given situation or real circumstances; use an idea, equation, principle, theory or law in relation to a given problem.", 2, "Name the idea you're using and show it working on this case."],
+    ["Calculate", "Obtain a numerical answer showing the relevant stages in the working.", 2, "Working + units + sensible rounding."],
+    ["Classify", "Arrange or order by class or category.", 2, "State the criterion you are classifying by."],
+    ["Comment", "Give a judgment based on a given statement or result of a calculation.", 2, "One clear judgment with a reason."],
+    ["Compare", "Give an account of the similarities between two (or more) items or situations, referring to both (all) of them throughout.", 2, "Write about both items in every point, not one paragraph each."],
+    ["Compare and contrast", "Give an account of similarities and differences between two (or more) items or situations, referring to both (all) of them throughout.", 3, "Use linking words: whereas, similarly, in contrast, both."],
+    ["Construct", "Display information in a diagrammatic or logical form.", 2, "Graphs need a title, labelled axes with units and a sensible scale."],
+    ["Contrast", "Give an account of the differences between two (or more) items or situations, referring to both (all) of them throughout.", 2, "Differences only, always referring to both."],
+    ["Create", "Evolve from one's own thought or imagination, as a work or an invention.", 3, "Show original choices and the reasons for them."],
+    ["Deduce", "Reach a conclusion from the information given.", 3, "Show the logical step from the evidence to your conclusion."],
+    ["Define", "Give the precise meaning of a word, phrase, concept or physical quantity.", 1, "Precise and short; learn subject definitions word for word."],
+    ["Demonstrate", "Make clear by reasoning or evidence, illustrating with examples or practical application.", 2, "Back each claim with an example."],
+    ["Describe", "Give a detailed account or picture of a situation, event, pattern or process.", 1, "What, not why. For graphs: trend, numbers, anomalies."],
+    ["Design", "Produce a plan, simulation or model.", 3, "Detailed enough that someone else could follow it."],
+    ["Determine", "Obtain the only possible answer.", 2, "One definite answer, with working."],
+    ["Discuss", "Offer a considered and balanced review that includes a range of arguments, factors or hypotheses. Opinions or conclusions should be presented clearly and supported by appropriate evidence.", 3, "Several sides, evidence for each, then a supported conclusion."],
+    ["Document", "Credit sources of information used by referencing (or citing) following one recognized referencing system.", 1, "In-text citations and a reference list in one style (e.g. APA or MLA)."],
+    ["Estimate", "Obtain an approximate value.", 2, "Show how you got it; round sensibly."],
+    ["Evaluate", "Make an appraisal by weighing up the strengths and limitations.", 3, "Strengths AND limitations, then a judgment (and improvements in a lab)."],
+    ["Examine", "Consider an argument or concept in a way that uncovers the assumptions and interrelationships of the issue.", 3, "Ask: what is assumed here, and how do the factors connect?"],
+    ["Explain", "Give a detailed account including reasons or causes.", 2, "Use 'because', 'therefore', 'this leads to'."],
+    ["Explore", "Undertake a systematic process of discovery.", 3, "Try several approaches and record what each shows."],
+    ["Formulate", "Express precisely and systematically the relevant concept(s) or argument(s).", 3, "In science: a testable hypothesis with a scientific reason."],
+    ["Identify", "Provide an answer from a number of possibilities; recognize and state briefly a distinguishing fact or feature.", 1, "Short and specific."],
+    ["Interpret", "Use knowledge and understanding to recognize trends and draw conclusions from given information.", 3, "Trend + what it means + link to theory."],
+    ["Investigate", "Observe, study, or make a detailed and systematic examination, in order to establish facts and reach new conclusions.", 3, "Plan, collect, analyse, conclude."],
+    ["Justify", "Give valid reasons or evidence to support an answer or conclusion.", 3, "Every claim gets a 'because' with evidence."],
+    ["Label", "Add title, labels or brief explanation(s) to a diagram or graph.", 1, "Neat label lines that touch the right part."],
+    ["List", "Give a sequence of brief answers with no explanation.", 1, "Bullet points; no explanation needed."],
+    ["Measure", "Obtain a value for a quantity.", 1, "Include units and the instrument's uncertainty."],
+    ["Organize", "Put ideas and information into a proper or systematic order.", 2, "Clear structure: introduction, logical paragraphs, conclusion."],
+    ["Outline", "Give a brief account or summary.", 1, "Main points only, a sentence each."],
+    ["Plot", "Mark the position of points on a diagram.", 1, "Accurate points; small crosses."],
+    ["Predict", "Give an expected result of an upcoming action or event.", 2, "Say what you expect and the reason."],
+    ["Prioritize", "Give relative importance to, or order in importance.", 3, "Rank, and justify the order."],
+    ["Prove", "Use a sequence of logical steps to obtain the required result in a formal way.", 3, "Every step follows from the last; no gaps."],
+    ["Select", "Choose from a list or group.", 1, "Pick, and only explain if asked."],
+    ["Show", "Give the steps in a calculation or derivation.", 2, "The working matters more than the answer."],
+    ["Sketch", "Represent by means of a diagram or graph (labelled as appropriate), giving a general idea of the required shape or relationship.", 2, "Shape and key features, labelled; no graph paper precision needed."],
+    ["Solve", "Obtain the answer(s) using algebraic and/or numerical and/or graphical methods.", 2, "Method, then answer, then check it."],
+    ["State", "Give a specific name, value or other brief answer without explanation or calculation.", 1, "One fact or value."],
+    ["Suggest", "Propose a solution, hypothesis or other possible answer.", 2, "A plausible idea with a short reason; there can be several right answers."],
+    ["Summarize", "Abstract a general theme or major point(s).", 2, "The main idea in your own words, much shorter."],
+    ["Synthesize", "Combine different ideas in order to create new understanding.", 3, "Connect sources or ideas into a new point of your own."],
+    ["Use", "Apply knowledge or rules to put theory into practice.", 2, "Show the rule being applied."],
+    ["Verify", "Provide evidence that validates the result.", 3, "Check it a second way (substitute back, compare with a known value)."],
+  ];
+  const LV = { 1: ["Recall", ""], 2: ["Apply / show", "warn"], 3: ["Analyse / judge", "acc"] };
+  function renderRef() {
+    const s = $("#search").value.trim().toLowerCase(), lv = $("#lvl").value;
+    const list = TERMS.filter(([t, d, l]) => (!lv || String(l) === lv) && (!s || (t + " " + d).toLowerCase().includes(s)));
+    $("#terms").innerHTML = list.map(([t, d, l, tip]) => `<div class="term"><div class="row"><b>${t}</b><span class="chip ${LV[l][1]} right">${LV[l][0]}</span></div><p>${esc(d)}</p><div class="tip">Tip: ${esc(tip)}</div></div>`).join("") || `<div class="card empty">No terms match.</div>`;
+  }
+  $("#search").oninput = renderRef; $("#lvl").onchange = renderRef;
+  let best = store.get("best", 0), streak = 0, cur = null, answered = false;
+  const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function next() {
+    answered = false; $("#feedback").textContent = "";
+    const pool = shuffle(TERMS); const ans = pool[0]; const mode = Math.random() < 0.5 ? "def" : "term";
+    cur = { ans, mode, opts: shuffle([ans, ...pool.slice(1).filter((x) => x[2] === ans[2] || Math.random() < .3).slice(0, 3)]) };
+    $("#qMode").textContent = mode === "def" ? "Which command term is this?" : "What does this term ask you to do?";
+    $("#question").textContent = mode === "def" ? ans[1] : ans[0];
+    $("#opts").innerHTML = cur.opts.map((o, i) => `<button data-i="${i}">${esc(mode === "def" ? o[0] : o[1])}</button>`).join("");
+    $("#opts").style.gridTemplateColumns = mode === "def" ? "repeat(2, 1fr)" : "1fr";
+    $$("#opts button").forEach((b) => b.onclick = () => pick(+b.dataset.i, b));
+    score();
+  }
+  function score() { $("#score").textContent = "Streak " + streak + " · best " + best; }
+  function pick(i, b) {
+    if (answered) return; answered = true;
+    const ok = cur.opts[i] === cur.ans;
+    $$("#opts button").forEach((x, j) => { if (cur.opts[j] === cur.ans) x.classList.add("right-a"); });
+    if (!ok) b.classList.add("wrong-a");
+    streak = ok ? streak + 1 : 0; if (streak > best) { best = streak; store.set("best", best); }
+    $("#feedback").textContent = (ok ? "Correct. " : "Not quite: it's " + cur.ans[0] + ". ") + "Tip: " + cur.ans[3];
+    score();
+  }
+  $("#next").onclick = next;
+  $$("#tabs button").forEach((b) => b.onclick = () => { $$("#tabs button").forEach((x) => x.classList.toggle("on", x === b)); $("#ref").style.display = b.dataset.v === "ref" ? "" : "none"; $("#quiz").style.display = b.dataset.v === "quiz" ? "" : "none"; if (b.dataset.v === "quiz" && !cur) next(); });
+  renderRef();
+</script></body></html>

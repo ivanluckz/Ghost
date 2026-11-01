@@ -1,0 +1,88 @@
+/* Overlay views drawn above the page: the command palette (palette.html) and the
+   tab preview card (preview.html). Pages behind them are other native layers and
+   can't be blurred, so the glass here is the kit's solid recipe. */
+
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; font-family: var(--gp-ui); }
+kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px; box-sizing: border-box;
+  font: 500 10.5px/1 var(--gp-mono); color: var(--gp-text-3); background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+
+/* ---------- Command palette ---------- */
+.pal-dim { position: fixed; inset: 0; background: color-mix(in srgb, var(--gp-void) 52%, transparent); animation: pal-fade var(--gp-d-2) var(--gp-ease-out) both; }
+.gp.theme-day .pal-dim { background: color-mix(in srgb, var(--gp-text-1) 22%, transparent); }
+.pal { position: fixed; left: 50%; top: max(56px, 13vh); width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - max(56px, 13vh) - 24px);
+  transform: translateX(-50%); display: flex; flex-direction: column; overflow: hidden; border-radius: 18px;
+  background: var(--gp-sheen), color-mix(in srgb, var(--gp-glass-solid) 96%, transparent);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-inner-glow), var(--gp-shadow-3), 0 0 0 1px color-mix(in srgb, var(--gp-accent) 16%, transparent), 0 0 60px -18px color-mix(in srgb, var(--gp-accent) 45%, transparent); }
+/* Motion board (menus): open 180 ms, scale .97 → 1 with a 4 px drop; close: a 120 ms fade. */
+.pal.in { animation: pal-in var(--gp-d-2) var(--gp-ease-out) both; transform-origin: top center; }
+@keyframes pal-in { from { opacity: 0; transform: translateX(-50%) translateY(-4px) scale(.97); } }
+.pal.out, .pal-dim.out { pointer-events: none; animation: pal-out var(--gp-d-1) var(--gp-ease-in) both; }
+@keyframes pal-out { to { opacity: 0; } }
+@keyframes pal-fade { from { opacity: 0; } }
+
+.pal-search { flex: none; display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 16px 0 18px; border-bottom: 1px solid var(--gp-line-1); }
+.pal-search > .gp-i { width: 19px; height: 19px; color: var(--gp-accent-ink); flex: none; }
+.pal-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--gp-text-1); font: 400 16px/1 var(--gp-ui); user-select: text; caret-color: var(--gp-accent); }
+.pal-search input::placeholder { color: var(--gp-text-3); }
+
+.pal-list { flex: 1 1 auto; min-height: 0; overflow: hidden auto; padding: 6px; display: flex; flex-direction: column; gap: 1px; scrollbar-width: thin; scrollbar-color: var(--gp-line-2) transparent; }
+.pal-row { flex: none; height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 8px; border-radius: 11px; color: var(--gp-text-1); cursor: default; transition: background var(--gp-d-1), box-shadow var(--gp-d-1); }
+.pal-row.sel { background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 26%, transparent), color-mix(in srgb, var(--gp-accent-2) 18%, transparent));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 34%, transparent); }
+.gp.theme-day .pal-row.sel { background: color-mix(in srgb, var(--gp-accent) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 24%, transparent); }
+.pal-ic { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-1); color: var(--gp-text-2); }
+.pal-ic .gp-i { width: 16px; height: 16px; }
+.pal-ic img { width: 16px; height: 16px; border-radius: 3px; }
+.pal-ic .gp-mark { width: 18px; height: 18px; }
+.k-bookmark .pal-ic, .k-ask .pal-ic { color: var(--gp-accent-ink); }
+.k-ask .pal-ic { background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+.pal-row.sel .pal-ic { color: var(--gp-text-1); background: var(--gp-press); }
+.pal-txt { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 9px; white-space: nowrap; overflow: hidden; }
+.pal-title { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
+.pal-sub { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--gp-text-3); }
+.pal-title b, .pal-sub b { font-weight: 650; color: var(--gp-text-1); }
+.pal-row.sel .pal-sub { color: var(--gp-text-2); }
+.pal-right { flex: none; display: flex; align-items: center; gap: 8px; }
+.pal-kind { min-width: 64px; text-align: right; font: 500 10.5px/1 var(--gp-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--gp-text-3); }
+.pal-row.sel .pal-kind { color: var(--gp-accent-ink); }
+.gp.theme-day .pal-row.sel .pal-kind { color: var(--gp-accent-ink); }
+.pal-empty { padding: 22px; text-align: center; color: var(--gp-text-3); font-size: 13px; }
+/* Section headers in the empty palette (Recent, Open tabs, then each command group). */
+.pal-head { flex: none; padding: 12px 12px 5px; font: 600 10.5px/1 var(--gp-ui); letter-spacing: .07em; text-transform: uppercase; color: var(--gp-text-3); }
+.pal-head:first-child { padding-top: 6px; }
+/* A command's group, beside it in search results. */
+.pal-tag { flex: none; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 7px; border-radius: 999px;
+  font: 500 10.5px/1 var(--gp-ui); color: var(--gp-text-3); background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-1); }
+.pal-row.sel .pal-tag { color: var(--gp-text-2); }
+.pal-keys { display: inline-flex; gap: 3px; }
+
+.pal-foot { flex: none; display: flex; align-items: center; gap: 14px; height: 34px; padding: 0 16px; border-top: 1px solid var(--gp-line-1); font-size: 11.5px; color: var(--gp-text-3); }
+.pal-foot span { display: inline-flex; align-items: center; gap: 4px; }
+.pal-flex { flex: 1; }
+.pal-brand { font: 500 10.5px/1 var(--gp-mono); letter-spacing: .04em; }
+
+/* ---------- Tab preview card ---------- */
+.pv { position: absolute; left: 4px; right: 4px; top: 4px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; box-sizing: border-box;
+  background: var(--gp-sheen), var(--gp-glass-solid);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), 0 10px 26px -10px rgba(0,0,0,.65); }
+.gp.theme-day .pv { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), 0 10px 26px -12px rgba(70,10,24,.35); }
+.pv.in { animation: pv-in var(--gp-d-2) var(--gp-ease-out) both; }
+@keyframes pv-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
+.pv.side-right.in { animation-name: pv-in-side; }
+@keyframes pv-in-side { from { opacity: 0; transform: translateX(-4px) scale(.97); } }
+.pv-head { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 0 2px; }
+.pv-fav { flex: none; width: 16px; height: 16px; display: grid; place-items: center; }
+.pv-fav img { width: 16px; height: 16px; border-radius: 3px; }
+.pv-fav .gp-mark { width: 16px; height: 16px; }
+.pv-letter { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 4px; font: 600 10px/1 var(--gp-ui); background: var(--gp-hover); color: var(--gp-text-2); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+.pv-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pv-title { font: 500 12.5px/1.25 var(--gp-ui); color: var(--gp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-host { font: 400 11px/1 var(--gp-mono); color: var(--gp-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-shot { position: relative; aspect-ratio: 16 / 10; border-radius: 9px; overflow: hidden; background: var(--gp-bg-2); box-shadow: inset 0 0 0 1px var(--gp-line-1); }
+.pv-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; animation: pal-fade var(--gp-d-2) var(--gp-ease-out) both; }
+/* No capture yet: a big favicon or letter on a soft accent glow. */
+.pv-ph { position: absolute; inset: 0; display: grid; place-items: center;
+  background: radial-gradient(60% 70% at 50% 45%, color-mix(in srgb, var(--gp-accent) 18%, transparent), transparent 70%), var(--gp-bg-2); }
+.pv-ph img, .pv-ph .gp-mark { width: 40px; height: 40px; border-radius: 8px; }
+.pv-ph .pv-letter { width: 44px; height: 44px; border-radius: 12px; font-size: 22px; }
+.gp .pal-search input:focus, .gp .pal-search input:focus-visible { outline: none; box-shadow: none; }

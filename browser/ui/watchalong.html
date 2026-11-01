@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Watch along</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+  <link rel="stylesheet" href="ghost-prime.css">
+  <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="watchalong.css">
+</head>
+<body class="gp wa-body">
+  <!-- Watch-along's side card (electron/watchalong.js): notes building up beside the video. -->
+  <div id="card" class="wa-card gp-glass l3" hidden>
+    <header class="wa-head">
+      <span class="wa-dot" aria-hidden="true"></span>
+      <div class="wa-titles"><b id="title">Watch along</b><small id="src"></small></div>
+      <button id="fold" class="wa-ibtn" type="button" title="Fold / unfold" aria-label="Fold or unfold">▾</button>
+      <button id="close" class="wa-ibtn" type="button" title="Close (saves to the Library)" aria-label="Close">✕</button>
+    </header>
+    <div id="bar" class="wa-bar">
+      <button id="wait" class="gp-btn gp-btn-primary sm" type="button" title="Pause and explain the last minute (Alt+Q)">Wait, what?</button>
+      <button id="continue" class="gp-btn gp-btn-primary sm" type="button" hidden>Continue ▶</button>
+      <button id="finish" class="gp-btn gp-btn-glass sm" type="button" title="Summary and flashcards (Alt+W)">Finish</button>
+      <label class="wa-auto" title="Pause for a diagram when it gets dense (at most every few minutes)"><input id="auto" type="checkbox"> Auto-explain</label>
+    </div>
+    <div id="body" class="wa-body-scroll">
+      <p id="hint" class="wa-hint" hidden></p>
+      <p id="error" class="wa-error" role="alert" hidden></p>
+      <p id="answer" class="wa-answer" hidden></p>
+      <form id="askf" class="wa-askf" autocomplete="off"><input id="q" placeholder="Ask about this part…" maxlength="1000" aria-label="Ask about this part"></form>
+      <section id="sum-sec" hidden><h3>Summary</h3><p id="summary" class="wa-summary"></p></section>
+      <section><h3>Notes <small id="pos"></small></h3><ol id="notes" class="wa-notes"></ol><p id="empty" class="wa-muted">Notes show up here as the video plays.</p></section>
+      <section id="terms-sec" hidden><h3>Key terms</h3><div id="terms" class="wa-terms"></div></section>
+      <section id="cards-sec" hidden><h3>Flashcards</h3><div id="cards" class="wa-cards"></div></section>
+      <div id="done" class="wa-done" hidden>
+        <button id="lib" class="gp-btn gp-btn-glass sm" type="button">Open in Library</button>
+        <button id="md" class="gp-btn gp-btn-glass sm" type="button">Export Markdown</button>
+        <button id="anki" class="gp-btn gp-btn-glass sm" type="button">Export Anki CSV</button>
+        <p id="exported" class="wa-muted" hidden></p>
+      </div>
+    </div>
+  </div>
+  <script src="overlay-look.js"></script>
+  <script src="gp-voice.js"></script>
+  <script src="watchalong.js"></script>
+</body>
+</html>

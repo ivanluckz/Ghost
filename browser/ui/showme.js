@@ -1,0 +1,575 @@
+// "Show me" overlay (electron/showme.js; reusable by any host that loads ui/showme.html with a
+// window.showme bridge: electron/showme-preload.cjs). Everything is laid out in the host's
+// coordinates (the tab, or a whole screen): "showme:state" gives the area, the pointer and the
+// phase; "showme:render" an answer. The page reports the box it covers ("showme:bounds") so the
+// host can size its view to just that and leave the rest clickable.
+// Cards and 3D scenes the AI wrote run in sandboxed srcdoc frames (scripts only: no same-origin,
+// no popups, no navigation) under a CSP with no network; nothing from the AI enters this page's DOM
+// as HTML.
+(() => {
+  const sm = window.showme;
+  const $ = (id) => document.getElementById(id);
+  const root = $("root"), pill = $("pill"), ask = $("ask"), q = $("q"), group = $("group"), list = $("list"), follow = $("follow"), speechEl = $("speech");
+  const PAD = 22; // room for shadows and glow around what's shown
+  let st = { phase: "idle", area: { w: 900, h: 600 }, cursor: null, voice: false, muted: false, followUp: false };
+  let gpos = null; // the answer's top-left, in area coordinates
+  let three = null, threeWait = [], threeLoader = false;
+  let accent = "#ff1a3c";
+  let sentKey = "";
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null && k !== false)); return e; };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function applyLook(look) {
+    if (look) window.applyLook?.(look);
+    const a = getComputedStyle(document.body).getPropertyValue("--gp-accent").trim();
+    if (a && a !== accent) { accent = a; sm.send("showme:status", { accent }); }
+  }
+
+  // ---------- Phases ----------
+  sm.on("showme:state", (s) => {
+    const was = st.phase;
+    st = { ...st, ...s };
+    if (s.look) applyLook(s.look);
+    if (s.phase) phase(was);
+    layout();
+  });
+
+  // The hotkey shown in hints: Alt+S in a tab; the host can name another (st.followUpHint, e.g. the screen mode's global one).
+  const hotkey = () => String(st.followUpHint || "Alt+S");
+  const keysOf = (combo) => combo.split("+").flatMap((k, i) => (i ? ["+", kbd(k)] : [kbd(k)]));
+  function phase(was) {
+    const p = st.phase;
+    $("foot").replaceChildren(...keysOf(hotkey()), " follow-up · ", kbd("Esc"), " close");
+    pill.className = `sm-pill is-${p}`;
+    pill.hidden = !["listening", "transcribing", "thinking", "error"].includes(p);
+    ask.hidden = p !== "typing";
+    $("pill-text").textContent = { listening: "Listening…", transcribing: "Got it…", thinking: "Thinking…", error: st.error || "Something went wrong." }[p] ?? "";
+    const sub = p === "thinking" ? st.question : p === "listening" ? `Let go of ${hotkey()} when you're done` : "";
+    $("pill-sub").textContent = sub ? (p === "thinking" ? `“${sub}”` : sub) : "";
+    $("pill-sub").hidden = !sub;
+    if (p === "typing") {
+      if (was !== "typing") q.value = "";
+      q.placeholder = st.followUp ? "Ask a follow-up…" : "Ask about what's on screen…";
+      const hint = $("ask-hint");
+      hint.classList.toggle("is-warn", !!st.hint);
+      hint.textContent = st.hint || "";
+      if (!st.hint) hint.append(...(st.voice ? ["Hold ", ...keysOf(hotkey()), " to talk · ", kbd("Esc"), " to close"] : [kbd("Enter"), " to ask · ", kbd("Esc"), " to close"]));
+      $("mic").hidden = !st.voice;
+      setTimeout(() => q.focus(), 0);
+    }
+    if (p !== "listening") stopWave();
+    if (p === "thinking" && !st.muted) window.gpVoice?.warm(); // load the natural voice while the answer is written
+    if (p === "idle") clear();
+    st.hint = null;
+  }
+  const kbd = (t) => el("kbd", { textContent: t });
+
+  ask.onsubmit = (e) => { e.preventDefault(); const text = q.value.trim(); if (text) sm.send("showme:ask", text); };
+  $("mic").onclick = () => sm.send("showme:mic");
+  // (Main catches real Esc presses first; this is for input that bypasses it.)
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); sm.send("showme:cancel"); } });
+  $("close").onclick = () => sm.send("showme:close");
+  $("mute").onclick = () => {
+    st.muted = !st.muted;
+    $("mute").setAttribute("aria-pressed", String(st.muted));
+    $("mute").title = st.muted ? "Unmute the voice" : "Mute the voice";
+    sm.send("showme:mute", st.muted);
+    if (st.muted) { window.gpVoice ? window.gpVoice.cancel() : speechSynthesis.cancel(); speechEl.classList.add("is-silent"); group.classList.remove("is-speaking"); }
+  };
+
+  // ---------- Layout and the bounds the host sizes its view to ----------
+  let raf = 0;
+  const relayout = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; layout(); }); };
+  new ResizeObserver(relayout).observe(pill);
+  new ResizeObserver(relayout).observe(ask);
+  new ResizeObserver(relayout).observe(group);
+
+  function layout() {
+    const W = st.area.w, H = st.area.h;
+    root.style.width = `${W}px`;
+    root.style.height = `${H}px`;
+    const showGroup = !group.hidden;
+    const floaters = [pill, ask].filter((n) => !n.hidden);
+    // With an answer up, the pill and the question box live in its header; otherwise by the pointer.
+    for (const n of [pill, ask]) { const home = showGroup ? follow : root; if (n.parentNode !== home) home.append(n); }
+    follow.hidden = !(showGroup && floaters.length);
+    if (!showGroup) {
+      for (const n of floaters) {
+        const w = n.offsetWidth, h = n.offsetHeight;
+        let x, y;
+        if (st.cursor) {
+          x = st.cursor.x + 16; y = st.cursor.y + 20;
+          if (x + w > W - 10) x = st.cursor.x - w - 16;
+          if (y + h > H - 10) y = st.cursor.y - h - 18;
+        } else { x = (W - w) / 2; y = H - h - 56; }
+        n.style.left = `${clamp(x, 10, W - w - 10)}px`;
+        n.style.top = `${clamp(y, 10, H - h - 10)}px`;
+      }
+    } else {
+      group.style.maxHeight = `${H - 20}px`;
+      const gw = group.offsetWidth, gh = group.offsetHeight;
+      gpos ??= { x: W - gw - 16, y: 16 };
+      gpos.x = clamp(gpos.x, 10, Math.max(10, W - gw - 10));
+      gpos.y = clamp(gpos.y, 10, Math.max(10, H - gh - 10));
+      group.style.left = `${gpos.x}px`;
+      group.style.top = `${gpos.y}px`;
+    }
+    const nodes = showGroup ? [group] : floaters;
+    let box = null, gbox = null;
+    if (nodes.length) {
+      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+      for (const n of nodes) { x1 = Math.min(x1, n.offsetLeft); y1 = Math.min(y1, n.offsetTop); x2 = Math.max(x2, n.offsetLeft + n.offsetWidth); y2 = Math.max(y2, n.offsetTop + n.offsetHeight); }
+      x1 = Math.max(0, x1 - PAD); y1 = Math.max(0, y1 - PAD); x2 = Math.min(W, x2 + PAD); y2 = Math.min(H, y2 + PAD + 8);
+      box = { x: Math.floor(x1), y: Math.floor(y1), w: Math.ceil(x2 - x1), h: Math.ceil(y2 - y1) };
+      if (showGroup) gbox = { x: group.offsetLeft, y: group.offsetTop, w: group.offsetWidth, h: group.offsetHeight };
+    }
+    root.style.transform = box ? `translate(${-box.x}px, ${-box.y}px)` : "none";
+    const key = JSON.stringify([box, gbox]);
+    if (key !== sentKey) { sentKey = key; sm.send("showme:bounds", { box, group: gbox }); }
+  }
+
+  // Dragging the answer by its header.
+  let drag = null;
+  $("head").addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    drag = { x: e.screenX, y: e.screenY };
+    $("head").setPointerCapture(e.pointerId);
+  });
+  $("head").addEventListener("pointermove", (e) => {
+    if (!drag || !gpos) return;
+    gpos.x += e.screenX - drag.x; gpos.y += e.screenY - drag.y;
+    drag = { x: e.screenX, y: e.screenY };
+    layout();
+  });
+  for (const ev of ["pointerup", "pointercancel"]) $("head").addEventListener(ev, () => { drag = null; });
+
+  // ---------- Answers ----------
+  sm.on("showme:render", (r) => {
+    if (r.replace !== false) { list.replaceChildren(); gpos = null; }
+    if (r.look) applyLook(r.look);
+    if (r.area) st.area = r.area;
+    const added = (r.visuals ?? []).map((v) => list.appendChild(v.kind === "scene" ? sceneCard(v) : card(v)));
+    if (r.replace === false && added[0]) setTimeout(() => added[0].scrollIntoView({ behavior: "smooth", block: "nearest" }), 60); // a follow-up's new card
+    group.classList.toggle("has-scene", !!list.querySelector(".is-scene"));
+    const fresh = group.hidden;
+    group.hidden = false;
+    if (fresh) { group.classList.remove("is-out"); group.style.animation = "none"; void group.offsetWidth; group.style.animation = ""; }
+    if (!gpos) gpos = placeNear(r.anchor);
+    layout();
+    say(r.speech ?? "");
+    if (fresh || r.visuals?.length) cue();
+  });
+
+  // Beside what the answer is about: right of it, else left, else docked at the right.
+  function placeNear(a) {
+    const W = st.area.w, H = st.area.h, gw = group.offsetWidth || 400, gh = Math.min(group.offsetHeight || 320, H - 20);
+    if (!a) return { x: W - gw - 16, y: 16 };
+    let x = a.x + a.w + 30;
+    if (x + gw > W - 10) x = a.x - gw - 30;
+    if (x < 10) x = W - gw - 16;
+    return { x, y: clamp(a.y - 12, 10, H - gh - 10) };
+  }
+
+  // ---------- Ghost Render: GRS elements drawn as they stream in (ui/ghost-render.js) ----------
+  // Built from DOM nodes with text only: nothing from the model is parsed as HTML or run. 3D parts
+  // scenes use the same sandboxed scene frame as above, with Ghost Render's own builder as the code.
+  let grs = null, grsCard = null;
+  sm.on("showme:grs", (m) => {
+    if (!m || !window.GhostRender) return;
+    if (m.op === "begin") {
+      if (m.replace !== false) { list.replaceChildren(); gpos = null; }
+      grs?.flushSteps?.();
+      voiceCancel();
+      speechEl.replaceChildren();
+      speechEl.className = "sm-speech";
+      grsCard = el("article", { className: "sm-card is-grs" });
+      grsCard.dataset.status = "streaming";
+      list.appendChild(grsCard);
+      grs = window.GhostRender.create(grsCard, { speak: () => grsSpeak, make3d: grsScene, onLayout: relayout });
+      group.dataset.layout = m.layout || "card";
+      const fresh = group.hidden;
+      group.hidden = false;
+      if (fresh) { group.classList.remove("is-out"); group.style.animation = "none"; void group.offsetWidth; group.style.animation = ""; }
+      layout();
+      if (!gpos) gpos = m.layout === "full" ? { x: Math.max(10, (st.area.w - group.offsetWidth) / 2), y: 16 } : m.layout === "side" ? null : placeNear(m.anchor);
+      layout();
+      cue();
+      return;
+    }
+    if (!grs) return;
+    if (m.op === "el") {
+      const node = grs.add(m.el);
+      if (m.el.t === "3d" || m.el.t === "molecule") group.classList.add("has-scene");
+      if (node && m.replace === false) setTimeout(() => node.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
+      relayout();
+    } else if (m.op === "end") {
+      grs.end(m.stats);
+      grsCard.dataset.status = "done";
+      if (m.metrics) grsCard.dataset.metrics = JSON.stringify(m.metrics);
+      if (m.debug) grsCard.append(el("p", { className: "gr-debug is-on", textContent: m.debug }));
+      relayout();
+    }
+  });
+  const voiceCancel = () => { window.gpVoice ? window.gpVoice.cancel() : speechSynthesis.cancel(); };
+  // One sentence at a time: Ghost Render reveals each step as its sentence starts.
+  function grsSpeak(text, { onEnd } = {}) {
+    const span = el("span", { textContent: `${text} ` });
+    speechEl.append(span);
+    relayout();
+    let ended = false;
+    const done = () => { if (ended) return; ended = true; span.classList.add("said"); group.classList.remove("is-speaking"); speechEl.classList.add("is-done"); onEnd?.(); };
+    if (st.muted || (!window.gpVoice && !window.speechSynthesis)) { span.classList.add("said"); setTimeout(done, Math.min(2200, 500 + text.length * 18)); return; }
+    speechEl.classList.remove("is-done");
+    const opts = { lang: navigator.language || "en-US", rate: 1.04, onStart: () => { group.classList.add("is-speaking"); span.classList.add("said"); }, onEnd: done };
+    if (window.gpVoice) { window.gpVoice.speak(text, opts); return; }
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = opts.lang; u.rate = 1.04;
+    const v = voiceFor(u.lang); if (v) u.voice = v;
+    u.onstart = opts.onStart; u.onend = u.onerror = done;
+    speechSynthesis.speak(u);
+    setTimeout(() => { if (!speechSynthesis.speaking) done(); }, 2500 + text.length * 60);
+  }
+  function grsScene(e) {
+    const { modelData, ...spec } = e;
+    const code = `(${window.GhostRender.build3d.toString()})(THREE, scene, camera, controls, label, onFrame, model, ${JSON.stringify(spec)});`;
+    const c = sceneCard({ kind: "scene", title: spec.title || "3D view", code, height: spec.h || 280, model: modelData ?? null });
+    c.classList.add("is-embed");
+    return c;
+  }
+
+  sm.on("showme:clear", () => clear());
+  function clear() {
+    grs = null; grsCard = null;
+    window.gpVoice ? window.gpVoice.cancel() : speechSynthesis.cancel(); // ui/gp-voice.js
+    stopWave();
+    list.replaceChildren();
+    speechEl.replaceChildren();
+    group.hidden = true;
+    pill.hidden = ask.hidden = true;
+    gpos = null;
+    st.phase = "idle";
+    layout();
+  }
+
+  // ---------- Cards (sandboxed frames) ----------
+  const FRAME_CSP = "default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; "
+    + "connect-src data: blob:; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'";
+  const day = () => document.body.classList.contains("theme-day");
+  const ember = () => getComputedStyle(document.body).getPropertyValue("--gp-ember").trim() || "#ff8a3d";
+  const vars = () => (day()
+    ? `--ink:#1f1416;--muted:#6a5a5e;--line:rgba(60,14,24,.22);--glass:rgba(60,14,24,.06);color-scheme:light;`
+    : `--ink:#f6eff1;--muted:#b8abae;--line:rgba(255,226,231,.24);--glass:rgba(255,236,240,.07);color-scheme:dark;`) + `--accent:${accent};--accent-2:${ember()};`;
+  const REPORT = `(()=>{let l=0;const r=()=>{const h=Math.ceil(Math.max(document.documentElement.scrollHeight,document.body.scrollHeight));if(h!==l){l=h;parent.postMessage({gpShow:"h",h},"*");}};new ResizeObserver(r).observe(document.body);addEventListener("load",r);setTimeout(r,60);r();})();`;
+  const BASE = `html,body{margin:0;background:transparent}body{color:var(--ink);font:13.5px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased;padding-bottom:2px}
+p{margin:0 0 .6em}h1,h2,h3,h4{font-size:14px;margin:.5em 0 .35em;font-weight:650}svg{display:block;max-width:100%;height:auto;margin:10px auto 4px;overflow:visible;color:var(--ink)}
+svg text:not([fill]){fill:var(--ink)}svg text{font-family:inherit}ul,ol{margin:.3em 0 .6em;padding-left:1.25em}li{margin:.2em 0}b,strong{font-weight:650}em{color:var(--accent)}
+code,kbd{font:12px ui-monospace,"Cascadia Mono",Consolas,monospace;background:var(--glass);border:1px solid var(--line);border-radius:5px;padding:0 4px}
+table{border-collapse:collapse;width:100%;font-size:12.5px;margin:.4em 0}td,th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}th{color:var(--muted);font-weight:600}
+.muted,small{color:var(--muted)}a{color:var(--accent);pointer-events:none;text-decoration:none}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01s!important;animation-iteration-count:1!important}}`;
+  const doc = (head, body) => `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><meta name="referrer" content="no-referrer">${head}</head><body>${body}</body></html>`;
+  const frame = (title) => {
+    const f = document.createElement("iframe");
+    f.className = "sm-frame";
+    f.setAttribute("sandbox", "allow-scripts"); // no allow-same-origin, popups, forms or top navigation
+    f.setAttribute("referrerpolicy", "no-referrer");
+    f.setAttribute("allow", "");
+    f.title = title || "Explanation";
+    return f;
+  };
+
+  function card(v) {
+    const f = frame(v.title);
+    f.style.height = "40px";
+    f.srcdoc = doc(`<style>:root{${vars()}}${BASE}</style>`, `${v.html}<script>${REPORT}<\/script>`);
+    return el("article", { className: "sm-card is-card" }, v.title ? el("h3", { className: "sm-title", textContent: v.title }) : null, f);
+  }
+
+  function sceneCard(v) {
+    const f = frame(v.title);
+    f.style.height = `${v.height || 300}px`;
+    const credit = v.model ? [v.model.name, v.model.author && `by ${v.model.author}`, v.model.license].filter(Boolean).join(" · ") : "";
+    const c = el("article", { className: "sm-card is-scene" }, el("h3", { className: "sm-title", textContent: v.title || "3D model" }), f,
+      el("p", { className: "sm-tip" }, el("span", { textContent: "Drag to turn · scroll to zoom" }), credit ? el("span", { className: "sm-credit", textContent: `Model: ${credit}`, title: v.model.source || credit }) : null));
+    c.dataset.status = "loading";
+    c.__model = v.model?.data ?? null;
+    const build = () => { f.srcdoc = sceneDoc(v); };
+    if (three && (!v.model || three.gltf)) build();
+    else { threeWait.push(build); if (v.model) threeLoader = true; sm.send("showme:three", { loader: threeLoader }); }
+    return c;
+  }
+  sm.on("showme:three", (t) => {
+    three = { ...three, ...t };
+    const ready = threeWait.splice(0);
+    for (const fn of ready) fn();
+  });
+
+  function sceneDoc(v) {
+    const url = (b64) => `data:text/javascript;base64,${b64}`;
+    const imports = { three: url(three.module), "three/core": url(three.core), "three/orbit": url(three.orbit) };
+    if (v.model && three.gltf) Object.assign(imports, { "three/gltf": url(three.gltf), "three/bgu": url(three.bgu), "three/skel": url(three.skel) });
+    const safe = (s) => String(s ?? "").replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
+    const opts = { accent, day: day(), model: !!(v.model && three.gltf), labels: v.labels ?? [] };
+    const style = `<style>:root{${vars()}}html,body{margin:0;height:100%;overflow:hidden;background:transparent;font:12px "Segoe UI",system-ui,sans-serif}
+canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none;outline:none}canvas:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;font:600 11.5px/1.2 "Segoe UI",system-ui,sans-serif;color:${day() ? "#1f1416" : "#fff7f8"};white-space:nowrap;padding:4px 9px;border-radius:999px;
+background:${day() ? "rgba(255,250,251,.92)" : "rgba(20,8,12,.86)"};border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);box-shadow:0 6px 18px rgba(0,0,0,.3),0 0 12px color-mix(in srgb,var(--accent) 30%,transparent);will-change:transform}
+.lbl::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:9px;background:color-mix(in srgb,var(--accent) 80%,transparent)}
+#msg{position:absolute;left:14px;right:14px;bottom:14px;margin:0;padding:9px 12px;border-radius:10px;color:var(--ink);background:var(--glass);border:1px solid var(--line);font-size:12.5px;line-height:1.4}</style>`;
+    return doc(`${style}<script type="importmap">${JSON.stringify({ imports })}<\/script>`,
+      `<canvas id="c" tabindex="0"></canvas><div id="labels"></div><p id="msg" hidden></p>
+<script>window.onerror=function(m){window.__gpErr=String(m)};window.__gpScene=function(THREE,scene,camera,controls,label,onFrame,model){\n${safe(v.code)}\n};<\/script>
+<script type="module">import * as THREE from "three";import {OrbitControls} from "three/orbit";${opts.model ? 'import {GLTFLoader} from "three/gltf";' : "const GLTFLoader=null;"}
+(${harness.toString()})(THREE,OrbitControls,GLTFLoader,${JSON.stringify(opts)});<\/script>`);
+  }
+
+  // Runs inside the scene frame: renderer, lights, camera, OrbitControls, labels, the model, the loop.
+  function harness(THREE, OrbitControls, GLTFLoader, opts) {
+    const post = (m) => parent.postMessage({ gpShow: "scene", ...m }, "*");
+    const msg = (t) => { const p = document.getElementById("msg"); p.textContent = t; p.hidden = false; };
+    const canvas = document.getElementById("c"), box = document.getElementById("labels");
+    let renderer;
+    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" }); }
+    catch (e) { msg("This 3D view needs WebGL, which isn't available on this computer right now."); post({ status: "nowebgl", error: String(e?.message ?? e) }); return; }
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 500);
+    camera.position.set(3.4, 2.3, 4.4);
+    scene.add(new THREE.HemisphereLight(0xfff3f0, opts.day ? 0xd9c9cc : 0x2a1218, opts.day ? 1.5 : 1.2));
+    const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(4, 7, 5); scene.add(key);
+    const rim = new THREE.DirectionalLight(new THREE.Color(opts.accent), 1.6); rim.position.set(-5, 2.5, -4); scene.add(rim);
+    const fill = new THREE.DirectionalLight(0x9fd8ff, 0.5); fill.position.set(-3, -2, 5); scene.add(fill);
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true; controls.dampingFactor = 0.08; controls.autoRotate = true; controls.autoRotateSpeed = 1.1;
+    controls.addEventListener("start", () => { controls.autoRotate = false; });
+    const labels = [], frames = [];
+    const label = (text, at) => { const d = document.createElement("div"); d.className = "lbl"; d.textContent = String(text).slice(0, 60); box.append(d); labels.push({ d, at }); return d; };
+    const onFrame = (fn) => { if (typeof fn === "function") frames.push(fn); };
+    const helpers = new Set(scene.children);
+
+    async function loadModel() {
+      if (!opts.model || !GLTFLoader) return null;
+      const data = await new Promise((resolve) => {
+        addEventListener("message", function on(e) { if (e.source === parent && e.data?.gpModel !== undefined) { removeEventListener("message", on); resolve(e.data.gpModel); } });
+        post({ status: "want-model" });
+        setTimeout(() => resolve(null), 8000);
+      });
+      if (!data) return null;
+      try {
+        const gltf = await new GLTFLoader().parseAsync(data, "");
+        const m = gltf.scene;
+        // Centred on the origin, about 4 units across, so the AI's label coordinates make sense.
+        const b = new THREE.Box3().setFromObject(m), size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+        const s = 4 / Math.max(size.x, size.y, size.z, 1e-6);
+        const g = new THREE.Group(); m.position.sub(c); g.add(m); g.scale.setScalar(s);
+        scene.add(g);
+        return g;
+      } catch (e) { post({ status: "model-error", error: String(e?.message ?? e) }); return null; }
+    }
+
+    (async () => {
+      const model = await loadModel();
+      try {
+        if (typeof window.__gpScene !== "function") throw new Error(window.__gpErr || "the scene's code didn't load");
+        window.__gpScene(THREE, scene, camera, controls, label, onFrame, model);
+      } catch (e) { if (!model) msg("The 3D model couldn't be built: " + (e?.message ?? e)); post({ status: "code-error", error: String(e?.message ?? e) }); }
+      for (const l of opts.labels || []) label(l.text, l.at);
+      // Fit the camera to what was made, keeping its direction.
+      scene.updateMatrixWorld(true); // so a loaded model's scale counts in the fit
+      const content = new THREE.Box3();
+      let meshes = 0;
+      scene.traverse((o) => { if ((o.isMesh || o.isLine || o.isPoints) && !helpers.has(o)) { content.expandByObject(o); meshes++; } });
+      if (!content.isEmpty()) {
+        const sphere = content.getBoundingSphere(new THREE.Sphere()), r = Math.max(sphere.radius, 0.05);
+        const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.22; // some room around it, and for labels
+        const dir = camera.position.clone().sub(controls.target).normalize();
+        controls.target.copy(sphere.center);
+        camera.position.copy(sphere.center).addScaledVector(dir, dist);
+        camera.near = dist / 200; camera.far = dist * 30; camera.updateProjectionMatrix();
+        controls.minDistance = r * 0.5; controls.maxDistance = dist * 4;
+        const floorY = content.min.y - r * 0.02;
+        const shadow = new THREE.Mesh(new THREE.CircleGeometry(r * 1.25, 64), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: opts.day ? 0.10 : 0.28, depthWrite: false }));
+        shadow.rotation.x = -Math.PI / 2; shadow.position.set(sphere.center.x, floorY, sphere.center.z); scene.add(shadow);
+        const grid = new THREE.PolarGridHelper(r * 1.25, 12, 4, 64, new THREE.Color(opts.accent), new THREE.Color(opts.accent));
+        grid.material.transparent = true; grid.material.opacity = 0.22; grid.material.depthWrite = false; grid.position.set(sphere.center.x, floorY + r * 0.002, sphere.center.z); scene.add(grid);
+      }
+      const size = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); };
+      addEventListener("resize", size); size();
+      const v = new THREE.Vector3();
+      // One frame now and the status with it: a frame scrolled out of view gets no animation frames.
+      controls.update();
+      renderer.render(scene, camera);
+      post({ status: "ok", meshes, labels: labels.length, model: !!model });
+      document.body.dataset.model = String(!!model);
+      let last = performance.now(), first = false;
+      const t0 = last;
+      const tick = (now) => {
+        const dt = Math.min(0.1, (now - last) / 1000), t = (now - t0) / 1000;
+        last = now;
+        for (const f of [...frames]) { try { f(t, dt); } catch (e) { frames.splice(frames.indexOf(f), 1); console.warn(e); } }
+        controls.update();
+        renderer.render(scene, camera);
+        const w = innerWidth, h = innerHeight;
+        for (const L of labels) {
+          const at = L.at;
+          if (at?.isObject3D) at.getWorldPosition(v); else if (at?.isVector3) v.copy(at); else if (Array.isArray(at)) v.set(+at[0] || 0, +at[1] || 0, +at[2] || 0); else v.set(0, 0, 0);
+          v.project(camera);
+          const vis = v.z > -1 && v.z < 1;
+          L.d.style.display = vis ? "" : "none";
+          if (vis) L.d.style.transform = `translate(${((v.x + 1) / 2 * w).toFixed(1)}px, ${((1 - v.y) / 2 * h).toFixed(1)}px) translate(-50%, calc(-100% - 9px))`;
+        }
+        if (first) { first = false; post({ status: "ok", meshes, labels: labels.length, model: !!model });
+          document.body.dataset.model = String(!!model); }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })();
+  }
+
+  // Messages from the frames: a card's height, a scene's state.
+  addEventListener("message", (e) => {
+    const d = e.data;
+    if (!d || typeof d !== "object" || typeof d.gpShow !== "string") return;
+    const f = [...list.querySelectorAll("iframe")].find((x) => x.contentWindow === e.source);
+    if (!f) return;
+    const c = f.closest(".sm-card");
+    if (d.gpShow === "h" && c.classList.contains("is-card")) { f.style.height = `${clamp(Number(d.h) || 0, 24, 560)}px`; relayout(); }
+    if (d.gpShow === "scene") {
+      if (d.status === "want-model") { const m = c.__model; let buf = null; if (m) { const bin = atob(m); buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); } e.source.postMessage({ gpModel: buf ? buf.buffer : null }, "*", buf ? [buf.buffer] : []); return; }
+      c.dataset.status = String(d.status).slice(0, 20);
+      if (d.meshes != null) c.dataset.meshes = String(d.meshes);
+      sm.send("showme:status", { scene: c.dataset.status, error: d.error ? String(d.error).slice(0, 200) : undefined });
+    }
+  });
+
+  // ---------- Speech ----------
+  let voices = [];
+  const loadVoices = () => { voices = speechSynthesis.getVoices(); };
+  loadVoices();
+  speechSynthesis.addEventListener?.("voiceschanged", loadVoices);
+  function voiceFor(lang) {
+    const base = lang.slice(0, 2).toLowerCase();
+    const pool = voices.filter((v) => v.lang?.toLowerCase().startsWith(base));
+    return pool.find((v) => v.localService && /natural|aria|jenny|zira|samantha/i.test(v.name)) ?? pool.find((v) => v.localService) ?? pool[0] ?? null;
+  }
+  function say(text) {
+    window.gpVoice ? window.gpVoice.cancel() : speechSynthesis.cancel();
+    speechEl.replaceChildren();
+    speechEl.className = "sm-speech";
+    let at = 0;
+    for (const w of String(text).split(/(\s+)/)) {
+      if (!w) continue;
+      if (/^\s+$/.test(w)) speechEl.append(w);
+      else { const s = el("span", { textContent: w }); s.dataset.at = String(at); speechEl.append(s); }
+      at += w.length;
+    }
+    group.classList.remove("is-speaking");
+    if (!text || st.muted || (!window.gpVoice && !window.speechSynthesis)) { speechEl.classList.add("is-silent"); return; }
+    const caption = (e) => { const upto = e.charIndex + (e.charLength || 1); for (const s of speechEl.querySelectorAll("span:not(.said)")) if (Number(s.dataset.at) < upto) s.classList.add("said"); };
+    // The natural voice when it's ready, else the Windows voice (ui/gp-voice.js); same captions either way.
+    if (window.gpVoice) {
+      window.gpVoice.speak(text, { lang: navigator.language || "en-US", rate: 1.04, onStart: () => group.classList.add("is-speaking"), onBoundary: caption,
+        onEnd: () => { group.classList.remove("is-speaking"); speechEl.classList.add("is-done"); } });
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = navigator.language || "en-US";
+    const v = voiceFor(u.lang);
+    if (v) u.voice = v;
+    u.rate = 1.04;
+    u.onstart = () => group.classList.add("is-speaking");
+    u.onboundary = (e) => { const upto = e.charIndex + (e.charLength || 1); for (const s of speechEl.querySelectorAll("span:not(.said)")) if (Number(s.dataset.at) < upto) s.classList.add("said"); };
+    u.onend = u.onerror = () => { group.classList.remove("is-speaking"); speechEl.classList.add("is-done"); };
+    speechSynthesis.speak(u);
+    setTimeout(() => { if (!speechSynthesis.speaking) speechEl.classList.add("is-done"); }, 1500); // no voices installed
+  }
+
+  // A soft two-note chime when an answer appears.
+  let actx = null;
+  function cue() {
+    if (st.muted) return;
+    try {
+      actx ??= new AudioContext();
+      const t = actx.currentTime;
+      for (const [f, d] of [[660, 0], [990, 0.07]]) {
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.045, t + d + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.28);
+        o.connect(g).connect(actx.destination); o.start(t + d); o.stop(t + d + 0.3);
+      }
+    } catch {}
+  }
+
+  // ---------- The microphone (hold Alt+S) → 16 kHz mono WAV for speech-to-text ----------
+  let rec = null;
+  sm.on("showme:record", ({ cmd } = {}) => { if (cmd === "start") record(); else if (rec) finishRec(rec, cmd === "stop"); });
+  async function record() {
+    if (rec) return;
+    const r = rec = { chunks: [], t0: Date.now(), want: null };
+    try { r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (err) { if (rec === r) rec = null; return sm.send("showme:audio", { error: err?.name === "NotFoundError" ? "No microphone found. Type your question instead." : "Ghost-Prime couldn't use the microphone. Type your question instead." }); }
+    if (r.want !== null) { for (const t of r.stream.getTracks()) t.stop(); if (r.want) sm.send("showme:audio", { error: "That was too short. Hold Alt+S while you talk." }); return; }
+    r.ctx = new AudioContext();
+    r.an = r.ctx.createAnalyser(); r.an.fftSize = 512;
+    r.ctx.createMediaStreamSource(r.stream).connect(r.an);
+    r.mr = new MediaRecorder(r.stream);
+    r.mr.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data); };
+    r.mr.onstop = () => done(r);
+    r.mr.start(200);
+    wave(r);
+  }
+  function finishRec(r, keep) {
+    rec = null;
+    r.keep = keep;
+    if (!r.mr) { r.want = keep; return; }
+    if (r.mr.state !== "inactive") r.mr.stop();
+  }
+  async function done(r) {
+    for (const t of r.stream.getTracks()) t.stop();
+    r.ctx.close().catch(() => {});
+    stopWave();
+    if (!r.keep) return;
+    try {
+      const ac = new AudioContext({ sampleRate: 16000 });
+      const buf = await ac.decodeAudioData(await new Blob(r.chunks, { type: r.mr.mimeType || "audio/webm" }).arrayBuffer());
+      ac.close().catch(() => {});
+      sm.send("showme:audio", { wav: wav(buf.getChannelData(0), buf.sampleRate), ms: Date.now() - r.t0 });
+    } catch { sm.send("showme:audio", { error: "The recording couldn't be read. Type your question instead." }); }
+  }
+  function wav(samples, rate) {
+    const b = new DataView(new ArrayBuffer(44 + samples.length * 2));
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) b.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, "RIFF"); b.setUint32(4, 36 + samples.length * 2, true); w(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+    b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, "data"); b.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i++) b.setInt16(44 + i * 2, clamp(samples[i], -1, 1) * 0x7fff, true);
+    return new Uint8Array(b.buffer);
+  }
+  // The waveform in the pill, and the orb swelling with your voice.
+  let waveRaf = 0;
+  function wave(r) {
+    const cv = $("wave"), g = cv.getContext("2d"), data = new Uint8Array(r.an.frequencyBinCount), bars = 16;
+    const hist = new Array(bars).fill(0);
+    const tick = () => {
+      r.an.getByteTimeDomainData(data);
+      let sum = 0;
+      for (const x of data) sum += ((x - 128) / 128) ** 2;
+      const lvl = clamp((Math.log10(Math.sqrt(sum / data.length) + 1e-4) + 3) / 2.2, 0, 1);
+      hist.push(lvl); hist.shift();
+      pill.querySelector(".sm-orb").style.setProperty("--lvl", lvl.toFixed(3));
+      g.clearRect(0, 0, cv.width, cv.height);
+      g.fillStyle = accent;
+      hist.forEach((v, i) => { const h = 3 + v * (cv.height - 4); g.globalAlpha = 0.35 + 0.65 * (i / bars); g.beginPath(); g.roundRect(i * 6 + 1, (cv.height - h) / 2, 3.5, h, 2); g.fill(); });
+      waveRaf = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+  function stopWave() { cancelAnimationFrame(waveRaf); waveRaf = 0; pill.querySelector(".sm-orb")?.style.removeProperty("--lvl"); }
+
+  applyLook(null);
+  sm.send("showme:ready");
+  layout();
+})();

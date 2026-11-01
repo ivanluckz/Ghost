@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src mediastream: blob:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Ghost-Prime voice</title>
+  <link rel="stylesheet" href="ghost-prime.css">
+  <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="voice-input.css">
+</head>
+<body class="gp vi-body">
+  <!-- Voice input (electron/voice-input.js): the push-to-talk pill by the pointer, and the
+       conversation card. The red mic light shows whenever the microphone is open. -->
+  <div id="pill" class="vi-pill" hidden role="status" aria-live="polite">
+    <span class="vi-orb" aria-hidden="true"><i></i></span>
+    <span class="vi-txt"><b id="pill-text">Listening…</b><small id="pill-sub" hidden></small></span>
+    <span class="vi-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="vi-mic" title="Microphone on" hidden>mic</span>
+  </div>
+  <section id="card" class="vi-card" hidden aria-label="Talking with Ghost-Prime">
+    <header class="vi-head">
+      <span class="vi-orb" aria-hidden="true"><i></i></span>
+      <span class="vi-title"><b>Ghost-Prime</b><small id="mode">Chat</small></span>
+      <span class="vi-mic" id="card-mic" title="Microphone on">mic on</span>
+      <button id="end" class="vi-end" type="button" title="End call (Esc)">End call</button>
+    </header>
+    <ol id="lines" class="vi-lines" aria-live="polite"></ol>
+    <footer class="vi-foot"><span id="status" class="vi-status">Listening…</span><span class="vi-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></footer>
+  </section>
+  <script src="overlay-look.js"></script>
+  <script src="gp-voice.js"></script>
+  <script src="voice-input.js"></script>
+</body>
+</html>

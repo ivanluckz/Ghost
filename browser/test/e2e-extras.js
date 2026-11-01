@@ -1,0 +1,280 @@
+// End-to-end test of the real app's newer parts, without model calls:
+//   - another AI provider: the setup card's provider chips, connecting "OpenAI" (a fake
+//     OpenAI-compatible server on localhost), and a task that runs on it with a real tool call
+//   - the model chip and ghost://memory's provider list
+//   - Chrome extensions: one loaded on start from settings, its content script in a tab,
+//     the toolbar's puzzle button and ghost://extensions
+//   - the delight layer (ui/fx-delight.js)
+//   node test/e2e-extras.js [--shots dir]
+import { chromium } from "playwright";
+import { spawn, execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+
+const shotsIdx = process.argv.indexOf("--shots");
+const shots = shotsIdx > 0 ? path.resolve(process.argv[shotsIdx + 1]) : null;
+if (shots) fs.mkdirSync(shots, { recursive: true });
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-extras-"));
+const userData = path.join(dir, "profile");
+const portFile = path.join(userData, "DevToolsActivePort");
+fs.mkdirSync(userData, { recursive: true });
+
+// A web page for the agent to open, and a fake provider that drives it there.
+const chats = [];
+let failOpenai = false; // the fallback test makes OpenAI's key stop working
+const server = http.createServer(async (req, res) => {
+  let body = "";
+  for await (const c of req) body += c;
+  const json = (data, status = 200) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
+  if (req.url.startsWith("/v1/")) {
+    const auth = req.headers.authorization;
+    if (auth !== "Bearer sk-test-key-123" && auth !== "Bearer mistral-test-key-1") return json({ error: { message: "bad key" } }, 401);
+    if (failOpenai && auth === "Bearer sk-test-key-123" && req.url !== "/v1/models") return json({ error: { message: "key revoked" } }, 401);
+    if (req.url === "/v1/models") return json({ data: [{ id: "gpt-5" }, { id: "gpt-4o" }, { id: "text-embedding-3-small" }] });
+    const b = JSON.parse(body);
+    chats.push(b);
+    const last = b.messages.at(-1);
+    if (last.role === "user" && typeof last.content === "string") {
+      return json({ usage: { prompt_tokens: 1200, completion_tokens: 40 }, choices: [{ message: { role: "assistant", content: "Opening the page.",
+        tool_calls: [{ id: "call_1", type: "function", function: { name: "navigate", arguments: JSON.stringify({ url: `${web}/target` }) } }] } }] });
+    }
+    return json({ usage: { prompt_tokens: 1500, completion_tokens: 20 }, choices: [{ message: { role: "assistant", content: "All done: the page says Target reached." } }] });
+  }
+  res.writeHead(200, { "content-type": "text/html" });
+  res.end(req.url === "/target" ? "<!doctype html><title>GP Target</title><h1>Target reached</h1>" : "<!doctype html><title>GP Home</title><p>home</p>");
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const web = `http://127.0.0.1:${server.address().port}`;
+
+// An unpacked extension the app loads on start, as if added earlier.
+const extDir = path.join(dir, "ext");
+fs.mkdirSync(extDir, { recursive: true });
+fs.writeFileSync(path.join(extDir, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "GP E2E Extension", version: "0.1",
+  action: { default_popup: "popup.html" }, content_scripts: [{ matches: ["<all_urls>"], js: ["cs.js"] }] }));
+fs.writeFileSync(path.join(extDir, "cs.js"), 'document.documentElement.dataset.gpExt = "on";');
+fs.writeFileSync(path.join(extDir, "popup.html"), "<p>popup</p>");
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ extensions: [{ id: "pending", path: extDir, enabled: true, source: "unpacked" }], sidebarAtStart: "open" }));
+
+const appLog = [];
+const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
+  env: { ...process.env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1",
+    GP_OPENAI_BASE: `${web}/v1`, GP_MISTRAL_BASE: `${web}/v1` },
+});
+app.stderr.on("data", (d) => appLog.push(d.toString()));
+app.stdout.on("data", (d) => appLog.push(d.toString()));
+
+let failures = 0;
+const check = (label, cond, extra = "") => {
+  console.log(`${cond ? "PASS" : "FAIL"} ${label}`);
+  if (!cond) { failures++; if (extra) console.log(`   ${String(extra).slice(0, 800)}`); }
+};
+const until = async (fn, ms = 20000, step = 200) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const v = await fn().catch(() => null);
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, step));
+  }
+  return null;
+};
+// Playwright's mouse is synthetic; the real X pointer stays put, and Chromium reports the real
+// one whenever native views change under it. Where possible (an X display with libX11), move
+// the real pointer too, so the tab peek sees what a person's pointer would do.
+const warp = (x, y) => {
+  if (!process.env.DISPLAY) return;
+  try {
+    execFileSync("python3", ["-c", `import ctypes as c
+x = c.cdll.LoadLibrary("libX11.so.6"); x.XOpenDisplay.restype = c.c_void_p; x.XDefaultRootWindow.restype = c.c_ulong
+d = x.XOpenDisplay(None); x.XWarpPointer(c.c_void_p(d), c.c_ulong(0), c.c_ulong(x.XDefaultRootWindow(c.c_void_p(d))), 0, 0, 0, 0, ${Math.round(x)}, ${Math.round(y)}); x.XFlush(c.c_void_p(d))`], { stdio: "ignore" });
+  } catch {}
+};
+const moveTo = async (page, x, y) => {
+  const [sx, sy] = await page.evaluate(() => [screenX, screenY]);
+  warp(sx + x, sy + y);
+  await page.mouse.move(x, y);
+};
+// Playwright's cached page.url() can lag behind a navigation it attached to late; ask the page.
+const liveUrl = (p) => (p.isClosed() ? Promise.resolve("") : p.evaluate(() => location.href).catch(() => p.url()));
+async function pageAt(allPages, test) {
+  for (const p of allPages()) if (!p.isClosed() && test(await liveUrl(p))) return p;
+  return null;
+}
+const shot = async (page, name) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) }).catch(() => {}); };
+
+let browser;
+try {
+  const port = await until(async () => fs.existsSync(portFile) && fs.readFileSync(portFile, "utf8").split("\n")[0].trim(), 30000);
+  check("app starts", !!port, appLog.join("").slice(-800));
+  browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  const allPages = () => browser.contexts().flatMap((c) => c.pages());
+  const ui = await until(() => pageAt(allPages, (u) => u.endsWith("ui/index.html")));
+  check("UI window found", !!ui);
+  const errors = [];
+  ui.on("pageerror", (e) => errors.push(e.message));
+
+  // ---------- Extensions ----------
+  check("an extension from settings loads on start: the puzzle button shows", await until(async () => ui.locator("#ext-btn").isVisible()));
+  await ui.fill("#address", `${web}/home`);
+  await ui.press("#address", "Enter");
+  const home = await until(() => pageAt(allPages, (u) => u === `${web}/home`));
+  check("its content script runs in tabs", await until(async () => (await home.evaluate(() => document.documentElement.dataset.gpExt)) === "on"));
+  check("the delight layer is in the window", (await ui.locator(".fx-delight").count()) === 1);
+  await ui.click("#ext-btn"); // opens a native menu; just make sure it doesn't throw in the UI
+  await ui.keyboard.press("Escape");
+  await ui.locator("#new-tab").dispatchEvent("pointerdown", { button: 0 });
+  check("pressing a toolbar button ripples", (await ui.locator(".fx-delight .fx-ripple").count()) >= 1);
+
+  await ui.fill("#address", "ghost://extensions");
+  await ui.press("#address", "Enter");
+  const extPage = await until(() => pageAt(allPages, (u) => u.startsWith("ghost://extensions")));
+  check("ghost://extensions opens", !!extPage);
+  check("…and lists the extension", await until(async () => (await extPage.locator(".ext").allTextContents()).some((t) => t.includes("GP E2E Extension"))));
+  check("…with its popup and controls", await until(async () => (await extPage.locator(".ext .actions a").allTextContents()).join("|").includes("Turn off")));
+  await shot(extPage, "extensions-page");
+  const saved = JSON.parse(fs.readFileSync(path.join(userData, "settings.json"), "utf8"));
+  check("its real id is saved", /^[a-p]{32}$/.test(saved.extensions?.[0]?.id ?? ""), JSON.stringify(saved.extensions));
+
+  // ---------- Another provider: connect OpenAI from the setup card and run a task on it ----------
+  await ui.locator(".gp-tab").first().click();
+  await ui.fill("#prompt", "open the target page");
+  await ui.press("#prompt", "Enter");
+  check("with nothing connected, the setup card shows", await until(async () => ui.locator(".gp-setup").isVisible()));
+  const chips = (await ui.locator(".gp-setup .gp-chip").allTextContents()).join("|");
+  check("it offers Gemini, OpenAI and OpenRouter", ["Gemini", "OpenAI", "OpenRouter"].every((c) => chips.includes(c)), chips);
+  await ui.locator(".gp-setup .gp-chip", { hasText: "More…" }).click();
+  check("More… shows Groq, Mistral, Grok, DeepSeek, Ollama and custom servers",
+    await until(async () => {
+      for (const c of ["Groq", "Mistral", "Grok", "DeepSeek", "Ollama", "Custom server"]) if (!(await ui.locator(".gp-setup-more .gp-chip", { hasText: c }).isVisible())) return false;
+      return true;
+    }));
+  await ui.locator(".gp-setup .gp-chip", { hasText: "Ollama" }).click();
+  check("Ollama needs no key, but shows its address", (await ui.locator("#setup-key").isDisabled()) && (await ui.locator(".gp-setup input[type=url]").inputValue()).includes("11434"));
+  await shot(ui, "setup-providers");
+  await ui.locator(".gp-setup .gp-chip", { hasText: /^OpenAI$/ }).click();
+  await ui.fill("#setup-key", "sk-wrong-key-000");
+  await ui.press("#setup-key", "Enter");
+  check("a rejected key says so", await until(async () => (await ui.locator(".gp-setup-err").textContent()).includes("rejected")));
+  await ui.fill("#setup-key", "sk-test-key-123");
+  await ui.press("#setup-key", "Enter");
+  check("the right key connects", await until(async () => (await ui.locator("#log").textContent()).includes("OpenAI connected")));
+  check("the model chip shows the provider and model", await until(async () => (await ui.locator("#model-label").textContent()) === "OpenAI · gpt-5"));
+  check("the waiting task runs on it: the agent opens the page", !!(await until(() => pageAt(allPages, (u) => u === `${web}/target`))));
+  check("…and its reply shows in the sidebar", await until(async () => (await ui.locator("#log").textContent()).includes("Target reached")));
+  check("the provider got the browser tools", chats[0]?.tools?.some((t) => t.function.name === "snapshot") && chats[0].model === "gpt-5", JSON.stringify(chats[0]?.tools?.map((t) => t.function.name)));
+  check("…and Ghost-Prime's system prompt", /You are Ghost-Prime/.test(chats[0]?.messages?.[0]?.content ?? ""));
+  await shot(ui, "provider-task-done");
+
+  const prefs = JSON.parse(fs.readFileSync(path.join(userData, "settings.json"), "utf8"));
+  check("settings remember the provider", prefs.agentAuth === "openai" && prefs.providers?.openai?.model === "gpt-5", JSON.stringify({ a: prefs.agentAuth, p: prefs.providers }));
+  const keyFile = path.join(userData, "ghost-prime-agent", "provider-openai.bin");
+  check("the key is stored, not in settings.json", fs.existsSync(keyFile) && !JSON.stringify(prefs).includes("sk-test-key-123"));
+
+  await ui.fill("#address", "ghost://memory");
+  await ui.press("#address", "Enter");
+  const mem = await until(() => pageAt(allPages, (u) => u.startsWith("ghost://memory")));
+  check("ghost://memory lists the providers", await until(async () => (await mem.locator(".prov").count()) >= 9));
+  check("…with OpenAI in use", (await mem.locator(".prov", { hasText: "OpenAI" }).first().textContent()).includes("In use"));
+  await shot(mem, "memory-providers");
+
+  // ---------- Fallback: OpenAI stops working, the task continues on Mistral ----------
+  const mistral = mem.locator(".prov", { hasText: "Mistral" }).first();
+  await mistral.locator("summary").click();
+  await mistral.locator("input[name=key]").fill("mistral-test-key-1");
+  await mistral.locator("button[type=submit]").click();
+  check("a second provider connects from ghost://memory", await until(async () => (await mem.locator(".prov", { hasText: "Mistral" }).first().textContent()).includes("In use")));
+  await mem.locator(".prov", { hasText: "OpenAI" }).first().locator("summary").click();
+  await mem.locator(".prov", { hasText: "OpenAI" }).first().locator("a", { hasText: "Use OpenAI" }).click();
+  check("…and you can switch back to the first", await until(async () => (await mem.locator(".prov", { hasText: "OpenAI" }).first().textContent()).includes("In use")));
+  failOpenai = true;
+  const before = chats.length;
+  await ui.locator(".gp-tab").first().click();
+  await ui.fill("#prompt", "open the target page again");
+  await ui.press("#prompt", "Enter");
+  check("when OpenAI fails, the sidebar says it's continuing on Mistral", await until(async () => (await ui.locator(".gp-note-fallback").last().textContent().catch(() => "")).includes("Continuing on Mistral")));
+  check("…and Mistral finishes the task", await until(async () => (await ui.locator("#log").textContent()).split("Target reached").length > 2));
+  const handoff = chats.slice(before).find((c) => c.messages.some((m) => typeof m.content === "string" && m.content.includes("Another AI started this request")));
+  check("…told that another AI started it", !!handoff);
+  check("the footer shows tokens", await until(async () => /tokens/.test(await ui.locator("#foot-l").textContent())));
+  failOpenai = false;
+  // Reuse a page Playwright already knows: over CDP it sometimes never notices a brand-new tab
+  // (the same flakiness the original e2e suite shows), which would fail this check for no reason.
+  const known = await until(() => pageAt(allPages, (u) => u.startsWith(web)));
+  await known.goto("ghost://memory");
+  const mem2 = known;
+  check("ghost://memory shows this month's usage per provider", await until(async () => {
+    const t = await mem2.locator(".card", { hasText: "Usage ·" }).textContent();
+    return t.includes("OpenAI") && t.includes("Mistral") && t.includes("tokens");
+  }));
+  check("…and the fallback switch", (await mem2.locator(".card", { hasText: "If an AI fails" }).textContent()).includes("Turn off fallback"));
+  await mem2.locator(".card", { hasText: "Usage ·" }).scrollIntoViewIfNeeded();
+  await shot(mem2, "memory-usage");
+
+  // ---------- Vertical tabs: hovering the collapsed rail opens it over the page ----------
+  // Two tabs: the live one under the peek, and another to pick from the open rail.
+  await ui.click("#prompt");
+  await ui.keyboard.press("Control+t");
+  await until(async () => (await ui.locator(".gp-tab:not(.is-leaving)").count()) === 2);
+  await ui.fill("#address", `${web}/peek`);
+  await ui.press("#address", "Enter");
+  check("a second tab opens", !!(await until(() => pageAt(allPages, (u) => u === `${web}/peek`))));
+  await ui.click("#prompt");
+  await ui.keyboard.press("Control+Shift+Comma");
+  check("vertical tabs turn on", await until(async () => ui.evaluate(() => document.body.classList.contains("tabs-vertical"))));
+  await ui.click("#vt-collapse");
+  check("…and collapse to a rail", await until(async () => ui.evaluate(() => document.body.classList.contains("vt-collapsed"))));
+  const railW = () => ui.evaluate(() => document.querySelector(".gp-vtabs").getBoundingClientRect().width);
+  await until(async () => (await railW()) < 70);
+  const pageX = await ui.evaluate(() => document.getElementById("page").getBoundingClientRect().x);
+  await moveTo(ui, 400, 400);
+  const rail = await ui.locator(".gp-vtabs").boundingBox();
+  await moveTo(ui, rail.x + rail.width / 2, rail.y + 120);
+  check("resting on the rail opens it", await until(async () => ui.evaluate(() => document.body.classList.contains("vt-peek")), 5000));
+  await new Promise((r) => setTimeout(r, 1200)); // stays open while the pointer rests
+  check("…to full width, with titles", await until(async () => (await railW()) > 200 && (await ui.locator(".gp-tab-title").first().isVisible())));
+  check("…over a still of the page", (await ui.locator(".gp-peek-shots img").count()) >= 1);
+  check("the page doesn't move or resize", (await ui.evaluate(() => document.getElementById("page").getBoundingClientRect().x)) === pageX);
+  await shot(ui, "vertical-tabs-peek");
+  await moveTo(ui, rail.x + 700, rail.y + 300);
+  check("moving away folds it back", await until(async () => !(await ui.evaluate(() => document.body.classList.contains("vt-peek"))) && (await railW()) < 70, 5000));
+  check("…and the stills are gone", await until(async () => (await ui.locator(".gp-peek-shots img").count()) === 0, 3000));
+  await moveTo(ui, rail.x + rail.width / 2, rail.y + 120);
+  await until(async () => ui.evaluate(() => document.body.classList.contains("vt-peek")), 5000);
+  await ui.locator(".gp-tab:not(.is-active)").first().click();
+  check("picking a tab in the open rail switches and folds it", await until(async () => !(await ui.evaluate(() => document.body.classList.contains("vt-peek"))), 5000));
+
+  // ---------- Delight: each moment draws its effect (they only live for half a second) ----------
+  const fx = (sel) => until(async () => (await ui.locator(`.fx-delight ${sel}`).count()) > 0, 3000, 25);
+  await moveTo(ui, 700, 500);
+  await ui.click("#prompt");
+  await ui.keyboard.press("Control+Tab");
+  check("switching tabs glides a light between them", !!(await fx(".fx-glider")));
+  await ui.keyboard.press("Control+Shift+s");
+  check("a screenshot flashes", !!(await fx(".fx-flash")));
+  await ui.keyboard.press("Control+t");
+  await until(async () => (await ui.locator(".gp-tab:not(.is-leaving)").count()) === 3);
+  await new Promise((r) => setTimeout(r, 400));
+  await ui.keyboard.press("Control+w");
+  check("closing a tab leaves a puff", !!(await fx(".fx-puff")));
+  await ui.fill("#prompt", "one more time");
+  await ui.press("#prompt", "Enter");
+  check("sending draws a streak up to the message", !!(await fx(".fx-streak")));
+  check("…and a finished task hops the ghost with a halo", !!(await until(async () => (await ui.locator(".fx-delight .fx-halo, #sb-mark.fx-hop").count()) > 0, 15000, 25)));
+  await ui.locator("#model").dispatchEvent("pointerdown", { button: 0, clientX: 10, clientY: 10 });
+  check("pressing a chip ripples from the pointer", !!(await fx(".fx-ripple")));
+
+  check("no errors in the UI", errors.length === 0, errors.join("\n"));
+} catch (err) {
+  failures++;
+  console.log(`FAIL ${err.message.split("\n")[0]}`);
+} finally {
+  await browser?.close().catch(() => {});
+  app.kill();
+  await Promise.race([new Promise((r) => app.once("exit", r)), new Promise((r) => setTimeout(r, 5000))]);
+  server.close();
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+}
+console.log(failures ? `\n${failures} failure(s)` : "\nall passed");
+process.exit(failures ? 1 : 0);

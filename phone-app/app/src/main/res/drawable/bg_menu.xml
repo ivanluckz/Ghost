@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Menus and dropdowns, level 4. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+<item>
+<shape android:shape="rectangle">
+<corners android:radius="12dp" />
+<gradient android:angle="315" android:startColor="@color/gp_rim_start" android:centerColor="@color/gp_rim_mid" android:endColor="@color/gp_rim_end" />
+</shape>
+</item>
+<item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+<shape android:shape="rectangle">
+<corners android:radius="11dp" />
+<solid android:color="@color/gp_glass_4" />
+</shape>
+</item>
+<item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+<shape android:shape="rectangle">
+<corners android:radius="11dp" />
+<gradient android:angle="270" android:centerY="0.36" android:startColor="@color/gp_sheen_top" android:centerColor="@color/gp_sheen_mid" android:endColor="@color/gp_sheen_end" />
+</shape>
+</item>
+</layer-list>

@@ -1,0 +1,48 @@
+/* Companion ghosts (ui/ghost-crew.html). The 3D canvas draws the ghosts; this is the name tags, the
+   bubbles, the waiting dots and the flat fallback ghosts (no WebGL). */
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
+body.gp { background: transparent !important; min-height: 0; user-select: none; -webkit-user-select: none; cursor: default; font: 500 12px/1.35 var(--gp-ui); }
+body.gp::before, body.gp::after { display: none !important; }
+body.paused *, body.paused *::before, body.paused *::after { animation-play-state: paused !important; }
+canvas.crew-gl { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+.slot { --gs: 40px; --cc: #e5484d; position: absolute; width: 0; height: 0; transition: left .55s cubic-bezier(.3, 1.2, .5, 1), opacity .5s ease; }
+.slot .hitbox { position: absolute; left: calc(var(--gs) * -0.42); top: calc(var(--gs) * -0.55); width: calc(var(--gs) * 0.84); height: calc(var(--gs) * 1.05); border-radius: 45% 45% 30% 30%; cursor: pointer; }
+.slot .tag { position: absolute; left: 0; top: calc(var(--gs) * 0.58); transform: translateX(-50%); white-space: nowrap; max-width: 92px; overflow: hidden; text-overflow: ellipsis;
+  padding: 2px 8px; border-radius: 9px; font: 600 10.5px/1.4 var(--gp-ui); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45);
+  background: color-mix(in srgb, var(--cc) 78%, #000 22%); box-shadow: 0 3px 10px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.18); animation: gc-pop .35s cubic-bezier(.3, 1.5, .5, 1); }
+.slot.waiting .tag::after { content: " !"; color: #ffd36b; }
+.slot.leaving { opacity: 0; }
+.slot.leaving .tag { transition: opacity .3s; opacity: 0; }
+.slot .bubble { position: absolute; bottom: calc(var(--gs) * 0.72); left: 0; transform: translateX(var(--bx, -50%)); width: max-content; max-width: 210px; box-sizing: border-box;
+  padding: 7px 11px; border-radius: 13px; font: 500 12px/1.36 var(--gp-ui); color: var(--gp-text-1);
+  background: color-mix(in srgb, var(--gp-bg-2) 93%, transparent); box-shadow: 0 8px 22px rgba(0,0,0,.4), inset 0 0 0 1.5px color-mix(in srgb, var(--cc) 70%, transparent);
+  animation: gc-pop .28s cubic-bezier(.3, 1.5, .5, 1); }
+.slot .bubble b { color: color-mix(in srgb, var(--cc) 70%, var(--gp-text-1)); font-weight: 650; }
+.slot .bubble[hidden] { display: none; }
+.slot.waiting .bubble { cursor: pointer; }
+
+/* The flat ghost when there's no WebGL */
+.slot .g { position: absolute; left: calc(var(--gs) * -0.36); top: calc(var(--gs) * -0.45); width: calc(var(--gs) * 0.72); height: calc(var(--gs) * 0.9); display: none;
+  border-radius: 50% 50% 22% 22% / 58% 58% 18% 18%; background: linear-gradient(180deg, var(--c1, #fff), var(--cc) 55%, var(--c3, #300)); box-shadow: 0 4px 10px rgba(0,0,0,.35);
+  animation: gc-float 2.6s ease-in-out infinite alternate; }
+.slot .g::before, .slot .g::after { content: ""; position: absolute; top: 38%; width: 14%; height: 22%; background: #fff; border-radius: 2px; transform: skewX(-18deg); }
+.slot .g::before { left: 28%; } .slot .g::after { right: 28%; }
+body:not(.gl) .slot .g { display: block; }
+body:not(.gl) .slot.working .g { animation: gc-think 1.4s ease-in-out infinite; }
+body:not(.gl) .slot.done .g { animation: gc-hop .6s ease-in-out 2; }
+body:not(.gl) .slot.entering .g { animation: gc-in .5s cubic-bezier(.3, 1.6, .5, 1); }
+body:not(.gl) .slot.leaving .g { transform: translateY(-50px) scale(.4); transition: transform 1s ease-in; }
+
+#dots { position: absolute; display: flex; flex-direction: column; gap: 5px; align-items: center; }
+#dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--cc); box-shadow: 0 0 8px var(--cc), inset 0 0 0 1px rgba(255,255,255,.35); animation: gc-pop .3s cubic-bezier(.3, 1.6, .5, 1), gc-blink 2.4s ease-in-out infinite; }
+
+@keyframes gc-pop { from { transform: translateX(var(--bx, -50%)) scale(.6); opacity: 0; } }
+#dots i, .slot .tag { --bx: -50%; }
+#dots i { --bx: 0; }
+@keyframes gc-float { to { transform: translateY(-3px); } }
+@keyframes gc-think { 50% { transform: rotate(-6deg) translateY(-2px); } }
+@keyframes gc-hop { 50% { transform: translateY(-10px); } }
+@keyframes gc-in { from { transform: scale(0) translateY(16px); } }
+@keyframes gc-blink { 50% { opacity: .55; } }
+.gp-rm .slot, .gp-rm .slot * { animation: none !important; transition: none !important; }

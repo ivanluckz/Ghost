@@ -1,0 +1,410 @@
+/* activity — Mission control, the right-hand pane (components/ActivityPanel.jsx), loaded after
+   styles.css. A smoked-glass pane like the kit's agent sidebar (.gp-sb): the name in italic
+   Bodoni, then soft step-cards (.gp-steps): status (the mark, the state word, the
+   Listen · Think · Act strip), systems, now running, queue, tool feed. Every state carries a word
+   or an icon, not colour alone. No backdrop-filter. */
+
+.activity {
+  flex: 0 0 var(--act-w);
+  width: var(--act-w);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--gp-r-xl);
+  background: var(--pane-bg);
+  box-shadow: var(--pane-shadow);
+}
+.activity-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 52px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--gp-line-1);
+}
+/* Kit: .gp-sb-name. */
+.activity-title {
+  font: italic 600 17px/1 var(--gp-display);
+  letter-spacing: 0.005em;
+  color: var(--gp-text-1);
+}
+/* Kit: .gp-mhead. */
+.act-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 10.5px/1.2 var(--gp-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gp-text-3);
+}
+.act-close {
+  width: 32px;
+  height: 32px;
+}
+.activity-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 12px 12px;
+}
+
+/* A soft step-card (kit: .gp-steps). */
+.act-panel {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--gp-glass-3) 70%, transparent);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1);
+}
+.act-idle {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--gp-text-3);
+}
+
+/* ---------- Status ---------- */
+.act-status-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.act-core {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--gp-accent) 26%, transparent), transparent 72%);
+}
+.act-status-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+/* The state word with the kit's status dot (.gp-sb-live). */
+.act-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 600 13.5px/1 var(--gp-ui);
+  color: var(--gp-text-1);
+}
+.act-pill .gp-dot {
+  background: var(--gp-success);
+}
+.act-pill.live .gp-dot {
+  background: var(--gp-accent);
+  box-shadow: 0 0 8px var(--gp-accent);
+  animation: gp-pulse 1.4s var(--gp-ease-io) infinite;
+}
+.act-status-line {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--gp-text-2);
+  overflow-wrap: anywhere;
+}
+/* Listen · Think · Act: three soft pills; the current one is lit and keeps its word. */
+.act-phases {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 3px;
+  list-style: none;
+  border-radius: 11px;
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+}
+.act-phases li {
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  font: 500 12px/1 var(--gp-ui);
+  color: var(--gp-text-3);
+  transition: background var(--gp-d-3), color var(--gp-d-3), box-shadow var(--gp-d-3);
+}
+.act-phases li.on {
+  color: var(--gp-text-1);
+  background: var(--gp-sheen), var(--gp-accent-tint);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1);
+}
+
+/* ---------- Systems ---------- */
+.act-sys {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.act-sys li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  border-top: 1px solid var(--gp-line-1);
+  font-size: 13px;
+}
+.act-sys li:first-child {
+  border-top: 0;
+}
+.act-sys .ic {
+  width: 16px;
+  height: 16px;
+  color: var(--gp-text-2);
+}
+.act-sys-name {
+  flex: 0 0 auto;
+  color: var(--gp-text-1);
+}
+.act-sys-val {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--gp-text-3);
+}
+.act-mode-full {
+  color: var(--gp-warn);
+  font-weight: 600;
+}
+
+/* Status words, coloured and always worded. */
+.act-st {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 500 11.5px/1 var(--gp-ui);
+}
+.act-dur {
+  font-family: var(--gp-mono);
+  font-size: 11px;
+  text-transform: none;
+}
+.st-done {
+  color: var(--gp-success);
+}
+.st-run {
+  color: var(--gp-accent-ink);
+}
+.st-fail {
+  color: var(--gp-danger);
+}
+.st-idle {
+  color: var(--gp-text-3);
+}
+
+/* ---------- Now running ---------- */
+.act-label .act-elapsed {
+  margin-left: auto;
+  font: 500 15px/1 var(--gp-mono);
+  letter-spacing: 0;
+  color: var(--gp-text-1);
+  font-variant-numeric: tabular-nums;
+}
+.act-run {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.act-run-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.act-run-prompt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--gp-text-1);
+}
+.act-run-meta {
+  font: 400 11px/1.3 var(--gp-mono);
+  color: var(--gp-text-3);
+}
+/* Kit: small glass button. */
+.act-stop {
+  flex: 0 0 auto;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--gp-sheen), var(--gp-glass-3);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
+  color: var(--gp-text-1);
+  font: 600 12.5px/1 var(--gp-ui);
+  cursor: pointer;
+}
+.act-stop:hover {
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-3), var(--gp-shadow-1);
+}
+
+/* ---------- Queue ---------- */
+.act-clear {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gp-text-2);
+  font: 500 11.5px/1 var(--gp-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+.act-clear:hover {
+  color: var(--gp-danger);
+  background: var(--gp-danger-tint);
+}
+.act-queued {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 2px 10px;
+  border-radius: 10px;
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+}
+.act-pos {
+  flex: 0 0 auto;
+  font: 400 11px/1 var(--gp-mono);
+  color: var(--gp-text-3);
+}
+.act-queued-text {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.act-x {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gp-text-3);
+  cursor: pointer;
+}
+.act-x:hover {
+  color: var(--gp-danger);
+  background: var(--gp-danger-tint);
+}
+
+/* ---------- Tool feed ---------- */
+.act-live {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.06em;
+  color: var(--gp-accent-ink);
+}
+.act-live::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gp-accent);
+  box-shadow: 0 0 8px var(--gp-accent);
+  animation: gp-pulse 1.4s var(--gp-ease-io) infinite;
+}
+.act-feed {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.act-tool {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+  border-top: 1px solid var(--gp-line-1);
+}
+.act-tool:first-child {
+  border-top: 0;
+}
+.act-ts {
+  flex: 0 0 auto;
+  width: 56px;
+  font: 400 11px/1 var(--gp-mono);
+  color: var(--gp-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.act-tool-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 12px/1.2 var(--gp-mono);
+  color: var(--gp-text-1);
+}
+.act-tool.running .act-tool-name {
+  color: var(--gp-accent-ink);
+}
+.act-tool .tool-spinner {
+  width: 11px;
+  height: 11px;
+}
+
+/* ---------- Narrow windows ---------- */
+@media (max-width: 1100px) {
+  :root {
+    --act-w: 300px;
+  }
+}
+/* At ~900px both side panels would leave the conversation under 400px: a slimmer panel. */
+@media (max-width: 980px) {
+  :root {
+    --act-w: 264px;
+  }
+  .activity-body {
+    padding: 10px 8px;
+  }
+  .act-panel {
+    padding: 10px;
+  }
+}
+
+/* ---------- Motion preferences ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .act-live::before,
+  .act-pill.live .gp-dot {
+    animation: none;
+  }
+}

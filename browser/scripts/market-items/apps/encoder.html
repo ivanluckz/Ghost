@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Encoder Decoder</title>
+<style>/*BASE*/
+  .panes { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: stretch; } @media (max-width: 760px) { .panes { grid-template-columns: 1fr; } }
+  textarea { min-height: 300px; } .mid { display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+  .err { color: #ffb0b0; font-size: 13px; min-height: 18px; margin-top: 8px; }
+</style></head><body><div class="wrap">
+<header class="top"><h1>Encoder / Decoder<span>.</span></h1><p>Base64, Base64URL, URL encoding, hex and HTML entities, UTF-8 safe. Everything runs in this tab.</p></header>
+<div class="card"><div class="tabs" id="modes"></div>
+  <div class="panes"><label class="f">Input<textarea id="in" spellcheck="false"></textarea></label>
+    <div class="mid"><button class="main" id="enc">Encode →</button><button id="dec">Decode →</button><button class="ghost" id="swap">⇄ Swap</button></div>
+    <label class="f">Output<textarea id="out" spellcheck="false" readonly></textarea></label></div>
+  <div class="row"><div class="err grow" id="err"></div><span class="faint small" id="len"></span><button class="sm" id="copy">Copy output</button></div></div>
+</div>
+<script>/*HELPERS*/
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ" + "abcdefghijklmnopqrstuvwxyz" + "0123456789+/";
+  const utf8 = (s) => new TextEncoder().encode(s), fromUtf8 = (b) => new TextDecoder("utf-8", { fatal: true }).decode(b);
+  function b64enc(bytes) { let out = ""; for (let i = 0; i < bytes.length; i += 3) { const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0); out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < bytes.length ? B64[(n >> 6) & 63] : "=") + (i + 2 < bytes.length ? B64[n & 63] : "="); } return out; }
+  function b64dec(s) { s = s.replace(/\s+/g, "").replace(/=+$/, ""); if (/[^A-Za-z0-9+/]/.test(s) || s.length % 4 === 1) throw new Error("That isn't valid Base64."); const out = []; let buf = 0, bits = 0; for (const c of s) { buf = (buf << 6) | B64.indexOf(c); bits += 6; if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 255); } } return new Uint8Array(out); }
+  const MODES = {
+    base64: ["Base64", (s) => b64enc(utf8(s)), (s) => fromUtf8(b64dec(s))],
+    base64url: ["Base64URL", (s) => b64enc(utf8(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), (s) => fromUtf8(b64dec(s.replace(/-/g, "+").replace(/_/g, "/")))],
+    url: ["URL component", (s) => encodeURIComponent(s), (s) => decodeURIComponent(s.replace(/\+/g, " "))],
+    uri: ["Full URL", (s) => encodeURI(s), (s) => decodeURI(s)],
+    hex: ["Hex (UTF-8)", (s) => [...utf8(s)].map((b) => b.toString(16).padStart(2, "0")).join(" "), (s) => { const h = s.replace(/0x|[\s,:]/gi, ""); if (/[^0-9a-f]/i.test(h) || h.length % 2) throw new Error("That isn't valid hex."); return fromUtf8(new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)))); }],
+    html: ["HTML entities", (s) => esc(s), (s) => { const t = document.createElement("textarea"); t.innerHTML = s; return t.value; }],
+  };
+  let mode = store.get("mode", "base64");
+  $("#in").value = store.get("input", "Héllo, Ghost-Prime! ✨");
+  function tabs() { $("#modes").innerHTML = Object.entries(MODES).map(([k, [l]]) => `<button data-m="${k}" class="${k === mode ? "on" : ""}">${l}</button>`).join(""); $$("#modes button").forEach((b) => b.onclick = () => { mode = b.dataset.m; store.set("mode", mode); tabs(); run(0); }); }
+  function run(which) { const s = $("#in").value; store.set("input", s.length < 100000 ? s : "");
+    try { $("#out").value = MODES[mode][which ? 2 : 1](s); $("#err").textContent = ""; } catch (e) { $("#out").value = ""; $("#err").textContent = e.message.includes("URI") ? "That text has a broken % escape." : e.message.includes("decode") || e.name === "TypeError" ? "Decoded bytes aren't valid UTF-8 text." : e.message; }
+    $("#len").textContent = s.length + " → " + $("#out").value.length + " chars"; }
+  $("#enc").onclick = () => run(0); $("#dec").onclick = () => run(1);
+  $("#swap").onclick = () => { $("#in").value = $("#out").value; run(1); };
+  $("#copy").onclick = () => copyText($("#out").value);
+  tabs(); run(0);
+</script></body></html>

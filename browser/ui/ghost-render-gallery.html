@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Ghost Render gallery</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500..800;1,6..96,500..800&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+  <link rel="stylesheet" href="ghost-prime.css">
+  <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="ghost-render.css">
+  <style>
+    html, body { margin: 0; min-height: 100%; }
+    body.gx { font-family: "Geist", "Segoe UI", system-ui, sans-serif; color: var(--gp-text-1); padding: 34px 34px 60px;
+      background: radial-gradient(1200px 600px at 12% -10%, color-mix(in srgb, var(--gp-accent) 22%, transparent), transparent 60%), radial-gradient(900px 500px at 100% 0%, rgba(90, 169, 255, .10), transparent 60%), linear-gradient(180deg, #14080b, #0b0507); }
+    body.gx.theme-day { background: radial-gradient(1200px 600px at 12% -10%, color-mix(in srgb, var(--gp-accent) 14%, transparent), transparent 60%), linear-gradient(180deg, #fbf6f7, #f1e8ea); }
+    .gx-head { display: flex; align-items: baseline; gap: 16px; margin: 0 4px 22px; }
+    .gx-head h1 { margin: 0; font: 600 34px/1 "Bodoni Moda", Georgia, serif; letter-spacing: .005em; }
+    .gx-head p { margin: 0; color: var(--gp-text-3); font-size: 13px; }
+    .gx-grid { columns: 380px 4; column-gap: 18px; }
+    .gx-card { break-inside: avoid; margin: 0 0 18px; padding: 14px 15px 14px; border-radius: 20px; position: relative;
+      background: linear-gradient(180deg, rgba(42, 16, 22, .9), rgba(20, 9, 12, .93)); border: 1px solid color-mix(in srgb, var(--gp-accent) 30%, rgba(255, 255, 255, .1));
+      box-shadow: 0 22px 60px -18px rgba(0, 0, 0, .6), 0 0 34px -12px color-mix(in srgb, var(--gp-accent) 45%, transparent), inset 0 1px 0 rgba(255, 240, 243, .08); }
+    .theme-day .gx-card { background: linear-gradient(180deg, rgba(255, 250, 251, .96), rgba(246, 238, 240, .97)); border-color: color-mix(in srgb, var(--gp-accent) 22%, rgba(40, 10, 16, .12)); box-shadow: 0 18px 44px -18px rgba(60, 10, 20, .3); }
+    .gx-name { display: flex; justify-content: space-between; align-items: center; margin: 0 0 10px; font: 600 10.5px/1 "Geist Mono", monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--gp-text-3); }
+    .gx-name span:last-child { letter-spacing: 0; text-transform: none; }
+    .gx-card .gr-body { gap: 14px; }
+    .gx-scene { color-scheme: dark; width: 100%; height: 260px; border: 0; display: block; border-radius: 12px; background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--gp-accent) 14%, transparent), transparent 70%), rgba(0, 0, 0, .22); }
+  </style>
+</head>
+<body class="gp gx">
+  <header class="gx-head"><h1>Ghost Render</h1><p id="sum">Every GRS component, drawn from the fixtures in ui/ghost-render-fixtures.js</p></header>
+  <main id="grid" class="gx-grid"></main>
+  <script src="overlay-look.js"></script>
+  <script src="ghost-render-core.js"></script>
+  <script src="ghost-render.js"></script>
+  <script src="ghost-render-fixtures.js"></script>
+  <script src="ghost-render-gallery.js"></script>
+</body>
+</html>

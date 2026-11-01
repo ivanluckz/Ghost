@@ -1,0 +1,328 @@
+/* tools — tool cards in the thread (components/tools/ToolCard.jsx), loaded after styles.css.
+   The kit's live steps (.gp-steps / .gp-step): a run of soft glass rows, one per call, each with a
+   glyph, the tool name, read-only / risky tags, the key argument, time and a status that always
+   carries a word (Done / Running / Failed), never colour alone. Consecutive cards join into one
+   panel. Risky calls (the ones AUTO mode asks about) get a danger band. Cards re-render while a task
+   streams, so no backdrop-filter here and the running sweep is a transform. */
+
+.toolcard {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--gp-glass-3) 70%, transparent);
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1);
+  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both;
+  transition: box-shadow var(--gp-d-3) var(--gp-ease-out);
+}
+/* Consecutive calls read as one run of steps: shared edges, a hairline between. */
+.toolcard + .toolcard {
+  margin-top: -14px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.toolcard + .toolcard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: var(--gp-line-1);
+}
+.toolcard:has(+ .toolcard) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.toolcard.running {
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), 0 0 24px color-mix(in srgb, var(--gp-accent) 12%, transparent);
+}
+.toolcard.running .toolcard-head {
+  background: var(--gp-hover);
+}
+.toolcard.tool-error {
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 40%, transparent);
+}
+.toolcard.tool-danger {
+  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 45%, transparent);
+}
+
+/* ---------- Danger band (risky calls) ---------- */
+.tc-warnbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gp-danger) 28%, transparent);
+  background: var(--gp-danger-tint);
+  color: var(--gp-danger);
+  font: 600 12px/1.2 var(--gp-ui);
+}
+
+/* ---------- Header row ---------- */
+.toolcard-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 52px;
+  padding: 8px 10px 8px 10px;
+  transition: background var(--gp-d-3);
+}
+.toolcard.has-body .toolcard-head {
+  cursor: pointer;
+}
+.toolcard.has-body .toolcard-head:hover {
+  background: var(--gp-hover);
+}
+/* The card clips overflow, so draw the focus ring inside. */
+.toolcard-head:focus-visible {
+  outline: 2px solid var(--gp-focus);
+  outline-offset: -2px;
+}
+.tool-glyph {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+  color: var(--gp-text-2);
+}
+.tool-glyph .ic {
+  width: 17px;
+  height: 17px;
+}
+/* The agent's hand is on this one: the glyph takes the crimson. */
+.toolcard.running .tool-glyph {
+  color: var(--gp-accent-ink);
+  background: var(--gp-accent-tint);
+  box-shadow: inset 0 0 0 1px var(--gp-line-accent);
+}
+.tool-danger .tool-glyph,
+.tool-error .tool-glyph {
+  color: var(--gp-danger);
+  background: var(--gp-danger-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 35%, transparent);
+}
+.tool-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.tool-name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.tool-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 13px/1.3 var(--gp-mono);
+  color: var(--gp-text-1);
+}
+.tag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--gp-r-pill);
+  font: 500 11px/1 var(--gp-ui);
+  white-space: nowrap;
+}
+.tag-ro {
+  color: var(--gp-text-2);
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-2);
+}
+.tag-danger {
+  color: var(--gp-danger);
+  background: var(--gp-danger-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 50%, transparent);
+}
+.tool-arg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 13px/1.4 var(--gp-ui);
+  color: var(--gp-text-3);
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.tool-arg-key {
+  font-family: var(--gp-mono);
+  font-size: 11.5px;
+  color: var(--gp-text-3);
+  opacity: 0.85;
+}
+
+.tool-meta {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.tool-time {
+  min-width: 36px;
+  text-align: right;
+  font: 400 11px/1 var(--gp-mono);
+  color: var(--gp-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.tool-time:empty {
+  display: none;
+}
+/* Status (kit: .gp-st, with its word). */
+.tool-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px 0 7px;
+  border-radius: var(--gp-r-pill);
+  font: 500 11.5px/1 var(--gp-ui);
+  white-space: nowrap;
+}
+.tool-pill .ic {
+  width: 12px;
+  height: 12px;
+}
+.pill-done {
+  color: var(--gp-success);
+  background: var(--gp-success-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-success) 30%, transparent);
+}
+.pill-running {
+  color: var(--gp-text-1);
+  background: var(--gp-accent-tint);
+  box-shadow: inset 0 0 0 1px var(--gp-line-accent);
+}
+.pill-running .gp-spin {
+  width: 13px !important;
+  height: 13px !important;
+}
+.pill-failed {
+  color: var(--gp-danger);
+  background: var(--gp-danger-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 40%, transparent);
+}
+.tool-chevron {
+  color: var(--gp-text-3);
+  transition: transform var(--gp-d-3) var(--gp-ease-out);
+}
+.toolcard.is-open .tool-chevron {
+  transform: rotate(90deg);
+}
+
+/* Indeterminate progress along the bottom edge (kit: .gp-progress), a translating highlight. */
+.tool-progress {
+  position: relative;
+  height: 2px;
+  margin: 0 10px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+.tool-progress::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--gp-accent-2) 30%, var(--gp-accent) 82%, #ffd9cc);
+  box-shadow: 0 0 8px var(--gp-accent);
+  animation: tool-sweep 1.4s var(--gp-ease-io) infinite;
+}
+@keyframes tool-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* A small spinner (Activity rows, voice): the kit's conic comet ring. */
+.tool-spinner {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 25%, var(--gp-accent-2) 55%, var(--gp-accent) 85%, #ffd1c4);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  animation: spin 0.8s linear infinite;
+}
+
+/* ---------- Body (output + screenshot) ---------- */
+.toolcard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px 13px 53px;
+}
+.tool-output {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--gp-hover);
+  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 12.5px/1.55 var(--gp-mono);
+  color: var(--gp-text-2);
+}
+.tool-error .tool-output {
+  color: var(--gp-text-1);
+  background: var(--gp-danger-tint);
+}
+/* Screenshots keep their aspect ratio but are capped so one image doesn't fill the thread. */
+.tool-shot {
+  display: block;
+  max-width: 100%;
+  max-height: 340px;
+  width: auto;
+  align-self: flex-start;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
+}
+
+/* ---------- Narrow panes ---------- */
+@container pane (max-width: 600px) {
+  .tag {
+    display: none;
+  }
+  .tool-time {
+    display: none;
+  }
+  .toolcard-head {
+    gap: 9px;
+  }
+  .toolcard-body {
+    padding-left: 14px;
+  }
+}
+@container pane (max-width: 440px) {
+  .tool-pill-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .tool-pill {
+    padding: 0 6px;
+  }
+}

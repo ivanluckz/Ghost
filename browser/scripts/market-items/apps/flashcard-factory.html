@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Flashcard Factory</title>
+<meta name="ghost-capabilities" content="ai,library">
+<style>/*BASE*/
+  .cardrow { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: start; }
+  .cardrow textarea { min-height: 54px; font: 13px/1.45 system-ui; }
+  .flip { min-height: 180px; display: grid; place-items: center; text-align: center; padding: 22px; border-radius: 18px; background: rgba(255,255,255,.045); box-shadow: inset 0 0 0 1px var(--line); font-size: 19px; cursor: pointer; white-space: pre-wrap; }
+  .flip .a { color: #ffc6d0; }
+</style></head><body><div class="wrap">
+<header class="top"><h1>Flashcard Factory<span>.</span></h1><p>Paste your class notes and the AI turns them into question-and-answer cards. Edit them, study them here, copy them for Anki or Quizlet, or save the deck to your Library.</p></header>
+<div class="note" id="capsNote" style="display:none;margin-bottom:12px"></div>
+<div class="side">
+  <div><div class="card"><h2>Decks</h2><div class="list" id="decks"></div></div></div>
+  <div>
+    <div class="card"><h2>New deck from notes</h2>
+      <div class="row"><input class="grow" id="name" placeholder="Deck name, e.g. Biology: enzymes"><select id="count"><option value="10">10 cards</option><option value="20" selected>20 cards</option><option value="30">30 cards</option></select></div>
+      <textarea id="notes" rows="8" style="margin-top:8px" placeholder="Paste notes here (your own, or text from a page)"></textarea>
+      <div class="row" style="margin-top:8px"><span class="small muted grow" id="status" role="status"></span><button class="main" id="make">Make cards</button></div></div>
+    <div id="deck"></div>
+  </div>
+</div></div>
+<script>/*HELPERS*/
+/*AGENTIC*/
+  let decks = store.get("decks", []), sel = store.get("sel", null), mode = "edit", at = 0, flipped = false, busy = false;
+  const save = () => { store.set("decks", decks); store.set("sel", sel); };
+  const status = (t) => { $("#status").textContent = t; };
+  function gate() {
+    const ok = showNote($("#capsNote"), ["ai"]);
+    $("#make").disabled = busy || !ok;
+    const lib = $("#lib"); if (lib) lib.disabled = !has("library");
+  }
+  $("#make").onclick = async () => {
+    const notes = $("#notes").value.trim();
+    if (notes.length < 40) return status("Paste a bit more: at least a paragraph of notes.");
+    busy = true; gate(); status("Reading your notes and writing cards…");
+    try {
+      const n = +$("#count").value;
+      const out = await ghostApp.ai("Turn these notes into about " + n + " flashcards. Each card tests one idea; questions should check understanding (why, how, compare) as well as definitions. Keep answers under 30 words and true to the notes; don't add facts that aren't there.\n\n" + ghostApp.untrusted(notes, "the pasted notes"),
+        { system: "You make accurate, concise study flashcards for a 14-16 year old IB MYP student.", json: { cards: [{ q: "", a: "" }] }, maxTokens: 2500 });
+      const cards = (out && out.cards || []).filter((c) => c && c.q && c.a).map((c) => ({ id: uid(), q: String(c.q), a: String(c.a) }));
+      if (!cards.length) throw new Error("No cards came back; try longer notes.");
+      const d = { id: uid(), name: $("#name").value.trim() || "Deck " + (decks.length + 1), at: Date.now(), cards };
+      decks.unshift(d); sel = d.id; mode = "edit"; save(); status("Made " + cards.length + " cards."); $("#notes").value = ""; render();
+    } catch (e) { status(errText(e)); }
+    busy = false; gate();
+  };
+  function render() {
+    $("#decks").innerHTML = decks.map((d) => `<div class="item deck ${d.id === sel ? "sel" : ""}" data-id="${d.id}" style="cursor:pointer"><div class="grow"><b>${esc(d.name)}</b><div class="small faint">${d.cards.length} cards · ${ago(d.at)}</div></div></div>`).join("") || `<div class="empty">No decks yet.</div>`;
+    $$(".deck").forEach((el) => el.onclick = () => { sel = el.dataset.id; mode = "edit"; save(); render(); });
+    const d = decks.find((x) => x.id === sel);
+    if (!d) { $("#deck").innerHTML = ""; return gate(); }
+    const head = `<div class="row" style="margin-bottom:10px"><h2 class="grow" style="margin:0">${esc(d.name)}</h2><div class="tabs" style="margin:0"><button class="${mode === "edit" ? "on" : ""}" id="mEdit">Edit</button><button class="${mode === "study" ? "on" : ""}" id="mStudy">Study</button></div></div>`;
+    if (mode === "study") {
+      const c = d.cards[at % d.cards.length];
+      $("#deck").innerHTML = `<div class="card">${head}<div class="flip" id="flip">${c ? esc(c.q) + (flipped ? `<div class="a"><hr style="border-color:var(--line)">${esc(c.a)}</div>` : "") : "No cards."}</div>
+        <div class="row" style="margin-top:10px"><span class="small faint grow">Card ${d.cards.length ? (at % d.cards.length) + 1 : 0} of ${d.cards.length} · click the card or press Space to flip</span><button id="prev">Back</button><button class="main" id="next">Next</button></div></div>`;
+      $("#flip").onclick = () => { flipped = !flipped; render(); };
+      $("#prev").onclick = () => { at = (at - 1 + d.cards.length) % d.cards.length; flipped = false; render(); };
+      $("#next").onclick = () => { at++; flipped = false; render(); };
+    } else {
+      $("#deck").innerHTML = `<div class="card">${head}<div class="list">${d.cards.map((c) => `<div class="cardrow" data-id="${c.id}"><textarea class="cq">${esc(c.q)}</textarea><textarea class="ca">${esc(c.a)}</textarea><button class="sm danger del">✕</button></div>`).join("")}</div>
+        <div class="row" style="margin-top:10px"><button class="sm" id="add">Add card</button><span class="grow"></span><button class="sm" id="copy">Copy for Anki / Quizlet</button><button class="sm" id="lib">Save to Library</button><button class="sm danger" id="delDeck">Delete deck</button></div></div>`;
+      $$(".cardrow").forEach((row) => { const c = d.cards.find((x) => x.id === row.dataset.id);
+        row.querySelector(".cq").onchange = (e) => { c.q = e.target.value; save(); };
+        row.querySelector(".ca").onchange = (e) => { c.a = e.target.value; save(); };
+        row.querySelector(".del").onclick = (e) => armed(e.target, () => { d.cards = d.cards.filter((x) => x !== c); save(); render(); }); });
+      $("#add").onclick = () => { d.cards.push({ id: uid(), q: "", a: "" }); save(); render(); };
+      $("#copy").onclick = () => copyText(d.cards.map((c) => c.q.replace(/\s+/g, " ") + "\t" + c.a.replace(/\s+/g, " ")).join("\n"));
+      $("#lib").onclick = async () => {
+        try { await ghostApp.save({ kind: "table", title: "Flashcards: " + d.name, columns: ["Question", "Answer"], rows: d.cards.map((c) => [c.q, c.a]) }); toast("Saved to your Library"); }
+        catch (e) { toast(errText(e)); }
+      };
+      $("#delDeck").onclick = (e) => armed(e.target, () => { decks = decks.filter((x) => x !== d); sel = decks[0] ? decks[0].id : null; save(); render(); });
+    }
+    $("#mEdit").onclick = () => { mode = "edit"; render(); };
+    $("#mStudy").onclick = () => { mode = "study"; at = 0; flipped = false; render(); };
+    gate();
+  }
+  document.addEventListener("keydown", (e) => { if (mode === "study" && e.code === "Space" && e.target === document.body) { e.preventDefault(); flipped = !flipped; render(); } });
+  if (window.ghostApp && ghostApp.onCapabilities) ghostApp.onCapabilities(() => gate());
+  render(); gate();
+</script></body></html>

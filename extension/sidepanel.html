@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en" class="gp">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ghost-Prime</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+    <link rel="stylesheet" href="ghost-prime.css">
+    <link rel="stylesheet" href="ext.css">
+  </head>
+  <body>
+    <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+
+    <section id="sb" class="gp-sb gp-panel-sb is-idle" aria-label="Ghost-Prime">
+      <header class="gp-sb-head">
+        <span class="gp-sb-mark">
+          <span class="gp-orbit" aria-hidden="true"></span>
+          <svg id="sbMark" class="gp-mark is-idle" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+        </span>
+        <div class="gp-sb-id">
+          <span class="gp-sb-name">Ghost-Prime</span>
+          <span class="gp-sb-live" role="status"><i id="dot" class="gp-dot"></i><span id="status">Ready</span></span>
+        </div>
+        <button id="newchat" class="gp-ibtn sm" type="button" aria-label="New chat" title="New chat" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5"></path><path d="M17.6 3.6a1.9 1.9 0 0 1 2.8 2.8L13 13.8l-3.6.8.8-3.6z"></path></svg></button>
+        <button id="gear" class="gp-ibtn sm" type="button" aria-label="Settings" title="Settings" aria-pressed="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg></button>
+      </header>
+
+      <section id="settings" class="gp-set" hidden aria-labelledby="setTitle">
+        <div>
+          <h2 class="gp-set-title" id="setTitle">Settings</h2>
+          <p>Stored in this browser only.</p>
+        </div>
+
+        <div class="gp-set-group">
+          <span class="gp-set-label" id="brainLabel">Who answers here</span>
+          <div id="brain" class="gp-seg" role="radiogroup" aria-labelledby="brainLabel">
+            <button type="button" role="radio" data-value="gemini" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c.6 4.6 3.9 7.9 8.5 8.5-4.6.6-7.9 3.9-8.5 8.5-.6-4.6-3.9-7.9-8.5-8.5 4.6-.6 7.9-3.9 8.5-8.5z"></path></svg><span>Gemini</span></button>
+            <button type="button" role="radio" data-value="anthropic" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5.1 8l13.8 8M5.1 16l13.8-8"></path></svg><span>Claude</span></button>
+            <button type="button" role="radio" data-value="app" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"></rect><path d="M9 20h6M12 16v4"></path></svg><span>PC app</span></button>
+          </div>
+          <p class="gp-set-hint" id="brainHint"></p>
+        </div>
+
+        <div class="gp-set-card" id="providerCard">
+          <label class="gp-set-group" id="keyRow"><span class="gp-set-label">API key</span>
+            <span class="gp-fieldwrap">
+              <input id="key" class="gp-field gp-mono" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+              <button id="showKey" class="gp-ibtn sm" type="button" aria-label="Show key" title="Show key"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
+            </span>
+            <small class="gp-set-hint" id="keyHint"></small>
+          </label>
+          <label class="gp-set-group" id="modelRow"><span class="gp-set-label">Model</span>
+            <span class="gp-selwrap">
+              <select id="model" class="gp-field"></select>
+              <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4"></path></svg>
+            </span>
+            <small class="gp-set-hint" id="modelHint"></small>
+          </label>
+        </div>
+
+        <div class="gp-set-group">
+          <span class="gp-set-label">PC app</span>
+          <label class="gp-toggle">
+            <span>Let the Ghost-Prime PC app control this browser<small>It connects through the local bridge. <button id="bridgeLink" class="gp-set-link" type="button">Bridge settings</button></small></span>
+            <input id="appControl" type="checkbox"><span class="ex-switch" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="gp-set-group">
+          <span class="gp-set-label" id="themeLabel">Appearance</span>
+          <div id="theme" class="gp-seg" role="radiogroup" aria-labelledby="themeLabel">
+            <button type="button" role="radio" data-value="auto" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path class="f" d="M12 3.5a8.5 8.5 0 0 1 0 17z"></path></svg><span>Auto</span></button>
+            <button type="button" role="radio" data-value="dark" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"></path></svg><span>Night</span></button>
+            <button type="button" role="radio" data-value="day" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.8"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"></path></svg><span>Day</span></button>
+          </div>
+          <p class="gp-set-hint">Auto follows your browser's light or dark setting.</p>
+        </div>
+
+        <p class="gp-set-hint"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true" style="display: inline; width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg>The key stays in this browser profile (extension storage, not synced) and is only sent to the provider you pick.</p>
+
+        <div class="gp-set-actions">
+          <button id="cancel" class="gp-btn gp-btn-glass" type="button">Back</button>
+          <button id="save" class="gp-btn gp-btn-primary" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Save</button>
+        </div>
+        <span id="saved" role="status"></span>
+      </section>
+
+      <div id="log" class="gp-sb-scroll" aria-live="polite">
+        <div id="empty" class="gp-first">
+          <div class="gp-first-mark">
+            <span class="gp-halo" aria-hidden="true"></span>
+            <svg class="gp-mark hot is-idle" viewBox="0 0 32 32" aria-hidden="true">
+              <defs><linearGradient id="gpFirstBody" x1="0" y1="0" x2="0" y2="1"><stop class="s1" offset="0"></stop><stop class="s2" offset=".38"></stop><stop class="s3" offset=".78"></stop><stop class="s4" offset="1"></stop></linearGradient></defs>
+              <path d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z" fill="url(#gpFirstBody)"></path>
+              <path class="gp-mark-spec" d="M9.2 9.6C10.5 6.7 13 5 16 5"></path>
+              <path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path>
+            </svg>
+          </div>
+          <h2 class="gp-first-title">Hello. I'm <em>Ghost-Prime</em>.</h2>
+          <p class="gp-first-sub" id="emptyMsg">Connecting to Ghost-Prime…</p>
+          <button id="emptySettings" class="gp-btn gp-btn-primary" type="button" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg>Open Settings</button>
+          <div class="gp-chips" id="chips" hidden>
+            <button class="gp-chip" type="button" data-prompt="Summarize the page I'm on"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4.5 4.5v12.5H7z"></path><path d="M14 3.5V8h4.5M9.5 13h6M9.5 16.5h6"></path></svg>Summarize this page</button>
+            <button class="gp-chip" type="button" data-prompt="Find a well-reviewed USB-C hub under $30"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5h2.2l2.1 10.5h10.4l2-7.5H6.8"></path><circle cx="9.5" cy="19" r="1.3"></circle><circle cx="17" cy="19" r="1.3"></circle></svg>Find a USB-C hub under $30</button>
+            <button class="gp-chip" type="button" data-prompt="Fill in the form on this page for me. Ask me for anything you don't know."><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="15" rx="2.5"></rect><path d="M8 9.5h8M8 13h8M8 16.5h4.5"></path></svg>Fill in this form for me</button>
+            <button class="gp-chip" type="button" data-prompt="Compare prices for this product on 3 different sites"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3"></path></svg>Compare prices on 3 sites</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="runbar" class="gp-runbar" role="status" hidden>
+        <span id="runLive" class="gp-live" aria-hidden="true"></span>
+        <svg id="runHand" class="gp-i" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>
+        <div class="gp-runbar-txt"><b id="runTitle">Working…</b><span id="runSub"></span></div>
+        <button id="takeover" class="gp-btn gp-btn-glass sm" type="button"></button>
+      </div>
+
+      <div class="gp-hint" id="hint"></div>
+
+      <div class="gp-composer">
+        <label class="gp-sr" for="box">Message Ghost-Prime</label>
+        <textarea id="box" class="gp-input" rows="1" placeholder="Ask Ghost-Prime to do anything…"></textarea>
+        <div class="gp-composer-row">
+          <span id="ctx" class="gp-ctx" title="Ghost-Prime works in this tab"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.2 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.2-3.5-8.5s1.1-6.1 3.5-8.5z"></path></svg><span id="ctxLabel">This tab</span></span>
+          <span class="gp-flex"></span>
+          <button id="send" class="gp-send" type="button" aria-label="Send" disabled>
+            <span class="gp-send-ring" aria-hidden="true"></span>
+            <svg class="gp-i i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>
+            <svg class="gp-i i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg>
+          </button>
+        </div>
+      </div>
+
+      <footer class="gp-sb-foot"><span id="mode"></span><span id="footR">Shift+Enter for a new line</span></footer>
+    </section>
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>
