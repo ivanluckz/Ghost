@@ -12,9 +12,23 @@ export const NEWTAB_KEY = crypto.randomUUID();
 const MAX_SITES = 8;
 const hostKey = (url) => { try { return new URL(url).host.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
 
-// Dashboard widgets, in page order. All on by default except the note.
-export const WIDGETS = ["shortcuts", "bookmarks", "weather", "ask", "recent", "note", "ghost"];
-const DEFAULT_WIDGETS = { shortcuts: true, bookmarks: true, weather: true, ask: true, recent: true, note: false, ghost: true };
+// Dashboard widgets, in page order. A fresh page is calm: the clock, greeting, search and shortcuts;
+// the rest is in Customize. ("glance": a row of small cards for a running focus timer, the next thing
+// due from the daily check-in and what's playing, shown only when there is something to show.)
+export const WIDGETS = ["shortcuts", "glance", "bookmarks", "weather", "ask", "recent", "note", "ghost"];
+const DEFAULT_WIDGETS = { shortcuts: true, glance: false, bookmarks: false, weather: false, ask: false, recent: false, note: false, ghost: true };
+// How the page looks (Customize): the clock's style and format, the greeting, and the ambient effects.
+export const CLOCK_STYLES = ["minimal", "bold", "analog", "word", "flip"];
+const DEFAULT_PREFS = { clockStyle: "minimal", hours: "auto", seconds: false, greeting: true, parallax: true, particles: false };
+const MAX_PINNED = 12;
+/** A safe copy of the page's look settings: known keys and values only. */
+export function cleanPrefs(p = {}, base = DEFAULT_PREFS) {
+  const out = { ...base };
+  if (CLOCK_STYLES.includes(p.clockStyle)) out.clockStyle = p.clockStyle;
+  if (["auto", "12", "24"].includes(p.hours)) out.hours = p.hours;
+  for (const k of ["seconds", "greeting", "parallax", "particles"]) if (typeof p[k] === "boolean") out[k] = p[k];
+  return out;
+}
 const WEATHER_TTL = 30 * 60 * 1000;
 // name → [display name, country, latitude, longitude]
 const KNOWN_CITIES = {
@@ -33,7 +47,8 @@ const json = (data) => new Response(JSON.stringify(data), {
 export class NewTabData {
   #timer = null;
 
-  /** opts: { dir, store, wallpapers, settings, saveSettings, closed() → recently closed tabs, ask(text) } */
+  /** opts: { dir, store, wallpapers, settings, saveSettings, closed() → recently closed tabs, ask(text),
+   *    greeting() → the lock greeting's words, extras() → { timer, media, due } for the glance row } */
   constructor(opts) {
     Object.assign(this, opts);
     this.file = path.join(opts.dir, "newtab.json");
@@ -44,13 +59,16 @@ export class NewTabData {
     this.widgets = { ...DEFAULT_WIDGETS, ...(saved.widgets ?? {}) };
     this.note = typeof saved.note === "string" ? saved.note : "";
     this.city = saved.city ?? null; // { name, country, lat, lon } from the geocoder
+    this.prefs = cleanPrefs(saved.prefs ?? {});
+    // Shortcuts the user added with + (shown first): [{ url, title }]
+    this.pinned = (Array.isArray(saved.pinned) ? saved.pinned : []).filter((p) => /^https?:\/\//i.test(p?.url ?? "")).slice(0, MAX_PINNED);
     this.weatherCache = null; // { at, data }
   }
 
   #save() {
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
-      try { fs.writeFileSync(this.file, JSON.stringify({ hidden: this.hidden, icons: this.icons, widgets: this.widgets, note: this.note, city: this.city })); } catch {}
+      try { fs.writeFileSync(this.file, JSON.stringify({ hidden: this.hidden, icons: this.icons, widgets: this.widgets, note: this.note, city: this.city, prefs: this.prefs, pinned: this.pinned })); } catch {}
     }, 500);
   }
 
@@ -66,13 +84,19 @@ export class NewTabData {
     if (changed) this.#save();
   }
 
-  /** Most-visited sites, one tile per host, linking to that host's most-visited page. */
+  /** The shortcuts: the ones you added (pinned: true), then most-visited sites, one tile per host. */
   topSites(limit = MAX_SITES) {
+    const pinned = this.pinned.map((p) => ({ host: hostKey(p.url), url: p.url, title: p.title || hostKey(p.url), icon: this.#icon(p.url), pinned: true }));
+    const taken = new Set(pinned.map((p) => p.host));
+    return [...pinned, ...this.#mostVisited(Math.max(0, limit - pinned.length), taken)];
+  }
+
+  #mostVisited(limit, taken) {
     const byHost = new Map();
     this.store.history.forEach((h, i) => {
       if (!/^https?:/i.test(h.url)) return;
       const host = hostKey(h.url);
-      if (!host || this.hidden.includes(host)) return;
+      if (!host || this.hidden.includes(host) || taken.has(host)) return;
       let site = byHost.get(host);
       if (!site) byHost.set(host, site = { host, count: 0, newest: i, pages: new Map() });
       site.count++;
@@ -161,7 +185,26 @@ export class NewTabData {
   data() {
     return { name: this.settings.userName ?? "", wallpaper: this.wallpaper(), sites: this.topSites(), bookmarks: this.bookmarks(),
       recent: this.recent(), widgets: this.widgets, note: this.note, city: this.city?.name ?? null,
-      wallpapers: this.wallpaperApi.choices() };
+      wallpapers: this.wallpaperApi.choices(), prefs: this.prefs, greeting: this.#greeting(), glance: this.glance() };
+  }
+
+  // The lock screen's greeting words ("Welcome, strongest of today"); the page puts the time of day in front.
+  #greeting() {
+    try { return String(this.greeting?.() ?? "").slice(0, 200) || null; } catch { return null; }
+  }
+
+  /** The glance row: a running timer, the next thing due, what's playing. Only what exists, nothing fetched. */
+  glance() {
+    let g = {};
+    try { g = this.extras?.() ?? {}; } catch {}
+    const t = g.timer;
+    const m = g.media;
+    const d = g.due;
+    return {
+      timer: t ? { kind: t.kind, label: String(t.label ?? ""), total: t.total, endsAt: t.endsAt, left: t.left, paused: !!t.paused } : null,
+      media: m?.title ? { title: String(m.title).slice(0, 120), artist: String(m.artist ?? "").slice(0, 80), playing: !!m.playing, host: m.host ?? null } : null,
+      due: d?.title ? { title: String(d.title).slice(0, 120), due: d.due, course: d.course ?? "" } : null,
+    };
   }
 
   /** Handles ghost://newtab/<action>. */
@@ -174,7 +217,8 @@ export class NewTabData {
         return json(this.data());
       case "wallpaper": {
         const bytes = this.wallpapers.imageBytes();
-        return bytes ? new Response(bytes, { headers: { "content-type": "image/jpeg", "cache-control": "max-age=31536000" } })
+        // CORS: the page reads a few pixels of it to keep the clock readable over bright photos.
+        return bytes ? new Response(bytes, { headers: { "content-type": "image/jpeg", "cache-control": "max-age=31536000", "access-control-allow-origin": "*" } })
           : new Response("Not found", { status: 404 });
       }
       case "hide":
@@ -217,6 +261,33 @@ export class NewTabData {
         this.#save();
         return json({ widgets: this.widgets });
       }
+      case "prefs": {
+        let v = {};
+        try { v = JSON.parse(url.searchParams.get("v") ?? "{}"); } catch {}
+        this.prefs = cleanPrefs(v, this.prefs);
+        this.#save();
+        return json({ prefs: this.prefs });
+      }
+      case "glance":
+        return json({ glance: this.glance() });
+      case "add-site": {
+        // A shortcut you add with +: an http(s) address (https:// is assumed), and an optional name.
+        let raw = (url.searchParams.get("url") ?? "").trim();
+        if (raw && !/^[a-z][\w+.-]*:\/\//i.test(raw)) raw = `https://${raw}`;
+        let u = null;
+        try { u = new URL(raw); } catch {}
+        if (!u || !/^https?:$/.test(u.protocol) || !u.hostname.includes(".") && u.hostname !== "localhost") return json({ error: "bad-url", sites: this.topSites() });
+        const title = (url.searchParams.get("title") ?? "").replace(/[\p{C}]/gu, "").trim().slice(0, 40);
+        const host = hostKey(u.href);
+        this.pinned = [{ url: u.href, title }, ...this.pinned.filter((p) => hostKey(p.url) !== host)].slice(0, MAX_PINNED);
+        this.hidden = this.hidden.filter((h) => h !== host);
+        this.#save();
+        return json({ sites: this.topSites() });
+      }
+      case "remove-site":
+        this.pinned = this.pinned.filter((p) => hostKey(p.url) !== host);
+        this.#save();
+        return json({ sites: this.topSites() });
       case "note":
         this.note = (url.searchParams.get("v") ?? "").slice(0, 4000);
         this.#save();

@@ -1,5 +1,6 @@
-// The new-tab page: clock, greeting and search, then a dashboard of liquid-glass
-// widgets (shortcuts, weather, bookmarks, ask Ghost-Prime, jump back in, quick note).
+// The new-tab page: a calm hero (the clock, the date, a greeting), one glass bar to search or ask
+// Ghost-Prime, your shortcuts, and, if you turn them on in Customize, a glance row and dashboard
+// cards (weather, bookmarks, ask, jump back in, quick note).
 // The app passes the theme in the hash (#night / #day, possibly with more after it)
 // and a per-launch key in ?k=, which unlocks ghost://newtab (electron/newtab-data.js).
 (() => {
@@ -25,6 +26,18 @@
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || /\.rm\b/.test(location.hash);
   root.classList.toggle("gp-rm", reduced);
 
+  // The design's web fonts, added here rather than in the page head: a stylesheet there would hold every
+  // script back until Google answered (offline, the clock never started). The entrance waits a moment for them.
+  const fontsIn = new Promise((resolve) => {
+    const l = document.createElement("link");
+    l.rel = "stylesheet";
+    l.href = "https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&family=Geist:wght@100..700&family=Geist+Mono:wght@400..600&display=swap";
+    l.onload = () => document.fonts.ready.then(resolve, resolve);
+    l.onerror = resolve;
+    document.head.prepend(l);
+    setTimeout(resolve, 450);
+  });
+
   const key = new URLSearchParams(location.search).get("k");
   const api = (action, params = {}) => {
     const q = new URLSearchParams({ k: key, ...params });
@@ -32,31 +45,98 @@
   };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const X_ICON = '<svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg>';
+  const asleep = () => document.hidden || !!window.__gpAsleep;
 
-  // ---------- Clock and greeting ----------
+  // ---------- Look settings (Customize; newtab.json "prefs") ----------
 
-  let userName = "";
-  function tick() {
-    const now = new Date();
-    const time = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    if ($("nt-time").textContent !== time) {
-      // One span per character, so only the digits that changed roll in.
-      const prev = $("nt-time").dataset.t ?? "";
-      $("nt-time").dataset.t = time;
-      $("nt-time").replaceChildren(...[...time].map((ch, i) => {
-        const span = document.createElement("span");
-        span.textContent = ch;
-        if (prev && prev[i] !== ch && !reduced) span.className = "nt-roll";
-        return span;
-      }));
-      $("nt-time").dateTime = now.toISOString();
-      $("nt-date").textContent = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
-      const h = now.getHours();
-      $("nt-greeting").textContent = h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 18 ? "Good afternoon" : "Good evening";
-    }
+  const STYLES = [["minimal", "Minimal"], ["bold", "Bold"], ["analog", "Analog"], ["word", "Words"], ["flip", "Flip"]];
+  let prefs = { clockStyle: "minimal", hours: "auto", seconds: false, greeting: true, parallax: true, particles: false };
+  const locale24 = (() => { try { return !/h1[12]/.test(new Intl.DateTimeFormat([], { hour: "numeric" }).resolvedOptions().hourCycle ?? ""); } catch { return true; } })();
+  const use24 = () => (prefs.hours === "auto" ? locale24 : prefs.hours === "24");
+  function setPrefs(patch, save = true) {
+    prefs = { ...prefs, ...patch };
+    applyPrefs();
+    if (save) api("prefs", { v: JSON.stringify(patch) }).then((r) => { if (r?.prefs) prefs = { ...prefs, ...r.prefs }; }).catch(() => {});
   }
-  tick();
-  setInterval(tick, 1000);
+  function applyPrefs() {
+    root.dataset.clock = prefs.clockStyle;
+    document.querySelector(".nt-greet").classList.toggle("is-off", !prefs.greeting);
+    $("nt-sec").hidden = !prefs.seconds || prefs.clockStyle === "analog";
+    root.classList.toggle("has-seconds", !!prefs.seconds);
+    setParallax(prefs.parallax && !reduced);
+    setParticles(prefs.particles && !reduced);
+    tick(true);
+    if (!$("nt-panel").hidden) renderClockOptions();
+  }
+
+  // ---------- Clock, date and greeting ----------
+  // The test hook (window.gpNewTabClock) can pin the time, so a minute change can be checked.
+
+  let pinned = null; // { at: ms of the pinned time, since: performance.now() } or null
+  const now = () => (pinned ? new Date(pinned.at + (performance.now() - pinned.since)) : new Date());
+  const clock = window.gpClock.create($("nt-time"));
+  let userName = "";
+  let greetWords = "";
+  let lastMinute = -1, sweep = 0, tickTimer = 0;
+
+  function greetingParts(d) {
+    const h = d.getHours();
+    // The same split as the lock screen's greeting (electron/lock-core.js greetingText).
+    const part = h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+    if (userName) return [part, ""];
+    const w = greetWords.trim();
+    if (!w) return [part, ""];
+    // "Welcome, strongest of today" → "Good evening, strongest of today"; other words follow a full stop.
+    return /^welcome( back)?,\s*/i.test(w) ? [part, `, ${w.replace(/^welcome( back)?,\s*/i, "")}`] : [part, `. ${w}`];
+  }
+
+  function tick(force = false) {
+    const d = now();
+    const minute = Math.floor(d.getTime() / 60000);
+    const smooth = prefs.clockStyle === "analog" && prefs.seconds && !reduced;
+    clock.render(d, { style: prefs.clockStyle, h24: use24(), seconds: prefs.seconds, animate: !reduced && !force && !asleep() });
+    if (prefs.seconds && prefs.clockStyle !== "analog") {
+      const bar = $("nt-sec").firstElementChild;
+      const s = d.getSeconds();
+      bar.classList.toggle("is-wrap", s === 0 || force);
+      bar.style.transform = `scaleX(${(s + 1) / 60})`;
+    }
+    if (minute !== lastMinute || force) {
+      lastMinute = minute;
+      const date = d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+      const t = $("nt-time");
+      t.dateTime = d.toISOString();
+      t.setAttribute("aria-label", d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: !use24() }));
+      // Analog and word clocks give the exact time in the date line.
+      const exact = /^(analog|word)$/.test(prefs.clockStyle) ? ` · ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: !use24() })}` : "";
+      $("nt-date").textContent = `${date}${exact}`;
+      const [part, rest] = greetingParts(d);
+      $("nt-greeting").textContent = part;
+      $("nt-greet-words").textContent = rest;
+      if (!$("nt-panel").hidden) renderClockPreviews(d);
+    }
+    if (smooth && !sweep) sweep = requestAnimationFrame(sweepFrame);
+  }
+  // The analog second hand sweeps smoothly (one transform a frame) while the page is in front.
+  function sweepFrame() {
+    sweep = 0;
+    if (prefs.clockStyle !== "analog" || !prefs.seconds || reduced) return;
+    if (!asleep()) clock.render(now(), { style: "analog", h24: use24(), seconds: true, animate: false, smooth: true });
+    sweep = requestAnimationFrame(sweepFrame);
+  }
+  function schedule() {
+    clearTimeout(tickTimer);
+    tickTimer = setTimeout(() => { if (!document.hidden) tick(); schedule(); }, 1000 - (now().getTime() % 1000) + 8);
+  }
+  // The time as shown, without a digit that is on its way out.
+  const timeText = () => { const c = $("nt-time").cloneNode(true); c.querySelectorAll(".is-out, .nt-ampm").forEach((n) => n.remove()); return c.textContent; };
+  window.gpNewTabClock = {
+    /** Pins the clock to a time (ms or Date) and keeps it running from there; null goes back to the real time. */
+    set(t) { pinned = t == null ? null : { at: +new Date(t), since: performance.now() }; tick(); return this.state(); },
+    state: () => ({ text: timeText(), style: prefs.clockStyle, h24: use24(), seconds: !!prefs.seconds, date: $("nt-date").textContent,
+      greeting: document.querySelector(".nt-greet").innerText.trim(), prefs: { ...prefs },
+      parallax: root.classList.contains("is-parallax"), particles: !document.querySelector(".nt-particles").hidden, reduced }),
+  };
 
   function showName(name) {
     userName = name;
@@ -64,6 +144,7 @@
     $("nt-name-wrap").hidden = !name;
     $("nt-name-edit").title = name ? "Change your name" : "Add your name";
     $("nt-name-edit").setAttribute("aria-label", $("nt-name-edit").title);
+    tick(true);
   }
 
   function editName(on) {
@@ -82,7 +163,7 @@
   $("nt-name-input").onkeydown = (e) => { if (e.key === "Escape") editName(false); };
   $("nt-name-input").onblur = () => { if (!$("nt-name-form").hidden) $("nt-name-form").requestSubmit(); };
 
-  // ---------- Search: the same rules as the address bar (resolveInput in electron/main.js) ----------
+  // ---------- Search or ask: the same rules as the address bar (resolveInput in electron/main.js) ----------
 
   function resolve(value) {
     const v = value.trim();
@@ -90,15 +171,25 @@
     if (/^(localhost|[\w-]+(\.[\w-]+)+|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/\S*)?$/i.test(v)) return `https://${v}`;
     return `https://www.google.com/search?q=${encodeURIComponent(v)}`;
   }
+  function askFromBar() {
+    const v = $("q").value.trim();
+    if (!v) { $("q").focus(); $("q").placeholder = "Ask Ghost-Prime anything…"; return; }
+    $("nt-search").classList.remove("is-asked"); void $("nt-search").offsetWidth; $("nt-search").classList.add("is-asked");
+    api("ask", { v }).then(() => { $("q").value = ""; toast("Ghost-Prime is on it in the sidebar"); }).catch(() => toast("Couldn't reach Ghost-Prime."));
+  }
   $("nt-search").onsubmit = (e) => {
     e.preventDefault();
     const v = $("q").value;
     if (v.trim()) location.href = resolve(v);
   };
+  $("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); askFromBar(); } });
+  $("nt-q-ask").onclick = askFromBar;
+  $("q").addEventListener("input", () => $("nt-search").classList.toggle("has-text", !!$("q").value));
   document.addEventListener("keydown", (e) => {
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
     if (e.key === "/" && !typing) { e.preventDefault(); $("q").focus(); }
     if (e.key === "Escape" && !$("nt-panel").hidden) togglePanel(false);
+    if (e.key === "Escape" && !$("nt-add-form").hidden) $("nt-add-form").hidden = true;
   });
 
   // ---------- Site icons ----------
@@ -112,6 +203,13 @@
     const name = base[base.length - 2];
     return name.charAt(0).toUpperCase() + name.slice(1);
   };
+  // "GitHub · Build software" → "GitHub" when the page title spells the site's own name.
+  const siteName = (site) => {
+    const short = shortName(site.host);
+    if (site.pinned && site.title && site.title !== site.host) return site.title;
+    const first = String(site.title ?? "").split(/\s[-|–—:·•]\s|[|•·]/)[0].trim();
+    return first && first.length <= 18 && first.replace(/\W/g, "").toLowerCase() === short.replace(/\W/g, "").toLowerCase() ? first : short;
+  };
 
   function letter(host) {
     const span = el("span", "nt-letter", shortName(host).charAt(0).toUpperCase() || "?");
@@ -119,11 +217,40 @@
     return span;
   }
 
+  // The tile's soft glow takes the icon's own colour: its most vivid pixels, on an 8×8 copy.
+  // Icons other sites serve can't be read back (the canvas is tainted): those keep the letter hue.
+  const glowCache = new Map();
+  function iconColour(img, host, box) {
+    const set = (c) => { glowCache.set(host, c); box.closest(".nt-tile")?.style.setProperty("--glow", c); };
+    if (glowCache.has(host)) { set(glowCache.get(host)); return; }
+    try {
+      const c = document.createElement("canvas");
+      c.width = c.height = 8;
+      const x = c.getContext("2d", { willReadFrequently: true });
+      x.drawImage(img, 0, 0, 8, 8);
+      const d = x.getImageData(0, 0, 8, 8).data;
+      let best = null, bestScore = -1, sum = [0, 0, 0], n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 128) continue;
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        const score = (mx - mn) * (0.4 + mx / 425);
+        sum[0] += r; sum[1] += g; sum[2] += b; n++;
+        if (score > bestScore) { bestScore = score; best = [r, g, b]; }
+      }
+      if (!n) return;
+      const rgb = bestScore > 40 ? best : sum.map((v) => Math.round(v / n));
+      set(`rgb(${rgb.join(" ")})`);
+    } catch {} // keeps the accent glow
+  }
+
   function icon(item) {
     const box = el("span", "nt-icon");
     if (item.icon) {
       const img = el("img");
       img.alt = "";
+      img.decoding = "async";
+      if (/^data:/i.test(item.icon)) img.onload = () => iconColour(img, item.host, box);
       img.src = item.icon;
       img.onerror = () => img.replaceWith(letter(item.host));
       box.append(img);
@@ -141,20 +268,59 @@
     return x;
   }
 
-  // ---------- Shortcuts (most visited) ----------
+  // ---------- Shortcuts: your own (+) first, then the most visited ----------
 
-  function tile(site) {
+  function tile(site, i) {
     const a = el("a", "nt-tile");
     a.href = site.url;
     a.title = `${site.title}\n${site.url}`;
-    a.append(icon(site), el("span", "nt-label", shortName(site.host)), xButton(`Don't show ${site.host}`, () => hide(site, a)));
+    a.style.setProperty("--i", i);
+    if (glowCache.has(site.host)) a.style.setProperty("--glow", glowCache.get(site.host));
+    a.append(icon(site), el("span", "nt-label", siteName(site)),
+      xButton(site.pinned ? `Remove ${site.host}` : `Don't show ${site.host}`, () => (site.pinned ? unpin(site, a) : hide(site, a))));
     return a;
   }
 
+  function addTile(i) {
+    const b = el("button", "nt-tile nt-tile-add");
+    b.type = "button";
+    b.title = "Add a shortcut";
+    b.setAttribute("aria-label", b.title);
+    b.style.setProperty("--i", i);
+    b.innerHTML = '<span class="nt-icon"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"></path></svg></span><span class="nt-label">Add</span>';
+    b.onclick = (e) => { e.stopPropagation(); openAdd(); };
+    return b;
+  }
+
+  let tilesDrawn = false;
   function renderTiles(sites) {
-    $("nt-tiles").replaceChildren(...sites.map(tile));
+    $("nt-tiles").classList.toggle("is-settled", tilesDrawn);
+    tilesDrawn = true;
+    const list = sites.map(tile);
+    if (sites.length < 10) list.push(addTile(sites.length));
+    $("nt-tiles").replaceChildren(...list);
     $("nt-tiles-empty").hidden = sites.length > 0;
   }
+
+  function openAdd() {
+    const f = $("nt-add-form");
+    f.hidden = false;
+    $("nt-add-url").value = "";
+    $("nt-add-name").value = "";
+    $("nt-add-url").focus();
+  }
+  $("nt-add-cancel").onclick = () => { $("nt-add-form").hidden = true; };
+  $("nt-add-form").onsubmit = (e) => {
+    e.preventDefault();
+    const url = $("nt-add-url").value.trim();
+    if (!url) { $("nt-add-url").focus(); return; }
+    api("add-site", { url, title: $("nt-add-name").value.trim() }).then((r) => {
+      if (r.error) { toast("That doesn't look like a web address."); return; }
+      $("nt-add-form").hidden = true;
+      renderTiles(r.sites);
+    }).catch(() => toast("Couldn't add that shortcut."));
+  };
+  document.addEventListener("click", (e) => { const f = $("nt-add-form"); if (!f.hidden && !e.composedPath().includes(f)) f.hidden = true; });
 
   let toastTimer;
   function toast(text, undo) {
@@ -181,6 +347,70 @@
     api("hide", { host: site.host }).then((r) => setTimeout(() => renderTiles(r.sites), 180)).catch(() => node.classList.remove("is-leaving"));
     toast(`${site.host} won't show here`, () => api("unhide", { host: site.host }).then((r) => renderTiles(r.sites)).catch(() => {}));
   }
+  function unpin(site, node) {
+    node.classList.add("is-leaving");
+    api("remove-site", { host: site.host }).then((r) => setTimeout(() => renderTiles(r.sites), 180)).catch(() => node.classList.remove("is-leaving"));
+    toast(`Removed ${siteName(site)}`, () => api("add-site", { url: site.url, title: site.title === site.host ? "" : site.title }).then((r) => renderTiles(r.sites)).catch(() => {}));
+  }
+
+  // ---------- Glance: a running timer, the next thing due, what's playing (only what exists) ----------
+
+  let glance = null;
+  const fmtLeft = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`; };
+  const dueText = (due) => {
+    const d = new Date(/T/.test(due) ? due : `${due}T12:00`);
+    if (Number.isNaN(+d)) return String(due ?? "");
+    const days = Math.round((new Date(d.toDateString()) - new Date(new Date().toDateString())) / 86400000);
+    const when = days === 0 ? "today" : days === 1 ? "tomorrow" : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+    return /T/.test(due) ? `${when}, ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : when;
+  };
+  function glanceCard(kind, label, value, extra) {
+    const c = el("div", `nt-gl nt-glass nt-gl-${kind}`);
+    const ic = el("span", "nt-gl-icon");
+    ic.innerHTML = {
+      timer: '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="15"></circle><circle class="arc" cx="18" cy="18" r="15" pathLength="100"></circle></svg>',
+      due: '<svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="3"></rect><path d="M8 3.5v4M16 3.5v4M4 10h16"></path></svg>',
+      media: '<span class="nt-eq"><i></i><i></i><i></i></span>',
+    }[kind];
+    const text = el("span", "nt-gl-text");
+    text.append(el("span", "nt-gl-label", label), el("span", "nt-gl-value", value));
+    c.append(ic, text);
+    if (extra) c.append(extra);
+    return c;
+  }
+  function renderGlance() {
+    const box = $("nt-glance");
+    const g = glance ?? {};
+    const on = !!widgets.glance;
+    const cards = [];
+    if (g.timer) {
+      const left = g.timer.paused ? g.timer.left : g.timer.endsAt - Date.now();
+      const c = glanceCard("timer", g.timer.paused ? `${g.timer.label} · paused` : g.timer.label, `${fmtLeft(left)} left`);
+      c.querySelector(".arc").style.strokeDasharray = `${Math.max(0, Math.min(100, (left / g.timer.total) * 100))} 100`;
+      cards.push(c);
+    }
+    if (g.due) cards.push(glanceCard("due", `Next due · ${dueText(g.due.due)}`, g.due.course ? `${g.due.title} (${g.due.course})` : g.due.title));
+    if (g.media) {
+      const c = glanceCard("media", g.media.playing ? "Now playing" : "Paused", g.media.artist ? `${g.media.title} · ${g.media.artist}` : g.media.title);
+      c.classList.toggle("is-paused", !g.media.playing);
+      cards.push(c);
+    }
+    box.replaceChildren(...cards);
+    box.hidden = !on || !cards.length;
+  }
+  function tickGlance() {
+    const t = glance?.timer;
+    if (!t || t.paused || $("nt-glance").hidden) return;
+    const left = t.endsAt - Date.now();
+    const v = $("nt-glance").querySelector(".nt-gl-timer .nt-gl-value");
+    if (v) v.textContent = `${fmtLeft(left)} left`;
+    const arc = $("nt-glance").querySelector(".nt-gl-timer .arc");
+    if (arc) arc.style.strokeDasharray = `${Math.max(0, Math.min(100, (left / t.total) * 100))} 100`;
+    if (left <= 0) loadGlance();
+  }
+  function loadGlance() { if (widgets.glance && key) api("glance").then((r) => { glance = r.glance; renderGlance(); }).catch(() => {}); }
+  setInterval(() => { if (!asleep()) tickGlance(); }, 1000);
+  setInterval(() => { if (!asleep()) loadGlance(); }, 15000);
 
   // ---------- Bookmarks ----------
 
@@ -217,7 +447,7 @@
     $("nt-recent-empty").hidden = list.length > 0;
   }
 
-  // ---------- Weather (Open-Meteo, fetched by the app) ----------
+  // ---------- Weather (Open-Meteo, fetched by the app; only when the card is on) ----------
 
   // WMO weather codes → a word and an icon.
   function describeWeather(code, day) {
@@ -267,6 +497,7 @@
 
   let city = null;
   function loadWeather() {
+    if (!widgets.weather) return;
     if (!city) { renderWeather(null, null); return; }
     api("weather").then((r) => renderWeather(r.weather, city)).catch(() => renderWeather(null, city));
   }
@@ -287,7 +518,7 @@
     }).catch(() => renderWeather(null, null));
   };
 
-  // ---------- Ask Ghost-Prime ----------
+  // ---------- Ask Ghost-Prime (the card) ----------
 
   const IDEAS = ["Summarize today's top news", "Find a recipe for dinner", "Compare prices for headphones", "Plan a weekend in Kigali"];
   $("nt-ask-ideas").replaceChildren(...IDEAS.map((t) => {
@@ -319,23 +550,18 @@
 
   // ---------- Widgets on/off ----------
 
-  const NAMES = { shortcuts: "Shortcuts", weather: "Weather", bookmarks: "Bookmarks", ask: "Ask Ghost-Prime", recent: "Jump back in", note: "Quick note", ghost: "Ghost companion" };
-  let widgets = {};
+  const NAMES = { shortcuts: "Shortcuts", glance: "At a glance (timer, due, music)", weather: "Weather", bookmarks: "Bookmarks", ask: "Ask Ghost-Prime card", recent: "Jump back in", note: "Quick note", ghost: "Ghost companion" };
+  let widgets = { shortcuts: true };
   const cards = [...document.querySelectorAll(".nt-card[data-w]")];
 
   function applyWidgets() {
+    document.querySelector(".nt-shortcuts").hidden = !widgets.shortcuts;
     for (const c of cards) c.hidden = !widgets[c.dataset.w];
     window.gpCompanion?.setVisible(widgets.ghost !== false); // not a card: the ghost in the corner (nt-companion.js)
-    // Paired rows (shortcuts+weather, bookmarks+ask, recent+note): a card whose partner is off spans the row.
-    const pairs = [["shortcuts", "weather"], ["bookmarks", "ask"], ["recent", "note"]];
-    for (const [a, b] of pairs) {
-      const ca = cards.find((c) => c.dataset.w === a);
-      const cb = cards.find((c) => c.dataset.w === b);
-      ca.classList.toggle("is-alone", !widgets[b]);
-      cb.classList.toggle("is-alone", !widgets[a]);
-    }
     $("nt-dash").classList.toggle("is-empty", !cards.some((c) => !c.hidden));
-    cards.filter((c) => !c.hidden).forEach((c, i) => c.style.setProperty("--i", i + 4));
+    root.classList.toggle("has-dash", cards.some((c) => !c.hidden));
+    cards.filter((c) => !c.hidden).forEach((c, i) => c.style.setProperty("--i", i + 6));
+    renderGlance();
   }
 
   function renderPanel() {
@@ -348,6 +574,7 @@
         widgets[id] = input.checked;
         applyWidgets();
         if (id === "weather" && input.checked) loadWeather();
+        if (id === "glance" && input.checked) loadGlance();
         api("widgets", { v: JSON.stringify({ [id]: input.checked }) }).catch(() => {});
       };
       label.append(el("span", null, NAMES[id]), input);
@@ -355,13 +582,61 @@
     }));
   }
 
+  // ---------- Customize: clock styles (live previews), format, greeting, motion ----------
+
+  const previews = new Map();
+  function renderClockOptions() {
+    const box = $("nt-clock-styles");
+    if (!box.childElementCount) {
+      box.replaceChildren(...STYLES.map(([id, label]) => {
+        const b = el("button", "nt-style");
+        b.type = "button";
+        b.dataset.style = id;
+        b.setAttribute("role", "radio");
+        const face = el("span", "nt-style-face");
+        const t = el("span", "nt-time nt-mini");
+        face.append(t);
+        previews.set(id, window.gpClock.create(t, { mini: true }));
+        b.append(face, el("span", "nt-style-name", label));
+        b.onclick = () => setPrefs({ clockStyle: id });
+        return b;
+      }));
+    }
+    for (const b of box.children) b.setAttribute("aria-checked", String(b.dataset.style === prefs.clockStyle));
+    $("nt-hours").replaceChildren(...[["auto", "Auto"], ["12", "12-hour"], ["24", "24-hour"]].map(([v, label]) => {
+      const b = el("button", null, label);
+      b.type = "button";
+      b.dataset.v = v;
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(prefs.hours === v));
+      b.onclick = () => setPrefs({ hours: v });
+      return b;
+    }));
+    $("nt-opt-seconds").checked = !!prefs.seconds;
+    $("nt-opt-greeting").checked = !!prefs.greeting;
+    $("nt-opt-parallax").checked = !!prefs.parallax;
+    $("nt-opt-particles").checked = !!prefs.particles;
+    $("nt-rm-note").hidden = !reduced;
+    renderClockPreviews(now());
+  }
+  function renderClockPreviews(d) {
+    for (const [id, c] of previews) c.render(d, { style: id, h24: use24(), seconds: false, animate: false });
+  }
+  $("nt-opt-seconds").onchange = () => setPrefs({ seconds: $("nt-opt-seconds").checked });
+  $("nt-opt-greeting").onchange = () => setPrefs({ greeting: $("nt-opt-greeting").checked });
+  $("nt-opt-parallax").onchange = () => setPrefs({ parallax: $("nt-opt-parallax").checked });
+  $("nt-opt-particles").onchange = () => setPrefs({ particles: $("nt-opt-particles").checked });
+
   function togglePanel(open = $("nt-panel").hidden) {
     $("nt-panel").hidden = !open;
     $("nt-customize").setAttribute("aria-expanded", String(open));
-    if (open) { renderPanel(); renderWalls(); }
+    root.classList.toggle("is-customizing", open);
+    if (open) { renderPanel(); renderWalls(); renderClockOptions(); }
   }
   $("nt-customize").onclick = (e) => { e.stopPropagation(); togglePanel(); };
-  document.addEventListener("click", (e) => { if (!$("nt-panel").hidden && !$("nt-panel").contains(e.target)) togglePanel(false); });
+  $("nt-panel-close").onclick = () => togglePanel(false);
+  // composedPath: a button the click itself redrew (12-hour, a style) is no longer inside the sheet.
+  document.addEventListener("click", (e) => { if (!$("nt-panel").hidden && !e.composedPath().includes($("nt-panel"))) togglePanel(false); });
 
   // ---------- Wallpaper switcher ----------
 
@@ -426,7 +701,7 @@
     ["Imigongo", ["#c0392b", "#f5e6c8", "#7b241c", "#111111"]],
     ["Mono", ["#ffffff", "#8a8a8a", "#2b2b2b", "#000000"]],
   ];
-  const STYLES = [["aurora", "Aurora"], ["mesh", "Mesh"], ["linear", "Linear"], ["radial", "Radial"]];
+  const GSTYLES = [["aurora", "Aurora"], ["mesh", "Mesh"], ["linear", "Linear"], ["radial", "Radial"]];
   let draft = null;
 
   function preview() {
@@ -470,7 +745,7 @@
   }
 
   function renderStyle() {
-    $("nt-grad-style").replaceChildren(...STYLES.map(([id, label]) => {
+    $("nt-grad-style").replaceChildren(...GSTYLES.map(([id, label]) => {
       const b = el("button", null, label);
       b.type = "button";
       b.setAttribute("role", "radio");
@@ -539,11 +814,8 @@
   };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("nt-grad").hidden) closeEditor(true); });
 
-  // ---------- Liquid glass: light follows the pointer, cards tilt a touch ----------
+  // ---------- Glass: a highlight follows the pointer, cards tilt a touch ----------
 
-  if (CSS.supports("backdrop-filter", "url(#nt-refract) blur(2px)") || CSS.supports("-webkit-backdrop-filter", "url(#nt-refract) blur(2px)")) {
-    root.classList.add("refract");
-  }
   for (const g of document.querySelectorAll(".nt-glass")) {
     g.addEventListener("pointermove", (e) => {
       const r = g.getBoundingClientRect();
@@ -565,6 +837,115 @@
     });
   }
 
+  // ---------- Parallax: the wallpaper and the clock drift a few pixels with the pointer ----------
+
+  let px = 0, py = 0, tx = 0, ty = 0, pRaf = 0, parallaxOn = false;
+  function parallaxFrame() {
+    pRaf = 0;
+    px += (tx - px) * 0.08;
+    py += (ty - py) * 0.08;
+    root.style.setProperty("--px", px.toFixed(4));
+    root.style.setProperty("--py", py.toFixed(4));
+    if (Math.abs(tx - px) > 0.001 || Math.abs(ty - py) > 0.001) pRaf = requestAnimationFrame(parallaxFrame);
+  }
+  document.addEventListener("pointermove", (e) => {
+    if (!parallaxOn || asleep()) return;
+    tx = (e.clientX / innerWidth) * 2 - 1;
+    ty = (e.clientY / innerHeight) * 2 - 1;
+    pRaf ||= requestAnimationFrame(parallaxFrame);
+  }, { passive: true });
+  function setParallax(on) {
+    parallaxOn = on;
+    root.classList.toggle("is-parallax", on);
+    if (!on) { tx = ty = px = py = 0; root.style.removeProperty("--px"); root.style.removeProperty("--py"); }
+  }
+
+  // ---------- Ambient particles (off by default): a few slow motes in the accent colour ----------
+
+  const pc = document.querySelector(".nt-particles");
+  let motes = null, mRaf = 0, mLast = 0, mColour = "255,255,255", mColourAt = 0;
+  function setParticles(on) {
+    pc.hidden = !on;
+    if (!on) { cancelAnimationFrame(mRaf); mRaf = 0; motes = null; return; }
+    const w = (pc.width = Math.round(innerWidth * Math.min(devicePixelRatio, 1.5)));
+    const h = (pc.height = Math.round(innerHeight * Math.min(devicePixelRatio, 1.5)));
+    motes = Array.from({ length: 38 }, () => ({ x: Math.random() * w, y: Math.random() * h, r: 0.6 + Math.random() * 1.8, v: 0.08 + Math.random() * 0.22, ph: Math.random() * 6.28 }));
+    mRaf ||= requestAnimationFrame(moteFrame);
+  }
+  function moteFrame(t) {
+    mRaf = requestAnimationFrame(moteFrame);
+    if (asleep() || t - mLast < 33) return; // ~30 fps, nothing while hidden
+    mLast = t;
+    if (t - mColourAt > 2000) {
+      mColourAt = t;
+      const c = getComputedStyle(root).getPropertyValue("--gp-accent").trim();
+      const x = document.createElement("canvas").getContext("2d"); x.fillStyle = c; const hex = x.fillStyle;
+      if (/^#[0-9a-f]{6}$/i.test(hex)) mColour = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",");
+    }
+    const ctx = pc.getContext("2d");
+    ctx.clearRect(0, 0, pc.width, pc.height);
+    for (const m of motes) {
+      m.y -= m.v; m.x += Math.sin(t / 2400 + m.ph) * 0.12;
+      if (m.y < -4) { m.y = pc.height + 4; m.x = Math.random() * pc.width; }
+      const a = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(t / 900 + m.ph));
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(${mColour},${a})`;
+      ctx.shadowColor = `rgba(${mColour},.8)`;
+      ctx.shadowBlur = 6;
+      ctx.arc(m.x, m.y, m.r, 0, 6.283);
+      ctx.fill();
+    }
+  }
+  addEventListener("resize", () => { if (motes) setParticles(true); });
+
+  // ---------- Readability: how bright is the wallpaper behind the clock? ----------
+  // 0 (black) … 1 (white), from the image's pixels, the video's colours or what the gradient is made of.
+  // The scrim and text shadows grow with how far that is from what the theme's text needs.
+
+  const lumOf = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const hexLum = (hex) => { const n = parseInt(String(hex).slice(1), 16); return lumOf((n >> 16) & 255, (n >> 8) & 255, n & 255); };
+  let toneToken = 0;
+  function setTone(L, source) {
+    if (!Number.isFinite(L)) return;
+    // Perceived lightness (0..1) instead of linear luminance, so mid greys land mid-way.
+    const l = L <= 0.008856 ? L * 9.033 : 1.16 * Math.cbrt(L) - 0.16;
+    const s = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const need = theme === "day" ? s(0.72, 0.3, l) : s(0.38, 0.85, l);
+    root.style.setProperty("--nt-need", need.toFixed(3));
+    root.classList.toggle("is-contrast", need > 0.45);
+    root.dataset.tone = l > 0.6 ? "light" : l < 0.35 ? "dark" : "mid";
+    root.dataset.toneSource = source;
+    window.__gpNewTabTone = { lightness: +l.toFixed(3), need: +need.toFixed(3), source };
+  }
+  function toneFromImage(url) {
+    const my = ++toneToken;
+    fetch(url).then((r) => r.blob()).then((b) => createImageBitmap(b, { resizeWidth: 48, resizeHeight: 27, resizeQuality: "low" })).then((bmp) => {
+      if (my !== toneToken) return;
+      const c = document.createElement("canvas"); c.width = 48; c.height = 27;
+      const x = c.getContext("2d", { willReadFrequently: true });
+      x.drawImage(bmp, 0, 0);
+      // Where the clock, greeting and search sit: the middle, upper two thirds.
+      const d = x.getImageData(10, 2, 28, 17).data;
+      let sum = 0, max = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) { const L = lumOf(d[i], d[i + 1], d[i + 2]); sum += L; max = Math.max(max, L); n++; }
+      // Lean towards the bright parts: one bright cloud behind a digit is what hurts.
+      setTone(n ? sum / n * 0.7 + max * 0.3 : NaN, "image");
+    }).catch(() => setTone(theme === "day" ? 0.7 : 0.2, "image"));
+  }
+  function toneFromGradient(g) {
+    const ls = (g.colors ?? []).map(hexLum);
+    const avg = ls.reduce((a, b) => a + b, 0) / Math.max(1, ls.length);
+    // fx-gradient.js pulls Night towards black and Day towards white.
+    setTone(theme === "day" ? 0.55 + avg * 0.45 : avg * (g.intensity ?? 0.85) * 0.55, "gradient");
+  }
+  function toneFromColours(colors) {
+    if (!colors?.length) return;
+    const w = [0.55, 0.25, 0.12, 0.08];
+    let L = 0, tw = 0;
+    colors.slice(0, 4).forEach((c, i) => { L += hexLum(c) * w[i]; tw += w[i]; });
+    setTone(L / tw, "video");
+  }
+
   // ---------- Wallpaper ----------
 
   const wall = root.querySelector(".gp-wall");
@@ -579,9 +960,11 @@
     wall.style.backgroundImage = "";
     delete wall.dataset.motion;
     wall.dataset.wp = "video";
-    vwall ??= window.gpVideoWall.create(wall, { maxWidth: v.maxWidth ?? 1280, fps: v.fps ?? 30 });
+    // Its colours (sampled every few seconds) say how bright it is behind the clock.
+    vwall ??= window.gpVideoWall.create(wall, { maxWidth: v.maxWidth ?? 1280, fps: v.fps ?? 30, sampleMs: 4000, onColours: (c) => toneFromColours(c.colors) });
     vwall.set(v);
     wall.classList.add("is-on");
+    if (root.dataset.toneSource !== "video") setTone(theme === "day" ? 0.45 : 0.25, "video");
   }
   // Pushed by the app (electron/video-wallpaper.js): a new effect or pause state, or a colour from the video.
   window.__gpVW = (m) => {
@@ -601,14 +984,15 @@
     wall.dataset.wp = id;
     delete wall.dataset.motion;
     window.gpLive?.unmount(wall);
-    if (w?.gradient) { window.gpGradient?.apply(wall, w.gradient, { day: theme === "day" }); wall.classList.add("is-on"); return; }
-    if (id.startsWith("live-")) { wall.style.backgroundImage = ""; wall.classList.add("is-on"); window.gpLive?.mount(wall, id); return; }
-    if (id === "ghost") { wall.classList.remove("is-on"); wall.style.backgroundImage = ""; return; }
-    if (id !== "image") { wall.style.backgroundImage = ""; wall.classList.add("is-on"); return; }
+    if (w?.gradient) { window.gpGradient?.apply(wall, w.gradient, { day: theme === "day" }); wall.classList.add("is-on"); toneFromGradient(w.gradient); return; }
+    if (id.startsWith("live-")) { wall.style.backgroundImage = ""; wall.classList.add("is-on"); window.gpLive?.mount(wall, id); setTone(theme === "day" ? 0.5 : 0.08, "live"); return; }
+    if (id === "ghost") { wall.classList.remove("is-on"); wall.style.backgroundImage = ""; setTone(theme === "day" ? 0.85 : 0.04, "ghost"); return; }
+    if (id !== "image") { wall.style.backgroundImage = ""; wall.classList.add("is-on"); setTone(theme === "day" ? 0.82 : 0.06, "gradient"); return; }
     // Fade in only once the image has loaded, so there's no half-drawn flash.
     const img = new Image();
     img.onload = () => { wall.style.backgroundImage = `url("${w.image}")`; wall.classList.add("is-on"); };
     img.src = w.image;
+    toneFromImage(w.image);
   }
 
   // ---------- Data ----------
@@ -617,34 +1001,43 @@
   function load() {
     if (!key) return;
     api("data").then((d) => {
+      greetWords = d.greeting ?? "";
+      if (d.prefs) prefs = { ...prefs, ...d.prefs };
       showName(d.name ?? "");
       applyWallpaper(d.wallpaper);
       widgets = d.widgets ?? {};
       walls = d.wallpapers ?? [];
       currentWall = d.wallpaper?.id ?? "ghost";
-      if (!$("nt-panel").hidden) renderWalls();
+      glance = d.glance ?? null;
+      if (!$("nt-panel").hidden) { renderWalls(); renderPanel(); }
       applyWidgets();
+      applyPrefs();
       renderTiles(d.sites ?? []);
-      renderBookmarks(d.bookmarks ?? []);
-      renderRecent(d.recent ?? []);
+      if (widgets.bookmarks) renderBookmarks(d.bookmarks ?? []);
+      if (widgets.recent) renderRecent(d.recent ?? []);
       // Don't overwrite a note that is being typed in another visible copy of this page.
       if (first || document.activeElement !== $("nt-note")) $("nt-note").value = d.note ?? "";
       if (first || city !== d.city) { city = d.city; loadWeather(); }
       first = false;
-    }).catch(() => {});
+      root.classList.add("is-ready");
+    }).catch(() => root.classList.add("is-ready"));
   }
+  applyPrefs();
+  schedule();
   load();
   // Opened from the app menu's "Create gradient…": go straight to the editor.
   if (/\.gradient\b/.test(location.hash)) setTimeout(() => openEditor(null), 300);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { tick(true); load(); } });
 
   // ---------- Entrance ----------
-  // Plays on load, and again if the page first shows after being laid out at
-  // zero size (the window's startup animation holds the page view back).
-  document.querySelectorAll(".nt-hero > *").forEach((n, i) => n.style.setProperty("--i", i));
-  document.querySelector(".nt-main > .nt-hint").style.setProperty("--i", 10);
+  // The hero settles in (fade, a touch of scale and blur), then the bar and the tiles one after another.
+  // Plays on load, and again if the page first shows after being laid out at zero size (the window's
+  // startup animation holds the page view back).
+  document.querySelectorAll(".nt-stage .nt-enter, .nt-main > .nt-hint").forEach((n, i) => n.style.setProperty("--i", i));
   const enter = () => { root.classList.remove("is-in"); void root.offsetWidth; root.classList.add("is-in"); };
-  if (innerWidth < 40) {
-    addEventListener("resize", function once() { if (innerWidth >= 40) { removeEventListener("resize", once); enter(); } });
-  } else enter();
+  fontsIn.then(() => {
+    if (innerWidth < 40) {
+      addEventListener("resize", function once() { if (innerWidth >= 40) { removeEventListener("resize", once); enter(); } });
+    } else enter();
+  });
 })();

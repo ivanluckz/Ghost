@@ -106,6 +106,8 @@ try {
   check("app starts and opens its debugging port", !!port, appLog.join("").slice(-800));
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   const allPages = () => browser.contexts().flatMap((c) => c.pages());
+  // A tab that navigated away from the new-tab page: Playwright's cached p.url() can lag, so ask the page too.
+  const livePage = async (url) => { for (const p of allPages()) if (p.url() === url || (await p.evaluate(() => location.href).catch(() => "")) === url) return p; return null; };
 
   const ui = await until(async () => allPages().find((p) => p.url().endsWith("ui/index.html")));
   check("UI window found", !!ui);
@@ -152,7 +154,7 @@ try {
   await until(async () => (await ui.locator(".gp-tab:not(.is-leaving)").count()) === 2);
   await ui.fill("#address", `${web}/basics`);
   await ui.press("#address", "Enter");
-  const basics = await until(async () => allPages().find((p) => p.url() === `${web}/basics`));
+  const basics = await until(async () => livePage(`${web}/basics`));
   check("basics page opens in a new tab", !!basics);
   await until(async () => (await ui.locator(".gp-tab.is-active .gp-tab-title").textContent()) === "GP Basics Page");
 
@@ -182,9 +184,9 @@ try {
   await ui.fill("#address", `${web}/basics`);
   await ui.press("#address", "Enter");
   await until(async () => (await ui.locator(".gp-tab.is-active .gp-tab-title").textContent()) === "GP Basics Page");
-  const after = await (await until(async () => allPages().find((p) => p.url() === `${web}/basics`))).evaluate(() => navigator.userAgent);
+  const after = await (await until(async () => livePage(`${web}/basics`))).evaluate(() => navigator.userAgent);
   check("other sites switch back to Chrome", /Chrome\/\d+/.test(after) && !/Firefox/.test(after), after);
-  const back = await (await until(async () => allPages().find((p) => p.url() === `${web}/basics`))).evaluate(() => ({ vendor: navigator.vendor, uaData: "userAgentData" in navigator }));
+  const back = await (await until(async () => livePage(`${web}/basics`))).evaluate(() => ({ vendor: navigator.vendor, uaData: "userAgentData" in navigator }));
   check("other sites get normal Chrome properties back", back.vendor === "Google Inc." && back.uaData, JSON.stringify(back));
 
   // Find in page.
@@ -283,7 +285,7 @@ try {
   await ui.keyboard.press("Control+t");
   await ui.fill("#address", `${web}/login`);
   await ui.press("#address", "Enter");
-  const login = await until(async () => allPages().find((p) => p.url() === `${web}/login`));
+  const login = await until(async () => livePage(`${web}/login`));
   check("login page opens", !!login);
   check("page scripts can't reach the Vault script", await login.evaluate(() => typeof require === "undefined" && typeof ipcRenderer === "undefined"));
   const signIn = async (pass) => {

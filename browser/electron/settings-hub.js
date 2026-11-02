@@ -96,7 +96,7 @@ export const GROUPS = [
 // The hub's rows, per group: a page ("p"), a switch or choice ("c"), or a note ("i").
 const ROWS = {
   general: [
-    { h: "Appearance" }, { c: "theme" }, { c: "accent" }, { c: "reduceMotion" }, { c: "startupAnimation" }, { c: "sounds" },
+    { h: "Appearance" }, { c: "theme" }, { c: "accent" }, { c: "glass" }, { c: "reduceMotion" }, { c: "startupAnimation" }, { c: "sounds" },
     { p: "video-wallpaper" }, { c: "videoEffect" }, { c: "videoPickup" }, // electron/video-wallpaper.js
     { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddyScope" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" }, { c: "buddyQuality" }, { c: "buddyPet" }, { c: "buddyCrew" }, { p: "wardrobe" },
     { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "sidebarOpen" },{ c: "verticalTabs" }, { c: "tidyTabs" }, { c: "miniWindows" }, { p: "spaces" }, { p: "routing" },
@@ -169,6 +169,8 @@ export function hubControls(d) {
       get: () => s.theme, set: (v) => d.setTheme(v) },
     accent: { title: "Accent colour", desc: "The colour of buttons, highlights and the ghost.", k: "color colour appearance theme wallpaper", options: ACCENTS,
       get: () => s.accent, set: (v) => d.setAccent(v) },
+    glass: { title: "Glass style", desc: "Soap-bubble film or frosted liquid glass, for panels, menus and the new tab.", k: "bubble soap glass material iridescent appearance look", options: [["bubble", "Soap bubble"], ["liquid", "Liquid glass"]],
+      get: () => (s.glass === "liquid" ? "liquid" : "bubble"), set: (v) => d.setGlass(v) },
     reduceMotion: { title: "Reduce motion", desc: "Calmer animations everywhere, whatever the system says.", k: "animation accessibility", ...flag("reduceMotion", false), set: (v) => d.setReduceMotion(v) },
     startupAnimation: { title: "Startup animation", desc: "The ghost's short intro when the browser opens.", k: "intro splash launch", ...flag("startupAnimation", true) },
     sounds: { title: "Sounds", desc: "Quiet UI sounds for sends, approvals and finished tasks.", k: "audio fx", ...flag("sounds", false), set: (v) => d.setFx({ sounds: v }) },

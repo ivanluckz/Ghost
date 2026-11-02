@@ -3,17 +3,24 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { parseJson } from "../src/llm.js";
 import { internalKit as K } from "./internal.js";
+import { bubbleSiteScript } from "./bubble-bundle.js";
 
 // Boosts (like Arc's): your own CSS, and JavaScript when CSS can't do it, for one site, put into
 // every page of that site as it loads. "Make this page…" has the AI write one from a request and a
 // compact outline of the page's DOM (so its selectors are real), shown live on the page to keep or
 // discard (electron/boosts-preload.cjs). Kept in boosts.json in Ghost-Prime's folder and managed
 // on ghost://boosts. The agent makes them with its boost_site tool.
+// One built-in kind: "Soap bubble" (kind: "bubble"), the browser's soap-bubble glass on a site's
+// fields, buttons and menus (ui/gp-bubble-site.js), run in an isolated world. Its host can be "*":
+// every site.
 
 // The site a boost belongs to: the hostname without www. A boost for youtube.com also covers m.youtube.com.
 export const siteHost = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.hostname.toLowerCase().replace(/^www\./, "") : ""; } catch { return ""; } };
-const cleanHost = (s) => siteHost(/^[a-z]+:\/\//i.test(String(s).trim()) ? String(s).trim() : `https://${String(s).trim()}`);
-const covers = (boostHost, host) => !!host && (host === boostHost || host.endsWith(`.${boostHost}`));
+const cleanHost = (s) => (/^(\*|all|all sites|every site)$/i.test(String(s).trim()) ? "*" : siteHost(/^[a-z]+:\/\//i.test(String(s).trim()) ? String(s).trim() : `https://${String(s).trim()}`));
+const covers = (boostHost, host) => !!host && (boostHost === "*" || host === boostHost || host.endsWith(`.${boostHost}`));
+// A boost that runs code: its JavaScript, or the soap-bubble film. Code can't be taken back out, so its tabs reload.
+const runsCode = (b) => b.kind === "bubble" || !!b.js?.trim();
+const BUBBLE_WORLD = 1078;
 const MAX_CODE = 60_000;
 
 export class Boosts {
@@ -31,11 +38,11 @@ export class Boosts {
   /** The boosts that run on a page: on, and for its site. */
   forUrl(url) { const h = siteHost(url); return h ? this.forHost(h).filter((b) => b.enabled) : []; }
 
-  add({ host, name, css = "", js = "", prompt = "", source = "you" }) {
+  add({ host, name, css = "", js = "", prompt = "", source = "you", kind = null }) {
     const h = cleanHost(host);
     if (!h) throw new Error("A boost needs a website (like youtube.com).");
     const b = { id: randomUUID(), host: h, name: String(name || "Boost").slice(0, 80), css: String(css).slice(0, MAX_CODE), js: String(js).slice(0, MAX_CODE),
-      prompt: String(prompt).slice(0, 500), source, enabled: true, at: Date.now() };
+      prompt: String(prompt).slice(0, 500), source, enabled: true, at: Date.now(), ...(kind === "bubble" ? { kind } : {}) };
     this.items.unshift(b);
     this.#save();
     return b;
@@ -126,8 +133,20 @@ export function setupBoosts({ session, root, ipcMain, tabs, dir, llm, store, ope
     for (const b of boosts.forUrl(wc.getURL())) {
       if (b.css.trim()) wc.__gpBoostCss.push(await wc.insertCSS(b.css).catch(() => null));
       if (b.js.trim()) { wc.__gpBoostJs = true; wc.executeJavaScript(wrapJs(b.js)).catch(() => {}); }
+      if (b.kind === "bubble") { wc.__gpBoostJs = true; wc.executeJavaScriptInIsolatedWorld(BUBBLE_WORLD, [{ code: bubbleSiteScript(root) }]).catch((e) => console.warn("[boosts] soap bubble:", e?.message)); }
     }
   }
+  // Soap bubble for a site, or "*" for all: turns the existing one on or off, or adds it.
+  function setBubble(host, on) {
+    const h = cleanHost(host);
+    if (!h) throw new Error("That isn't a website.");
+    const b = boosts.list().find((x) => x.kind === "bubble" && x.host === h);
+    if (b) boosts.update(b.id, { enabled: on });
+    else if (on) boosts.add({ host: h, name: "Soap bubble", kind: "bubble", prompt: "" });
+    refresh(h, true);
+    return on;
+  }
+  const bubbleOn = (host) => boosts.list().some((x) => x.kind === "bubble" && x.enabled && x.host === host);
   tabs.on("created", (wc) => wc.on("dom-ready", () => apply(wc)));
 
   // (Author-origin CSS: Electron can only take author sheets back out, which previews need.)
@@ -230,12 +249,16 @@ export function setupBoosts({ session, root, ipcMain, tabs, dir, llm, store, ope
     if (url.host !== "boosts") return null;
     const id = url.searchParams.get("id") ?? form?.get("id");
     const b = id ? boosts.get(id) : null;
-    if (action === "toggle" && b) { boosts.update(id, { enabled: !b.enabled }); refresh(b.host, !!b.js.trim()); return K.back("ghost://boosts"); }
-    if (action === "delete" && b) { boosts.remove(id); refresh(b.host, !!b.js.trim()); return K.back("ghost://boosts?n=deleted"); }
+    if (action === "toggle" && b) { boosts.update(id, { enabled: !b.enabled }); refresh(b.host, runsCode(b)); return K.back("ghost://boosts"); }
+    if (action === "delete" && b) { boosts.remove(id); refresh(b.host, runsCode(b)); return K.back("ghost://boosts?n=deleted"); }
+    if (action === "bubble") {
+      try { setBubble(url.searchParams.get("site") ?? form?.get("site") ?? "*", (url.searchParams.get("on") ?? form?.get("on")) !== "0"); return K.back("ghost://boosts?n=saved"); }
+      catch (err) { return K.back(`ghost://boosts?n=${encodeURIComponent(`error:${err.message}`)}`); }
+    }
     if (action === "save" && form) {
       const fields = { name: form.get("name") ?? "", host: form.get("host") ?? "", css: form.get("css") ?? "", js: form.get("js") ?? "" };
       try {
-        if (b) { const was = b.host, hadJs = !!b.js.trim(); boosts.update(id, fields); refresh(was, hadJs || !!fields.js.trim()); if (b.host !== was) refresh(b.host, true); }
+        if (b) { const was = b.host, hadJs = runsCode(b); boosts.update(id, fields); refresh(was, hadJs || runsCode(b)); if (b.host !== was) refresh(b.host, true); }
         else { const nb = boosts.add(fields); refresh(nb.host, !!nb.js.trim()); }
         return K.back("ghost://boosts?n=saved");
       } catch (err) { return K.back(`ghost://boosts?n=${encodeURIComponent(`error:${err.message}`)}`); }
@@ -250,9 +273,13 @@ export function setupBoosts({ session, root, ipcMain, tabs, dir, llm, store, ope
     const doomed = boosts.get(url.searchParams.get("confirm") ?? "");
     const bySite = new Map();
     for (const b of boosts.list()) { if (!bySite.has(b.host)) bySite.set(b.host, []); bySite.get(b.host).push(b); }
-    const kinds = (b) => [b.css.trim() && "CSS", b.js.trim() && "JavaScript"].filter(Boolean).join(" + ") || "empty";
-    const cards = [...bySite].map(([host, list]) => `<div class="card"><p class="day">${esc(host)}</p>${list.map((b) => `<div class="row boost${b.enabled ? "" : " off"}" data-id="${b.id}">
-      <div class="main"><a href="https://${esc(b.host)}">${esc(b.name)}</a><small>${kinds(b)}${b.prompt ? ` · “${esc(b.prompt.slice(0, 120))}”` : ""}${b.source === "agent" ? " · made by Ghost-Prime" : ""}</small></div>
+    const kinds = (b) => (b.kind === "bubble" ? "Soap-bubble film on fields, buttons and menus" : [b.css.trim() && "CSS", b.js.trim() && "JavaScript"].filter(Boolean).join(" + ") || "empty");
+    const siteName = (h) => (h === "*" ? "All sites" : h);
+    const everywhere = bubbleOn("*");
+    const bubbleCard = `<div class="card"><div class="row boost"><div class="main"><b>Soap bubble</b><small>The browser's soap-bubble glass on websites too: their search boxes, fields, buttons and menus get a film. ${everywhere ? "On for every site." : "Turn it on for every site, or open a site and press Ctrl+K → Soap bubble on this site."}</small></div>
+      <div class="actions"><a class="gp-btn ${everywhere ? "gp-btn-primary" : "gp-btn-glass"} sm" href="ghost://boosts/bubble?site=*&on=${everywhere ? 0 : 1}&t=${token}">${everywhere ? "On everywhere" : "Turn on everywhere"}</a></div></div></div>`;
+    const cards = [...bySite].map(([host, list]) => `<div class="card"><p class="day">${esc(siteName(host))}</p>${list.map((b) => `<div class="row boost${b.enabled ? "" : " off"}" data-id="${b.id}">
+      <div class="main">${b.host === "*" ? `<b>${esc(b.name)}</b>` : `<a href="https://${esc(b.host)}">${esc(b.name)}</a>`}<small>${kinds(b)}${b.prompt ? ` · “${esc(b.prompt.slice(0, 120))}”` : ""}${b.source === "agent" ? " · made by Ghost-Prime" : ""}</small></div>
       <div class="actions">
         <a class="gp-btn ${b.enabled ? "gp-btn-primary" : "gp-btn-glass"} sm toggle" href="ghost://boosts/toggle?id=${b.id}&t=${token}" title="Turn ${b.enabled ? "off" : "on"}">${b.enabled ? "On" : "Off"}</a>
         <a class="gp-btn gp-btn-glass sm" href="ghost://boosts?edit=${b.id}">Edit</a>
@@ -270,7 +297,7 @@ export function setupBoosts({ session, root, ipcMain, tabs, dir, llm, store, ope
     const note = n.startsWith("error:") ? `<div class="confirm"><p>${esc(n.slice(6))}</p></div>` : "";
     return K.page({ title: "Boosts", theme: store.theme, body: `
       <h1>Boosts<span>.</span></h1><p class="lede">Your own look for any site: CSS (and JavaScript) that runs on every page of it. On a site, press Ctrl+K → <b>Boost this site…</b> or right-click the page, and say what you want (“hide YouTube Shorts”, “make Gmail wider”, “use a serif font”); Ghost-Prime writes it and shows it live to keep or discard.</p>
-      ${note}${confirm}${editor}
+      ${note}${confirm}${editor}${editing ? "" : bubbleCard}
       ${editing ? "" : `<div class="bar"><a class="gp-btn gp-btn-glass sm" href="ghost://boosts?new=1">New boost by hand</a></div>`}
       ${cards || `<div class="card">${K.emptyState("No boosts yet.", "Open a site and press Ctrl+K → Boost this site…")}</div>`}` });
   }
@@ -279,8 +306,12 @@ export function setupBoosts({ session, root, ipcMain, tabs, dir, llm, store, ope
   const commands = (web) => [
     { id: "boost", title: "Boost this site…", sub: "Make this page look or work your way", group: "Create", icon: "code", run: () => prompt(tabs.active?.wc), when: web && !!siteHost(tabs.active?.wc.getURL() ?? ""),
       keywords: "boost custom css style hide make this page arc tweak" },
+    { id: "bubble-site", title: bubbleOn(siteHost(tabs.active?.wc.getURL() ?? "")) ? "Soap bubble off for this site" : "Soap bubble on this site", sub: "Soap-bubble film on the site's fields, buttons and menus", group: "Create", icon: "code",
+      run: () => { const h = siteHost(tabs.active?.wc.getURL() ?? ""); if (h) setBubble(h, !bubbleOn(h)); }, when: web && !!siteHost(tabs.active?.wc.getURL() ?? ""), keywords: "bubble soap glass iridescent boost film" },
+    { id: "bubble-all", title: bubbleOn("*") ? "Soap bubble off for every site" : "Soap bubble on every site", sub: "A boost for all websites", group: "Create", icon: "code",
+      run: () => setBubble("*", !bubbleOn("*")), keywords: "bubble soap glass iridescent boost film everywhere all sites" },
     { id: "boosts", title: "Manage boosts", group: "Create", icon: "code", run: () => openInternal("boosts"), keywords: "boosts boost custom css js site styles" },
   ].filter((c) => c.when !== false).map(({ when, ...c }) => c);
 
-  return { boosts, prompt, fromAgent, page, commands, apply };
+  return { boosts, prompt, fromAgent, page, commands, apply, setBubble };
 }
