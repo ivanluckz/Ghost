@@ -232,6 +232,7 @@ const settings = (() => {
     model: null, // the agent's model from the picker; null = BROWSER_AGENT_MODEL or Opus 5.5
     userName: "", wallpaper: "ghost", startupAnimation: true, // new-tab greeting, wallpaper (electron/wallpaper.js), startup animation
     accent: "crimson", // UI accent colour (ui/fx-accent.css): crimson | violet | cyan | mint | amber | rose | auto (match wallpaper)
+    glass: "bubble", // the panels' material: "bubble" (soap film, ui/gp-bubble.js) | "liquid" (frosted glass)
     reduceMotion: false, // force the calm, reduced-motion variants (ui/fx-motion.*) whatever the system says
     sounds: false, voiceAutoSend: false, // quiet UI sounds (ui/fx-sound.js); send dictated prompts without Enter
     adblock: true, adblockAllow: [], // block ads & trackers; hosts where the user allowed them
@@ -249,18 +250,18 @@ const saveSettings = () => { try { fs.writeFileSync(settingsFile, JSON.stringify
 // ?k= unlocks the page's data on ghost://newtab (electron/newtab-data.js).
 // The hash carries the theme, plus the accent when it isn't the default: #night or #day.violet;
 // a colour taken from the wallpaper travels as .c<hex> (#night.c3366ff, rebuilt by ui/accent-palette.js),
-// and .rm asks for reduced motion.
+// .rm asks for reduced motion, and .lq for liquid glass instead of soap bubbles.
 const newTabUrl = () => {
   const look = accentLook();
   const accent = look.name === "custom" ? `.c${look.hex.slice(1)}` : look.name !== "crimson" ? `.${look.name}` : "";
-  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${settings.reduceMotion ? ".rm" : ""}`;
+  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${settings.reduceMotion ? ".rm" : ""}${settings.glass === "liquid" ? ".lq" : ""}`;
 };
 
 // Theme for the views drawn above the page (palette, tab preview), like the suggestion popup's.
 function overlayLook() {
   const look = accentLook();
   const accent = look.name !== "crimson" ? `accent-${look.name}` : null; // ui/fx-accent.css
-  return { theme: settings.theme, accentClass: accent, vars: look.vars ?? null, reduced: !!settings.reduceMotion,
+  return { theme: settings.theme, accentClass: accent, vars: look.vars ?? null, reduced: !!settings.reduceMotion, glass: settings.glass === "liquid" ? "liquid" : "bubble",
     video: videoWall?.payload("lock") ?? null }; // the lock screen plays the video wallpaper (ui/lock.js)
 }
 
@@ -1301,7 +1302,7 @@ async function omniInput({ text, rect }) {
     const top = items[0];
     if (top) preconnect(top.kind === "search" ? "https://www.google.com" : /^[a-z]+:/i.test(top.text) ? top.text : `https://${top.text}`);
     const look = accentPayload();
-    suggest.show({ rect, items, theme: settings.theme, accent: look.name, accentVars: look.vars, reduced: !!settings.reduceMotion, typed: text.trim() });
+    suggest.show({ rect, items, theme: settings.theme, accent: look.name, accentVars: look.vars, reduced: !!settings.reduceMotion, glass: settings.glass, typed: text.trim() });
     send("omni:items", items.map((i) => ({ text: i.text, kind: i.kind })));
   };
   show(buildItems(text));
@@ -2272,7 +2273,7 @@ async function sendToApp(prompt) {
 
 // ---------- Ghost mode, voice, sounds ----------
 
-const fxSettings = () => ({ sounds: settings.sounds, voiceAutoSend: settings.voiceAutoSend, reduceMotion: !!settings.reduceMotion });
+const fxSettings = () => ({ sounds: settings.sounds, voiceAutoSend: settings.voiceAutoSend, reduceMotion: !!settings.reduceMotion, glass: settings.glass === "liquid" ? "liquid" : "bubble" });
 function setFx(changes) {
   Object.assign(settings, changes);
   saveSettings();
@@ -2286,6 +2287,13 @@ function setReduceMotion(on) {
   if (store) store.reduceMotion = !!on;
   reskinPages();
   videoWall?.refresh(); // a still frame instead of the playing video
+}
+// "Glass style": soap bubbles or liquid glass, for the main UI (fx:settings), new tabs (their hash)
+// and ghost:// pages (the store).
+function setGlass(v) {
+  setFx({ glass: v === "liquid" ? "liquid" : "bubble" });
+  if (store) store.glass = settings.glass;
+  reskinPages();
 }
 
 // The app's own pages (UI, suggestions, mini-map) run in the default session; tabs
@@ -2476,6 +2484,7 @@ function createWindow() {
   store = new Store(app.getPath("userData"));
   store.theme = settings.theme;
   store.reduceMotion = !!settings.reduceMotion;
+  store.glass = settings.glass;
   setPointerMotion({ reduced: !!settings.reduceMotion });
   // Video wallpapers (electron/video-wallpaper.js): gp-wall:// on both sessions, before the first accent.
   try {
@@ -2519,7 +2528,7 @@ function createWindow() {
     importSkillFile: pickSkillFile, exportSkillFile: saveSkillFile, highlightsChanged: () => pageTools?.highlightsChanged(),
     messages: () => messages,
     // ghost://settings: the hub's switches call the same functions as the palette and app menu (electron/settings-hub.js).
-    hub: () => ({ settings, saveSettings, send, setTheme, setAccent, setReduceMotion, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink,
+    hub: () => ({ settings, saveSettings, send, setTheme, setAccent, setReduceMotion, setGlass, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink,
       tabNames, gaming, messages: () => messages, limits, showme, localAi, habits, modelLabel: () => modelInfo().label, ghostMode: () => ghostMode, twin: () => twin, voice: () => voice, voiceInput: () => voiceInput, lock: () => lock, everyday: () => everyday, videoWall: () => videoWall,
       counts: () => ({ boosts: boosts?.boosts?.list().length, apps: miniApps?.apps?.list().length,spaces: spaces?.list?.length, routing: routing?.rules?.length,
         triggers: triggers?.triggers.list().length, companions: companions?.companions.list().length, library: library?.items?.length,
@@ -2574,7 +2583,16 @@ function createWindow() {
         accent: () => { const { name, hex = null } = accentLook(); return { name, hex }; }, // the page re-skins itself in place
         save: saveGradient, remove: deleteGradient },
       // "Ask Ghost-Prime" from the new-tab page: the sidebar takes it as a task in that tab.
-      ask: (text) => send("ui:ask", { text, run: true }) })) });
+      ask: (text) => send("ui:ask", { text, run: true }),
+      // The greeting's words from the lock screen settings, and the glance row (a timer, the next thing due, what's playing).
+      greeting: () => lock?.greetingWords?.() ?? null,
+      extras: () => {
+        const cal = everyday?.together?.journal?.meta?.calendar;
+        const today = new Date().toISOString().slice(0, 10);
+        const due = (cal?.items ?? []).filter((i) => i?.title && String(i.due ?? "") >= today).sort((a, b) => String(a.due).localeCompare(String(b.due)))[0] ?? null;
+        const m = lastMedia;
+        return { timer: timer.state, due, media: m && m.title ? { title: m.title, artist: m.artist, playing: m.playing, host: m.tabId ? hostOf(tabs?.tabs.get(m.tabId)?.wc.getURL() ?? "") : null } : null };
+      } })) });
   setupPermissions(ses);
   adblock = new AdBlocker({ dir: app.getPath("userData"), enabled: () => settings.adblock, allowed: (host) => settings.adblockAllow.includes(host) });
   adblock.attach(ses);

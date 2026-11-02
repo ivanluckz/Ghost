@@ -497,6 +497,8 @@ export function setupLock(ctx) {
     get holdingTabs() { return holdingTabs; },
     whenUnlocked(fn) { if (!locked) fn(); else pending.push(fn); },
     lockNow, attach, page, commands, hubControls,
+    /** The greeting's words as set on ghost://lock (the new-tab page greets with them too). */
+    greetingWords: () => String(store.config.greeting?.text ?? "").trim(),
     isPaused: held,
     /** Re-sends the look while the lock screen shows (a new colour or state of the video wallpaper, electron/video-wallpaper.js). */
     relook: () => { if (cover) toView("lock:look", ctx.look?.()); },

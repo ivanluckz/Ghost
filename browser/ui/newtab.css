@@ -1,28 +1,51 @@
-/* New-tab page (newtab.html): hero (clock, greeting, search) and a dashboard of
-   liquid-glass cards. Tokens and the aurora come from ghost-prime.css. */
+/* New-tab page (newtab.html): a calm hero (the clock, the date, a greeting), one glass bar for
+   search and Ask, shortcut tiles, an optional glance row, then optional dashboard cards.
+   Tokens and the aurora come from ghost-prime.css; the clock's styles are drawn by newtab-clock.js. */
 
 html, body { height: 100%; margin: 0; overflow: hidden; }
-.nt { display: block; }
-.nt-defs { position: absolute; width: 0; height: 0; }
+.nt { position: fixed; inset: 0; display: block; overflow: hidden;
+  /* Readability (newtab.js setTone): 0 when the wallpaper already suits the theme's text, up to 1
+     when it fights it (a bright photo at Night, a dark video by Day). */
+  --nt-need: 0;
+  --nt-sh: 0 0 0;
+  --nt-ts: 0 1px 2px rgb(var(--nt-sh) / calc(.12 + var(--nt-need) * .30)), 0 2px 22px rgb(var(--nt-sh) / calc(.10 + var(--nt-need) * .42));
+  --nt-glow: color-mix(in srgb, var(--gp-accent) 30%, transparent); }
+.nt.theme-day { --nt-sh: 255 255 255; --nt-glow: color-mix(in srgb, var(--gp-accent) 16%, transparent); }
+
 /* The kit's aurora drifts over ~a minute; a little quicker here so the page feels alive. */
 .nt .gp-aurora .b1 { animation-duration: 26s; }
 .nt .gp-aurora .b2 { animation-duration: 34s; }
 .nt .gp-aurora .b3 { animation-duration: 22s; }
 .nt .gp-aurora .b4 { animation-duration: 38s; }
-.nt > .gp-wall { opacity: 0; transition: opacity 600ms var(--gp-ease-out); }
+.nt > .gp-wall { opacity: 0; transition: opacity 700ms var(--gp-ease-out); }
 .nt > .gp-wall.is-on { opacity: 1; }
 /* A wallpaper brings its own darkness: lighter smoke so its colours come through. */
-.nt > .gp-wall.is-on + .gp-smoke { opacity: .55; transition: opacity 600ms; }
+.nt > .gp-wall.is-on + .gp-smoke { opacity: .45; transition: opacity 600ms; }
 
-.nt-main { position: relative; z-index: 1; height: 100%; overflow-y: auto; box-sizing: border-box;
-  display: flex; flex-direction: column; align-items: center;
-  padding: clamp(28px, 7vh, 72px) 20px 56px; scrollbar-width: thin; }
+/* The scrim: a soft pool of the theme's own colour behind the hero, plus a vignette top and bottom,
+   both as strong as the wallpaper needs. Day uses a pale scrim, Night a dark one. */
+.nt-scrim { --sc: 6 5 10; position: absolute; inset: -6%; pointer-events: none; transition: opacity 800ms var(--gp-ease-out);
+  background:
+    radial-gradient(52% 44% at 50% 40%, rgb(var(--sc) / calc(var(--nt-need) * .56)) 0%, rgb(var(--sc) / calc(var(--nt-need) * .30)) 50%, rgb(var(--sc) / 0) 85%),
+    linear-gradient(180deg, rgb(var(--sc) / calc(.08 + var(--nt-need) * .16)) 0%, rgb(var(--sc) / 0) 30%, rgb(var(--sc) / 0) 64%, rgb(var(--sc) / calc(.18 + var(--nt-need) * .26)) 100%); }
+.nt.theme-day .nt-scrim { --sc: 250 247 248; }
+.nt-particles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.nt-particles[hidden] { display: none; }
+
+/* Parallax: the wallpaper drifts against the pointer, the hero a little with it (newtab.js sets --px/--py, -1…1). */
+.nt.is-parallax > .gp-wall, .nt.is-parallax > .gp-aurora { translate: calc(var(--px, 0) * -14px) calc(var(--py, 0) * -10px); scale: 1.04; }
+.nt.is-parallax .nt-hero { translate: calc(var(--px, 0) * 5px) calc(var(--py, 0) * 3px); }
+
+.nt-main { position: relative; z-index: 1; height: 100%; overflow-y: auto; overflow-x: hidden; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; padding: 0 24px; scrollbar-width: thin; }
+/* The stage fills the window and sits a little above the middle; with dashboard cards on, it hugs its content. */
+.nt-stage { flex: none; width: 100%; min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: clamp(36px, 8vh, 110px) 0 clamp(72px, 13vh, 150px); }
+.nt.has-dash .nt-stage { min-height: 0; padding: clamp(36px, 7vh, 90px) 0 clamp(20px, 3vh, 34px); }
 
 /* ---------- Liquid glass ----------
-   Three layers: a frosted, colour-boosted backdrop (bent by the SVG refraction filter
-   when the browser supports it: .nt.refract, set by newtab.js), a bright rim that
-   catches light from the top-left and the accent from the bottom-right, and a
-   specular highlight that follows the pointer (--mx/--my). */
+   A frosted, colour-boosted backdrop, a bright rim that catches light from the top-left and the
+   accent from the bottom-right, and a specular highlight that follows the pointer (--mx/--my). */
 .nt-glass {
   --glass-tint: rgba(255, 255, 255, .055);
   --glass-rim: rgba(255, 255, 255, .5);
@@ -30,18 +53,14 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
   background:
     linear-gradient(155deg, rgba(255, 255, 255, .13) 0%, rgba(255, 255, 255, .03) 38%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .04) 100%),
     var(--glass-tint);
-  -webkit-backdrop-filter: blur(20px) saturate(1.9) brightness(1.04);
-  backdrop-filter: blur(20px) saturate(1.9) brightness(1.04);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8) brightness(1.03);
+  backdrop-filter: blur(22px) saturate(1.8) brightness(1.03);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .32),
-    inset 0 -1px 1px rgba(255, 255, 255, .06),
-    inset 0 0 22px rgba(255, 255, 255, .04),
-    0 1px 2px rgba(0, 0, 0, .25),
-    0 24px 60px -24px rgba(0, 0, 0, .75);
-}
-.nt.refract .nt-glass {
-  -webkit-backdrop-filter: url(#nt-refract) blur(16px) saturate(1.9) brightness(1.04);
-  backdrop-filter: url(#nt-refract) blur(16px) saturate(1.9) brightness(1.04);
+    inset 0 1px 0 rgba(255, 255, 255, .30),
+    inset 0 -1px 1px rgba(255, 255, 255, .05),
+    inset 0 0 22px rgba(255, 255, 255, .035),
+    0 1px 2px rgba(0, 0, 0, .22),
+    0 24px 60px -26px rgba(0, 0, 0, .7);
 }
 .nt-glass::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; padding: 1px; pointer-events: none;
   background: linear-gradient(140deg, var(--glass-rim) 0%, rgba(255, 255, 255, .08) 28%, rgba(255, 255, 255, 0) 55%,
@@ -49,91 +68,264 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 .nt-glass::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
-  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, .16), rgba(255, 255, 255, .04) 35%, transparent 60%);
+  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, .15), rgba(255, 255, 255, .04) 35%, transparent 60%);
   transition: opacity 320ms var(--gp-ease-out); }
 .nt-glass.is-lit::after { opacity: 1; }
+/* Over a wallpaper that fights the text, the glass gets more body. */
+.nt.is-contrast .nt-glass { --glass-tint: rgba(12, 10, 16, .34); }
+.nt.is-contrast .nt-search.nt-glass { --glass-tint: rgba(12, 10, 16, .58); }
+.nt.is-contrast .nt-search input::placeholder { color: var(--gp-text-2); }
+/* Below the contrast threshold the bar still darkens (or, by Day, lightens) with the wallpaper,
+   so its text never washes out on a moderately bright photo. */
+.nt:not(.is-contrast) .nt-search.nt-glass { --glass-tint: rgba(12, 10, 16, calc(.16 + var(--nt-need) * .9)); }
+.nt.theme-day:not(.is-contrast) .nt-search.nt-glass { --glass-tint: rgba(255, 255, 255, calc(.3 + var(--nt-need) * .9)); }
+.nt .nt-search input::placeholder { color: color-mix(in srgb, var(--gp-text-1) 62%, transparent); text-shadow: var(--nt-ts); }
+.nt.theme-day.is-contrast .nt-search.nt-glass { --glass-tint: rgba(255, 255, 255, .72); }
+/* The bar stays calm over vivid videos and photos. */
+.nt .nt-search.nt-glass { -webkit-backdrop-filter: blur(24px) saturate(1.3) brightness(.98); backdrop-filter: blur(24px) saturate(1.3) brightness(.98); }
 .gp.theme-day .nt-glass, .theme-day .nt-glass {
-  --glass-tint: rgba(255, 255, 255, .42);
+  --glass-tint: rgba(255, 255, 255, .44);
   --glass-rim: rgba(255, 255, 255, .95);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 0 0 1px rgba(255, 255, 255, .35), 0 1px 2px rgba(60, 20, 30, .08), 0 22px 50px -24px rgba(60, 20, 30, .35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 0 0 1px rgba(255, 255, 255, .35), 0 1px 2px rgba(60, 20, 30, .07), 0 22px 50px -26px rgba(60, 20, 30, .32);
 }
+.nt.theme-day.is-contrast .nt-glass { --glass-tint: rgba(255, 255, 255, .66); }
 
-/* ---------- Hero ---------- */
+/* ---------- The clock ---------- */
 .nt-hero { display: flex; flex-direction: column; align-items: center; width: 100%; }
-.nt-clock { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: clamp(4px, 1.2vh, 12px); }
-.nt-time { font: 200 clamp(56px, 11vh, 112px)/.95 var(--gp-ui); letter-spacing: -.045em; font-variant-numeric: tabular-nums;
-  color: var(--gp-text-1); text-shadow: 0 0 40px color-mix(in srgb, var(--gp-accent) 30%, transparent); }
-.gp.theme-day .nt-time { text-shadow: 0 1px 0 rgba(255,255,255,.6), 0 0 40px color-mix(in srgb, var(--gp-accent) 18%, transparent); }
-.nt-date { font: 500 11.5px/1 var(--gp-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gp-text-2); }
+.nt-clock { position: relative; display: flex; flex-direction: column; align-items: center; color: var(--gp-text-1); text-shadow: var(--nt-ts), 0 0 60px var(--nt-glow); }
+/* --cs: the clock's size; every style scales from it (the Customize previews set a small one). */
+.nt-time { --cs: clamp(92px, 17vh, 210px); display: inline-flex; align-items: flex-start; justify-content: center; white-space: nowrap; line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum", "lnum"; }
+.nt-digits { display: inline-flex; align-items: baseline; }
+.nt-d { position: relative; display: inline-block; width: 1ch; text-align: center; }
+.nt-g { display: block; }
+/* A digit that changes: the old one lifts and blurs away, the new one rises out of a blur. */
+.nt-g.is-out { position: absolute; left: 0; right: 0; top: 0; animation: nt-digit-out 560ms cubic-bezier(.4, 0, .2, 1) both; }
+.nt-g.is-in { animation: nt-digit-in 720ms cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes nt-digit-out { to { opacity: 0; transform: translateY(-.28em) scale(.96); filter: blur(10px); } }
+@keyframes nt-digit-in { from { opacity: 0; transform: translateY(.3em) scale(.98); filter: blur(12px); } 55% { filter: blur(0); } }
+.nt-colon { display: inline-block; transform: translateY(-.06em); animation: nt-breathe 2.4s ease-in-out infinite; }
+@keyframes nt-breathe { 50% { opacity: .4; } }
+.nt-ampm { margin: .62em 0 0 .42em; font: 500 max(11px, calc(var(--cs) * .12))/1 var(--gp-ui); letter-spacing: .14em; color: var(--gp-text-2); }
 
-.nt-greet { position: relative; margin: 0 0 clamp(16px, 3vh, 26px); text-align: center;
-  font: italic 500 clamp(26px, 4vh, 38px)/1.1 var(--gp-display); letter-spacing: -.01em; color: var(--gp-text-1); }
-.nt-greet[hidden] { display: none; }
+/* Minimal: hairline numerals. */
+.nt-time[data-style="minimal"] { font: 200 var(--cs)/.9 var(--gp-ui); letter-spacing: -.045em; }
+.nt-time[data-style="minimal"] .nt-d { margin: 0 -.022em; }
+/* Two round dots instead of the font's square colon (the text stays ":" for screen readers and copy). */
+.nt-time[data-style="minimal"] .nt-colon { position: relative; width: .2em; margin: 0 .03em; color: transparent; text-shadow: none; transform: none; }
+.nt-time[data-style="minimal"] .nt-colon::before, .nt-time[data-style="minimal"] .nt-colon::after { content: ""; position: absolute; left: 50%; width: .065em; height: .065em; margin-left: -.0325em; border-radius: 50%;
+  background: var(--gp-text-1); box-shadow: 0 0 .12em var(--nt-glow), 0 1px 3px rgb(var(--nt-sh) / calc(.15 + var(--nt-need) * .3)); }
+.nt-time[data-style="minimal"] .nt-colon::before { top: .3em; }
+.nt-time[data-style="minimal"] .nt-colon::after { top: .62em; }
+/* Bold: Bodoni display numerals, the colon in the accent. */
+.nt-time[data-style="bold"] { font: 600 calc(var(--cs) * 1.02)/.88 var(--gp-display); font-variation-settings: "opsz" 96; letter-spacing: -.035em; }
+.nt-time[data-style="bold"] .nt-d { margin: 0 -.015em; }
+.nt-time[data-style="bold"] .nt-colon { font-size: .7em; align-self: center; margin: 0 .05em; color: var(--gp-accent-ink); text-shadow: 0 0 .3em color-mix(in srgb, var(--gp-accent) 55%, transparent); }
+.nt-time[data-style="bold"] .nt-ampm { font-family: var(--gp-display); font-style: italic; letter-spacing: .02em; font-size: max(12px, calc(var(--cs) * .16)); }
+
+/* Flip: split-flap cards. */
+.nt-time[data-style="flip"] { font: 600 calc(var(--cs) * .6)/1 var(--gp-ui); letter-spacing: 0; text-shadow: none; }
+.nt-flip { display: inline-flex; align-items: center; }
+.nt-fc { position: relative; display: inline-grid; place-items: center; width: .84em; height: 1.22em; margin: 0 .045em; border-radius: .14em; perspective: 5em;
+  color: #f7f3f4; background: linear-gradient(180deg, rgba(38, 36, 44, .92), rgba(20, 19, 24, .94));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 0 0 1px rgba(255, 255, 255, .05), 0 .05em .1em rgba(0, 0, 0, .35), 0 .18em .4em -.1em rgba(0, 0, 0, .55); }
+.nt-fc::before { content: ""; position: absolute; inset: 50% 0 0; border-radius: 0 0 .14em .14em; background: rgba(0, 0, 0, .16); pointer-events: none; }
+.nt-fc::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - .5px); height: 1px; background: rgba(0, 0, 0, .55); box-shadow: 0 1px 0 rgba(255, 255, 255, .06); pointer-events: none; }
+.nt-fc-face { display: block; transform-origin: 50% 50%; backface-visibility: hidden; }
+.nt-fc.is-flip-out .nt-fc-face { animation: nt-flip-out 170ms cubic-bezier(.5, 0, .9, .5) both; }
+.nt-fc.is-flip-in .nt-fc-face { animation: nt-flip-in 340ms cubic-bezier(.2, .9, .3, 1.25) both; }
+@keyframes nt-flip-out { to { transform: rotateX(-90deg); filter: brightness(.6); } }
+@keyframes nt-flip-in { from { transform: rotateX(90deg); filter: brightness(1.3); } }
+.nt-time[data-style="flip"] .nt-colon { margin: 0 .06em; opacity: .7; color: var(--gp-text-1); text-shadow: var(--nt-ts); }
+.nt-time[data-style="flip"] .nt-ampm { align-self: center; margin: 0 0 0 .5em; text-shadow: var(--nt-ts); }
+.theme-day .nt-fc { color: #1b0b0f; background: linear-gradient(180deg, rgba(255, 255, 255, .94), rgba(244, 240, 241, .96));
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(60, 0, 14, .06), 0 .05em .1em rgba(70, 10, 24, .12), 0 .18em .4em -.1em rgba(70, 10, 24, .25); }
+.theme-day .nt-fc::before { background: rgba(60, 0, 14, .035); }
+.theme-day .nt-fc::after { background: rgba(60, 0, 14, .16); box-shadow: 0 1px 0 rgba(255, 255, 255, .8); }
+
+/* Words: "It's half past eight", the hour in the accent. */
+.nt-time[data-style="word"] { display: grid; justify-items: center; white-space: normal; max-width: min(15em, 92vw);
+  font: italic 400 calc(var(--cs) * .4)/1.08 var(--gp-display); letter-spacing: -.012em; text-align: center; }
+.nt-words { grid-area: 1 / 1; text-wrap: balance; }
+.nt-w-lead { opacity: .72; }
+.nt-w-near { color: var(--gp-text-2); }
+.nt-w-hour { color: var(--gp-accent-ink); }
+.nt-words.is-out { animation: nt-digit-out 600ms cubic-bezier(.4, 0, .2, 1) both; }
+.nt-words.is-in { animation: nt-digit-in 800ms cubic-bezier(.16, 1, .3, 1) both; }
+
+/* Analog: a glass face; the hands are turned by newtab-clock.js (the second hand sweeps). */
+.nt-time[data-style="analog"] { width: calc(var(--cs) * 1.5); height: calc(var(--cs) * 1.5); border-radius: 50%; text-shadow: none;
+  -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .06), 0 30px 70px -30px rgba(0, 0, 0, .7), 0 0 80px -20px var(--nt-glow); }
+.nt-analog { width: 100%; height: 100%; overflow: visible; }
+.nt-an-face { fill: rgba(14, 12, 18, calc(.18 + var(--nt-need) * .3)); }
+.nt-an-rim { fill: none; stroke: rgba(255, 255, 255, .16); stroke-width: 1; }
+.nt-an-ticks line { stroke: var(--gp-text-2); stroke-linecap: round; }
+.nt-an-ticks .is-min { stroke-width: .8; opacity: .45; }
+.nt-an-ticks .is-hour { stroke-width: 1.6; }
+.nt-an-ticks .is-main { stroke-width: 2.6; stroke: var(--gp-text-1); }
+.nt-an-hand { stroke-linecap: round; transform-box: view-box; transform-origin: 100px 100px; }
+.nt-an-h, .nt-an-m { stroke: var(--gp-text-1); filter: drop-shadow(0 1px 2px rgb(var(--nt-sh) / .35)); }
+.nt-an-s { stroke: var(--gp-accent); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--gp-accent) 70%, transparent)); }
+.nt-an-pin { fill: var(--gp-accent); }
+.nt-an-pin-in { fill: var(--gp-text-1); }
+.theme-day .nt-an-face { fill: rgba(255, 255, 255, calc(.38 + var(--nt-need) * .3)); }
+.theme-day .nt-an-rim { stroke: rgba(255, 255, 255, .9); }
+.theme-day .nt-time[data-style="analog"] { box-shadow: 0 1px 0 rgba(255, 255, 255, .7), 0 30px 70px -34px rgba(70, 10, 24, .35), 0 0 80px -20px var(--nt-glow); }
+
+/* Seconds: a hairline that fills over the minute. */
+.nt-sec { position: relative; display: block; width: min(calc(var(--cs, 120px) * 2), 60vw); height: 2px; margin-top: clamp(10px, 1.6vh, 16px); border-radius: 2px; overflow: hidden;
+  background: color-mix(in srgb, var(--gp-text-1) 14%, transparent); --cs: clamp(92px, 17vh, 210px); }
+.nt-sec[hidden] { display: none; }
+.nt-sec i { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gp-accent) 40%, transparent), var(--gp-accent));
+  box-shadow: 0 0 10px var(--gp-accent); transition: transform 1s linear; }
+.nt-sec i.is-wrap { transition: none; }
+
+/* ---------- Date and greeting ---------- */
+.nt-date { margin-top: clamp(14px, 2.4vh, 26px); font: 500 clamp(12px, 1.6vh, 14.5px)/1.2 var(--gp-ui); letter-spacing: .16em; text-transform: uppercase;
+  color: var(--gp-text-2); text-shadow: var(--nt-ts); font-variant-numeric: tabular-nums; }
+.nt.is-contrast .nt-date { color: color-mix(in srgb, var(--gp-text-1) 86%, transparent); }
+.nt-greet { position: relative; margin: clamp(6px, 1.2vh, 12px) 0 0; max-width: min(22em, 90vw); text-align: center; text-wrap: balance;
+  font: italic 400 clamp(24px, 3.7vh, 40px)/1.18 var(--gp-display); letter-spacing: -.005em; color: var(--gp-text-1); text-shadow: var(--nt-ts); }
+.nt-greet[hidden], .nt-greet.is-off { display: none; }
 #nt-name { color: var(--gp-accent-ink); }
 .nt-name-edit { position: absolute; left: 100%; top: 50%; margin: -14px 0 0 6px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px;
   background: transparent; color: var(--gp-text-3); cursor: pointer; opacity: 0; transition: opacity var(--gp-d-2), background var(--gp-d-2), color var(--gp-d-2); }
 .nt-name-edit .gp-i { width: 15px; height: 15px; }
 .nt-greet:hover .nt-name-edit, .nt-name-edit:focus-visible { opacity: 1; }
 .nt-name-edit:hover { background: var(--gp-hover); color: var(--gp-text-1); }
-.nt-name-form { margin: 0 0 clamp(16px, 3vh, 26px); }
+.nt-name-form { margin: clamp(6px, 1.2vh, 12px) 0 0; }
 .nt-name-form[hidden] { display: none; }
 .nt-name-form input { width: 240px; height: 42px; padding: 0 14px; border: 0; border-radius: 12px; text-align: center;
   font: italic 500 24px/1 var(--gp-display); color: var(--gp-text-1); background: var(--gp-sheen), var(--gp-glass-2);
   backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat)); box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 0 4px var(--gp-accent-tint); outline: none; }
 
-/* The search box is the hero's glass pill. */
-.nt .nt-search.nt-glass { width: min(640px, 100%); height: 56px; flex: none; border-radius: 999px; padding: 0 18px; gap: 12px; background-color: transparent; }
-.nt .nt-search.nt-glass:focus-within { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 0 4px var(--gp-accent-tint), 0 0 34px color-mix(in srgb, var(--gp-accent) 26%, transparent), 0 24px 60px -24px rgba(0,0,0,.75); }
-.nt .nt-search input { font-size: 16px; }
+/* ---------- One bar: search or ask ---------- */
+.nt .nt-search.nt-glass { width: min(620px, 100%); height: 58px; flex: none; margin-top: clamp(28px, 5.2vh, 56px); border-radius: 999px; padding: 0 7px 0 22px; gap: 12px; background-color: transparent;
+  transition: box-shadow var(--gp-d-3) var(--gp-ease-out), transform var(--gp-d-3) var(--gp-ease-out); }
+.nt .nt-search.nt-glass:focus-within { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 0 4px var(--gp-accent-tint), 0 0 40px color-mix(in srgb, var(--gp-accent) 26%, transparent), 0 24px 60px -24px rgba(0,0,0,.75); }
+.theme-day .nt .nt-search.nt-glass:focus-within, .nt.theme-day .nt-search.nt-glass:focus-within { box-shadow: inset 0 1px 0 #fff, 0 0 0 4px var(--gp-accent-tint), 0 0 40px color-mix(in srgb, var(--gp-accent) 14%, transparent), 0 22px 50px -26px rgba(60,20,30,.32); }
+.nt .nt-search input { font-size: 16.5px; letter-spacing: -.005em; }
+.nt .nt-search > .gp-i { color: var(--gp-text-2); }
+.nt-slash { transition: opacity var(--gp-d-2); }
+.nt-search:focus-within .nt-slash, .nt-search.has-text .nt-slash { opacity: 0; }
+.nt-q-ask { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 17px 0 14px; border: 0; border-radius: 999px; cursor: pointer;
+  font: 600 13.5px/1 var(--gp-ui); color: var(--gp-text-1); background: rgba(255, 255, 255, .1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(255, 255, 255, .1);
+  transition: background var(--gp-d-2), color var(--gp-d-2), box-shadow var(--gp-d-2), transform var(--gp-d-2) var(--gp-ease-out); }
+.nt-q-ask .gp-i { width: 17px; height: 17px; stroke-width: 1.6; color: var(--gp-accent-ink); transition: color var(--gp-d-2); }
+.theme-day .nt-q-ask { background: rgba(255, 255, 255, .7); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(60, 0, 14, .08), 0 2px 6px -2px rgba(70, 10, 24, .15); }
+.nt-q-ask:hover .gp-i, .nt-search.has-text .nt-q-ask .gp-i { color: currentColor; }
+.nt-q-ask:hover, .nt-search.has-text .nt-q-ask { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); box-shadow: var(--gp-glow-1); }
+.nt-q-ask:active { transform: scale(.96); }
+.nt-search.is-asked .nt-q-ask { animation: nt-sent 520ms var(--gp-ease-out); }
+.nt-search-hint { height: 16px; margin: 12px 0 0; font: 500 11.5px/16px var(--gp-ui); color: var(--gp-text-2); text-shadow: var(--nt-ts); opacity: 0; transition: opacity var(--gp-d-3); }
+.nt-search-hint kbd { font: 500 10.5px/1 var(--gp-mono); padding: 2px 5px; border-radius: 5px; background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+.nt-search:focus-within + .nt-search-hint { opacity: .85; }
 
-/* ---------- Dashboard ---------- */
-.nt-dash { width: min(1080px, 100%); margin-top: clamp(26px, 5vh, 44px); display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
-.nt-dash:empty, .nt-dash.is-empty { display: none; }
-.nt-card { grid-column: span 6; padding: 16px 18px 18px; min-width: 0; box-sizing: border-box; transform-style: preserve-3d;
-  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 420ms var(--gp-ease-out), box-shadow 320ms var(--gp-ease-out); }
-.nt-card[hidden] { display: none; }
-.nt-card.is-tilting { transition: transform 90ms linear, box-shadow 320ms var(--gp-ease-out); }
-.nt-card[data-w="shortcuts"], .nt-card[data-w="bookmarks"] { grid-column: span 8; }
-.nt-card[data-w="weather"], .nt-card[data-w="ask"] { grid-column: span 4; }
-/* A row that lost its partner (widget off) takes the full width. */
-.nt-card.is-alone { grid-column: 1 / -1; }
-
-.nt-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; min-height: 24px; }
-.nt-card-title { font: 600 11px/1 var(--gp-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gp-text-2); }
-.nt-card-meta { margin-left: auto; font: 500 11px/1 var(--gp-mono); color: var(--gp-text-3); }
-.nt-card-link { margin-left: auto; font: 500 12px/1 var(--gp-ui); color: var(--gp-accent-ink); text-decoration: none; padding: 5px 8px; border-radius: 8px; }
-.nt-card-link:hover { background: var(--gp-accent-tint); }
-.nt-card-btn { margin-left: auto; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--gp-text-3); cursor: pointer; }
-.nt-card-btn .gp-i { width: 14px; height: 14px; }
-.nt-card-btn:hover { background: var(--gp-hover); color: var(--gp-text-1); }
-.nt-empty { margin: 4px 0 2px; font: 400 13px/1.5 var(--gp-ui); color: var(--gp-text-3); }
-.nt-empty[hidden] { display: none; }
-
-/* Shortcuts: square glass tiles */
-.nt-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+/* ---------- Shortcuts: frosted squircles with a glow in the site's own colour ---------- */
+.nt-shortcuts { position: relative; width: min(920px, 100%); margin-top: clamp(14px, 2.6vh, 30px); }
+.nt-shortcuts[hidden] { display: none; }
+.nt-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px clamp(4px, 1vw, 14px); }
 .nt-tiles:empty { display: none; }
-.nt-tile { position: relative; min-width: 0; height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px;
-  border-radius: 16px; text-decoration: none; color: var(--gp-text-1); background: rgba(255, 255, 255, .04);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), inset 0 0 0 1px rgba(255, 255, 255, .06);
-  transition: transform var(--gp-d-3) var(--gp-ease-out), box-shadow var(--gp-d-3), background var(--gp-d-3), opacity var(--gp-d-3); }
-.theme-day .nt-tile { background: rgba(255, 255, 255, .45); }
-.nt-tile:hover, .nt-tile:focus-visible { transform: translateY(-3px); background: rgba(255, 255, 255, .09);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1); outline: none; }
-.nt-tile:active { transform: translateY(-1px) scale(.98); }
-.nt-tile.is-leaving { opacity: 0; transform: scale(.9); pointer-events: none; }
+.nt-tile { --glow: var(--gp-accent); position: relative; width: 84px; min-width: 0; padding: 10px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  border: 0; border-radius: 20px; background: none; text-decoration: none; color: var(--gp-text-1); cursor: pointer; font: inherit;
+  transition: transform 380ms var(--gp-ease-out), opacity var(--gp-d-3); }
+/* The glow: the icon's colour, blurred behind it. */
+.nt-tile::before { content: ""; position: absolute; top: 14px; left: 50%; width: 50px; height: 50px; margin-left: -25px; border-radius: 18px; pointer-events: none;
+  background: var(--glow); filter: blur(20px); opacity: .26; transition: opacity 380ms var(--gp-ease-out), transform 380ms var(--gp-ease-out); }
+.theme-day .nt-tile::before { opacity: .2; }
+.nt-tile .nt-icon { position: relative; width: 58px; height: 58px; border-radius: 19px; overflow: visible;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--glow) 20%, rgba(255, 255, 255, .13)), rgba(255, 255, 255, .045) 70%);
+  -webkit-backdrop-filter: blur(18px) saturate(1.7); backdrop-filter: blur(18px) saturate(1.7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 0 0 1px rgba(255, 255, 255, .08), 0 10px 26px -12px rgba(0, 0, 0, .55);
+  transition: box-shadow 380ms var(--gp-ease-out), background 380ms; }
+.nt.is-contrast .nt-tile .nt-icon { background: linear-gradient(160deg, color-mix(in srgb, var(--glow) 22%, rgba(16, 14, 20, .42)), rgba(16, 14, 20, .32) 70%); }
+.theme-day .nt-tile .nt-icon { background: linear-gradient(160deg, color-mix(in srgb, var(--glow) 12%, rgba(255, 255, 255, .78)), rgba(255, 255, 255, .5) 70%);
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255, 255, 255, .5), 0 10px 24px -14px rgba(70, 10, 24, .35); }
+.nt-tile .nt-icon img { width: 28px; height: 28px; border-radius: 7px; }
+.nt-tile .nt-letter { width: 32px; height: 32px; border-radius: 10px; font-size: 15px; }
+.nt-label { max-width: 100%; padding: 0 4px; box-sizing: border-box; font: 500 12.5px/1.2 var(--gp-ui); color: var(--gp-text-1); opacity: .86; text-shadow: var(--nt-ts);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--gp-d-2); }
+.nt-tile:hover, .nt-tile:focus-visible { transform: translateY(-4px); outline: none; }
+.nt-tile:hover::before, .nt-tile:focus-visible::before { opacity: .62; transform: scale(1.15); }
+.nt-tile:hover .nt-icon, .nt-tile:focus-visible .nt-icon { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 1px color-mix(in srgb, var(--glow) 50%, transparent), 0 16px 34px -14px rgba(0, 0, 0, .6); }
+.nt-tile:focus-visible .nt-icon { outline: 2px solid var(--gp-focus); outline-offset: 3px; }
+.nt-tile:hover .nt-label { opacity: 1; }
+.nt-tile:active { transform: translateY(-1px) scale(.97); }
+.nt-tile.is-leaving { opacity: 0; transform: scale(.88); pointer-events: none; }
+.nt-tile-add { --glow: transparent; }
+.nt-tile-add .nt-icon { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gp-text-1) 22%, transparent); color: var(--gp-text-2); }
+.theme-day .nt-tile-add .nt-icon { background: none; box-shadow: inset 0 0 0 1.5px rgba(60, 0, 14, .18); }
+.nt-tile-add .nt-icon .gp-i { width: 20px; height: 20px; }
+.nt-tile-add .nt-label { opacity: 0; }
+.nt-tile-add:hover .nt-icon { color: var(--gp-text-1); box-shadow: inset 0 0 0 1.5px var(--gp-line-accent), 0 0 18px var(--nt-glow); }
+.nt-tile-add:hover .nt-label { opacity: .8; }
+.nt-tile .nt-x { top: 2px; right: 6px; }
+
 .nt-icon { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-2); overflow: hidden; }
 .nt-icon img { width: 22px; height: 22px; border-radius: 4px; }
 .nt-letter { width: 100%; height: 100%; display: grid; place-items: center; border-radius: inherit; font: 600 16px/1 var(--gp-ui); color: #fff;
   background: linear-gradient(150deg, hsl(var(--h) 85% 55%), hsl(calc(var(--h) + 12) 80% 32%)); box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
-.nt-label { max-width: calc(100% - 16px); font: 500 12px/1.2 var(--gp-ui); color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nt-tile:hover .nt-label { color: var(--gp-text-1); }
-.nt-x { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px;
-  background: var(--gp-glass-3); color: var(--gp-text-2); cursor: pointer; opacity: 0; transform: scale(.8);
+.nt-x { position: absolute; top: 5px; right: 5px; z-index: 1; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: var(--gp-glass-4); color: var(--gp-text-2); cursor: pointer; opacity: 0; transform: scale(.8); box-shadow: inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
   transition: opacity var(--gp-d-2), transform var(--gp-d-2) var(--gp-ease-out), color var(--gp-d-2), background var(--gp-d-2); }
-.nt-x .gp-i { width: 12px; height: 12px; }
+.nt-x .gp-i { width: 11px; height: 11px; }
 .nt-tile:hover .nt-x, .nt-chip:hover .nt-x, .nt-x:focus-visible { opacity: 1; transform: none; }
 .nt-x:hover { color: var(--gp-text-on-accent); background: var(--gp-accent); }
+
+.nt-shortcuts > .nt-empty { text-align: center; color: var(--gp-text-2); text-shadow: var(--nt-ts); }
+.nt-add-form { position: absolute; z-index: 4; left: 50%; top: calc(100% + 8px); width: 300px; margin-left: -150px; padding: 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px;
+  animation: gp-menu-in var(--gp-d-2) var(--gp-ease-out); }
+.nt-add-form[hidden] { display: none; }
+.nt-add-form.nt-glass { --glass-tint: rgba(12, 10, 16, .7); }
+.theme-day .nt-add-form.nt-glass { --glass-tint: rgba(255, 255, 255, .84); }
+.nt-add-form input { height: 38px; box-sizing: border-box; border: 0; border-radius: 11px; padding: 0 12px; outline: none; font: 400 13.5px var(--gp-ui); color: var(--gp-text-1);
+  background: rgba(0, 0, 0, .2); box-shadow: inset 0 0 0 1px var(--gp-line-1); }
+.theme-day .nt-add-form input { background: rgba(255, 255, 255, .7); }
+.nt-add-form input:focus { box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
+.nt-add-form .nt-card-title { margin: 2px 0 4px; }
+
+/* ---------- Glance: small glass cards, only when there's something to show ---------- */
+.nt-glance { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: clamp(16px, 3vh, 30px); max-width: 100%; }
+.nt-glance[hidden] { display: none; }
+.nt-gl { display: flex; align-items: center; gap: 11px; height: 56px; padding: 0 18px 0 12px; border-radius: 18px; max-width: 320px; min-width: 0; box-sizing: border-box; }
+.nt-gl-icon { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; color: var(--gp-accent-ink); background: var(--gp-accent-tint); }
+.nt-gl-icon .gp-i { width: 17px; height: 17px; }
+.nt-gl-icon svg:not(.gp-i) { width: 34px; height: 34px; transform: rotate(-90deg); }
+.nt-gl-timer .nt-gl-icon { background: none; }
+.nt-gl-icon .trk { fill: none; stroke: color-mix(in srgb, var(--gp-text-1) 14%, transparent); stroke-width: 3; }
+.nt-gl-icon .arc { fill: none; stroke: var(--gp-accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0 100; transition: stroke-dasharray 1s linear;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--gp-accent) 60%, transparent)); }
+.nt-gl-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.nt-gl-label { font: 600 10px/1 var(--gp-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--gp-text-3); white-space: nowrap; }
+.nt-gl-value { font: 500 13.5px/1.2 var(--gp-ui); color: var(--gp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.nt-eq { display: flex; align-items: flex-end; gap: 2.5px; height: 14px; }
+.nt-eq i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: bottom; animation: nt-eq 1.1s ease-in-out infinite; }
+.nt-eq i:nth-child(2) { animation-delay: -.4s; }
+.nt-eq i:nth-child(3) { animation-delay: -.75s; }
+@keyframes nt-eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+.nt-gl.is-paused .nt-eq i { animation: none; transform: scaleY(.35); }
+
+/* ---------- Dashboard cards (each optional, in Customize) ---------- */
+.nt-dash { width: min(1080px, 100%); margin: 0 0 clamp(60px, 9vh, 96px); display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.nt-dash:empty, .nt-dash.is-empty { display: none; }
+.nt-card { padding: 16px 18px 18px; min-width: 0; box-sizing: border-box; transform-style: preserve-3d;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 420ms var(--gp-ease-out), box-shadow 320ms var(--gp-ease-out); }
+.nt-card[hidden] { display: none; }
+.nt-card.is-tilting { transition: transform 90ms linear, box-shadow 320ms var(--gp-ease-out); }
+
+.nt-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; min-height: 24px; }
+.nt-card-title { font: 600 10.5px/1 var(--gp-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gp-text-2); }
+.nt-card-meta { margin-left: auto; font: 500 11px/1 var(--gp-mono); color: var(--gp-text-3); }
+.nt-card-link { margin-left: auto; font: 500 12px/1 var(--gp-ui); color: var(--gp-accent-ink); text-decoration: none; padding: 5px 8px; border-radius: 8px; }
+.nt-card-link:hover { background: var(--gp-accent-tint); }
+.nt-card-btn { margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--gp-text-3); cursor: pointer; }
+.nt-card-btn .gp-i { width: 14px; height: 14px; }
+.nt-card-btn:hover { background: var(--gp-hover); color: var(--gp-text-1); }
+.nt-empty { margin: 4px 0 2px; font: 400 13px/1.5 var(--gp-ui); color: var(--gp-text-3); }
+.nt-empty[hidden] { display: none; }
 
 /* Bookmarks: glass chips */
 .nt-chips { display: flex; flex-wrap: wrap; gap: 8px; max-height: 196px; overflow-y: auto; scrollbar-width: thin; }
@@ -168,7 +360,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 .nt-inline input:focus, .nt-ask-form textarea:focus, .nt-note:focus { box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
 .nt-inline button { border: 0; border-radius: 12px; padding: 0 14px; font: 600 13px var(--gp-ui); cursor: pointer; color: var(--gp-text-on-accent); background: var(--gp-accent-fill); }
 
-/* Ask Ghost-Prime */
+/* Ask Ghost-Prime (the card) */
 .nt-ask-form { position: relative; display: flex; }
 .nt-ask-form textarea { resize: none; padding-right: 48px; min-height: 84px; }
 .nt-ask-go { position: absolute; right: 8px; bottom: 8px; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
@@ -179,7 +371,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 .nt-idea { border: 0; border-radius: 999px; padding: 6px 11px; font: 500 12px/1 var(--gp-ui); cursor: pointer; color: var(--gp-text-2); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px var(--gp-line-1); }
 .nt-idea:hover { color: var(--gp-text-1); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
 .nt-ask.is-sent .nt-ask-go { animation: nt-sent 520ms var(--gp-ease-out); }
-@keyframes nt-sent { 40% { transform: translateY(-6px) scale(1.08); } }
+@keyframes nt-sent { 40% { transform: translateY(-4px) scale(1.06); } }
 
 /* Jump back in */
 .nt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -196,55 +388,106 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 /* Quick note */
 .nt-note { display: block; width: 100%; min-height: 120px; resize: vertical; }
 
-/* ---------- Customize ---------- */
-.nt-gear { position: fixed; right: 18px; bottom: 18px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px 0 12px;
-  border: 0; border-radius: 999px; cursor: pointer; font: 500 12.5px/1 var(--gp-ui); color: var(--gp-text-2); }
+/* ---------- Footer: the hint and Customize ---------- */
+.nt-main > .nt-hint { position: fixed; left: 50%; bottom: 20px; margin: 0; translate: -50% 0; gap: 7px; font: 500 12px/1 var(--gp-ui); color: var(--gp-text-2); text-shadow: var(--nt-ts); white-space: nowrap; opacity: .78; }
+.nt-hint .nt-dot { width: 3px; height: 3px; margin: 0 4px; border-radius: 50%; background: currentColor; opacity: .5; }
+.nt.has-dash .nt-main > .nt-hint { display: none; }
+.nt.is-contrast .nt-main > .nt-hint { color: var(--gp-text-1); }
+.nt-gear { position: fixed; right: 18px; bottom: 16px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 15px 0 12px;
+  border: 0; border-radius: 999px; cursor: pointer; font: 500 12.5px/1 var(--gp-ui); color: var(--gp-text-2); opacity: .82; transition: opacity var(--gp-d-2), color var(--gp-d-2); }
 .nt-gear .gp-i { width: 16px; height: 16px; }
-.nt-gear:hover, .nt-gear[aria-expanded="true"] { color: var(--gp-text-1); }
-.nt-panel { position: fixed; right: 18px; bottom: 66px; z-index: 3; width: 240px; padding: 14px; box-sizing: border-box; animation: gp-menu-in var(--gp-d-2) var(--gp-ease-out); transform-origin: bottom right; }
+.nt-gear:hover, .nt-gear[aria-expanded="true"] { color: var(--gp-text-1); opacity: 1; }
+
+/* ---------- Customize: a glass sheet on the right ---------- */
+.nt-panel { position: fixed; right: 18px; bottom: 66px; z-index: 5; width: 300px; max-height: calc(100vh - 90px); padding: 14px; box-sizing: border-box; overflow-y: auto; scrollbar-width: thin;
+  animation: gp-menu-in var(--gp-d-2) var(--gp-ease-out); transform-origin: bottom right; }
 .nt-panel[hidden] { display: none; }
-.nt-panel-list { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
-.nt-switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 6px; border-radius: 10px; cursor: pointer; font: 500 13px/1 var(--gp-ui); color: var(--gp-text-1); }
+.nt-sheet { top: 14px; right: 14px; bottom: 14px; width: min(380px, calc(100vw - 28px)); max-height: none; padding: 6px 20px 20px; border-radius: 26px;
+  animation: nt-sheet-in 360ms var(--gp-ease-out); transform-origin: right center; scrollbar-width: none; }
+@keyframes nt-sheet-in { from { opacity: 0; translate: 18px 0; filter: blur(4px); } }
+.nt-sheet-head { display: flex; align-items: center; padding: 14px 0 6px; }
+.nt-sheet-title { font: italic 400 27px/1.1 var(--gp-display); color: var(--gp-text-1); letter-spacing: -.01em; }
+.nt-sheet-sec { display: flex; flex-direction: column; gap: 10px; padding: 16px 0 14px; border-top: 1px solid var(--gp-line-1); }
+.nt-sheet-sec:first-of-type { border-top: 0; }
+.nt-sheet-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.nt-sheet-note { margin: 0; font: 400 12px/1.4 var(--gp-ui); color: var(--gp-text-3); }
+.nt-sheet-note[hidden] { display: none; }
+/* Clock style cards with live previews */
+.nt-styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.nt-style { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px 6px 8px; border: 0; border-radius: 16px; cursor: pointer;
+  color: var(--gp-text-2); background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--gp-line-1); font: inherit;
+  transition: box-shadow var(--gp-d-2), background var(--gp-d-2), transform var(--gp-d-2) var(--gp-ease-out); }
+.theme-day .nt-style { background: rgba(255, 255, 255, .5); }
+.nt-style:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--gp-line-3); }
+.nt-style[aria-checked="true"] { color: var(--gp-text-1); background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1.5px var(--gp-accent), 0 0 18px -4px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
+.nt-style-face { height: 66px; display: grid; place-items: center; overflow: hidden; border-radius: 11px; color: var(--gp-text-1);
+  background: radial-gradient(120% 90% at 30% 10%, color-mix(in srgb, var(--gp-accent) 22%, transparent), transparent 70%), rgba(0, 0, 0, .22); }
+.theme-day .nt-style-face { background: radial-gradient(120% 90% at 30% 10%, color-mix(in srgb, var(--gp-accent) 14%, transparent), transparent 70%), rgba(255, 255, 255, .55); }
+.nt-style-name { font: 500 12px/1 var(--gp-ui); text-align: center; }
+.nt-time.nt-mini { --cs: 27px; pointer-events: none; }
+.nt-time.nt-mini[data-style="analog"] { --cs: 36px; box-shadow: none; }
+.nt-time.nt-mini[data-style="word"] { --cs: 30px; max-width: 6.4em; font-size: 11.5px; line-height: 1.12; }
+.nt-time.nt-mini[data-style="flip"] { --cs: 30px; }
+.nt-time.nt-mini .nt-colon { animation: none; }
+.nt-time.nt-mini .nt-ampm { margin-top: .4em; font-size: 8px; letter-spacing: .08em; }
+.nt-seg-3 { grid-template-columns: repeat(3, 1fr) !important; }
+.nt-switch small { display: block; margin-top: 3px; font: 400 11.5px/1.3 var(--gp-ui); color: var(--gp-text-3); }
+
+.nt-panel-list { display: flex; flex-direction: column; gap: 2px; }
+.nt-switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 6px; border-radius: 10px; cursor: pointer; font: 500 13px/1.2 var(--gp-ui); color: var(--gp-text-1); }
 .nt-switch:hover { background: rgba(255, 255, 255, .06); }
-.nt-switch input { appearance: none; width: 34px; height: 20px; margin: 0; border-radius: 999px; position: relative; cursor: pointer; background: rgba(255, 255, 255, .14); transition: background var(--gp-d-2); }
+.theme-day .nt-switch:hover { background: rgba(60, 0, 14, .04); }
+.nt-switch input { flex: none; appearance: none; width: 34px; height: 20px; margin: 0; border-radius: 999px; position: relative; cursor: pointer; background: rgba(255, 255, 255, .14); transition: background var(--gp-d-2); }
+.theme-day .nt-switch input { background: rgba(60, 0, 14, .14); }
 .nt-switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform var(--gp-d-2) var(--gp-ease-out); }
 .nt-switch input:checked { background: var(--gp-accent); }
 .nt-switch input:checked::after { transform: translateX(14px); }
 
-.nt .nt-hint { margin-top: clamp(20px, 4vh, 34px); }
-
 /* Toast */
-.nt-toast { position: fixed; left: 50%; bottom: 22px; z-index: 4; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
+.nt-toast { position: fixed; left: 50%; bottom: 22px; z-index: 6; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
   padding: 8px 8px 8px 16px; border-radius: 14px; font-size: 13px; color: var(--gp-text-1);
   background: var(--gp-sheen), var(--gp-glass-4); backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat));
   box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-2); animation: gp-menu-in var(--gp-d-3) var(--gp-ease-out); }
 .nt-toast[hidden] { display: none; }
 .nt-toast button { height: 28px; padding: 0 12px; border: 0; border-radius: 9px; font: 600 12.5px var(--gp-ui); cursor: pointer;
   color: var(--gp-accent-ink); background: var(--gp-accent-tint); }
+.nt-toast button[hidden] { display: none; }
 .nt-toast button:hover { background: color-mix(in srgb, var(--gp-accent) 25%, transparent); }
 
-/* ---------- Entrance: the hero, then the cards rise in one after another ---------- */
-.nt-hero > *, .nt-card, .nt-main > .nt-hint { opacity: 0; }
-/* Motion board entrance language (messages, cards): fade, rise 10 px, unblur 3 px, ease-out,
-   short and staggered so the whole page has landed in well under a second. */
-.nt.is-in .nt-hero > *, .nt.is-in .nt-card, .nt.is-in .nt-main > .nt-hint { animation: nt-rise var(--gp-d-4) var(--gp-ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
-@keyframes nt-rise { from { opacity: 0; translate: 0 10px; filter: blur(3px); } to { opacity: 1; translate: 0 0; filter: none; } }
+/* ---------- Entrance: the clock settles in, then the rest rises one after another ---------- */
+.nt-enter, .nt-card, .nt-main > .nt-hint { opacity: 0; }
+.nt.is-in .nt-enter, .nt.is-in .nt-card, .nt.is-in .nt-main > .nt-hint { animation: nt-rise 760ms var(--gp-ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 80ms); }
+.nt.is-in .nt-clock { animation: nt-hero-in 1100ms cubic-bezier(.16, 1, .3, 1) both; animation-delay: 40ms; }
+.nt.is-in .nt-main > .nt-hint { animation-name: nt-hint-in; }
+@keyframes nt-rise { from { opacity: 0; translate: 0 12px; filter: blur(4px); } to { opacity: 1; translate: 0 0; filter: none; } }
+@keyframes nt-hero-in { from { opacity: 0; scale: .96; filter: blur(14px); } to { opacity: 1; scale: 1; filter: none; } }
+@keyframes nt-hint-in { from { opacity: 0; } to { opacity: .78; } }
+/* Tiles come in one by one after the bar (only on the first draw; later redraws just appear). */
+.nt.is-in .nt-tiles > .nt-tile { animation: nt-rise 620ms var(--gp-ease-out) both; animation-delay: calc(380ms + var(--i, 0) * 40ms); }
+.nt.is-in .nt-tiles.is-settled > .nt-tile { animation: none; }
+/* A window that goes to the background mid-entrance still finishes it (ghost-prime.css pauses the rest). */
+.is-asleep .nt.is-in :is(.nt-enter, .nt-clock, .nt-tile, .nt-card) { animation-play-state: running !important; }
 .nt-toast.is-leaving { pointer-events: none; animation: gp-fade-out var(--gp-d-exit, 160ms) var(--gp-ease-in) both; }
 
-@media (max-width: 900px) {
-  .nt-card, .nt-card[data-w] { grid-column: 1 / -1; }
-}
-@media (max-height: 640px) { .nt .nt-hint { display: none; } }
+@media (max-height: 640px) { .nt .nt-main > .nt-hint { display: none; } }
+@media (max-width: 560px) { .nt-q-ask span { display: none; } .nt-q-ask { padding: 0 13px; } }
+/* Reduced motion (the system's, or the app's setting: .gp-rm): no parallax, particles, breathing colon or rolling digits; a plain fade in. */
 @media (prefers-reduced-motion: reduce) {
-  .nt-hero > *, .nt-card, .nt-main > .nt-hint, .nt.is-in .nt-hero > *, .nt.is-in .nt-card, .nt.is-in .nt-main > .nt-hint { opacity: 1; animation: none !important; }
+  .nt-enter, .nt-card, .nt-main > .nt-hint, .nt.is-in .nt-enter, .nt.is-in .nt-card, .nt.is-in .nt-clock, .nt.is-in .nt-tiles > .nt-tile { opacity: 1; animation: none !important; }
   .nt-card { transform: none !important; }
   .nt-tile:hover, .nt-tile:focus-visible, .nt-chip:hover { transform: none; }
+  .nt-colon, .nt-eq i { animation: none !important; }
+  .nt .gp-wall, .nt .gp-aurora, .nt .nt-hero { translate: none !important; scale: none !important; }
 }
+.gp.gp-rm.nt.is-in :is(.nt-enter, .nt-clock, .nt-tiles > .nt-tile) { opacity: 1; animation: gp-fade-in var(--gp-d-rm, 120ms) linear both !important; }
+.gp.gp-rm.nt.is-in .nt-main > .nt-hint { opacity: .78; animation: none !important; }
+.gp.gp-rm .nt-colon, .gp.gp-rm .nt-eq i, .gp.gp-rm .nt-g, .gp.gp-rm .nt-fc-face, .gp.gp-rm .nt-words { animation: none !important; }
+.gp.gp-rm > .gp-wall, .gp.gp-rm > .gp-aurora, .gp.gp-rm .nt-hero { translate: none !important; scale: none !important; }
+.gp.gp-rm .nt-sec i { transition: none !important; }
 
 /* ---------- Wallpaper switcher and gradient editor (Customize) ---------- */
-.nt-panel { width: 300px; max-height: calc(100vh - 90px); overflow-y: auto; scrollbar-width: thin; }
 .nt-sep { border: 0; height: 1px; margin: 14px 0 12px; background: var(--gp-line-1); }
-.nt-swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 10px 0; }
+.nt-swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .nt-sw { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 12px; overflow: hidden; cursor: pointer; isolation: isolate;
   background: var(--gp-au-base); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); transition: transform var(--gp-d-2) var(--gp-ease-out), box-shadow var(--gp-d-2); }
 .nt-sw > .gp-wall { position: absolute; inset: 0; animation: none; background-size: 100% 100%; z-index: -1; }
@@ -263,7 +506,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 .nt-sw[data-id="live-stars"] { background: radial-gradient(1px 1px at 30% 30%, #fff, transparent), radial-gradient(1px 1px at 70% 60%, #fff, transparent), radial-gradient(60% 60% at 30% 40%, var(--gp-au-2), transparent 70%), #03030a; }
 .nt-sw[data-id="live-embers"] { background: radial-gradient(3px 3px at 30% 70%, #ffb070, transparent), radial-gradient(3px 3px at 65% 40%, #ff6040, transparent), linear-gradient(#050303, #3a0808); }
 .nt-sw[data-id="live-rain"] { background: radial-gradient(30% 30% at 30% 70%, rgba(255, 60, 90, .5), transparent), radial-gradient(25% 25% at 70% 60%, rgba(255, 190, 110, .45), transparent), #0a0a10; }
-.nt-panel-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border: 0; border-radius: 11px; cursor: pointer;
+.nt-panel-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border: 0; border-radius: 12px; cursor: pointer;
   font: 600 12.5px var(--gp-ui); color: var(--gp-accent-ink); background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
 .nt-panel-btn .gp-i { width: 14px; height: 14px; }
 .nt-panel-btn:hover { background: color-mix(in srgb, var(--gp-accent) 24%, transparent); }
@@ -287,9 +530,10 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 .nt-color-add { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1.5px dashed var(--gp-line-3); border-radius: 50%; cursor: pointer; background: none; color: var(--gp-text-2); }
 .nt-color-add .gp-i { width: 15px; height: 15px; }
 .nt-color-add:hover { color: var(--gp-text-1); border-color: var(--gp-line-accent); }
-.nt-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px; border-radius: 11px; background: rgba(0, 0, 0, .18); }
-.theme-day .nt-seg { background: rgba(0, 0, 0, .06); }
-.nt-seg button { height: 28px; border: 0; border-radius: 8px; cursor: pointer; font: 500 12px var(--gp-ui); color: var(--gp-text-2); background: none; }
+.nt-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px; border-radius: 12px; background: rgba(0, 0, 0, .2); }
+.theme-day .nt-seg { background: rgba(60, 0, 14, .06); }
+.nt-seg button { height: 30px; border: 0; border-radius: 9px; cursor: pointer; font: 500 12px var(--gp-ui); color: var(--gp-text-2); background: none; transition: color var(--gp-d-2), background var(--gp-d-2); }
+.nt-seg button:hover { color: var(--gp-text-1); }
 .nt-seg button[aria-checked="true"] { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); box-shadow: var(--gp-glow-1); }
 .nt-range { display: grid; grid-template-columns: 70px 1fr 38px; align-items: center; gap: 8px; margin-top: 6px; font: 500 12.5px/1 var(--gp-ui); color: var(--gp-text-1); }
 .nt-range[hidden] { display: none; }
@@ -306,17 +550,11 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 .nt-btn { height: 34px; padding: 0 14px; border: 0; border-radius: 11px; cursor: pointer; font: 600 13px var(--gp-ui); }
 .nt-btn[hidden] { display: none; }
 .nt-btn-quiet { color: var(--gp-text-2); background: rgba(255, 255, 255, .06); }
+.theme-day .nt-btn-quiet { background: rgba(60, 0, 14, .05); }
 .nt-btn-quiet:hover { color: var(--gp-text-1); background: rgba(255, 255, 255, .1); }
 #nt-grad-delete:hover { color: var(--gp-danger); }
 .nt-btn-primary { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); box-shadow: var(--gp-glow-1); }
 .nt-btn-primary:hover { filter: brightness(1.1); }
-/* Floating panels sit over the cards: more solid glass than the cards, so what's behind doesn't show through. */
-.nt-panel.nt-glass { --glass-tint: rgba(12, 10, 16, .62); }
-.theme-day .nt-panel.nt-glass { --glass-tint: rgba(255, 255, 255, .78); }
-
-/* The clock: digits that change roll up into place (ui/newtab.js). */
-.nt-time span { display: inline-block; }
-.nt-time .nt-roll { animation: nt-roll 620ms cubic-bezier(.2, .9, .25, 1.15) both; }
-@keyframes nt-roll { 0% { opacity: 0; transform: translateY(.45em) rotateX(-70deg); filter: blur(6px); } 60% { opacity: 1; filter: blur(0); } 100% { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .nt-time .nt-roll { animation: none; } }
-.gp-rm .nt-time .nt-roll { animation: none; }
+/* Floating panels sit over everything: more solid glass, so what's behind doesn't show through. */
+.nt-panel.nt-glass, .nt.is-contrast .nt-panel.nt-glass { --glass-tint: rgba(14, 12, 18, .66); }
+.theme-day .nt-panel.nt-glass, .nt.theme-day.is-contrast .nt-panel.nt-glass { --glass-tint: rgba(255, 255, 255, .8); }
