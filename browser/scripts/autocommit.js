@@ -18,7 +18,8 @@ try {
     console.log("[autocommit] nothing changed since the last build");
   } else {
     const stamp = new Date().toISOString().replace("T", " ").slice(0, 16);
-    const { version } = JSON.parse(git("show", ":package.json"));
+    // ":./" is relative to this folder: the repo root is the Ghost monorepo, one level up.
+    const { version } = JSON.parse(git("show", ":./package.json"));
     git("commit", "-m", `build: v${version} at ${stamp} UTC`, "-m", `Changed:\n${changed.map((f) => `- ${f}`).join("\n")}`);
     console.log(`[autocommit] committed ${changed.length} file(s)`);
   }

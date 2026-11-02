@@ -11,9 +11,12 @@ import { join, resolve } from 'node:path'
 import { writeBrowserLink } from '../src/main/tools/ext-config.js'
 
 const BROWSER = resolve(process.env.GHOST_BROWSER_DIR || '../browser')
-const xvfb = spawnSync('which', ['xvfb-run']).status === 0
-if (!existsSync(join(BROWSER, 'node_modules/electron/dist/electron')) || !xvfb) {
-  console.log(`SKIP: needs the Ghost-Prime Browser installed at ${BROWSER} and xvfb-run`)
+// Windows has no Xvfb, so the browser window shows on the real screen: run there only when asked.
+const win = process.platform === 'win32'
+const ELECTRON = join(BROWSER, 'node_modules/electron/dist', win ? 'electron.exe' : 'electron')
+const display = win ? process.env.GHOST_SMOKE_LINK_VISIBLE === '1' : spawnSync('which', ['xvfb-run']).status === 0
+if (!existsSync(ELECTRON) || !display) {
+  console.log(`SKIP: needs the Ghost-Prime Browser installed at ${BROWSER} and ${win ? 'GHOST_SMOKE_LINK_VISIBLE=1 (it opens a window)' : 'xvfb-run'}`)
   console.log('0 passed')
   process.exit(0)
 }
@@ -56,17 +59,20 @@ const linkFile = writeBrowserLink(appData, { host: '0.0.0.0', port: PORT })
 const written = JSON.parse(readFileSync(linkFile, 'utf8'))
 check('link file: loopback for a 0.0.0.0 bind, port, token', written.host === '127.0.0.1' && written.port === PORT && written.token === TOKEN, JSON.stringify({ ...written, token: written.token === TOKEN ? '(matches)' : '(wrong)' }))
 check('link file is private (0600)', (statSync(linkFile).mode & 0o777) === 0o600)
-// The browser no longer lets the PC app use it by default: switch the link on in its
-// profile, as he would from its app menu ("Let the Ghost-Prime PC app use this browser").
-writeFileSync(join(userData, 'settings.json'), JSON.stringify({ appLink: true, appLinkChosen: true }))
+// The browser's own link setting stays off (its default): --ghost-link, which auto-launch
+// passes (tools/browser.js), must be enough to join the bridge.
 const env = { ...process.env, GP_USER_DATA: userData, GP_DOWNLOADS: userData, XDG_CONFIG_HOME: appData, XDG_SESSION_TYPE: 'x11', WAYLAND_DISPLAY: '' }
 for (const k of ['GP_LINK_HOST', 'GP_LINK_PORT', 'GP_LINK_TOKEN']) delete env[k]
-const child = spawn('xvfb-run', ['-a', join(BROWSER, 'node_modules/electron/dist/electron'), '--ozone-platform=x11', '.'], {
-  cwd: BROWSER,
-  env,
-  stdio: ['ignore', 'pipe', 'pipe'],
-  detached: true
-})
+// Windows ignores XDG_CONFIG_HOME (appData is the real %APPDATA%), so the settings go in directly.
+if (win) Object.assign(env, { GP_LINK_HOST: written.host, GP_LINK_PORT: String(written.port), GP_LINK_TOKEN: written.token })
+const child = win
+  ? spawn(ELECTRON, ['.', '--ghost-link'], { cwd: BROWSER, env, stdio: ['ignore', 'pipe', 'pipe'] })
+  : spawn('xvfb-run', ['-a', ELECTRON, '--ozone-platform=x11', '.', '--ghost-link'], {
+    cwd: BROWSER,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true
+  })
 let log = ''
 child.stdout.on('data', (d) => (log += d))
 child.stderr.on('data', (d) => (log += d))
@@ -149,7 +155,10 @@ try {
 } catch (err) {
   check('no exception', false, err.stack)
 } finally {
-  try { process.kill(-child.pid, 'SIGTERM') } catch {}
+  try {
+    if (win) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f']) // the whole tree, by PID
+    else process.kill(-child.pid, 'SIGTERM')
+  } catch {}
   site.close()
   setTimeout(() => {
     console.log(`\n${pass} passed, ${fail} failed`)

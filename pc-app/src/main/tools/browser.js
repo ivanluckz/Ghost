@@ -171,7 +171,8 @@ function launchRealChrome() {
   const ghost = findGhostBrowser()
   const chrome = ghost ? null : findChromeBinary()
   if (!ghost && !chrome) return Promise.resolve(false)
-  const [bin, args] = ghost ? [ghost.cmd, ghost.args] : [chrome, []]
+  // --ghost-link: the browser's link is off until chosen, so ask it to join the bridge for this run.
+  const [bin, args] = ghost ? [ghost.cmd, [...ghost.args, '--ghost-link']] : [chrome, []]
   if (ghost) console.log('[browser] opening the Ghost-Prime Browser (the default browser)')
   launching = new Promise((resolve) => {
     try {

@@ -2213,9 +2213,13 @@ function showAdblockMenu({ x, y }) {
 
 let linkActive = null; // the tab the app is working in right now, for the tab ring
 let linkIdle = null;
+// The PC app opens us with --ghost-link when its agent needs a browser (pc-app tools/browser.js):
+// that turns the link on for this run only, without changing the saved appLink choice.
+let linkFromApp = process.argv.includes("--ghost-link");
+const linkWanted = () => settings.appLink || linkFromApp;
 
 function linkState() {
-  if (!settings.appLink || !link) return "";
+  if (!linkWanted() || !link) return "";
   if (link.connected) return " (connected)";
   return link.error === "token" ? " (token doesn't match the app)" : " (waiting for the app)";
 }
@@ -2227,6 +2231,7 @@ function sendLinkStatus() {
 function setAppLink(on) {
   settings.appLink = on;
   settings.appLinkChosen = true;
+  if (!on) linkFromApp = false; // switching it off also ends a link the app asked for
   saveSettings();
   on ? link.start() : link.stop();
 }
@@ -2441,7 +2446,16 @@ ipcMain.handle("wallpaper:get", () => currentWallpaper());
 
 const windowTitle = () => (profiles.list.length > 1 ? `Ghost-Prime Browser · ${profile.name}` : "Ghost-Prime Browser");
 // Opening this profile again (from another window, or the launcher) brings this window up.
-app.on("second-instance", () => { if (!win || win.isDestroyed()) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
+app.on("second-instance", (_e, argv) => {
+  if (!win || win.isDestroyed()) return;
+  // Already running when the PC app asks for us: join its bridge now (after the unlock, like startup).
+  if (argv.includes("--ghost-link") && !linkFromApp) {
+    linkFromApp = true;
+    const go = () => link?.start();
+    lock ? lock.whenUnlocked(go) : go();
+  }
+  if (win.isMinimized()) win.restore(); win.show(); win.focus();
+});
 
 function createWindow() {
   win = new BrowserWindow({
@@ -2933,7 +2947,7 @@ function createWindow() {
       }
       panels.restore();
       // Only after restore: a tab the app opened earlier would be saved over the last session.
-      if (settings.appLink) link.start();
+      if (linkWanted()) link.start();
     };
     if (lock) lock.whenUnlocked(openTabs); else openTabs();
   });

@@ -87,7 +87,10 @@ Booting the real app for a check: `DISCORD_BOT_TOKEN= ELECTRON_OZONE_PLATFORM_HI
   with the extension's own page code (copied by `npm run link:sync` there). It finds the bridge through
   `<appData>/Ghost-Prime Link/bridge.json`, written at startup by `writeBrowserLink()` in
   `tools/ext-config.js`. Changing an extension command means changing `ghost-link.js` too;
-  `scripts/smoke-browser-link.mjs` checks both end to end (needs Xvfb). It is the **default
+  `scripts/smoke-browser-link.mjs` checks both end to end (needs Xvfb; on Windows it opens a real
+  window, so only with `GHOST_SMOKE_LINK_VISIBLE=1`). The browser's own "Let the Ghost-Prime PC app
+  use this browser" setting is off by default, so auto-launch passes `--ghost-link`, which turns the
+  link on for that run only (also when the browser is already open). It is the **default
   browser**: the bridge routes browser commands to it whenever it's connected unless he picked
   another device (`GHOST_DEFAULT_BROWSER=''` turns that off), and auto-launch opens it before
   Chrome (`findGhostBrowser()` in `browser.js`; `GHOST_PRIME_BROWSER_BIN=''` turns that off, and the
