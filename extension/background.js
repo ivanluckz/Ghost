@@ -228,6 +228,24 @@ function hostMatches(host, pattern) {
   if (!p) return false
   return host === p || host.endsWith('.' + p)
 }
+// ms per character to type at on this URL, from policy.typing ({ domain: ms }); 0 = instant.
+function typingDelayFor(policy, url) {
+  let host
+  try {
+    host = new URL(url).hostname
+  } catch {
+    return 0
+  }
+  let best = 0
+  let bestLen = -1
+  for (const [dom, ms] of Object.entries(policy?.typing || {})) {
+    if (hostMatches(host, dom) && dom.length > bestLen && Number(ms) > 0) {
+      best = Math.min(Number(ms), 1000)
+      bestLen = dom.length
+    }
+  }
+  return best
+}
 function siteCheck(policy, url) {
   if (!policy || !url) return { ok: true }
   let host
@@ -1680,7 +1698,7 @@ async function run(cmd, args) {
       }
       const keys = args.keys == null ? [] : Array.isArray(args.keys) ? args.keys : [args.keys]
       const ops = []
-      if (args.text != null && String(args.text) !== '') ops.push({ kind: 'insert', text: String(args.text) })
+      if (args.text != null && String(args.text) !== '') ops.push({ kind: 'insert', text: String(args.text), paced: true })
       for (const combo of keys) {
         const intent = clipboardIntent(combo)
         if (intent === 'paste') ops.push({ kind: 'insert', text: String(args.clipboardText || '') })
@@ -1699,12 +1717,20 @@ async function run(cmd, args) {
       }
 
       let copied = null
+      const typeDelay = typingDelayFor(args.policy, tab.url)
       // Copy-only needs no debugger (so no "started debugging" banner). Anything that types does.
       const needsDebugger = ops.some((o) => o.kind === 'insert' || o.kind === 'key' || o.kind === 'cut')
       const runOps = async (target) => {
         for (const op of ops) {
           if (op.kind === 'insert') {
-            if (op.text) await cdpSend(target, 'Input.insertText', { text: op.text })
+            if (!op.text) continue
+            if (op.paced && typeDelay > 0) {
+              // Paced typing: one character at a time (code points, so emoji stay whole).
+              for (const ch of Array.from(op.text)) {
+                await cdpSend(target, 'Input.insertText', { text: ch })
+                await sleep(typeDelay)
+              }
+            } else await cdpSend(target, 'Input.insertText', { text: op.text })
           } else if (op.kind === 'key') {
             const evs = cdpKeyEvents(op.combo)
             if (!evs) continue
