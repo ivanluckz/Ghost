@@ -1,0 +1,36 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  shared:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Shared files are in step
+        run: node scripts/check-shared.mjs
+      - name: Browser link-page.js matches the extension
+        run: |
+          node browser/scripts/sync-link-page.js
+          git diff --exit-code browser/electron/link-page.js
+  pc-app:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: pc-app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm ci --legacy-peer-deps --ignore-scripts
+      - name: Offline suites (no model calls)
+        env: { GHOST_TEST_SKIP: 'browser-download browser-launch-error extension-e2e' }
+        run: bash scripts/run-offline-tests.sh
+  browser-unit:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: browser } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm ci --ignore-scripts
+      - name: Unit tests that need no display or model (the e2e:* ones launch the app and are run by hand)
+        run: node scripts/test-unit.mjs

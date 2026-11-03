@@ -4,7 +4,7 @@ import ToolCard from '../tools/ToolCard.jsx'
 import GhostMark from '../GhostMark.jsx'
 import { IconGlobe, IconTerminal, IconBell, IconMemory, IconClock, IconAlert, IconCheck } from '../icons.jsx'
 
-// Start-screen suggestions: the rehearsed showcase demos (showcase/demo/DEMO.md), all safe to click
+// Start-screen suggestions: examples, all safe to click
 // in front of an audience. Nothing here lists personal folders or reads private data aloud.
 const EXAMPLES = [
   { Icon: IconGlobe, kind: 'Browser', text: 'Go to Wikipedia and explain photosynthesis in three simple sentences' },

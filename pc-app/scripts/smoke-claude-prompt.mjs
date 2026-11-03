@@ -19,14 +19,13 @@ check(names.length >= 57, `Claude is allowed the full tool set (${names.length} 
 const bare = (n) => (n.startsWith('mcp__') ? n.split('__').pop() : n)
 const missing = names.map(bare).filter((n) => !new RegExp(`\\b${n}\\b`).test(prompt))
 check(missing.length === 0, 'every allowed tool is described in the Claude prompt', missing.join(', '))
-check(!/do NOT have the Jarvis/i.test(prompt), 'the prompt no longer denies the Jarvis tools')
-for (const t of ['system_power', 'weather_get', 'system_volume', 'system_brightness', 'youtube_play'])
-  check(new RegExp(`\\b${t}\\b`).test(prompt), `prompt lists ${t}`)
-check(/MARK LIII|Mark-LIII/.test(prompt), 'prompt still credits Jarvis Mark-LIII')
+check(!/jarvis/i.test(prompt), 'the prompt no longer mentions Jarvis or its removed one-shot tools')
+for (const t of ['system_power', 'weather_get', 'system_volume', 'system_brightness', 'youtube_play', 'system_telemetry'])
+  check(!new RegExp(`\\b${t}\\b`).test(prompt), `prompt no longer lists ${t}`)
 // The screen toolset is off by default: its tools must not be advertised unless enabled.
 check(!/\bscreen_screenshot\b/.test(prompt) || process.env.GHOST_SCREEN_TOOLS, 'experimental screen tools not advertised when off')
 const g = buildSystemPrompt('gemini')
-check(/\bweather_get\b/.test(g) && /\bsystem_power\b/.test(g), 'Gemini prompt lists its Jarvis tools too')
+check(!/jarvis/i.test(g) && !/\bweather_get\b/.test(g), 'Gemini prompt no longer mentions Jarvis tools')
 
 // Both brains must know "now": reminder_set asks the model to turn "at 5" into an ISO time itself.
 const now = new Date()

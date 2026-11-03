@@ -1,6 +1,6 @@
 import * as bridge from './browser-bridge.js'
 
-// The agent's hands on an Android phone running the connector app (android-connector/). Every
+// The agent's hands on an Android phone running the connector app (phone-app/). Every
 // call goes over the same bridge the Chrome extension uses, addressed to a device of kind
 // 'phone': screenshot (MediaProjection), uiDump/tap/swipe/type/key (AccessibilityService), openApp
 // (launch intents). The phone connects over LAN; nothing here needs adb or root.

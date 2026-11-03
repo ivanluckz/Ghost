@@ -4,8 +4,8 @@
 //
 // Scripted replies: send any message to get a streamed answer with tool cards. Include "slow" to
 // keep a tool running (spinner + Activity panel busy), "error" for a failed tool + error reply.
-// Add ?replay=1 to the URL for the showcase offline replay instead (see the bottom of this file).
 import QRCode from 'qrcode'
+import { wikiShot } from './fake-shots.js'
 
 const listeners = { delta: new Set(), tool: new Set(), done: new Set(), error: new Set() }
 const emit = (kind, payload) => listeners[kind].forEach((cb) => cb(payload))
@@ -19,9 +19,8 @@ window.__ghostEmit = emit // test hook (design preview only)
 const now = Date.now()
 const day = 86400000
 
-// Demo content follows the showcase's hero demo (showcase/demo/DEMO.md, Demo 5) and the study-plan
-// demo, so screenshots taken from this preview are on-message. No real names: the class is a
-// placeholder the presenter fills in.
+// Demo content: a short research run and the study-plan
+// demo, so screenshots taken from this preview look realistic. No real names.
 const HERO = 'Go to the Wikipedia website, search for photosynthesis, and explain it to me in three simple sentences.'
 
 const sessions = [
@@ -93,7 +92,6 @@ async function script(requestId, prompt) {
   const aborted = () => !running.has(requestId)
   const slow = /slow/i.test(prompt)
   const fail = /error/i.test(prompt)
-  const { wikiShot } = await import('./showcase-scenarios.js')
   emit('tool', { requestId, kind: 'brain', brain: 'claude' })
   const steps = [
     { name: 'mcp__ghost-browser__browser_navigate', input: { url: 'https://www.wikipedia.org' }, output: 'Navigated — now at https://www.wikipedia.org/ — "Wikipedia"', ms: 700 },
@@ -142,8 +140,7 @@ async function script(requestId, prompt) {
 }
 
 const ghost = {
-  // ?showcase=1 previews a bin/ghost-showcase launch (presenter mode on, AUTO mode).
-  platform: { isLinux: true, nativeFrame: false, showcase: new URLSearchParams(location.search).get('showcase') === '1' },
+  platform: { isLinux: true, nativeFrame: false },
   // ?confirm=1 shows one "Are you sure?" card shortly after start (design screenshots).
   uiReady: () => {
     if (!new URLSearchParams(location.search).has('confirm') || window.__confirmShown) return
@@ -223,7 +220,7 @@ const ghost = {
       return { host: h, port: 8731, uri, dataUrl: await QRCode.toDataURL(uri, { margin: 1, width: 360 }), problems: [] }
     }
   },
-  // The showcase setup (DEMO.md): strict, with the two demo sites allowed.
+  // Strict, with two demo sites allowed.
   sites: { get: async () => ({ mode: 'strict', allow: ['wikipedia.org', 'example.com'], block: ['mybank.com'] }), set: async (p) => p },
   mirrorChat() {},
   hotkey: {
@@ -252,13 +249,6 @@ const ghost = {
     speak() {},
     stopSpeaking() {}
   }
-}
-
-// Showcase offline replay (?replay=1 ONLY): scripted demo runs from ./showcase-scenarios.js replace
-// the flight script above. Without the flag nothing below runs and the mock is unchanged.
-if (new URLSearchParams(location.search).get('replay') === '1') {
-  const { installReplay } = await import('./showcase-scenarios.js')
-  installReplay(ghost, { emit, running })
 }
 
 window.ghost = ghost

@@ -1,6 +1,6 @@
 // Fire a task at Ghost-Prime from the command line / a scheduled timer.
 //   node scripts/run-task.mjs "Summarize my unread email and read it to me."
-// Reuses the app's local /task endpoint (same channel as right-click / wake daemon); launches the
+// Reuses the app's local /task endpoint (same channel as right-click); launches the
 // app first if it isn't running. Reads GHOST_BRIDGE_* / GHOST_LAUNCH_CMD from .env.
 //
 // Launch order when the app is down: GHOST_LAUNCH_CMD (if set) → the repo's own bin/ghost-prime

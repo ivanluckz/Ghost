@@ -9,12 +9,14 @@
 #   - the database suites under Electron: npm run smoke:db / smoke:summary / smoke:persistence
 #     (or scripts/electron-db-smokes.sh on a machine where the Electron rebuild can't run)
 #   - the live AI checks: smoke-claude-agent*, smoke-gemini-agent, smoke-gemini-browser-vision,
-#     smoke-openrouter (they spend a little Claude allowance / Gemini quota), and smoke-tools
-#     (opens example.com). showcase/demo/preflight.sh --live runs the two that matter.
+#     smoke-gemini-agent (they spend a little Claude allowance / Gemini quota), and smoke-tools
+#     (opens example.com).
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
 ONLY="${1:-}"
+# GHOST_TEST_SKIP="a b c": suite names to skip (CI skips the three that need a real Chrome).
+SKIP=" ${GHOST_TEST_SKIP:-} "
 LOGS="$(mktemp -d "${TMPDIR:-/tmp}/ghost-tests-XXXXXX")"
 export GHOST_BROWSER_HEADLESS=1 GHOST_BROWSER_CHANNEL= GHOST_BROWSER_BACKEND=playwright
 # Auto-launch tests use a fake Chrome: never let them open the real Ghost-Prime Browser instead.
@@ -45,8 +47,6 @@ SUITES=(
   "voice-gemini|$O|smoke-voice-gemini.mjs"
   "provider-models|$O|smoke-provider-models.mjs"
   "browser-native-open|$O|smoke-browser-native-open.mjs"
-  "weather|$E|smoke-weather.mjs"
-  "jarvis-fixes|$E|smoke-jarvis-fixes.mjs"
   "web-search||smoke-web-search.mjs"
   "terminal|$E|smoke-terminal.mjs"
   "terminal-win|$E|smoke-terminal-win.mjs"
@@ -66,6 +66,7 @@ SUITES=(
   "phone-tools|$E|smoke-phone-tools.mjs"
   "extension-e2e|$E|smoke-extension-e2e.mjs"
   "bridge||smoke-bridge.mjs"
+  "bridge-health|$E|smoke-bridge-health.mjs"
   "phone-control||smoke-phone-control.mjs"
   "bridge-e2e||bridge-smoke.mjs"
   "browser-link|$E|smoke-browser-link.mjs"
@@ -78,6 +79,7 @@ checks=0
 for row in "${SUITES[@]}"; do
   IFS='|' read -r name flags file <<<"$row"
   [ -n "$ONLY" ] && [[ "$name" != *"$ONLY"* ]] && continue
+  [[ "$SKIP" == *" $name "* ]] && continue
   profile="$(mktemp -d "$LOGS/profile-XXXX")"
   # shellcheck disable=SC2086
   GHOST_BROWSER_PROFILE="$profile" timeout 600 node $flags "scripts/$file" >"$LOGS/$name.log" 2>&1

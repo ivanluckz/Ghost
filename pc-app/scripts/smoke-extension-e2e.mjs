@@ -25,7 +25,7 @@ const browser = await import('../src/main/tools/browser.js')
 
 // Load a COPY of extension/ without bridge-config.json: that file points a real install at the live
 // app's bridge (host/port/private token), which is exactly what this test must not touch.
-const EXT_SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'extension')
+const EXT_SRC = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'extension')
 const EXT = mkdtempSync(join(tmpdir(), 'ghost-ext-src-'))
 cpSync(EXT_SRC, EXT, { recursive: true, filter: (p) => !p.endsWith('bridge-config.json') })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

@@ -81,10 +81,6 @@ try {
   check(cmd === 'rundll32' && args[0] === 'url.dll,FileProtocolHandler' && args[1] === url, 'Windows opens a link with the URL handler, & intact, no cmd.exe', JSON.stringify([cmd, args]))
   check(browser.systemOpener(url, 'linux')[0] === 'xdg-open', 'Linux still opens links with xdg-open')
 
-  // --- jarvis.js (youtube_play fallback when Electron's shell is missing) -----------------------
-  const jarvisSrc = readFileSync(join(root, 'src', 'main', 'tools', 'jarvis.js'), 'utf8')
-  check(/'rundll32'/.test(jarvisSrc) && !/'cmd\.exe'/.test(jarvisSrc), 'youtube_play opens links on Windows without cmd.exe')
-
   // --- shell-sessions.js ------------------------------------------------------------------------
   const sh = await import('../src/main/tools/shell-sessions.js')
   const multi = '$x = 2\nWrite-Output "sum=$($x + 3)"'

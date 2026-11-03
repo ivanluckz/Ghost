@@ -1,3 +1,4 @@
+import { log } from '../log.js'
 import http from 'node:http'
 import { writeBridgeConfig, writeBridgeConfigs } from './ext-config.js'
 import { timingSafeEqual } from 'node:crypto'
@@ -100,6 +101,39 @@ export function bridgeConnected(deviceId, kind = null) {
 // Kind-aware conveniences for the callers that care which hands they're using.
 export const browserConnected = (deviceId = null) => bridgeConnected(deviceId, KIND_BROWSER)
 export const phoneConnected = (deviceId = null) => bridgeConnected(deviceId, KIND_PHONE)
+
+// One snapshot of the bridge for the /health route and scripts/health.mjs: what it bound to, whether it
+// still uses the public default token, and each device's last poll and queued commands. No secrets.
+export function bridgeHealth() {
+  const now = Date.now()
+  const list = [...devices.values()]
+    .filter((d) => now - d.lastPollAt < LIST_MS)
+    .sort((a, b) => b.lastPollAt - a.lastPollAt)
+    .map((d) => ({
+      id: d.id,
+      name: d.name || d.brand || '',
+      kind: d.kind || 'browser',
+      connected: deviceConnected(d),
+      lastPollAgoMs: now - d.lastPollAt,
+      queued: d.queue?.length || 0,
+      selected: d.id === selectedId
+    }))
+  const warnings = []
+  if (bridgeToken === 'ghost-local') warnings.push('using the public default token "ghost-local": fine on 127.0.0.1 only')
+  if (bridgeInfo?.downgraded) warnings.push('asked to bind beyond loopback, but fell back to 127.0.0.1 (set a private GHOST_BRIDGE_TOKEN)')
+  if (!list.some((d) => d.connected && d.kind === 'browser')) warnings.push('no browser is connected')
+  return {
+    ok: true,
+    listening: !!server,
+    host: bridgeInfo?.host || null,
+    port: bridgeInfo?.port || null,
+    uptimeS: bridgeStartedAt ? Math.round((now - bridgeStartedAt) / 1000) : 0,
+    defaultToken: bridgeToken === 'ghost-local',
+    pendingCommands: pending.size,
+    devices: list,
+    warnings
+  }
+}
 
 // Deduplicated, display-ready device list (most-recently-seen first). Duplicate names (two Chromes)
 // get a numeric suffix so they're tellable apart.
@@ -270,7 +304,7 @@ export function watchExtensionForReload(dir, deployDir = null) {
     }
   }
   mirror() // initial sync on launch
-  if (deployDir) console.log(`[ghost] mirroring extension → ${deployDir}`)
+  if (deployDir) log.info(`[ghost] mirroring extension → ${deployDir}`)
   let timer = null
   try {
     watch(dir, () => {
@@ -278,12 +312,12 @@ export function watchExtensionForReload(dir, deployDir = null) {
       timer = setTimeout(() => {
         mirror() // keep the shared copy in sync FIRST, then reload (Chrome re-reads where it loaded)
         if (bridgeConnected(null, KIND_BROWSER)) {
-          console.log('[ghost] extension changed → reloading it in Chrome')
+          log.info('[ghost] extension changed → reloading it in Chrome')
           broadcast('reload', {}, KIND_BROWSER)
         }
       }, 300)
     })
-    console.log('[ghost] watching extension/ for live reload')
+    log.info('[ghost] watching extension/ for live reload')
   } catch (e) {
     console.warn('[bridge] cannot watch extension dir:', e.message)
   }
@@ -300,6 +334,8 @@ function tokenMatches(given, expected) {
 const isJson = (req) => String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')
 
 let bridgeInfo = null // { port, host, downgraded } — what startBridge() actually bound
+let bridgeStartedAt = 0
+let bridgeToken = ''
 
 // What the bridge is actually listening on (null before startBridge()). Lets browser.js explain a
 // "not connected" error when the cause is the loopback downgrade below, not a missing extension.
@@ -327,6 +363,8 @@ export function startBridge() {
     }
   }
   bridgeInfo = { port, host, downgraded }
+  bridgeStartedAt = Date.now()
+  bridgeToken = token
   server = http.createServer((req, res) => {
     let url
     try {
@@ -356,7 +394,7 @@ export function startBridge() {
       }
       const wasConnected = deviceConnected(d)
       d.lastPollAt = Date.now()
-      if (!wasConnected) console.log(`[bridge] device connected: ${d.name || url.searchParams.get('name') || id} (${url.searchParams.get('kind') || 'browser'}) from ${req.socket.remoteAddress || '?'}`)
+      if (!wasConnected) log.info(`[bridge] device connected: ${d.name || url.searchParams.get('name') || id} (${url.searchParams.get('kind') || 'browser'}) from ${req.socket.remoteAddress || '?'}`)
       // Normalise the kind so an unknown/capitalised value can't produce a device that is neither
       // browser nor phone (invisible to every kind-aware route yet still "connected").
       const k = String(url.searchParams.get('kind') || d.kind || KIND_BROWSER).trim().toLowerCase()
@@ -475,6 +513,7 @@ export function startBridge() {
       return
     }
 
+    if (url.pathname === '/health') return sendJson(res, 200, bridgeHealth())
     if (url.pathname === '/ping') {
       return sendJson(res, 200, {
         ok: true,
@@ -487,6 +526,6 @@ export function startBridge() {
     sendJson(res, 404, { error: 'not found' })
   })
   server.on('error', (e) => console.error('[bridge] error:', e.message))
-  server.listen(port, host, () => console.log(`[ghost] browser bridge listening on ${host}:${port}`))
+  server.listen(port, host, () => log.info(`[ghost] browser bridge listening on ${host}:${port}`))
   return bridgeInfo
 }

@@ -3,9 +3,8 @@
 Electron voice assistant that does the task for you: streaming chat, a live terminal, files with
 undo, web search, a real browser (Playwright or the user's own Chrome through an extension), an
 Android phone connector, reminders and timed actions, SQLite memory, voice in and out, Discord
-relay. Built on a school Chromebook (Crostini Linux); being moved to a Windows laptop. Branch
-`ghost-prime` (not `main`). For the full story and open items read `HANDOFF-WINDOWS.md`; for what
-actually works read `showcase/FACTS.md`.
+relay. Built on a school Chromebook (Crostini Linux); being moved to a Windows laptop. Part of the Ghost monorepo (see the root `CLAUDE.md` and `ARCHITECTURE.md`). Old session notes are in
+`../docs/history/`.
 
 ## The person
 
@@ -16,18 +15,16 @@ only unless he says otherwise. Presenting at the Rwanda Innovation Showcase on 2
 ## Hard rules
 
 1. `.env` holds real keys and is gitignored. Never commit it, never print a value; name keys only.
-2. **Never run `npm run build`**: its `postbuild` hook (`scripts/push-after-build.mjs`) commits
-   everything and pushes. Check a build with `npx electron-vite build`.
+2. **Avoid `npm run build`**: its `postbuild` hook (`scripts/push-after-build.mjs`) only commits and
+   pushes when `GP_AUTOPUSH=1` is set, but a plain `npx electron-vite build` is the safe check. Check a build with `npx electron-vite build`.
 3. Never start the Discord bot from a test or script: put `DISCORD_BOT_TOKEN=` in front.
    Discord stays locked to `DISCORD_ALLOWED_USER_IDS`.
 4. Never kill by name pattern (`pkill -f electron`, `pgrep | xargs kill`): it has killed the
    Claude Code session itself. Find the PID (`ps -eo pid,args | grep '[e]lectron/dist'`), kill it.
 5. Never open a browser for him (`GHOST_BROWSER_AUTOLAUNCH=0`). Browser work goes through his
    signed-in Chrome via the extension, or headless Playwright in tests.
-6. Showcase material (`showcase/`) may only claim what `showcase/FACTS.md` marks as working, with
-   its check date; exact wording lives in `showcase/DESIGN.md`. The phone connector has never run on
-   a real phone: do not say it works.
-7. Commit on `ghost-prime`; push only when he says "push". Never rewrite history or force-push.
+6. The phone connector has never run on a real phone: do not say it works.
+7. Commit on the current branch; push only when he says "push". Never rewrite history or force-push.
 8. Confirm before sending any email or message on his behalf.
 9. The bug-bounty lab (`~/Projects/bugbounty-lab`) binds 127.0.0.1 only; hacking skills only in
    authorized scope.
@@ -40,7 +37,6 @@ npx electron-vite build             # build check (NOT npm run build)
 npx electron .                      # run the built app (or bin/ghost-prime on Linux)
 npm run dev                         # dev with HMR
 npm run design                      # renderer + mock backend at http://127.0.0.1:5199/?skipIntro=1
-                                    #   &replay=1 scripted offline demo, &showcase=1 presenter mode
 npm run test:offline                # all offline suites (bash; Git Bash on Windows); `test:offline browser` filters
 npm run smoke:db                    # DB suites run under Electron (also smoke:summary, smoke:persistence)
 ```
@@ -80,8 +76,8 @@ Booting the real app for a check: `DISCORD_BOT_TOKEN= ELECTRON_OZONE_PLATFORM_HI
   `styles/*.css` per area with tokens on `:root` in `styles.css`, mapped onto the shared Ghost-Prime kit
   (`styles/kit/ghost-prime.css` = verbatim `design/ghost-prime.css`, same file as the browser's; `.gp`
   and Night/Day `theme-day` on `<html>`, set by `theme.js`); `GhostMark.jsx` (the mark), `RunBar.jsx`
-  (working / you have control); `dev/mock-ghost.js` and
-  `dev/showcase-scenarios.js` back `npm run design` and the replay.
+  (working / you have control); `dev/mock-ghost.js` (with
+  `dev/fake-shots.js`) backs `npm run design`.
 - `../browser/`: the Ghost-Prime Browser (its own repo). It joins the bridge as the browser device
   "Ghost-Prime Browser" (`browser/electron/ghost-link.js`) and answers the extension's command set
   with the extension's own page code (copied by `npm run link:sync` there). It finds the bridge through
@@ -98,12 +94,10 @@ Booting the real app for a check: `DISCORD_BOT_TOKEN= ELECTRON_OZONE_PLATFORM_HI
 - `extension/`: MV3 Chrome extension. On the Chromebook Chrome loads a **deployed copy**
   (`GHOST_EXT_DEPLOY`, synced by the running app or `npm run ext:deploy`); edits need that sync and
   a reload at `chrome://extensions` or the old code keeps running.
-- `android-connector/`: Kotlin phone app. Build with a local Gradle
+- `phone-app/`: Kotlin phone app. Build with a local Gradle
   (`gradle assembleDebug --offline --no-daemon`); bump `versionCode`/`versionName` in
   `app/build.gradle.kts` for each new APK.
-- `showcase/`: poster, slides, pitch, demo runbook, video, each with its own export/check script.
 - `assets/icons/` from `scripts/make-icons.py` (the gem icon, every size).
-- `daemon/`: older Python side piece (wake word).
 
 ## Adding a tool
 
@@ -125,7 +119,7 @@ it), to `toolSpecs` and the `executeTool` switch in `tools/index.js`, to `READ_O
 
 ## Platform notes
 
-Linux-only code still to port for Windows (details in `HANDOFF-WINDOWS.md` §5): voice capture and
+Linux-only code still to port for Windows (details in `../docs/history/pc-app-handoff-windows-2026-10-12.md` §5): voice capture and
 playback (`arecord`/`aplay`/`espeak-ng`), terminals spawn `bash`, `screen.js` (`xdotool`/`scrot`),
 `xdg-open` in `jarvis.js`, Chrome discovery in `browser.js`, the bash launchers in `bin/`.
 `GHOST_OZONE` and `GHOST_GPU` are Linux-only and already guarded. On Windows set

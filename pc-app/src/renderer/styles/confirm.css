@@ -235,6 +235,3 @@ html.theme-day .confirm-scrim {
     animation: none;
   }
 }
-.presenter .confirm-card {
-  zoom: var(--presenter-zoom);
-}

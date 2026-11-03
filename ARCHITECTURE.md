@@ -1,0 +1,68 @@
+# Architecture
+
+```
+                       ┌────────────────────────────────────────┐
+                       │ pc-app  (Electron, "the brain")        │
+   voice / chat  ───▶  │ agent/provider.js: Claude or Gemini    │
+   Discord       ───▶  │ tools: shell, files+undo, web, memory  │
+                       │ tools/browser-bridge.js  127.0.0.1:8731│
+                       └───────▲──────────▲──────────▲──────────┘
+                  long-poll /poll, POST /result   (token-gated, one queue per device)
+              ┌───────────────┘          │          └────────────────┐
+     ┌────────┴────────┐       ┌─────────┴────────┐        ┌─────────┴────────┐
+     │ extension/      │       │ browser/         │        │ phone-app/       │
+     │ your real Chrome│       │ Ghost-Prime      │        │ Android          │
+     │ kind: browser   │       │ Browser          │        │ kind: phone      │
+     └─────────────────┘       │ electron/ghost-  │        │ BridgeService.kt │
+                               │ link.js          │        └──────────────────┘
+                               └──────────────────┘
+```
+
+## The bridge
+
+`pc-app/src/main/tools/browser-bridge.js` is a small HTTP server. Each client identifies itself
+(`id`, `name`, `kind`) on `GET /poll`, receives queued commands, and returns results on
+`POST /result`. Commands go to the selected device; the Ghost-Prime Browser is the default browser
+when connected. Requests with a foreign `Origin` are rejected, POSTs must be JSON, and binding beyond
+loopback requires a private `GHOST_BRIDGE_TOKEN`. The default token (`ghost-local`) is only safe on
+127.0.0.1.
+
+The Ghost-Prime Browser finds the bridge through a file the PC app writes
+(`<appdata>/Ghost-Prime Link/bridge.json`, `ext-config.js`); the extension reads
+`bridge-config.json`, written next to it; the phone gets the address and token from a pairing QR code
+(`tools/pairing.js`).
+
+## Checking the bridge
+
+`GET /health?token=…` (or `npm run health` at the repo root) reports what the bridge bound to, each device's last
+poll and queued commands, and warnings such as the default token or no browser connected. It never returns the token.
+
+## Each app
+
+- **pc-app**: `src/main` (index.js, `agent/` brains and gates, `tools/`, `memory/` SQLite, `voice/`,
+  `discord/`), `src/preload` (the only renderer to main bridge), `src/renderer` (React).
+  Two brains chosen per turn (`pickBrain`): Claude via the Agent SDK, Gemini via an OpenAI-compatible
+  endpoint. Modes: PLAN (read-only), AUTO, FULL.
+- **browser**: `electron/` main-process modules (see `electron/README.md`), `ui/` pages and overlays,
+  `src/` the agent (runners, providers, tools, memory), `market/` starter skills, `test/` unit and e2e.
+- **extension**: `background.js` (command executor, bridge client), `agent.js` + `sidepanel.js`
+  (standalone agent), `popup`/`options`.
+- **phone-app**: Kotlin. `BridgeService` (poll loop), `CommandExecutor`, `GhostAccessibilityService`,
+  `ScreenCaptureService`, `PhoneAgent` + `AiClient` (standalone assistant), UI in `MainActivity`.
+
+## Things that are copied on purpose
+
+| What | Source of truth | Kept in step by |
+|---|---|---|
+| Design kit CSS and boards | `shared/design/` | `scripts/check-shared.mjs` (`--sync` to fix) |
+| Claude model ids | `shared/models.json` | `scripts/check-shared.mjs` |
+| In-page click/fill/snapshot code in the browser | `extension/background.js` | `browser/scripts/sync-link-page.js`; CI fails if `link-page.js` drifts |
+
+`browser/ui/ghost-prime.css` is the kit plus the browser's own additions; the check makes sure it
+still contains the shared kit.
+
+## Safety model
+
+Irreversible actions (buy, send, post, delete) need approval (Approve/Deny cards in every app).
+Sites can be blocked per app. Untrusted page text is marked as such before the model sees it
+(`browser/src/untrusted.js`). Secrets live in `.env` (gitignored) and are never printed.

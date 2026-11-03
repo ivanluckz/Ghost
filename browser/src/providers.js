@@ -21,7 +21,7 @@ export const PROVIDERS = {
     prefer: [/^anthropic\/claude-sonnet/, /^openai\/gpt-5/, /^google\/gemini-.*pro/, /^anthropic\//],
     // Hundreds of models: the picker lists the well-known families that can call tools.
     families: /^(anthropic|openai|google|x-ai|deepseek|meta-llama|mistralai|qwen|moonshotai|z-ai)\//,
-    headers: { "HTTP-Referer": "https://github.com/ivanluckz/Ghost-Prime-browser", "X-Title": "Ghost-Prime Browser" },
+    headers: { "HTTP-Referer": "https://github.com/ivanluckz/Ghost", "X-Title": "Ghost-Prime Browser" },
     extraBody: { usage: { include: true } }, // so each answer says what it cost
     note: "One key for models from many labs.",
   },

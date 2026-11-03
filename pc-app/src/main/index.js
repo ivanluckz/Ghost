@@ -1,5 +1,6 @@
 // Must be the very first import: loads .env before any module below reads process.env at top level.
 import { envBool } from './env.js'
+import { log } from './log.js'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { app, BrowserWindow, ipcMain, globalShortcut, Notification, shell } from 'electron'
@@ -46,9 +47,6 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 // the `dev` script sets the hint itself instead.
 const USE_NATIVE_FRAME =
   process.platform === 'linux' && envBool('GHOST_NATIVE_FRAME', false)
-// Presenter ("showcase") mode: big type for a projector. bin/ghost-showcase exports
-// GHOST_SHOWCASE=1; the renderer can't read env, so it rides along like the frame flag below.
-const SHOWCASE = envBool('GHOST_SHOWCASE', false)
 const OZONE_HINT = process.env.ELECTRON_OZONE_PLATFORM_HINT || ''
 const OZONE_WANT = (process.env.GHOST_OZONE || '').trim().toLowerCase()
 const OZONE_VALID = ['wayland', 'x11', 'auto']
@@ -66,13 +64,13 @@ if (process.platform === 'linux' && OZONE_WANT) {
     OZONE_WANT !== ozoneEffective() // already what we want (x11 is the default) → nothing to do
   ) {
     if (IS_VITE_DEV) {
-      console.log(
+      log.info(
         `[ghost] ozone: not relaunching under electron-vite dev (GHOST_OZONE=${OZONE_WANT}) — set ELECTRON_OZONE_PLATFORM_HINT in the dev script`
       )
     } else {
       process.env.ELECTRON_OZONE_PLATFORM_HINT = OZONE_WANT
       process.env.GHOST_OZONE_RELAUNCHED = '1'
-      console.log(`[ghost] ozone: relaunching with ELECTRON_OZONE_PLATFORM_HINT=${OZONE_WANT} (from GHOST_OZONE)`)
+      log.info(`[ghost] ozone: relaunching with ELECTRON_OZONE_PLATFORM_HINT=${OZONE_WANT} (from GHOST_OZONE)`)
       app.relaunch()
       app.exit(0)
       ozoneRelaunch = true
@@ -81,7 +79,7 @@ if (process.platform === 'linux' && OZONE_WANT) {
 }
 if (process.platform === 'linux' && !ozoneRelaunch) {
   const src = OZONE_HINT ? `hint=${OZONE_HINT}` : 'no hint'
-  console.log(`[ghost] ozone: ${ozoneEffective()} (${src}${OZONE_WANT ? `, GHOST_OZONE=${OZONE_WANT}` : ''})`)
+  log.info(`[ghost] ozone: ${ozoneEffective()} (${src}${OZONE_WANT ? `, GHOST_OZONE=${OZONE_WANT}` : ''})`)
 }
 
 // GPU acceleration. Crostini's GPU is reachable once "GPU support" is on in chrome://flags, but
@@ -103,7 +101,7 @@ if (GHOST_GPU && GPU_SAFE_BACKEND) {
   app.commandLine.appendSwitch('use-angle', 'gl')
 } else {
   if (GHOST_GPU && !ozoneRelaunch) {
-    console.log(`[ghost] gpu: software rendering — hardware GL is only stable on ozone=x11 (running ${ozoneEffective()})`)
+    log.info(`[ghost] gpu: software rendering — hardware GL is only stable on ozone=x11 (running ${ozoneEffective()})`)
   }
   app.disableHardwareAcceleration()
   app.commandLine.appendSwitch('disable-gpu')
@@ -174,9 +172,8 @@ function createWindow() {
       sandbox: false,
       backgroundThrottling: false, // keep streaming/animations live while you're over in Chrome
       autoplayPolicy: 'no-user-gesture-required', // let the intro sting + sfx play on launch
-      // The preload can't see .env (renderer env), so main passes the frame decision (and the
-      // presenter flag) down.
-      additionalArguments: [`--ghost-native-frame=${USE_NATIVE_FRAME ? 1 : 0}`, `--ghost-showcase=${SHOWCASE ? 1 : 0}`]
+      // The preload can't see .env (renderer env), so main passes the frame decision down.
+      additionalArguments: [`--ghost-native-frame=${USE_NATIVE_FRAME ? 1 : 0}`]
     }
   })
 
@@ -189,7 +186,7 @@ function createWindow() {
     mainWindow.show()
     mainWindow.focus()
     mainWindow.webContents.focus() // ensure the page receives keyboard/mouse input on Wayland
-    console.log('[ghost] window shown')
+    log.info('[ghost] window shown')
   }
   mainWindow.once('ready-to-show', reveal)
   setTimeout(reveal, 2500)
@@ -225,7 +222,7 @@ function createWindow() {
     if (e.isMainFrame && !isOwnUrl(e.url)) e.preventDefault()
   })
   wc.on('did-finish-load', () => {
-    console.log('[ghost] renderer loaded')
+    log.info('[ghost] renderer loaded')
     wc.executeJavaScript(
       `document.documentElement.classList.toggle('native-frame', ${USE_NATIVE_FRAME})`,
       true
@@ -252,7 +249,7 @@ function createWindow() {
     rendererCrashes.push(now)
     setTimeout(() => {
       if (!mainWindow || mainWindow.isDestroyed()) return
-      console.log('[ghost] reloading the window after a renderer crash')
+      log.info('[ghost] reloading the window after a renderer crash')
       mainWindow.webContents.reload()
     }, 500)
   })
@@ -264,7 +261,7 @@ function createWindow() {
         try {
           const img = await wc.capturePage()
           writeFileSync(process.env.GHOST_CAPTURE, img.toPNG())
-          console.log('[ghost] captured UI ->', process.env.GHOST_CAPTURE)
+          log.info('[ghost] captured UI ->', process.env.GHOST_CAPTURE)
         } catch (e) {
           console.error('[ghost] capture failed:', e?.message || e)
         }
@@ -292,7 +289,7 @@ if (ozoneRelaunch) {
   // the single-instance lock or wire anything up on the way out.
 } else if (!gotLock) {
   // Another Ghost-Prime already owns the Discord bot / bridge port / hotkey — hand off to it.
-  console.log('[ghost] another instance is running — summoning it and exiting')
+  log.info('[ghost] another instance is running — summoning it and exiting')
   app.quit()
 } else {
   // A second launch (launcher double-click, `ghost-prime` while running) just summons the live window.
@@ -308,7 +305,7 @@ if (ozoneRelaunch) {
     try {
       initDb()
       startSession()
-      console.log('[ghost] sqlite ready')
+      log.info('[ghost] sqlite ready')
     } catch (err) {
       console.error('[ghost] sqlite init failed:', err?.message || err)
     }
@@ -346,7 +343,7 @@ if (ozoneRelaunch) {
     initProactive({
       onMessage: (text, meta) => sendToUi('proactive-message', { text, ...(meta || {}) })
     })
-    // Tasks pushed up from the extension (right-click "Ask Ghost about this") or the wake daemon /
+    // Tasks pushed up from the extension (right-click "Ask Ghost about this") /
     // run-task CLI → summon now, run once the renderer is listening (cold launches arrive during Intro).
     onBridgeTask((prompt) => {
       if (!mainWindow) return
@@ -357,7 +354,7 @@ if (ozoneRelaunch) {
     })
     // Dev: live-reload the loaded extension when its source changes (GHOST_EXT_AUTORELOAD=1).
     if (envBool('GHOST_EXT_AUTORELOAD', false))
-      watchExtensionForReload(join(app.getAppPath(), 'extension'), process.env.GHOST_EXT_DEPLOY || null)
+      watchExtensionForReload(join(app.getAppPath(), '..', 'extension'), process.env.GHOST_EXT_DEPLOY || null)
     createWindow()
 
     // Custom window controls (frameless) → drive the real window.

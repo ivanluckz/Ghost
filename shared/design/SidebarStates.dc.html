@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime · Sidebar states</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ghost-prime.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="gp gs theme-{{theme}}" style="width: 3028px; height: 1100px; font-family: var(--gp-ui); color: var(--gp-text-1)">
+  <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+  <div class="gp-smoke" aria-hidden="true"></div>
+
+  <div style="position: relative; z-index: 1; padding: 48px 64px 40px; display: flex; flex-direction: column; gap: 28px">
+    <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 40px">
+      <div>
+        <p class="gs-eyebrow">Agent sidebar · 380 px · {{themeName}}</p>
+        <h1 class="gs-h1" style="margin: 0">Seven states of the <em>agent sidebar</em></h1>
+      </div>
+      <p class="gs-cap" style="max-width: 560px; text-align: right">One component, driven by a scene. Approve, Deny, Send, Take over, Resume and the collapsed step group all work in Play.</p>
+    </div>
+
+    <div class="gp-sheet-row">
+      <figure class="gp-panel">
+        <figcaption><span>01</span>Empty · first run</figcaption>
+        <dc-import name="Sidebar" scene="firstrun" theme="{{theme}}" h="860" backdrop="off" hint-size="380px,860px"></dc-import>
+      </figure>
+      <figure class="gp-panel">
+        <figcaption><span>02</span>Working · live steps</figcaption>
+        <dc-import name="Sidebar" scene="working" theme="{{theme}}" h="860" backdrop="off" hint-size="380px,860px"></dc-import>
+      </figure>
+      <figure class="gp-panel">
+        <figcaption><span>03</span>Thinking · rich reply</figcaption>
+        <dc-import name="Sidebar" scene="thinking" theme="{{theme}}" h="860" backdrop="off" hint-size="380px,860px"></dc-import>
+      </figure>
+      <figure class="gp-panel">
+        <figcaption><span>04</span>Approval needed</figcaption>
+        <dc-import name="Sidebar" scene="approval" theme="{{theme}}" h="860" backdrop="off" hint-size="380px,860px"></dc-import>
+      </figure>
+      <figure class="gp-panel">
+        <figcaption><span>05</span>Question · 2FA code</figcaption>
+        <dc-import name="Sidebar" scene="question" theme="{{theme}}" h="860" backdrop="off" hint-size="380px,860px"></dc-import>
+      </figure>
+      <figure class="gp-panel">
+        <figcaption><span>06</span>Paused · you have control</figcaption>
+        <dc-import name="Sidebar" scene="paused" theme="{{theme}}" h="860" backdrop="off" hint-size="380px,860px"></dc-import>
+      </figure>
+      <figure class="gp-panel">
+        <figcaption><span>07</span>Ended · denied, error, stopped</figcaption>
+        <dc-import name="Sidebar" scene="ended" theme="{{theme}}" h="860" backdrop="off" hint-size="380px,860px"></dc-import>
+      </figure>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","day"],"default":"dark"},"$preview":{"width":3028,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme === 'day' ? 'day' : 'dark';
+    return { theme: theme, themeName: theme === 'day' ? 'Day' : 'Night' };
+  }
+}
+</script>
+</body>
+</html>

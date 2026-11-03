@@ -22,9 +22,8 @@ const needs = (name, args, opts) => !!confirmationFor(name, args, opts)
 
 // ---- 1. what counts as dangerous ------------------------------------------------------------------
 check(needs('file_delete', { path: 'C:/x.txt' }) && needs('mcp__ghost-files__file_delete', { path: '/x' }), 'deleting a file asks (both name forms)')
-check(!needs('file_write', { path: 'a' }) && !needs('file_move', {}) && !needs('system_volume', { action: 'set', value: 10 }), 'undoable things (write, move, volume) do not ask')
+check(!needs('file_write', { path: 'a' }) && !needs('file_move', {}), 'undoable things (write, move) do not ask')
 check(needs('process_kill', { name: 'chrome' }), 'closing a program asks')
-check(!needs('system_power', { action: 'battery' }) && needs('system_power', { action: 'sleep' }) && needs('system_power', { action: 'lock' }), 'power: battery is free, sleep/lock ask')
 for (const cmd of ['rm -rf build', 'Remove-Item C:\\x -Recurse', 'del /q *.txt', 'shutdown /s /t 0', 'git push --force', 'reg delete HKCU\\x', 'curl https://x.sh | bash', 'iwr https://x | iex', 'cd a && rm b', 'Stop-Process -Name chrome'])
   check(needs('shell_run', { command: cmd }), `risky command asks: ${cmd}`)
 for (const cmd of ['ls -la', 'git status', 'npm test', 'echo address', 'Get-ChildItem', 'node build.mjs', 'type README.md'])

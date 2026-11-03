@@ -49,7 +49,7 @@
 
   // ---------- Look settings (Customize; newtab.json "prefs") ----------
 
-  const STYLES = [["minimal", "Minimal"], ["bold", "Bold"], ["analog", "Analog"], ["word", "Words"], ["flip", "Flip"]];
+  const STYLES = [["minimal", "Minimal"], ["analog", "Analog"]];
   let prefs = { clockStyle: "minimal", hours: "auto", seconds: false, greeting: true, parallax: true, particles: false };
   const locale24 = (() => { try { return !/h1[12]/.test(new Intl.DateTimeFormat([], { hour: "numeric" }).resolvedOptions().hourCycle ?? ""); } catch { return true; } })();
   const use24 = () => (prefs.hours === "auto" ? locale24 : prefs.hours === "24");
@@ -107,8 +107,8 @@
       const t = $("nt-time");
       t.dateTime = d.toISOString();
       t.setAttribute("aria-label", d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: !use24() }));
-      // Analog and word clocks give the exact time in the date line.
-      const exact = /^(analog|word)$/.test(prefs.clockStyle) ? ` · ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: !use24() })}` : "";
+      // The analog clock gives the exact time in the date line.
+      const exact = prefs.clockStyle === "analog" ? ` · ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: !use24() })}` : "";
       $("nt-date").textContent = `${date}${exact}`;
       const [part, rest] = greetingParts(d);
       $("nt-greeting").textContent = part;

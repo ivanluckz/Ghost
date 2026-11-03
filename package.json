@@ -1,0 +1,15 @@
+{
+  "name": "ghost-monorepo",
+  "private": true,
+  "description": "Convenience scripts for the Ghost monorepo. Each app keeps its own package.json and dependencies; run `npm install` inside the app you work on.",
+  "scripts": {
+    "check": "node scripts/check-shared.mjs && npm run test:browser --silent && npm run test:pc --silent",
+    "check:shared": "node scripts/check-shared.mjs",
+    "sync:shared": "node scripts/check-shared.mjs --sync && node browser/scripts/sync-link-page.js",
+    "test:pc": "cd pc-app && bash scripts/run-offline-tests.sh",
+    "test:browser": "cd browser && node scripts/test-unit.mjs",
+    "health": "cd pc-app && node scripts/health.mjs",
+    "pc": "cd pc-app && npm run dev",
+    "browser": "cd browser && npm run app"
+  }
+}

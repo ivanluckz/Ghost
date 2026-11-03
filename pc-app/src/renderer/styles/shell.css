@@ -504,26 +504,6 @@ html.native-frame .topbar-drag {
   color: #fff;
 }
 
-/* Presenter mode only: a labelled way back (same as /showcase off). Kit: glass button. */
-.btn-exit-presenter {
-  height: var(--shell-ctl-h);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 11px;
-  background: var(--gp-sheen), var(--gp-glass-3);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
-  color: var(--gp-text-1);
-  font: 600 13px/1 var(--gp-ui);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.btn-exit-presenter:hover {
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-3), var(--gp-shadow-1);
-}
-
 /* Narrower windows shed the least useful pieces first and never clip the window controls. */
 @container shell (max-width: 1360px) {
   .brand-version { display: none; }
@@ -788,28 +768,6 @@ html.native-frame .topbar-drag {
 .sidebar-empty-sub {
   font-size: 12.5px;
   line-height: 1.5;
-}
-
-.sidebar-presenter {
-  flex: 0 0 auto;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--gp-text-2);
-  font: 500 13px/1 var(--gp-ui);
-  cursor: pointer;
-}
-.sidebar-presenter .ic {
-  color: var(--gp-text-3);
-}
-.sidebar-presenter:hover {
-  background: var(--gp-hover);
-  color: var(--gp-text-1);
 }
 
 /* Collapsed: a slim rail. */

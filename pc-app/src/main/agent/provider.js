@@ -23,11 +23,10 @@ import { withModelLadder, TEXT_MODELS } from '../gemini-ladder.js'
 //   gemini — Google AI Studio free tier (Gemini 2.5 Flash) with full tool calling (src/main/tools)
 //   claude — Claude Agent SDK on the user's Claude Code login, with the in-process MCP servers below
 // Chat selectors: GHOST_BRAIN_MODE=auto|gemini|claude, GHOST_CONTROL_BRAIN=claude|gemini, and the
-// per-turn /brain override. GHOST_PROVIDER / GHOST_FALLBACK_PROVIDER (claude-agent | gemini |
-// openrouter) only choose the model for background work — session auto-summaries and proactive
-// check-ins (summarizeConversation / generateShort) — never a chat reply. `openrouter` is therefore
-// reachable ONLY from those background jobs (OPENROUTER_API_KEY / OPENROUTER_MODEL are otherwise
-// unused); the OpenAI-compatible table below serves both the Gemini chat brain and that path.
+// per-turn /brain override. GHOST_PROVIDER / GHOST_FALLBACK_PROVIDER (claude-agent | gemini) only
+// choose the model for background work — session auto-summaries and proactive check-ins
+// (summarizeConversation / generateShort) — never a chat reply. The OpenAI-compatible table below
+// serves both the Gemini chat brain and that path.
 //
 // Every streamChat call also carries a `surface` ('desktop' | 'discord'), an `origin` and an
 // optional `notify(text)` (see streamChat) so reminders / notify_user set from Discord are
@@ -35,14 +34,6 @@ import { withModelLadder, TEXT_MODELS } from '../gemini-ladder.js'
 // time across the desktop UI and every Discord channel) because they all share the same browser,
 // terminals and memory.
 const OPENAI_PROVIDERS = {
-  openrouter: {
-    baseURL: 'https://openrouter.ai/api/v1',
-    apiKeyEnv: 'OPENROUTER_API_KEY',
-    modelEnv: 'OPENROUTER_MODEL',
-    // OpenRouter's own router over whatever free models it has today. Single free models come and
-    // go (openai/gpt-oss-120b:free, the old default, was gone by Nov 2026); this id stays.
-    defaultModel: 'openrouter/free'
-  },
   gemini: {
     baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',
     apiKeyEnv: 'GEMINI_API_KEY',
@@ -53,8 +44,16 @@ const OPENAI_PROVIDERS = {
 
 // Summary/proactive backend (default gemini — free). Read at call time so smoke scripts that set
 // env after import, and the env.js load order in src/main/index.js, both work.
-const summaryProvider = () => process.env.GHOST_PROVIDER || 'gemini'
-const summaryFallback = () => process.env.GHOST_FALLBACK_PROVIDER || 'gemini'
+// OpenRouter support was removed: a leftover GHOST_PROVIDER=openrouter in .env means Gemini now.
+let warnedOpenRouter = false
+const providerEnv = (name) => {
+  const v = String(process.env[name] || 'gemini').trim().toLowerCase()
+  if (v !== 'openrouter') return v
+  if (!warnedOpenRouter) { warnedOpenRouter = true; console.warn(`[ghost] ${name}=openrouter is no longer supported; using gemini`) }
+  return 'gemini'
+}
+const summaryProvider = () => providerEnv('GHOST_PROVIDER')
+const summaryFallback = () => providerEnv('GHOST_FALLBACK_PROVIDER')
 
 
 // Built-in SDK tools the claude-agent brain may use. (Bash is intentionally omitted — shell work
@@ -117,14 +116,7 @@ const REMINDER_TOOL_NAMES = ['reminder_set', 'reminder_list', 'reminder_cancel',
 const SYSTEM_SERVER = 'ghost-system'
 const SYSTEM_TOOL_NAMES = ['clipboard_read', 'clipboard_write', 'notify_user'].map((n) => `mcp__${SYSTEM_SERVER}__${n}`)
 
-// The user's Android phone (android-connector app over the bridge) — see, tap, swipe, type, open apps.
-// Jarvis one-shots (volume, brightness, battery, weather, YouTube, telemetry, Jarvis actions) used
-// to exist only on the Gemini path; this exposes the same dispatcher to Claude so
-// GHOST_BRAIN_MODE=claude loses nothing.
-const JARVIS_SERVER = 'ghost-jarvis'
-const JARVIS_TOOLS = ['system_volume', 'system_brightness', 'system_power', 'system_telemetry', 'weather_get', 'youtube_play']
-const JARVIS_TOOL_NAMES = JARVIS_TOOLS.map((n) => `mcp__${JARVIS_SERVER}__${n}`)
-
+// The user's Android phone (phone-app over the bridge) — see, tap, swipe, type, open apps.
 const PHONE_SERVER = 'ghost-phone'
 const PHONE_TOOL_NAMES = ['phone_pair', 'phone_screenshot', 'phone_ui', 'phone_tap', 'phone_swipe', 'phone_type', 'phone_key', 'phone_open_app'].map(
   (n) => `mcp__${PHONE_SERVER}__${n}`
@@ -155,7 +147,6 @@ export function claudeToolNames({ screen = SCREEN_ENABLED } = {}) {
     ...MEMORY_TOOL_NAMES,
     ...SYSTEM_TOOL_NAMES,
     ...PHONE_TOOL_NAMES,
-    ...JARVIS_TOOL_NAMES,
     ...FILES_TOOL_NAMES,
     ...REMINDER_TOOL_NAMES,
     ...EXTRAS_TOOL_NAMES,
@@ -257,7 +248,7 @@ const MACHINE = IS_WIN ? 'Windows laptop' : 'Chrome OS / Crostini Linux machine'
 const SHELL_NOTE = IS_WIN
   ? '\n- The terminals run Windows PowerShell, not bash: write PowerShell (Get-ChildItem, $env:NAME = "x", Set-Location, `;` between commands; Windows PowerShell 5.1 has no && or ||). Paths look like C:\\Users\\<name>\\Documents.'
   : ''
-const SHARED_HEAD = `You are Ghost-Prime (enhanced with Jarvis Mark-LIII), an autonomous AI desktop assistant running locally on the user's ${MACHINE}. You act on their behalf with real tools — you do the work, you don't just advise on how to do it.
+const SHARED_HEAD = `You are Ghost-Prime an autonomous AI desktop assistant running locally on the user's ${MACHINE}. You act on their behalf with real tools — you do the work, you don't just advise on how to do it.
 
 YOUR TOOLS — all already loaded and directly callable this turn. There is NO step to "load", "search for", "enable", or "initialize" a tool first; when a task needs one, just call it.`
 
@@ -279,7 +270,6 @@ function claudeToolsSection() {
       ? '\n- screen_screenshot / screen_type / screen_key / screen_click / launch_app — see and drive native Linux apps beyond the browser.'
       : ''
   }
-- Quick PC controls (Jarvis Mark-LIII one-shots): system_power — battery level/charging (or lock/sleep); system_volume — get/set/mute the audio volume; system_brightness — screen brightness (ChromeOS may not let the Linux side change it: if it refuses, say to use the brightness keys); system_telemetry — CPU, RAM, disk and battery stats; weather_get — live weather and a 3-day forecast for a city; youtube_play — open a YouTube video or search. Prefer these one-call tools over shell commands for these asks.
 - Extras: pdf_read — extract text from a PDF file (supports page ranges); image_analyze — describe or query an image with Gemini vision; app_launch — open a desktop app by name ("terminal", "files", "calculator") or a file/URL; process_list — list running processes by CPU; process_kill — kill a process by PID or name (refuses system-critical processes); network_status — check connectivity, interfaces, gateway and latency; memory_list — list all saved memories (filterable by tag).
 
 TERMINALS (your shell):
@@ -360,7 +350,7 @@ async function notifySurface(title, body) {
 
 
 // ---------------------------------------------------------------------------
-// OpenAI-compatible providers (openrouter, gemini)
+// OpenAI-compatible providers (gemini)
 // ---------------------------------------------------------------------------
 const openAIClients = new Map() // provider name -> OpenAI client (lazy, cached per provider)
 
@@ -404,7 +394,7 @@ function getClient(providerName) {
       new OpenAI({
         baseURL: cfg.baseURL,
         apiKey,
-        fetch: geminiErrorFetch, // harmless for OpenRouter (it sends {error:{…}} already)
+        fetch: geminiErrorFetch,
         defaultHeaders: { 'HTTP-Referer': 'https://ghost-prime.local', 'X-Title': 'Ghost-Prime' }
       })
     )
@@ -413,8 +403,7 @@ function getClient(providerName) {
 }
 
 // The models to try, after the configured one, when it is out of quota, down or no longer exists:
-// Gemini's shared ladder, or OpenRouter's free router. A model id pinned in .env goes stale (Google
-// and OpenRouter retire them), and without this the brain just stopped answering.
+// Gemini's shared ladder. A model id pinned in .env goes stale (Google retires them), and without this the brain just stopped answering.
 function modelLadder(providerName) {
   return providerName === 'gemini' ? TEXT_MODELS : [OPENAI_PROVIDERS[providerName]?.defaultModel]
 }
@@ -522,7 +511,7 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
     if (!toolCalls || toolCalls.length === 0) {
       break
     }
-    // Some OpenRouter models send tool calls without an id. Each result must name its call, and
+    // Some models send tool calls without an id. Each result must name its call, and
     // two calls in one round must not share an id (the UI pairs cards by it), so give them one.
     for (const [i, call] of toolCalls.entries()) if (!call.id) call.id = `call_${Date.now()}_${turns}_${i}`
 
@@ -666,7 +655,7 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
 
 // Plain (tool-less) chat completion. Only reached as the fallback inside streamChatGeminiAgent when
 // the model rejects tool definitions — always called with an explicit provider, never the
-// background-job GHOST_PROVIDER (chat replies do not go to OpenRouter).
+// background-job GHOST_PROVIDER.
 async function streamChatOpenAI({ messages, signal, onDelta, model, provider }) {
   const cfg = getOpenAIConfig(provider)
   const openai = getClient(provider)
@@ -1338,42 +1327,6 @@ async function getPhoneMcpServer() {
 }
 
 // ---------------------------------------------------------------------------
-// Jarvis MCP server — the Gemini-side toolSpecs re-exposed to Claude, executed through the same
-// dispatcher (tools/index.js) so both brains share one implementation.
-// ---------------------------------------------------------------------------
-let jarvisMcpServer = null
-async function getJarvisMcpServer() {
-  if (jarvisMcpServer) return jarvisMcpServer
-  const { createSdkMcpServer, tool: sdkTool } = await import('@anthropic-ai/claude-agent-sdk')
-  const tool = guardTool(sdkTool)
-  const { z } = await import('zod')
-  // zod shape from the OpenAI-style JSON schema each spec already carries (strings/numbers/enums/objects).
-  const shapeOf = (schema) => {
-    const out = {}
-    for (const [k, v] of Object.entries(schema?.properties || {})) {
-      let t = v.enum ? z.enum(v.enum) : v.type === 'number' || v.type === 'integer' ? z.number() : v.type === 'boolean' ? z.boolean() : v.type === 'object' ? z.record(z.string(), z.any()) : z.string()
-      if (v.description) t = t.describe(v.description)
-      out[k] = (schema.required || []).includes(k) ? t : t.optional()
-    }
-    return out
-  }
-  const specs = getToolSpecs().filter((t) => JARVIS_TOOLS.includes(t.function.name))
-  jarvisMcpServer = createSdkMcpServer({
-    name: JARVIS_SERVER,
-    version: '1.0.0',
-    tools: specs.map((spec) =>
-      tool(spec.function.name, spec.function.description, shapeOf(spec.function.parameters), async (args) => {
-        const r = await executeTool(spec.function.name, args || {})
-        const content = [{ type: 'text', text: r.output || 'Done' }]
-        if (r.image) content.unshift({ type: 'image', data: String(r.image).split(',')[1] || '', mimeType: 'image/png' })
-        return { content, isError: !!r.isError }
-      })
-    )
-  })
-  return jarvisMcpServer
-}
-
-// ---------------------------------------------------------------------------
 // Extras MCP server — pdf_read, image_analyze, app_launch, process management,
 // network_status, memory_list. Executed through the shared dispatcher (tools/index.js).
 // ---------------------------------------------------------------------------
@@ -1383,7 +1336,6 @@ async function getExtrasMcpServer() {
   const { createSdkMcpServer, tool: sdkTool } = await import('@anthropic-ai/claude-agent-sdk')
   const tool = guardTool(sdkTool)
   const { z } = await import('zod')
-  // Re-use the same shapeOf helper pattern from getJarvisMcpServer
   const shapeOf = (schema) => {
     const out = {}
     for (const [k, v] of Object.entries(schema?.properties || {})) {
@@ -1742,7 +1694,6 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
   const shellServer = await getShellMcpServer()
   const systemServer = await getSystemMcpServer()
   const phoneServer = await getPhoneMcpServer()
-  const jarvisServer = await getJarvisMcpServer()
   const filesServer = await getFilesMcpServer()
   const remindersServer = await getRemindersMcpServer()
   const extrasServer = await getExtrasMcpServer()
@@ -1800,7 +1751,6 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
         [SHELL_SERVER]: shellServer,
         [SYSTEM_SERVER]: systemServer,
         [PHONE_SERVER]: phoneServer,
-        [JARVIS_SERVER]: jarvisServer,
         [FILES_SERVER]: filesServer,
         [REMINDER_SERVER]: remindersServer,
         [EXTRAS_SERVER]: extrasServer,
@@ -1968,13 +1918,12 @@ function isHardTask(text) {
 }
 // Computer control — driving the browser, running commands, changing files, opening apps — goes to
 // Claude: it's the stronger agentic brain and its browser tools hand it screenshots natively. In
-// auto mode the Jarvis one-shot controls (volume, brightness, battery, weather, telemetry, YouTube,
-// reminders, clipboard) stay on the free Gemini brain; Claude has them too (ghost-jarvis server),
-// so GHOST_BRAIN_MODE=claude loses nothing. Set GHOST_CONTROL_BRAIN=gemini to keep everything on
+// auto mode the quick one-shots (reminders, clipboard, notifications) stay on the free Gemini brain;
+// Claude has them too, so GHOST_BRAIN_MODE=claude loses nothing. Set GHOST_CONTROL_BRAIN=gemini to keep everything on
 // the free brain.
 const controlBrain = () => (process.env.GHOST_CONTROL_BRAIN || 'claude').toLowerCase() // call-time: see summaryProvider() above
 function isGeminiOnlyControl(t) {
-  return /\b(volume|mute|unmute|louder|quieter|brightness|brighter|dimmer|battery|charg(?:e|ing)|weather|forecast|temperature|cpu|ram|memory usage|disk space|telemetry|system stats|remind(?:er|ers)?|youtube|play (?:a |the |some |me )?(?:song|video|music|track)|lock (?:the |my )?screen|suspend|clipboard|notify me)\b/i.test(
+  return /\b(remind(?:er|ers)?|clipboard|notify me)\b/i.test(
     t
   )
 }
@@ -2008,7 +1957,7 @@ export function isComputerControl(text) {
 export function pickBrain(opts = {}) {
   const ov = String(opts.brain || '').toLowerCase()
   if (ov === 'gemini' || ov === 'claude') return ov
-  // GHOST_BRAIN_MODE=claude is a full override: Claude has the Jarvis tools and file-backed image
+  // GHOST_BRAIN_MODE=claude is a full override: Claude has the reminder/clipboard tools and file-backed image
   // viewing, so nothing needs Gemini except speech and background summaries.
   const mode = String(process.env.GHOST_BRAIN_MODE || 'auto').toLowerCase()
   if (mode === 'gemini' || mode === 'claude') return mode
@@ -2020,9 +1969,8 @@ export function pickBrain(opts = {}) {
   if (contentHasImage(c)) return 'gemini' // a dropped image: only the Gemini path takes it as input
   const text = contentToPlain(c)
   if (isHardTask(text)) return 'claude'
-  // Jarvis one-shots exist only on Gemini. Checked AFTER isHardTask so a coding ask that merely
-  // mentions cpu/memory/battery/temperature ("refactor this so CPU usage stays flat") keeps the
-  // stronger brain.
+  // Reminder/clipboard one-shots stay on the free brain. Checked AFTER isHardTask so a coding ask
+  // that merely mentions a reminder keeps the stronger brain.
   if (isGeminiOnlyControl(text)) return 'gemini'
   if (controlBrain() === 'claude' && isComputerControl(text)) return 'claude'
   return 'gemini'
@@ -2255,7 +2203,7 @@ async function summarizeViaOpenAI(systemPrompt, prompt, signal, provider) {
 }
 
 // Background jobs on an OpenAI-compatible provider: GHOST_FALLBACK_PROVIDER used to be tried only
-// when the primary was claude-agent, so GHOST_PROVIDER=openrouter with a dead key never reached it.
+// when the primary was claude-agent, so a dead GHOST_PROVIDER key never reached it.
 async function summarizeWithFallback(systemPrompt, prompt, signal) {
   try {
     return await summarizeViaOpenAI(systemPrompt, prompt, signal, summaryProvider())

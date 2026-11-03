@@ -18,7 +18,7 @@ const hostKey = (url) => { try { return new URL(url).host.replace(/^www\./, "").
 export const WIDGETS = ["shortcuts", "glance", "bookmarks", "weather", "ask", "recent", "note", "ghost"];
 const DEFAULT_WIDGETS = { shortcuts: true, glance: false, bookmarks: false, weather: false, ask: false, recent: false, note: false, ghost: true };
 // How the page looks (Customize): the clock's style and format, the greeting, and the ambient effects.
-export const CLOCK_STYLES = ["minimal", "bold", "analog", "word", "flip"];
+export const CLOCK_STYLES = ["minimal", "analog"];
 const DEFAULT_PREFS = { clockStyle: "minimal", hours: "auto", seconds: false, greeting: true, parallax: true, particles: false };
 const MAX_PINNED = 12;
 /** A safe copy of the page's look settings: known keys and values only. */

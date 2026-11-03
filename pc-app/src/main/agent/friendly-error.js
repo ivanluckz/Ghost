@@ -39,7 +39,7 @@ const RULES = [
   [/usage limit|credit|billing|subscription/i, null, "Claude's usage allowance is used up for now. It pauses instead of charging extra. Try again later, or type /brain gemini to use the free brain."],
   [/\b429\b|quota|resource.?(?:has been )?exhausted|rate.?limit|too many requests/i, null, 'The free AI service is busy or has hit its limit for now. Wait a minute and ask again, or switch brain with /brain claude or /brain gemini.'],
   [/\b503\b|\b529\b|overloaded|temporarily unavailable|service unavailable/i, null, 'The AI service is overloaded right now. Please try again in a moment.'],
-  [/(?:GEMINI|OPENROUTER|GOOGLE)[A-Z_]*_API_KEY is not set|api key not (?:set|found)/i, null, 'Google Gemini is not set up: its API key is missing from the settings file. Ask the owner to add it, or type /brain claude.'],
+  [/(?:GEMINI|GOOGLE)[A-Z_]*_API_KEY is not set|api key not (?:set|found)/i, null, 'Google Gemini is not set up: its API key is missing from the settings file. Ask the owner to add it, or type /brain claude.'],
   [/timed? ?out|timeout|ETIMEDOUT/i, null, 'The AI took too long to answer. Check the internet connection and ask again.'],
   [/EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ECONNRESET|ENETUNREACH|EHOSTUNREACH|fetch failed|connection error|network|socket hang up|offline/i, null, "I couldn't reach the AI over the internet. Check the Wi-Fi or hotspot, then ask again."]
 ]

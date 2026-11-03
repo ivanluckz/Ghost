@@ -106,7 +106,7 @@ export default function TerminalPanel({ sessions = [], onClose, fontSize = 12.5 
       })
   }
 
-  // Presenter mode changes the size live: resize every open terminal and re-fit it to the dock.
+  // A changed font size applies live: resize every open terminal and re-fit it to the dock.
   useEffect(() => {
     fontSizeRef.current = fontSize
     for (const [id, t] of terms.current) {

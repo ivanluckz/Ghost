@@ -10,7 +10,6 @@ const COMMANDS = [
   ['/thinking', 'off | adaptive'],
   ['/mode', 'plan | auto | full'],
   ['/voice', 'on | off'],
-  ['/showcase', 'on | off — big-text presenter mode'],
   ['/tab', 'own | current — which tab Ghost drives'],
   ['/mirror', 'on | off — chat in Chrome side panel'],
   ['/site', 'open|strict · allow|block <domain> · list'],
@@ -36,7 +35,7 @@ export const MODELS = [
 ]
 const NEEDS_ARG = ['/model', '/brain', '/effort', '/thinking', '/mode', '/voice', '/tab', '/mirror', '/site', '/theme']
 
-// Why voice input failed, in words a presenter can act on (the raw reason stays in the console).
+// Why voice input failed, in words you can act on (the raw reason stays in the console).
 export function voiceProblem(error) {
   // The Windows port has no voice capture yet and says so in its own words: show that line as-is.
   if (/windows/i.test(String(error || ''))) return String(error).trim()
@@ -53,7 +52,7 @@ export function voiceProblem(error) {
 
 // `hasAttachments` lets an attachment-only message go out (Main.send substitutes a default prompt).
 // `onStop` stops the running task (and anything queued). Shown whenever a task runs, so it is also
-// there in presenter mode, where the Activity panel (with its own ■ buttons) is tucked away.
+// there when the Activity panel (with its own ■ buttons) is closed.
 export default function ChatInput({ onSend, onStop, busy, hasAttachments = false, model = '', onVoiceState }) {
   const [value, setValue] = useState('')
   const [voiceState, setVoiceState] = useState('idle') // idle | listening | transcribing
@@ -121,7 +120,7 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
       const text = res?.text?.trim()
       if (text) onSend(text)
       else {
-        // Never fail silently: the presenter (and the room) need to know to try again or type.
+        // Never fail silently: you need to know to try again or type.
         if (res?.error) console.error('[voice]', res.error)
         showVoiceNote(voiceProblem(res?.error))
       }
