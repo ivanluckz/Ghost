@@ -70,7 +70,8 @@ How to work:
             if (turn.calls.isEmpty()) return turn.text.ifBlank { "(done)" }
             val results = mutableListOf<ToolResult>()
             for (c in turn.calls) {
-                if (stopped) return "Stopped."
+                // Every call still gets a result, or the next request is rejected (an unanswered tool call).
+                if (stopped) { results += ToolResult(c.id, c.name, "Stopped by the user before this ran.", error = true); continue }
                 val done = ui.step(describe(c))
                 try {
                     val (text, image) = runTool(c)
@@ -122,7 +123,8 @@ How to work:
                 nodes = dump.optJSONArray("nodes") ?: JSONArray()
                 formatScreen(dump.optString("package"), nodes) to null
             }
-            "screenshot" -> "Screenshot of the screen." to exec("screenshot").getString("image")
+            // capture() gives a data URL; the APIs want the bare base64 (they reject "data:image/png;base64,...").
+            "screenshot" -> "Screenshot of the screen." to exec("screenshot").getString("image").substringAfter("base64,")
             "tap" -> {
                 val (x, y, what) = when {
                     a.has("number") -> {

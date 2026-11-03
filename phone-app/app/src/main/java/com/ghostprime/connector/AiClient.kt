@@ -74,12 +74,17 @@ object AiClient {
         }
     }
 
-    private fun errorText(who: String, code: Int, msg: String?) = when (code) {
-        401, 403 -> "$who rejected the API key. Check it in the Assistant settings."
-        429 -> "$who says you've hit a rate or quota limit. Wait a minute, or try another model."
-        404 -> "$who doesn't know that model. Pick another one in the Assistant settings."
-        in BUSY -> "$who is busy right now. Try again in a minute, or pick another model."
-        else -> "$who error $code${if (!msg.isNullOrBlank()) ": $msg" else ""}"
+    // The provider's own message is kept: a 403 can be a disabled API or region, and a 429 can be a
+    // model with no free-tier quota at all ("limit: 0"), which waiting won't fix.
+    private fun errorText(who: String, code: Int, msg: String?): String {
+        val detail = if (!msg.isNullOrBlank()) " ($who said: ${msg.take(300)})" else ""
+        return when (code) {
+            401, 403 -> "$who rejected the API key. Check it in the Assistant settings.$detail"
+            429 -> "$who says you've hit a rate or quota limit. Wait a minute, or try another model.$detail"
+            404 -> "$who doesn't know that model. Pick another one in the Assistant settings.$detail"
+            in BUSY -> "$who is busy right now. Try again in a minute, or pick another model."
+            else -> "$who error $code${if (!msg.isNullOrBlank()) ": $msg" else ""}"
+        }
     }
 }
 
@@ -103,6 +108,8 @@ class Anthropic(private val key: String, private val model: String) : Provider {
         val j = AiClient.post("https://api.anthropic.com/v1/messages",
             mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"), body, "Claude")
         val content = j.optJSONArray("content") ?: JSONArray()
+        // A refusal can come back with no content; an empty assistant turn would make the next request fail.
+        if (content.length() == 0) content.put(JSONObject().put("type", "text").put("text", "(no answer)"))
         history.put(JSONObject().put("role", "assistant").put("content", content))
         if (j.optString("stop_reason") == "refusal") return Turn("Claude declined this request.", emptyList())
         val text = StringBuilder()
@@ -167,13 +174,15 @@ class Gemini(private val key: String, private val model: String) : Provider {
         val j = AiClient.post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
             mapOf("x-goog-api-key" to key), body, "Gemini")
         val cand = j.optJSONArray("candidates")?.optJSONObject(0)
-        val content = cand?.optJSONObject("content")
-        if (content == null) {
-            val why = j.optJSONObject("promptFeedback")?.optString("blockReason") ?: cand?.optString("finishReason") ?: "no answer"
+        // A candidate can come back with no parts (e.g. MALFORMED_FUNCTION_CALL); an empty model turn
+        // in the history would make every later request fail, so it's treated as no answer.
+        val parts = cand?.optJSONObject("content")?.optJSONArray("parts")?.takeIf { it.length() > 0 }
+        if (parts == null) {
+            val why = j.optJSONObject("promptFeedback")?.optString("blockReason")?.takeIf { it.isNotEmpty() }
+                ?: cand?.optString("finishReason")?.takeIf { it.isNotEmpty() } ?: "no answer"
             history.put(JSONObject().put("role", "model").put("parts", JSONArray().put(JSONObject().put("text", "(no answer)"))))
             return Turn("Gemini didn't answer ($why).", emptyList())
         }
-        val parts = content.optJSONArray("parts") ?: JSONArray()
         history.put(JSONObject().put("role", "model").put("parts", parts))
         val text = StringBuilder()
         val calls = mutableListOf<ToolCall>()

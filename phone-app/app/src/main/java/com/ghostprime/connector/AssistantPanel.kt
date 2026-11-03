@@ -261,9 +261,11 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             note("Turn on the Accessibility switch first (Connection tab → 1), so Ghost-Prime can use the phone.")
             return
         }
-        if (provider == null || providerFor != "$p:${Prefs.aiModel(ctx, p)}") {
+        // The key is part of the identity too, so a corrected key takes effect without a new chat.
+        val wanted = "$p:${Prefs.aiModel(ctx, p)}:${key.hashCode()}"
+        if (provider == null || providerFor != wanted) {
             provider = AiClient.create(p, key, Prefs.aiModel(ctx, p))
-            providerFor = "$p:${Prefs.aiModel(ctx, p)}"
+            providerFor = wanted
         }
         input.setText("")
         bubble(text, user = true)
