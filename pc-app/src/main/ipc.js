@@ -184,6 +184,8 @@ export function registerIpc() {
   ipcMain.handle('voice:tts-available', () => voice.ttsAvailable())
   ipcMain.on('voice:speak', (_event, { text }) => voice.speak(text))
   ipcMain.on('voice:stop-speaking', () => voice.stopSpeaking())
+  ipcMain.handle('voice:info', () => voice.voiceInfo())
+  ipcMain.handle('voice:set-voice', (_event, name) => voice.setVoice(String(name || '')))
 
   // --- Browser: which tab to act on (own tab vs. the tab you're looking at) ---
   ipcMain.handle('browser:get-target', () => (getActiveTabMode() ? 'active' : 'group'))

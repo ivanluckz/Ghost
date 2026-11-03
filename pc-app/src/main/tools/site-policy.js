@@ -10,7 +10,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 //   { mode: 'open' | 'strict', allow: [domains], block: [domains] }
 //   open   — act anywhere EXCEPT blocked domains (default; nothing changes for existing users)
 //   strict — act ONLY on allow-listed domains (and never on blocked ones)
-const DEFAULT = { mode: 'open', allow: [], block: [] }
+//   typing — { domain: msPerCharacter }: how slowly the agent types on that site (0/absent = instant).
+//            Subdomains match too. For sites that drop characters or flag bot-fast input.
+const DEFAULT = { mode: 'open', allow: [], block: [], typing: {} }
 let cache = null
 
 function file() {
@@ -31,6 +33,16 @@ function dedupe(list) {
   return [...new Set((Array.isArray(list) ? list : []).map(normalizeDomain).filter(Boolean))]
 }
 
+function cleanTyping(map) {
+  const out = {}
+  for (const [d, ms] of Object.entries(map && typeof map === 'object' ? map : {})) {
+    const dom = normalizeDomain(d)
+    const n = Math.round(Number(ms))
+    if (dom && n > 0) out[dom] = Math.min(n, 1000)
+  }
+  return out
+}
+
 function load() {
   if (cache) return cache
   try {
@@ -41,6 +53,7 @@ function load() {
   cache.mode = cache.mode === 'strict' ? 'strict' : 'open'
   cache.allow = dedupe(cache.allow)
   cache.block = dedupe(cache.block)
+  cache.typing = cleanTyping(cache.typing)
   return cache
 }
 
@@ -53,7 +66,8 @@ export function setPolicy(patch = {}) {
   cache = {
     mode: patch.mode === 'strict' ? 'strict' : patch.mode === 'open' ? 'open' : cur.mode,
     allow: dedupe(patch.allow ?? cur.allow),
-    block: dedupe(patch.block ?? cur.block)
+    block: dedupe(patch.block ?? cur.block),
+    typing: cleanTyping(patch.typing ?? cur.typing)
   }
   try {
     writeFileSync(file(), JSON.stringify(cache, null, 2))
@@ -66,7 +80,26 @@ export function setPolicy(patch = {}) {
 // The compact policy sent to the extension alongside every browser command.
 export function policySnapshot() {
   const p = load()
-  return { mode: p.mode, allow: p.allow, block: p.block }
+  return { mode: p.mode, allow: p.allow, block: p.block, typing: p.typing }
+}
+
+// ms per character the agent should type at on this URL (0 = no pacing). Most specific domain wins.
+export function typingDelayFor(url) {
+  let host
+  try {
+    host = new URL(url).hostname
+  } catch {
+    return 0
+  }
+  let best = 0
+  let bestLen = -1
+  for (const [dom, ms] of Object.entries(load().typing)) {
+    if (hostMatches(host, dom) && dom.length > bestLen) {
+      best = ms
+      bestLen = dom.length
+    }
+  }
+  return best
 }
 
 function hostMatches(host, pattern) {

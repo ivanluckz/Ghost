@@ -14,6 +14,7 @@ import {
   IconDownload, IconFile
 } from '../components/icons.jsx'
 import { playActivate, isMuted, toggleMuted, onMuteChange } from '../audio.js'
+import { createVoicePlayer } from '../voice-player.js'
 import { applyAccent, resetAccent, setThemePref, resolvedTheme } from '../theme.js'
 
 // Build identity, injected by electron.vite.config.js — shown in the topbar so it's obvious which
@@ -126,6 +127,17 @@ export default function Main() {
     document.documentElement.classList.toggle('presenter', presenter)
     return () => document.documentElement.classList.remove('presenter')
   }, [presenter])
+
+  // Spoken replies on Windows: main sends Gemini's audio here to play (voice-player.js).
+  useEffect(() => {
+    if (!window.ghost.voice?.onAudio) return
+    const player = createVoicePlayer()
+    const off = window.ghost.voice.onAudio((msg) => player.handle(msg))
+    return () => {
+      off()
+      player.close()
+    }
+  }, [])
 
   // Initial load: TTS availability, past sessions, current session id.
   useEffect(() => {

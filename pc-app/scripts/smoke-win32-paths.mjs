@@ -118,7 +118,13 @@ try {
   }
   check(micErr === voice.WINDOWS_MIC_MESSAGE, 'the mic answers with the plain Windows message', micErr)
   check(!/arecord|enoent|mic|audio|device/i.test(micErr), 'the message has no words ChatInput maps to ChromeOS advice', micErr)
-  check(voice.ttsAvailable() === false, 'speech output is reported unavailable (Gemini and Piper need aplay; no espeak-ng here)')
+  // Windows' own voice (SAPI) goes through powershell.exe: there on a real Windows laptop, not on
+  // Linux pretending. Without a Gemini key it is the only voice (Gemini plays in the app window).
+  const hasPs = spawnSync('where', ['powershell.exe'], { stdio: 'ignore', windowsHide: true }).status === 0
+  check(
+    voice.ttsAvailable() === hasPs,
+    hasPs ? "speech output is available through Windows' own voice" : 'speech output is reported unavailable (no PowerShell here, Gemini not bound)'
+  )
   let spoke = 'ok'
   try {
     voice.speak('Hello there.')
@@ -126,7 +132,7 @@ try {
   } catch (e) {
     spoke = e.message
   }
-  check(spoke === 'ok', 'speak() on Windows without a voice does nothing instead of crashing', spoke)
+  check(spoke === 'ok', 'speak() then Stop on Windows does not crash', spoke)
 
   // --- provider.js + tools/index.js: the brains know the shell ---------------------------------
   const { buildSystemPrompt } = await import('../src/main/agent/provider.js')

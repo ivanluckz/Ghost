@@ -8,7 +8,7 @@ import { withModelLadder, TEXT_MODELS, TTS_MODELS } from '../gemini-ladder.js'
 // Voice I/O. Two backends, chosen at call time:
 //   gemini (default when GEMINI_API_KEY is set) — Google's natural neural voices over the REST
 //           API. STT: send the recorded WAV to Gemini for transcription. TTS: Gemini speech
-//           generation → raw PCM → aplay. Free on the AI Studio tier (rate-limited).
+//           generation → PCM → aplay (Windows: the app window). Free on the AI Studio tier (rate-limited).
 //   local  — fully offline: arecord → Whisper (Transformers.js), and Piper/espeak-ng → aplay.
 // Capture (arecord) and playback (aplay) are shared; only the brains differ. Any Gemini error
 // (no key, network, quota) falls back to the local path so voice never hard-fails.
@@ -25,8 +25,24 @@ const ESPEAK_DATA = join(PIPER_DIR, 'espeak-ng-data')
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta'
 const geminiKey = () => process.env.GEMINI_API_KEY || ''
 const sttModel = () => process.env.GEMINI_STT_MODEL || 'gemini-2.5-flash'
-const ttsModel = () => process.env.GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts'
-const ttsVoice = () => process.env.GEMINI_TTS_VOICE || 'Kore'
+const ttsModel = () => process.env.GEMINI_TTS_MODEL || TTS_MODELS[0]
+// Gemini's 30 prebuilt voices (ai.google.dev/gemini-api/docs/speech-generation), with Google's own
+// one-word description of each. Picked in Settings; .env's GEMINI_TTS_VOICE is the default.
+export const GEMINI_VOICES = [
+  ['Zephyr', 'Bright'], ['Puck', 'Upbeat'], ['Charon', 'Informative'], ['Kore', 'Firm'], ['Fenrir', 'Excitable'],
+  ['Leda', 'Youthful'], ['Orus', 'Firm'], ['Aoede', 'Breezy'], ['Callirrhoe', 'Easy-going'], ['Autonoe', 'Bright'],
+  ['Enceladus', 'Breathy'], ['Iapetus', 'Clear'], ['Umbriel', 'Easy-going'], ['Algieba', 'Smooth'], ['Despina', 'Smooth'],
+  ['Erinome', 'Clear'], ['Algenib', 'Gravelly'], ['Rasalgethi', 'Informative'], ['Laomedeia', 'Upbeat'], ['Achernar', 'Soft'],
+  ['Alnilam', 'Firm'], ['Schedar', 'Even'], ['Gacrux', 'Mature'], ['Pulcherrima', 'Forward'], ['Achird', 'Friendly'],
+  ['Zubenelgenubi', 'Casual'], ['Vindemiatrix', 'Gentle'], ['Sadachbia', 'Lively'], ['Sadaltager', 'Knowledgeable'], ['Sulafat', 'Warm']
+].map(([name, style]) => ({ name, style }))
+let chosenVoice = '' // from Settings; '' → .env / Kore
+const ttsVoice = () => chosenVoice || process.env.GEMINI_TTS_VOICE || 'Kore'
+
+export function setVoice(name) {
+  chosenVoice = GEMINI_VOICES.some((v) => v.name === name) ? name : ''
+  return ttsVoice()
+}
 // 'gemini' | 'local'. Default to gemini when a key is present, otherwise the offline path.
 const voiceProvider = () => process.env.GHOST_VOICE_PROVIDER || (geminiKey() ? 'gemini' : 'local')
 const useGemini = () => voiceProvider() === 'gemini' && !!geminiKey()
@@ -36,10 +52,17 @@ let recErr = '' // arecord's stderr for the current take — surfaced if nothing
 let speakProcs = []
 let speakSeq = 0 // bumped to cancel an in-flight Gemini TTS fetch when stopped/superseded
 
-// Capture and playback go through ALSA's arecord / aplay, which Windows does not have. Until they
-// move to the renderer (MediaRecorder / Web Audio), voice on Windows says so in plain words instead
-// of failing with "spawn arecord ENOENT"; replies can still be read by espeak-ng if it is installed.
+// Capture and playback go through ALSA's arecord / aplay, which Windows does not have. Push-to-talk
+// on Windows says so in plain words instead of failing with "spawn arecord ENOENT". Replies are
+// spoken anyway: the app window plays Gemini's audio (renderer/voice-player.js, via bindAudioOut),
+// and Windows' own voice (SAPI, through PowerShell, always installed) is the local fallback.
 const NO_ALSA = process.platform === 'win32'
+let audioOut = null // (msg) => void, sends { type: 'chunk' | 'stop', … } to the window
+let playUntil = 0 // Windows: when the audio already handed to the window will have finished
+
+export function bindAudioOut(fn) {
+  audioOut = fn
+}
 // Worded without "mic" / "audio" / "device": ChatInput's voiceProblem() maps those to ChromeOS advice.
 export const WINDOWS_MIC_MESSAGE = "Voice input isn't ready on Windows yet. Type your message for now."
 
@@ -68,11 +91,31 @@ function hasPiper() {
   return existsSync(PIPER_BIN) && existsSync(PIPER_VOICE)
 }
 
+let sapiChecked = false
+let sapiOk = false
+function hasSapi() {
+  if (!sapiChecked) {
+    sapiOk = NO_ALSA && commandExists('powershell.exe')
+    sapiChecked = true
+  }
+  return sapiOk
+}
+
 // True if we can speak at all: Gemini (key present), or a local engine.
 export function ttsAvailable() {
-  // Gemini and Piper both play through aplay; on Windows only espeak-ng speaks on its own.
-  if (NO_ALSA) return hasEspeak()
+  if (NO_ALSA) return (useGemini() && !!audioOut) || hasSapi() || hasEspeak()
   return useGemini() || hasPiper() || hasEspeak()
+}
+
+// For Settings: which voice reads replies, and the choice of Gemini voices.
+export function voiceInfo() {
+  return {
+    gemini: useGemini(),
+    hasKey: !!geminiKey(),
+    voice: ttsVoice(),
+    voices: GEMINI_VOICES,
+    local: NO_ALSA ? (hasSapi() ? 'Windows voice' : hasEspeak() ? 'espeak-ng' : '') : hasPiper() ? 'Piper' : hasEspeak() ? 'espeak-ng' : ''
+  }
 }
 
 // timeoutMs bounds a stalled connection; the callers' catch paths fall back to the local engines.
@@ -259,12 +302,8 @@ export function speak(text) {
   const seq = ++speakSeq
   const clean = cleanForSpeech(text)
   if (!clean) return
-  if (NO_ALSA) {
-    // No aplay for Gemini's audio or Piper's: espeak-ng plays by itself, else stay quiet.
-    if (hasEspeak()) speakWithEspeak(String(clean).replace(/\s*\n\s*/g, '. '))
-    return
-  }
-  if (useGemini()) {
+  // Windows plays Gemini's audio in the app window, so it needs that window to be bound.
+  if (useGemini() && (!NO_ALSA || audioOut)) {
     speakWithGemini(clean, seq).catch((e) => {
       console.warn('[voice] Gemini TTS failed → local voice:', e.message)
       if (seq === speakSeq) speakLocal(clean)
@@ -276,6 +315,12 @@ export function speak(text) {
 
 function speakLocal(text) {
   const t = String(text).replace(/\s*\n\s*/g, '. ')
+  if (NO_ALSA) {
+    // Piper needs aplay; Windows' built-in voice plays by itself.
+    if (hasSapi()) speakWithSapi(t)
+    else if (hasEspeak()) speakWithEspeak(t)
+    return
+  }
   if (hasPiper()) speakWithPiper(t)
   else if (hasEspeak()) speakWithEspeak(t)
   else console.warn('[voice] no local voice (Piper or espeak-ng) to fall back to')
@@ -307,8 +352,62 @@ export function chunkForSpeech(text) {
   return chunks.length ? chunks : [String(text)]
 }
 
-// Play raw PCM via aplay; resolves when playback finishes, so chunks play back-to-back.
+// Gemini's speech comes back two ways: the 2.5 models send raw 16-bit PCM ("audio/L16;rate=24000"),
+// the 3.x models a whole WAV file. Either way → { pcm (16-bit mono little-endian), rate }.
+export function pcmFromAudio(buf, mimeType = '') {
+  if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE') {
+    let rate = 24000
+    for (let at = 12; at + 8 <= buf.length; ) {
+      const id = buf.toString('ascii', at, at + 4)
+      const size = buf.readUInt32LE(at + 4)
+      if (id === 'fmt ' && at + 16 <= buf.length) rate = buf.readUInt32LE(at + 12)
+      // A streamed WAV can say 0 or 0xFFFFFFFF for "until the end".
+      if (id === 'data') return { pcm: buf.subarray(at + 8, size && at + 8 + size <= buf.length ? at + 8 + size : buf.length), rate: String(rate) }
+      at += 8 + size + (size % 2)
+    }
+    return { pcm: buf.subarray(44), rate: String(rate) }
+  }
+  return { pcm: buf, rate: (/rate=(\d+)/i.exec(mimeType) || [])[1] || '24000' }
+}
+
+// The request for one chunk of speech. The 2.5 models name the voice as
+// prebuiltVoiceConfig.voiceName, the 3.x ones as voiceConfig.voice; `flip` tries the other shape.
+export function ttsBody(model, text, voice, flip = false) {
+  const legacy = /^gemini-2\./.test(model) !== flip
+  return {
+    contents: [{ parts: [{ text }] }],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: { voiceConfig: legacy ? { prebuiltVoiceConfig: { voiceName: voice } } : { voice } }
+    }
+  }
+}
+
+// One chunk of speech, down the TTS ladder. A 400 (bad request) is retried once with the other
+// voice shape, in case Google changes which shape a model takes.
+async function geminiSpeech(text) {
+  const { result } = await withModelLadder(ttsModel(), TTS_MODELS, async (m) => {
+    try {
+      return await geminiGenerateOnce(m, ttsBody(m, text, ttsVoice()), 15_000)
+    } catch (e) {
+      if (e?.status !== 400) throw e
+      return geminiGenerateOnce(m, ttsBody(m, text, ttsVoice(), true), 15_000)
+    }
+  })
+  return result
+}
+
+// Play raw PCM; resolves when the next chunk may be fetched. Linux: aplay, resolving when playback
+// finishes, so chunks play back-to-back. Windows: hand it to the window, which queues the chunks
+// gaplessly, and resolve at once so the next chunk downloads while this one plays.
 function playPcm(pcm, rate, seq) {
+  if (NO_ALSA) {
+    if (seq === speakSeq && audioOut) {
+      audioOut({ type: 'chunk', seq, pcm: new Uint8Array(pcm), rate: Number(rate) })
+      playUntil = Math.max(playUntil, Date.now()) + (pcm.length / 2 / Number(rate)) * 1000
+    }
+    return Promise.resolve()
+  }
   return new Promise((resolve) => {
     if (seq !== speakSeq) return resolve()
     const play = spawn('aplay', ['-q', '-r', rate, '-f', 'S16_LE', '-c', '1', '-t', 'raw', '-'])
@@ -328,23 +427,16 @@ async function speakWithGemini(text, seq) {
   const rest = (i) => {
     if (seq !== speakSeq) return
     const left = chunks.slice(i).join(' ')
-    if (left) speakLocal(left)
+    if (!left) return
+    // Windows: the window may still be playing earlier chunks; start the local voice after them.
+    const wait = NO_ALSA ? Math.max(0, playUntil - Date.now()) : 0
+    setTimeout(() => seq === speakSeq && speakLocal(left), wait)
   }
   for (const [i, chunk] of chunks.entries()) {
     if (seq !== speakSeq) return // stopped or superseded
     let j
     try {
-      j = await geminiGenerate(
-        ttsModel(),
-        {
-          contents: [{ parts: [{ text: chunk }] }],
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: ttsVoice() } } }
-          }
-        },
-        15_000
-      )
+      j = await geminiSpeech(chunk)
     } catch (e) {
       if (!played) throw e // nothing spoken yet → let speak() fall back to the local voice
       console.warn('[voice] TTS chunk failed mid-reply → local voice for the rest:', e.message)
@@ -357,10 +449,9 @@ async function speakWithGemini(text, seq) {
       if (!played) throw new Error('Gemini TTS returned no audio')
       return rest(i)
     }
-    const pcm = Buffer.from(part.inlineData.data, 'base64')
-    // mimeType is like "audio/L16;codec=pcm;rate=24000" — use the real rate so pitch is correct.
-    const rate = (/rate=(\d+)/.exec(part.inlineData.mimeType || '') || [])[1] || '24000'
-    await playPcm(pcm, rate, seq) // play this chunk fully before fetching the next
+    // The real sample rate (from the WAV header or "audio/L16;rate=24000") keeps the pitch right.
+    const { pcm, rate } = pcmFromAudio(Buffer.from(part.inlineData.data, 'base64'), part.inlineData.mimeType || '')
+    await playPcm(pcm, rate, seq)
     played = true
   }
 }
@@ -390,8 +481,23 @@ function speakWithEspeak(text) {
   speakProcs = [proc]
 }
 
+// Windows' built-in voice. The text goes in on stdin (never inside the command, so nothing in a
+// reply can be run), read as UTF-8 so ’ and é aren't mangled by the console code page.
+function speakWithSapi(text) {
+  const script =
+    '[Console]::InputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Speech; ' +
+    '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak([Console]::In.ReadToEnd())'
+  const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true })
+  proc.on('error', (e) => console.error('[voice] Windows voice error:', e.message))
+  proc.stdin.on('error', () => {}) // killed mid-write by Stop
+  proc.stdin.end(text, 'utf8')
+  speakProcs = [proc]
+}
+
 export function stopSpeaking() {
   speakSeq++ // invalidate any in-flight Gemini TTS fetch so it won't start playing
+  playUntil = 0
+  if (audioOut) audioOut({ type: 'stop', seq: speakSeq })
   for (const p of speakProcs) {
     try {
       p.kill('SIGKILL')

@@ -9,7 +9,7 @@ const PROVIDERS = {
     baseURL: 'https://openrouter.ai/api/v1',
     apiKeyEnv: 'OPENROUTER_API_KEY',
     modelEnv: 'OPENROUTER_MODEL',
-    defaultModel: 'openai/gpt-oss-120b:free'
+    defaultModel: 'openrouter/free'
   },
   gemini: {
     baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',

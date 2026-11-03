@@ -12,7 +12,7 @@ const clipboard =
       }
 import { chromium } from 'playwright'
 import * as bridge from './browser-bridge.js'
-import { policySnapshot, checkUrl } from './site-policy.js'
+import { policySnapshot, checkUrl, typingDelayFor } from './site-policy.js'
 import { envBool } from '../env.js'
 
 // Which tab the extension acts on. true (default) = the tab you're actually looking at (auto-synced)
@@ -1411,7 +1411,7 @@ export async function browserFill({ ref, selector, value, label, pressEnter } = 
         if (/not an? <input>|not.*editable|contenteditable/i.test(err?.message || '')) {
           await target.click({ timeout: 4000 })
           await p.keyboard.press('Control+A')
-          await p.keyboard.type(val)
+          await p.keyboard.type(val, { delay: typingDelayFor(p.url()) })
         } else throw err
       }
     }
@@ -1712,7 +1712,7 @@ export async function browserPressKey({ keys, text } = {}) {
   if (!hasText && !keyList.length) throw new Error('browser_press_key needs "text" to type and/or "keys" to press')
   if ((await ensureBrowserBackend()) === 'extension') {
     // Hand the extension the current clipboard text (for paste) and take back any copied selection.
-    const r = await bridge.sendBrowserCommand('pressKey', { keys, text, clipboardText: clipboard.readText(), ...meta() }, 30000)
+    const r = await bridge.sendBrowserCommand('pressKey', { keys, text, clipboardText: clipboard.readText(), ...meta() }, 30000 + (hasText ? String(text).length * 1000 : 0))
     if (r && typeof r.copied === 'string' && r.copied) {
       try {
         clipboard.writeText(r.copied)
@@ -1724,7 +1724,7 @@ export async function browserPressKey({ keys, text } = {}) {
   assertPageAllowed(p)
   const before = p.url()
   const t0 = Date.now()
-  if (hasText) await p.keyboard.type(String(text))
+  if (hasText) await p.keyboard.type(String(text), { delay: typingDelayFor(before) })
   let submitted = hasText && /\n$/.test(String(text))
   for (const combo of keyList) {
     const intent = clipboardIntent(combo)
