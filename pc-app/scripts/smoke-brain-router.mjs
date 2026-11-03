@@ -5,6 +5,10 @@
 // Clear the env BEFORE loading provider.js (a static import would be hoisted above the deletes).
 delete process.env.GHOST_BRAIN_MODE
 delete process.env.GHOST_CONTROL_BRAIN
+// Auto mode only offers Gemini when it has a key (read at call time; nothing is sent anywhere here).
+process.env.GEMINI_API_KEY = 'test-key'
+// Auto mode only offers Gemini when it has a key (checked at call time; never sent anywhere here).
+process.env.GEMINI_API_KEY = 'test-key'
 const { pickBrain } = await import('../src/main/agent/provider.js')
 
 const cases = [
@@ -64,6 +68,11 @@ img === 'gemini' ? pass++ : fail++
 const forced = pickBrain({ brain: 'gemini', messages: [{ role: 'user', content: 'click the green button' }] })
 console.log(`${forced === 'gemini' ? '✅' : '❌'} ${forced.padEnd(6)} ← /brain gemini override`)
 forced === 'gemini' ? pass++ : fail++
+// Auto mode without a Gemini key: Claude answers instead of a "Gemini is not set up" error.
+process.env.GEMINI_API_KEY = ''
+const noKey = pickBrain({ messages: [{ role: 'user', content: 'hi there' }] })
+console.log(`${noKey === 'claude' ? '✅' : '❌'} ${noKey.padEnd(6)} ← hi there, no GEMINI_API_KEY`)
+noKey === 'claude' ? pass++ : fail++
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

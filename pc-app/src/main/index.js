@@ -13,7 +13,7 @@ import { writeBrowserLink } from './tools/ext-config.js'
 import { initHotkey } from './hotkey.js'
 import { killAll as killAllShells } from './tools/shell-sessions.js'
 import { startDiscord, stopDiscord } from './discord/index.js'
-import { shutdownVoice } from './voice/index.js'
+import { shutdownVoice, bindAudioOut } from './voice/index.js'
 import { startMcpServer, stopMcpServer } from './mcp-public-server.js'
 import { bindConfirmUi, resolveConfirmation } from './agent/confirm-gate.js'
 
@@ -145,6 +145,9 @@ bindConfirmUi({
     mainWindow.flashFrame(true)
   }
 })
+// Windows has no aplay: Gemini's spoken replies are played by the window (renderer/voice-player.js).
+if (process.platform === 'win32') bindAudioOut((msg) => sendToUi('voice:audio', msg))
+
 ipcMain.on('confirm:resolve', (e, { id, accepted } = {}) => {
   if (!mainWindow || e.sender !== mainWindow.webContents) return
   mainWindow.flashFrame(false)

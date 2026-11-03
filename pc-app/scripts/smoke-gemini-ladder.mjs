@@ -53,6 +53,32 @@ try {
 check(tried.join() === 'a,b' && err?.name === 'TimeoutError', 'retired model (404) and a timeout both move on; the last error comes back', tried.join())
 check(ladderFor('gemini-2.5-flash', TEXT_MODELS)[0] === 'gemini-2.5-flash' && new Set(ladderFor('x', TEXT_MODELS)).size === TEXT_MODELS.length + 1, 'configured model first, no repeats')
 
+// OpenRouter says 400 "not a valid model ID" for a retired model: that moves on; any other 400 doesn't.
+resetLadder()
+tried = []
+const gone = await withModelLadder('old', ['new'], async (m) => {
+  tried.push(m)
+  if (m === 'old') throw Object.assign(new Error('400 old is not a valid model ID'), { status: 400 })
+  return m
+})
+check(gone.model === 'new' && tried.join() === 'old,new', "OpenRouter's 400 for an unknown model id moves to the next model", tried.join())
+
+// Stop: an aborted call ends the ladder (an abort reads like a timeout, which would move on).
+resetLadder()
+tried = []
+err = null
+const stop = new AbortController()
+try {
+  await withModelLadder('a', ['b'], async (m) => {
+    tried.push(m)
+    stop.abort()
+    throw Object.assign(new Error('Request was aborted.'), { name: 'AbortError' })
+  }, { signal: stop.signal })
+} catch (e) {
+  err = e
+}
+check(err?.name === 'AbortError' && tried.join() === 'a', 'Stop ends the ladder at once', tried.join())
+
 // image_analyze through a fake Google endpoint
 resetLadder()
 process.env.GEMINI_API_KEY = 'test-key'

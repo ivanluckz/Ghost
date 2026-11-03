@@ -222,6 +222,15 @@ contextBridge.exposeInMainWorld('ghost', {
     },
     stopSpeaking() {
       ipcRenderer.send('voice:stop-speaking')
+    },
+    // { gemini, hasKey, voice, voices: [{ name, style }], local }
+    info: () => ipcRenderer.invoke('voice:info'),
+    setVoice: (name) => ipcRenderer.invoke('voice:set-voice', name),
+    // Windows: the spoken reply's audio, { type: 'chunk', seq, pcm, rate } or { type: 'stop', seq }.
+    onAudio(cb) {
+      const listener = (_e, msg) => cb(msg)
+      ipcRenderer.on('voice:audio', listener)
+      return () => ipcRenderer.removeListener('voice:audio', listener)
     }
   }
 })

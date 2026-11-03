@@ -42,6 +42,8 @@ SUITES=(
   "timed-actions|$O|smoke-timed-actions.mjs"
   "voice|$E|smoke-voice.mjs"
   "gemini-ladder|$O|smoke-gemini-ladder.mjs"
+  "voice-gemini|$O|smoke-voice-gemini.mjs"
+  "provider-models|$O|smoke-provider-models.mjs"
   "browser-native-open|$O|smoke-browser-native-open.mjs"
   "weather|$E|smoke-weather.mjs"
   "jarvis-fixes|$E|smoke-jarvis-fixes.mjs"

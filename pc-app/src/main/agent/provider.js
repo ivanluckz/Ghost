@@ -17,6 +17,7 @@ import { errorDetail } from './friendly-error.js'
 import { claudePlanOptions, isReadOnlyCall, planModeMessage } from './plan-gate.js'
 import { confirmGate } from './confirm-gate.js'
 import { checkUrl } from '../tools/site-policy.js'
+import { withModelLadder, TEXT_MODELS } from '../gemini-ladder.js'
 
 // Two chat brains, picked PER TURN by pickBrain() below:
 //   gemini — Google AI Studio free tier (Gemini 2.5 Flash) with full tool calling (src/main/tools)
@@ -38,7 +39,9 @@ const OPENAI_PROVIDERS = {
     baseURL: 'https://openrouter.ai/api/v1',
     apiKeyEnv: 'OPENROUTER_API_KEY',
     modelEnv: 'OPENROUTER_MODEL',
-    defaultModel: 'openai/gpt-oss-120b:free'
+    // OpenRouter's own router over whatever free models it has today. Single free models come and
+    // go (openai/gpt-oss-120b:free, the old default, was gone by Nov 2026); this id stays.
+    defaultModel: 'openrouter/free'
   },
   gemini: {
     baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',
@@ -409,6 +412,13 @@ function getClient(providerName) {
   return openAIClients.get(providerName)
 }
 
+// The models to try, after the configured one, when it is out of quota, down or no longer exists:
+// Gemini's shared ladder, or OpenRouter's free router. A model id pinned in .env goes stale (Google
+// and OpenRouter retire them), and without this the brain just stopped answering.
+function modelLadder(providerName) {
+  return providerName === 'gemini' ? TEXT_MODELS : [OPENAI_PROVIDERS[providerName]?.defaultModel]
+}
+
 async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model, mode = 'auto', provider = 'gemini' }) {
   const cfg = getOpenAIConfig(provider)
   const openai = getClient(provider)
@@ -457,6 +467,7 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
   let exhausted = false // we reached the text-only last round (the notice below blames the budget)
   let lastFinish = 'unknown' // finish_reason of the final completion, for the empty-reply notice
   let lastText = '' // what the FINAL round said: a preamble in an earlier round is not an answer
+  let liveModel = useModel // the model that last answered; later rounds stay on it
 
   while (turns < MAX_TURNS) {
     turns++
@@ -468,21 +479,29 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
     if (isLastTurn) exhausted = true // whatever happens now, the budget is spent
     let res
     try {
-      res = await openai.chat.completions.create(
-        {
-          model: useModel,
-          messages: isLastTurn
-            ? [...conversation, { role: 'system', content: 'Tool budget exhausted. Do not call tools. Summarise what you did, what succeeded/failed, and what remains.' }]
-            : conversation,
-          tools: getToolSpecs(),
-          tool_choice: isLastTurn ? 'none' : 'auto'
-        },
+      const r = await withModelLadder(
+        liveModel,
+        modelLadder(provider),
+        (m) =>
+          openai.chat.completions.create(
+            {
+              model: m,
+              messages: isLastTurn
+                ? [...conversation, { role: 'system', content: 'Tool budget exhausted. Do not call tools. Summarise what you did, what succeeded/failed, and what remains.' }]
+                : conversation,
+              tools: getToolSpecs(),
+              tool_choice: isLastTurn ? 'none' : 'auto'
+            },
+            { signal }
+          ),
         { signal }
       )
+      res = r.result
+      liveModel = r.model
     } catch (apiErr) {
       if (apiErr?.message && /tools|function/i.test(apiErr.message) && turns === 1) {
         console.warn('[ghost-agent] Tools not supported by model, falling back to chat:', apiErr.message)
-        return streamChatOpenAI({ messages, signal, onDelta, model, provider })
+        return streamChatOpenAI({ messages, signal, onDelta, model: model || liveModel, provider })
       }
       throw apiErr
     }
@@ -503,6 +522,9 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
     if (!toolCalls || toolCalls.length === 0) {
       break
     }
+    // Some OpenRouter models send tool calls without an id. Each result must name its call, and
+    // two calls in one round must not share an id (the UI pairs cards by it), so give them one.
+    for (const [i, call] of toolCalls.entries()) if (!call.id) call.id = `call_${Date.now()}_${turns}_${i}`
 
     conversation.push({
       role: 'assistant',
@@ -517,7 +539,7 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
     for (const call of toolCalls) {
       if (signal?.aborted) throw new Error('Request aborted')
 
-      const callId = call.id || `call_${Date.now()}`
+      const callId = call.id
       const name = call.function.name
       let args = {}
       try {
@@ -604,7 +626,7 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
     try {
       const res = await openai.chat.completions.create(
         {
-          model: useModel,
+          model: liveModel,
           messages: [...conversation, { role: 'system', content: 'Now answer the user in plain words, using the tool results above. Do not call tools.' }],
           tools: getToolSpecs(),
           tool_choice: 'none'
@@ -1990,6 +2012,9 @@ export function pickBrain(opts = {}) {
   // viewing, so nothing needs Gemini except speech and background summaries.
   const mode = String(process.env.GHOST_BRAIN_MODE || 'auto').toLowerCase()
   if (mode === 'gemini' || mode === 'claude') return mode
+  // Auto with no Gemini key: every simple ask used to go to Gemini and come back as "Gemini is not
+  // set up". Claude answers instead; /brain gemini still says plainly that the key is missing.
+  if (!process.env.GEMINI_API_KEY) return 'claude'
   const lastUser = [...(opts.messages || [])].reverse().find((m) => m.role === 'user')
   const c = lastUser?.content
   if (contentHasImage(c)) return 'gemini' // a dropped image: only the Gemini path takes it as input
@@ -2216,11 +2241,29 @@ async function summarizeViaOpenAI(systemPrompt, prompt, signal, provider) {
   const cfg = getOpenAIConfig(provider)
   const openai = getClient(provider)
   const model = process.env[cfg.modelEnv] || process.env.GHOST_MODEL || cfg.defaultModel
-  const res = await openai.chat.completions.create(
-    { model, messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: prompt }], temperature: 0 },
+  const { result: res } = await withModelLadder(
+    model,
+    modelLadder(provider),
+    (m) =>
+      openai.chat.completions.create(
+        { model: m, messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: prompt }], temperature: 0 },
+        { signal }
+      ),
     { signal }
   )
   return res.choices?.[0]?.message?.content || ''
+}
+
+// Background jobs on an OpenAI-compatible provider: GHOST_FALLBACK_PROVIDER used to be tried only
+// when the primary was claude-agent, so GHOST_PROVIDER=openrouter with a dead key never reached it.
+async function summarizeWithFallback(systemPrompt, prompt, signal) {
+  try {
+    return await summarizeViaOpenAI(systemPrompt, prompt, signal, summaryProvider())
+  } catch (e) {
+    if (signal?.aborted || summaryFallback() === summaryProvider() || !fallbackReady()) throw e
+    console.warn(`[ghost] ${summaryProvider()} failed for a background job → ${summaryFallback()}: ${errorDetail(e)}`)
+    return summarizeViaOpenAI(systemPrompt, prompt, signal, summaryFallback())
+  }
 }
 
 // messages: [{role, content}]. known: facts already saved (won't be repeated). Returns string[],
@@ -2243,7 +2286,7 @@ export async function summarizeConversation(messages, { signal, known = [] } = {
         else throw e
       }
     } else {
-      text = await summarizeViaOpenAI(SUMMARY_SYSTEM, prompt, signal, summaryProvider())
+      text = await summarizeWithFallback(SUMMARY_SYSTEM, prompt, signal)
     }
     if (!String(text || '').trim()) return null // blank/aborted reply: "didn't get an answer", not "nothing durable"
     return parseFacts(text)
@@ -2265,7 +2308,7 @@ export async function generateShort(systemPrompt, prompt) {
         throw e
       }
     }
-    return (await summarizeViaOpenAI(systemPrompt, prompt, undefined, summaryProvider())).trim()
+    return (await summarizeWithFallback(systemPrompt, prompt)).trim()
   } catch (e) {
     if (envBool('GHOST_DEBUG', false)) console.warn('[proactive] generate failed:', e?.message || e)
     return ''
