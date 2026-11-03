@@ -8,7 +8,7 @@ import { PAGE, cdpKeyEvents, clipboardIntent } from "./link-page.js";
  * The link to the Ghost-Prime desktop app. The app runs a local bridge (127.0.0.1:8731) that its
  * Chrome extension long-polls for commands; this joins the same bridge as one more browser
  * device, so the app's agent can work in our tabs. Commands and results match the extension's
- * (app/extension/background.js), and the page-side code is the extension's own, copied into
+ * (extension/background.js), and the page-side code is the extension's own, copied into
  * link-page.js by scripts/sync-link-page.js.
  *
  * Connection settings come from GP_LINK_HOST / GP_LINK_PORT / GP_LINK_TOKEN, else from the file

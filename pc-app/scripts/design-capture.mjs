@@ -1,7 +1,7 @@
 // Screenshot every UI state of the design preview (`npm run design` must be running).
 // Usage: node scripts/design-capture.mjs <outdir> [prefix] [baseUrl]
 // States: empty, history, markdown, running, tools, tool-open, error, settings, settings-lower,
-// terminal, compact, voice-listening, voice-failed, presenter, presenter-answer, narrow.
+// terminal, compact, voice-listening, voice-failed, narrow.
 // Each run is a fresh page (fresh mock data). Prints PAGEERROR lines.
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
@@ -114,14 +114,6 @@ try {
   await p.locator('[aria-label="Voice input"]').click()
   await p.waitForTimeout(1700)
   await shot(p, 'voice-failed')
-  await p.context().close()
-
-  // Presenter mode as bin/ghost-showcase launches it (GHOST_SHOWCASE=1), on a 1366x768 projector.
-  p = await page(1366, 768, '&showcase=1')
-  await shot(p, 'presenter')
-  await send(p, 'look up photosynthesis')
-  await p.waitForTimeout(6500)
-  await shot(p, 'presenter-answer')
   await p.context().close()
 
   p = await page(900, 700)

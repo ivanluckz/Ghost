@@ -83,7 +83,7 @@ try {
   // ---------- 12/24 hours, from Customize ----------
   await nt.evaluate(() => window.gpNewTabClock.set(new Date(2026, 0, 5, 13, 5, 0)));
   await nt.click("#nt-customize");
-  check("Customize opens a sheet with clock previews", !!(await until(() => nt.evaluate(() => document.querySelectorAll("#nt-clock-styles .nt-style").length === 5))));
+  check("Customize opens a sheet with clock previews", !!(await until(() => nt.evaluate(() => document.querySelectorAll("#nt-clock-styles .nt-style").length === 2))));
   await nt.click('#nt-hours button[data-v="12"]');
   const t12 = await until(async () => { const t = await nt.evaluate(() => [document.querySelector("#nt-time .nt-digits")?.textContent, document.querySelector("#nt-time .nt-ampm")?.textContent]); return t[0] === "1:05" ? t : null; }, 3000);
   check("12-hour: 1:05 PM", t12?.[1] === "PM", JSON.stringify(t12));
@@ -96,13 +96,10 @@ try {
     const t = document.getElementById("nt-time");
     if (t.dataset.style !== st) return false;
     if (st === "minimal") return t.querySelectorAll(".nt-d").length === 4 && !!t.querySelector(".nt-colon");
-    if (st === "bold") return t.querySelectorAll(".nt-d").length === 4 && getComputedStyle(t).fontFamily.includes("Bodoni");
     if (st === "analog") { const s = t.querySelector("svg.nt-analog"); const m = t.querySelector(".nt-an-m"); return !!s && s.getBoundingClientRect().width > 100 && /rotate\(3[01](\.\d+)?deg\)/.test(m.style.transform); }
-    if (st === "word") return /^It's (just after |almost )?five past one$/.test(t.querySelector(".nt-words")?.textContent ?? "");
-    if (st === "flip") return t.querySelectorAll(".nt-fc").length === 4 && t.querySelector(".nt-flip").textContent === "13:05";
     return false;
   }, style);
-  for (const style of ["minimal", "bold", "analog", "word", "flip"]) {
+  for (const style of ["minimal", "analog"]) {
     await nt.click(`.nt-style[data-style="${style}"]`);
     check(`the ${style} clock draws`, !!(await until(() => drawn(style), 3000)), await nt.evaluate(() => document.getElementById("nt-time").outerHTML.slice(0, 300)));
   }

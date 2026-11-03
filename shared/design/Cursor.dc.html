@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime · In-page agent cursor</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ghost-prime.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="gp gs" style="width: 1440px; height: 1040px; font-family: var(--gp-ui); color: var(--gp-text-1)">
+  <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+  <div class="gp-smoke" aria-hidden="true" style="background: rgba(5,5,5,.66)"></div>
+
+  <div class="gs-inner" style="display: flex; flex-direction: column; gap: 30px; padding-top: 48px">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end; gap: 48px">
+      <div>
+        <p class="gs-eyebrow">In-page agent cursor</p>
+        <h1 class="gs-h1">A visible hand <em>on the page</em></h1>
+      </div>
+      <p class="gs-lede" style="max-width: 600px">Injected into the page as a closed shadow-root overlay at the top z-index, so it can live inside the native page layer. A white outline and dark halo keep it readable on any site. The box glides ahead and morphs to the target before the click.</p>
+    </header>
+
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <p class="gs-label" style="margin: 0">On a light site</p>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px">
+
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+          <div style="position: relative; height: 210px; border-radius: 12px; overflow: hidden; background: #f6f6f4; box-shadow: 0 0 0 1px var(--gp-line-2); font-family: 'Helvetica Neue', Arial, sans-serif; color: #16181d">
+            <div style="height: 28px; padding: 0 12px; display: flex; align-items: center; background: #111316; color: #fff; font-size: 12px; font-weight: 700">parcel</div>
+            <div style="position: absolute; left: 16px; top: 42px; width: 282px; height: 30px; padding: 0 10px; display: flex; align-items: center; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px #d9dad6; font-size: 12px">usb-c hub hdmi</div>
+            <div style="position: absolute; left: 16px; top: 84px; width: 42px; height: 42px; border-radius: 8px; background: #eef0f3"></div>
+            <div style="position: absolute; left: 68px; top: 88px; font-size: 12.5px; font-weight: 700">Anker USB-C Hub, 7-in-1</div>
+            <div style="position: absolute; left: 68px; top: 107px; font-size: 12px; color: #5f6470">$24.99 · Free delivery</div>
+            <div style="position: absolute; left: 16px; top: 136px; width: 128px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: #1f4fff; color: #fff; font-size: 12.5px; font-weight: 700">Add to cart</div>
+            <div style="position: absolute; left: 156px; top: 136px; width: 90px; height: 34px; display: grid; place-items: center; border-radius: 8px; box-shadow: inset 0 0 0 1px #c9ccd2; font-size: 12.5px">Compare</div>
+            <div class="gpc" aria-hidden="true">
+              <div class="gpc-box" style="left: 12px; top: 84px; width: 210px; height: 44px; opacity: .8"></div>
+              <svg class="gpc-ghost" viewBox="0 0 26 26" style="left: 226px; top: 61px; opacity: .07"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path></svg>
+              <svg class="gpc-ghost" viewBox="0 0 26 26" style="left: 201px; top: 77px; opacity: .15"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path></svg>
+              <svg class="gpc-ghost" viewBox="0 0 26 26" style="left: 174px; top: 93px; opacity: .3"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path></svg>
+              <div class="gpc-at" style="left: 150px; top: 112px">
+                <svg class="gpc-ptr" viewBox="0 0 26 26"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+                <div class="gpc-tag"><svg class="gp-mark" viewBox="0 0 32 32"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime</div>
+              </div>
+            </div>
+          </div>
+          <figcaption><p class="gs-h3" style="margin: 0 0 4px">1 · Glide</p><p class="gs-label" style="margin: 0">420 ms cubic-bezier(.2,.8,.2,1). Box morphs size and radius in flight; pointer leaves a 3-step ghost trail.</p></figcaption>
+        </figure>
+
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+          <div style="position: relative; height: 210px; border-radius: 12px; overflow: hidden; background: #f6f6f4; box-shadow: 0 0 0 1px var(--gp-line-2); font-family: 'Helvetica Neue', Arial, sans-serif; color: #16181d">
+            <div style="height: 28px; padding: 0 12px; display: flex; align-items: center; background: #111316; color: #fff; font-size: 12px; font-weight: 700">parcel</div>
+            <div style="position: absolute; left: 16px; top: 42px; width: 282px; height: 30px; padding: 0 10px; display: flex; align-items: center; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px #d9dad6; font-size: 12px">usb-c hub hdmi</div>
+            <div style="position: absolute; left: 16px; top: 84px; width: 42px; height: 42px; border-radius: 8px; background: #eef0f3"></div>
+            <div style="position: absolute; left: 68px; top: 88px; font-size: 12.5px; font-weight: 700">Anker USB-C Hub, 7-in-1</div>
+            <div style="position: absolute; left: 68px; top: 107px; font-size: 12px; color: #5f6470">$24.99 · Free delivery</div>
+            <div style="position: absolute; left: 16px; top: 136px; width: 128px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: #1f4fff; color: #fff; font-size: 12.5px; font-weight: 700">Add to cart</div>
+            <div style="position: absolute; left: 156px; top: 136px; width: 90px; height: 34px; display: grid; place-items: center; border-radius: 8px; box-shadow: inset 0 0 0 1px #c9ccd2; font-size: 12.5px">Compare</div>
+            <div class="gpc" aria-hidden="true">
+              <div class="gpc-box" style="left: 10px; top: 130px; width: 140px; height: 46px"></div>
+              <div class="gpc-at" style="left: 96px; top: 156px">
+                <svg class="gpc-ptr" viewBox="0 0 26 26"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+                <div class="gpc-tag"><svg class="gp-mark" viewBox="0 0 32 32"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime<span class="act">· e14</span></div>
+              </div>
+            </div>
+          </div>
+          <figcaption><p class="gs-h3" style="margin: 0 0 4px">2 · Lock on</p><p class="gs-label" style="margin: 0">Box settles 6 px outside the target with ember corner ticks. The tag names the element it will use.</p></figcaption>
+        </figure>
+
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+          <div style="position: relative; height: 210px; border-radius: 12px; overflow: hidden; background: #f6f6f4; box-shadow: 0 0 0 1px var(--gp-line-2); font-family: 'Helvetica Neue', Arial, sans-serif; color: #16181d">
+            <div style="height: 28px; padding: 0 12px; display: flex; align-items: center; background: #111316; color: #fff; font-size: 12px; font-weight: 700">parcel</div>
+            <div style="position: absolute; left: 16px; top: 42px; width: 282px; height: 30px; padding: 0 10px; display: flex; align-items: center; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px #d9dad6; font-size: 12px">usb-c hub hdmi</div>
+            <div style="position: absolute; left: 16px; top: 84px; width: 42px; height: 42px; border-radius: 8px; background: #eef0f3"></div>
+            <div style="position: absolute; left: 68px; top: 88px; font-size: 12.5px; font-weight: 700">Anker USB-C Hub, 7-in-1</div>
+            <div style="position: absolute; left: 68px; top: 107px; font-size: 12px; color: #5f6470">$24.99 · Free delivery</div>
+            <div style="position: absolute; left: 16px; top: 137px; width: 128px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: #1739c4; color: #fff; font-size: 12.5px; font-weight: 700; transform: scale(.98)">Add to cart</div>
+            <div style="position: absolute; left: 156px; top: 136px; width: 90px; height: 34px; display: grid; place-items: center; border-radius: 8px; box-shadow: inset 0 0 0 1px #c9ccd2; font-size: 12.5px">Compare</div>
+            <div class="gpc" aria-hidden="true">
+              <div class="gpc-box" style="left: 10px; top: 130px; width: 140px; height: 46px; box-shadow: 0 0 0 1px rgba(10,0,2,.5), inset 0 0 0 1px rgba(255,255,255,.55), 0 0 30px rgba(255,26,60,.7), inset 0 0 18px rgba(255,26,60,.25)"></div>
+              <div class="gpc-at" style="left: 96px; top: 156px">
+                <span class="gpc-ripple"></span><span class="gpc-ripple r2"></span>
+                <svg class="gpc-ptr" viewBox="0 0 26 26"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+                <div class="gpc-tag"><svg class="gp-mark" viewBox="0 0 32 32"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime<span class="act">· click</span></div>
+              </div>
+            </div>
+          </div>
+          <figcaption><p class="gs-h3" style="margin: 0 0 4px">3 · Click</p><p class="gs-label" style="margin: 0">Two rings grow 0 to 44 px and fade, 600 ms ease-out, 90 ms apart. Box glow flares for 200 ms.</p></figcaption>
+        </figure>
+
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+          <div style="position: relative; height: 210px; border-radius: 12px; overflow: hidden; background: #f6f6f4; box-shadow: 0 0 0 1px var(--gp-line-2); font-family: 'Helvetica Neue', Arial, sans-serif; color: #16181d">
+            <div style="height: 28px; padding: 0 12px; display: flex; align-items: center; background: #111316; color: #fff; font-size: 12px; font-weight: 700">parcel</div>
+            <div style="position: absolute; left: 16px; top: 42px; width: 282px; height: 30px; padding: 0 10px; display: flex; align-items: center; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px #d9dad6; font-size: 12px">usb-c hub hdmi</div>
+            <div style="position: absolute; left: 16px; top: 84px; width: 42px; height: 42px; border-radius: 8px; background: #eef0f3"></div>
+            <div style="position: absolute; left: 68px; top: 88px; font-size: 12.5px; font-weight: 700">Anker USB-C Hub, 7-in-1</div>
+            <div style="position: absolute; left: 68px; top: 107px; font-size: 12px; color: #5f6470">Added to cart</div>
+            <div style="position: absolute; left: 16px; top: 136px; width: 128px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: #1f4fff; color: #fff; font-size: 12.5px; font-weight: 700">Add to cart</div>
+            <div style="position: absolute; left: 156px; top: 136px; width: 90px; height: 34px; display: grid; place-items: center; border-radius: 8px; box-shadow: inset 0 0 0 1px #c9ccd2; font-size: 12.5px">Compare</div>
+            <div class="gpc" aria-hidden="true" style="opacity: .22">
+              <div class="gpc-box" style="left: 10px; top: 130px; width: 140px; height: 46px"></div>
+              <div class="gpc-at" style="left: 96px; top: 156px">
+                <svg class="gpc-ptr" viewBox="0 0 26 26"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+              </div>
+            </div>
+          </div>
+          <figcaption><p class="gs-h3" style="margin: 0 0 4px">4 · Idle</p><p class="gs-label" style="margin: 0">After 1.6 s with no action the tag fades (200 ms), then pointer and box (400 ms). Returns instantly on the next step.</p></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <p class="gs-label" style="margin: 0">On a dark site</p>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px">
+
+        <div style="position: relative; height: 210px; border-radius: 12px; overflow: hidden; background: #111214; box-shadow: 0 0 0 1px var(--gp-line-2); font-family: 'Helvetica Neue', Arial, sans-serif; color: #e8e8ea">
+          <div style="height: 28px; padding: 0 12px; display: flex; align-items: center; background: #0b0b0d; font-size: 11px; font-weight: 700; letter-spacing: .14em">NOCTURNE</div>
+          <div style="position: absolute; left: 16px; top: 42px; width: 282px; height: 30px; padding: 0 10px; display: flex; align-items: center; border-radius: 6px; background: #1b1c20; box-shadow: inset 0 0 0 1px #2a2b30; font-size: 12px; color: #c9cace">late night jazz</div>
+          <div style="position: absolute; left: 16px; top: 84px; width: 42px; height: 42px; border-radius: 8px; background: linear-gradient(135deg, #1f3a4a, #0f1a22)"></div>
+          <div style="position: absolute; left: 68px; top: 88px; font-size: 12.5px; font-weight: 700">Blue Hour Sessions</div>
+          <div style="position: absolute; left: 68px; top: 107px; font-size: 12px; color: #8b8c92">Playlist · 42 songs</div>
+          <div style="position: absolute; left: 16px; top: 136px; width: 128px; height: 34px; display: grid; place-items: center; border-radius: 999px; background: #e8e8ea; color: #111214; font-size: 12.5px; font-weight: 700">Follow</div>
+          <div style="position: absolute; left: 156px; top: 136px; width: 90px; height: 34px; display: grid; place-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1px #3a3b40; font-size: 12.5px; color: #c9cace">Share</div>
+          <div class="gpc" aria-hidden="true">
+            <div class="gpc-box" style="left: 12px; top: 84px; width: 210px; height: 44px; opacity: .8"></div>
+            <svg class="gpc-ghost" viewBox="0 0 26 26" style="left: 226px; top: 61px; opacity: .1"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path></svg>
+            <svg class="gpc-ghost" viewBox="0 0 26 26" style="left: 201px; top: 77px; opacity: .2"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path></svg>
+            <svg class="gpc-ghost" viewBox="0 0 26 26" style="left: 174px; top: 93px; opacity: .36"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path></svg>
+            <div class="gpc-at" style="left: 150px; top: 112px">
+              <svg class="gpc-ptr" viewBox="0 0 26 26"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+              <div class="gpc-tag"><svg class="gp-mark" viewBox="0 0 32 32"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="position: relative; height: 210px; border-radius: 12px; overflow: hidden; background: #111214; box-shadow: 0 0 0 1px var(--gp-line-2); font-family: 'Helvetica Neue', Arial, sans-serif; color: #e8e8ea">
+          <div style="height: 28px; padding: 0 12px; display: flex; align-items: center; background: #0b0b0d; font-size: 11px; font-weight: 700; letter-spacing: .14em">NOCTURNE</div>
+          <div style="position: absolute; left: 16px; top: 42px; width: 282px; height: 30px; padding: 0 10px; display: flex; align-items: center; border-radius: 6px; background: #1b1c20; box-shadow: inset 0 0 0 1px #2a2b30; font-size: 12px; color: #c9cace">late night jazz</div>
+          <div style="position: absolute; left: 16px; top: 84px; width: 42px; height: 42px; border-radius: 8px; background: linear-gradient(135deg, #1f3a4a, #0f1a22)"></div>
+          <div style="position: absolute; left: 68px; top: 88px; font-size: 12.5px; font-weight: 700">Blue Hour Sessions</div>
+          <div style="position: absolute; left: 68px; top: 107px; font-size: 12px; color: #8b8c92">Playlist · 42 songs</div>
+          <div style="position: absolute; left: 16px; top: 136px; width: 128px; height: 34px; display: grid; place-items: center; border-radius: 999px; background: #e8e8ea; color: #111214; font-size: 12.5px; font-weight: 700">Follow</div>
+          <div style="position: absolute; left: 156px; top: 136px; width: 90px; height: 34px; display: grid; place-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1px #3a3b40; font-size: 12.5px; color: #c9cace">Share</div>
+          <div class="gpc" aria-hidden="true">
+            <div class="gpc-box" style="left: 10px; top: 130px; width: 140px; height: 46px; border-radius: 999px"></div>
+            <div class="gpc-at" style="left: 96px; top: 156px">
+              <svg class="gpc-ptr" viewBox="0 0 26 26"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+              <div class="gpc-tag"><svg class="gp-mark" viewBox="0 0 32 32"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime<span class="act">· e31</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div style="position: relative; height: 210px; border-radius: 12px; overflow: hidden; background: #111214; box-shadow: 0 0 0 1px var(--gp-line-2); font-family: 'Helvetica Neue', Arial, sans-serif; color: #e8e8ea">
+          <div style="height: 28px; padding: 0 12px; display: flex; align-items: center; background: #0b0b0d; font-size: 11px; font-weight: 700; letter-spacing: .14em">NOCTURNE</div>
+          <div style="position: absolute; left: 16px; top: 42px; width: 282px; height: 30px; padding: 0 10px; display: flex; align-items: center; border-radius: 6px; background: #1b1c20; box-shadow: inset 0 0 0 1px #2a2b30; font-size: 12px; color: #c9cace">late night jazz</div>
+          <div style="position: absolute; left: 16px; top: 84px; width: 42px; height: 42px; border-radius: 8px; background: linear-gradient(135deg, #1f3a4a, #0f1a22)"></div>
+          <div style="position: absolute; left: 68px; top: 88px; font-size: 12.5px; font-weight: 700">Blue Hour Sessions</div>
+          <div style="position: absolute; left: 68px; top: 107px; font-size: 12px; color: #8b8c92">Playlist · 42 songs</div>
+          <div style="position: absolute; left: 16px; top: 137px; width: 128px; height: 34px; display: grid; place-items: center; border-radius: 999px; background: #c9cace; color: #111214; font-size: 12.5px; font-weight: 700; transform: scale(.98)">Follow</div>
+          <div style="position: absolute; left: 156px; top: 136px; width: 90px; height: 34px; display: grid; place-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1px #3a3b40; font-size: 12.5px; color: #c9cace">Share</div>
+          <div class="gpc" aria-hidden="true">
+            <div class="gpc-box" style="left: 10px; top: 130px; width: 140px; height: 46px; border-radius: 999px; box-shadow: 0 0 0 1px rgba(10,0,2,.5), inset 0 0 0 1px rgba(255,255,255,.55), 0 0 30px rgba(255,26,60,.7), inset 0 0 18px rgba(255,26,60,.25)"></div>
+            <div class="gpc-at" style="left: 96px; top: 156px">
+              <span class="gpc-ripple"></span><span class="gpc-ripple r2"></span>
+              <svg class="gpc-ptr" viewBox="0 0 26 26"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+              <div class="gpc-tag"><svg class="gp-mark" viewBox="0 0 32 32"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime<span class="act">· click</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div style="position: relative; height: 210px; border-radius: 12px; overflow: hidden; background: #111214; box-shadow: 0 0 0 1px var(--gp-line-2); font-family: 'Helvetica Neue', Arial, sans-serif; color: #e8e8ea">
+          <div style="height: 28px; padding: 0 12px; display: flex; align-items: center; background: #0b0b0d; font-size: 11px; font-weight: 700; letter-spacing: .14em">NOCTURNE</div>
+          <div style="position: absolute; left: 16px; top: 42px; width: 282px; height: 30px; padding: 0 10px; display: flex; align-items: center; border-radius: 6px; background: #1b1c20; box-shadow: inset 0 0 0 1px #2a2b30; font-size: 12px; color: #c9cace">late night jazz</div>
+          <div style="position: absolute; left: 16px; top: 84px; width: 42px; height: 42px; border-radius: 8px; background: linear-gradient(135deg, #1f3a4a, #0f1a22)"></div>
+          <div style="position: absolute; left: 68px; top: 88px; font-size: 12.5px; font-weight: 700">Blue Hour Sessions</div>
+          <div style="position: absolute; left: 68px; top: 107px; font-size: 12px; color: #8b8c92">Following</div>
+          <div style="position: absolute; left: 16px; top: 136px; width: 128px; height: 34px; display: grid; place-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1px #e8e8ea; color: #e8e8ea; font-size: 12.5px; font-weight: 700">Following</div>
+          <div style="position: absolute; left: 156px; top: 136px; width: 90px; height: 34px; display: grid; place-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1px #3a3b40; font-size: 12.5px; color: #c9cace">Share</div>
+          <div class="gpc" aria-hidden="true" style="opacity: .22">
+            <div class="gpc-box" style="left: 10px; top: 130px; width: 140px; height: 46px; border-radius: 999px"></div>
+            <div class="gpc-at" style="left: 96px; top: 156px">
+              <svg class="gpc-ptr" viewBox="0 0 26 26"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px">
+      <div class="gs-card" style="display: flex; gap: 22px; align-items: center">
+        <div style="position: relative; flex: none; width: 112px; height: 112px; display: grid; place-items: center; border-radius: 14px; background: repeating-conic-gradient(#f2f2f0 0 25%, #1a1a1c 0 50%) 0 0 / 28px 28px">
+          <svg class="gpc-ptr" viewBox="0 0 26 26" style="position: relative; left: 4px; top: 4px; width: 92px; height: 92px"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+        </div>
+        <div>
+          <p class="gs-h3">Pointer · 26 px</p>
+          <p class="gs-cap">Faceted dart: ember upper facet, blood lower. 1.7 px white outline painted under the fill, then a dark halo and a crimson glow. Holds 3:1 on white, black and checkerboard.</p>
+        </div>
+      </div>
+      <div class="gs-card" style="display: flex; flex-direction: column; justify-content: center; gap: 16px">
+        <div style="position: relative; height: 44px">
+          <div class="gpc-tag" style="left: 0; top: 0; transform: scale(1.8); transform-origin: 0 0"><svg class="gp-mark" viewBox="0 0 32 32"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime<span class="act">· typing</span></div>
+        </div>
+        <div>
+          <p class="gs-h3">Name tag · 22 px</p>
+          <p class="gs-cap">Near-black pill with a crimson 1 px ring and faint white outer ring, so it separates from both white and black pages. Sits 15, 19 from the tip; flips to the left within 160 px of the right edge.</p>
+        </div>
+      </div>
+      <div class="gs-card" style="display: flex; flex-direction: column; justify-content: center; gap: 6px">
+        <p class="gs-h3">Highlight box</p>
+        <p class="gs-label" style="margin: 0">border 2 px #ff1a3c · radius = target radius + 6</p>
+        <p class="gs-label" style="margin: 0">outer hairline rgba(10,0,2,.5) · inner hairline white .55</p>
+        <p class="gs-label" style="margin: 0">glow 22 px crimson .45 · fill crimson 6%</p>
+        <p class="gs-label" style="margin: 0">corner ticks 11 × 2 ember, 8 px outside</p>
+        <p class="gs-label" style="margin: 0">left/top/width/height 420 ms (.2,.8,.2,1)</p>
+        <p class="gs-label" style="margin: 0">reduced motion: jump, no trail, single static ring</p>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

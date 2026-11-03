@@ -12,7 +12,6 @@ import './styles/chat.css'
 import './styles/tools.css'
 import './styles/activity.css'
 import './styles/panels.css'
-import './styles/presenter.css' // big-text showcase mode
 import './styles/confirm.css' // "Are you sure?" cards
 
 // Defence in depth: never let Chromium's default drop action navigate the app window to a dropped

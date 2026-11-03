@@ -4,8 +4,8 @@ A local AI agent (built on a Chrome OS / Crostini Chromebook, being moved to Win
 files, searches the web, drives a real browser, listens and talks, and remembers across
 sessions** — wrapped in a Higgsfield-generated cinematic intro.
 
-> **Status:** see `showcase/FACTS.md` for what is verified working (with check dates) and
-> `HANDOFF-WINDOWS.md` for the current state and open items. Day-to-day setup: Claude does the
+> **Status:** see `../ARCHITECTURE.md` for how it fits with the other apps and
+> `../docs/history/pc-app-handoff-windows-2026-10-12.md` for older notes. Day-to-day setup: Claude does the
 > thinking (`GHOST_BRAIN_MODE=claude`), Gemini's free tier does speech only.
 
 ---
@@ -14,23 +14,22 @@ sessions** — wrapped in a Higgsfield-generated cinematic intro.
 
 - **Two brains, both free** — the current setup pins Claude (`GHOST_BRAIN_MODE=claude`) and uses
   Gemini only for voice. In `auto` mode every turn is routed (`GHOST_BRAIN_MODE=auto`) between **Gemini**
-  (free AI Studio key; plain chat, dropped images, Jarvis controls) and **Claude** (the **Claude
+  (free AI Studio key; plain chat, dropped images, reminders and clipboard) and **Claude** (the **Claude
   Agent SDK** on your **Claude Code login**, no API key; hard/long tasks and computer-control
   turns). Claude uses Claude Pro's Agent-SDK allotment; with usage credits off it simply pauses when
   spent and **never charges**. See [Switching the brain](#switching-the-brain-env).
 - **Streaming chat** with **Markdown** rendering (code blocks, lists, links), stop/abort mid-stream.
-- **Autonomy modes — Shift+Tab** to cycle (like Claude Code): **PLAN** (read-only) → **AUTO**
-  (acts on its own: outside PLAN every Ghost-Prime tool is pre-approved, so no automatic check judges
-  browser, shell or file actions) → **FULL** (no checks). Nothing asks a human "are you sure?" yet;
-  that pop-up is the next planned feature. Shown in the
-  top bar. The app starts in FULL AUTO; `bin/ghost-showcase` starts in AUTO.
-- **Presenter mode** — `/showcase` (or launch with `bin/ghost-showcase`): big text for a projector,
-  chat history tucked away, starts in AUTO.
+- **Autonomy modes — Shift+Tab** to cycle (like Claude Code): **PLAN** (read-only: it looks things up
+  and answers with a numbered list of what it *would* do) → **AUTO** (acts on its own, but risky steps
+  such as deleting, risky commands, paying or sending wait for your OK on an "Are you sure?" card) →
+  **FULL** (no checks). Shown in the top bar. The app starts in FULL AUTO.
+- **Dry run** — when PLAN mode has answered with its plan, a **Run it** bar appears above the
+  composer. One click switches to AUTO and carries the plan out; **Not now** keeps it a plan.
 - **Tools the agent can use:** live persistent terminals (`shell_run` — there is no `Bash` tool; shell
   work runs in terminals you can watch), `Read`, `Write`, `Edit`, `Glob`, `Grep`, `WebFetch`,
   `WebSearch`, reversible file ops + undo, reminders, clipboard, plus a **persistent, visible browser**
   (navigate / read / click / fill / screenshot). The Gemini brain gets the equivalent set from
-  `src/main/tools` (plus the Jarvis one-shots: volume, brightness, battery, weather, YouTube).
+  `src/main/tools`.
 - **Live tool feed** — each tool call shows a typed glyph, args, elapsed time, collapsible output,
   and **inline screenshots** from the browser.
 - **Mission Control layout** — a right-hand **Activity** panel shows live browser status, the running
@@ -85,7 +84,7 @@ This is the `GHOST_VOICE_PROVIDER=local` path — the default whenever no `GEMIN
 ### Switching the brain (`.env`)
 
 Ghost-Prime routes **every chat turn between two brains**: **Gemini** (free AI Studio key — plain
-chat, dropped images, Jarvis controls) and **Claude** (`claude` CLI login — hard/long tasks and
+chat, dropped images, reminders and clipboard) and **Claude** (`claude` CLI login — hard/long tasks and
 computer-control turns). **Both brains have tool use** (terminal, browser, files, memory). If one
 brain is unavailable (rate limit / auth) the turn falls over to the other.
 
@@ -97,16 +96,13 @@ GEMINI_API_KEY=                      # https://aistudio.google.com/apikey (free 
 GEMINI_MODEL=gemini-2.5-flash
 
 # Background work ONLY (session auto-summaries, proactive check-ins) — never chat:
-GHOST_PROVIDER=gemini                # claude-agent | gemini | openrouter
+GHOST_PROVIDER=gemini                # claude-agent | gemini
 GHOST_FALLBACK_PROVIDER=gemini       # backup for those calls when GHOST_PROVIDER=claude-agent
-OPENROUTER_API_KEY=                  # only used when GHOST_PROVIDER/GHOST_FALLBACK_PROVIDER=openrouter
-OPENROUTER_MODEL=openai/gpt-oss-120b:free
 ```
 
 > In chat, `/brain auto|gemini|claude` overrides the routing for the session and `/model
-> sonnet|opus|haiku` picks the Claude model. `openrouter` is **not** a chat brain — `OPENROUTER_*`
-> only matter for the background calls above. `GHOST_MODEL` overrides the model for those
-> background calls on any OpenAI-compatible provider; `CLAUDE_AGENT_EFFORT=low` (medium | high |
+> sonnet|opus|haiku` picks the Claude model. `GHOST_MODEL` overrides the model for the
+> background calls above (a leftover `openrouter` setting is treated as `gemini`); `CLAUDE_AGENT_EFFORT=low` (medium | high |
 > xhigh | max) and `CLAUDE_AGENT_THINKING=0` tune the Claude brain's speed.
 
 ## Scripts
@@ -114,7 +110,7 @@ OPENROUTER_MODEL=openai/gpt-oss-120b:free
 | Command | What it does |
 |---|---|
 | `npm run dev` | Launch in dev (Vite HMR + Electron). |
-| `npm run build` | Build to `out/`, then **auto-commit + push** the current branch (see below). Use `npx electron-vite build` for a build with no git side effects. |
+| `npm run build` | Build to `out/`; with `GP_AUTOPUSH=1` it then **auto-commits + pushes** the current branch (see below), otherwise it doesn't. Use `npx electron-vite build` for a build with no git side effects. |
 | `npm start` | `electron-vite preview` — run the last build without HMR. |
 | `npm run rebuild` | Rebuild `better-sqlite3` + `node-pty` against Electron's ABI (also on `postinstall`). |
 | `npm run ext:deploy` | Copy `extension/` to `GHOST_EXT_DEPLOY` (a Chrome OS shared folder) so host Chrome can load it. Chrome loads the **deployed** copy — re-run + reload at `chrome://extensions` after extension edits. |
@@ -127,7 +123,7 @@ OPENROUTER_MODEL=openai/gpt-oss-120b:free
 | `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-brain-router.mjs` | Which brain each kind of message routes to (no LLM). |
 | `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-env-bool.mjs` | Boolean env-flag parsing (`envBool`): every accepted spelling + defaults (no LLM). |
 | `node scripts/smoke-proactive.mjs` | Proactive engine's morning-briefing bookkeeping (delivered-once-per-day, bounded retries) — in-memory stubs, no LLM, no DB, no Electron. |
-| `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-gemini-agent.mjs` | Gemini brain + Jarvis tools end to end (free tier). |
+| `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-gemini-agent.mjs` | Gemini brain + tools end to end (free tier). |
 | `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-phone-tools.mjs` | The agent's `phone_*` tools against the simulated Android connector (no LLM). |
 | `node scripts/ui-capture.mjs <outdir>` | Screenshot the running app's UI states over CDP (start it with `--remote-debugging-port=9333`); prints PAGEERROR on renderer crashes. |
 | `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-gemini-browser-vision.mjs` | Proves the Gemini brain can see browser screenshots (free tier, same browser env prefix as below). |
@@ -137,8 +133,6 @@ OPENROUTER_MODEL=openai/gpt-oss-120b:free
 | `GHOST_BROWSER_BACKEND=playwright GHOST_BROWSER_HEADLESS=1 GHOST_BROWSER_CHANNEL=chromium GHOST_BROWSER_PROFILE=isolated node scripts/smoke-browser-click.mjs` | browser_click edge cases (hidden duplicates, iframes, selectors) — no LLM. |
 | `node scripts/smoke-browser-control.mjs` | Browser control layer end to end (refs, annotated screenshots, popups, dialogs, downloads) — no LLM. Prefix with `GHOST_BROWSER_HEADLESS=1 GHOST_BROWSER_CHANNEL= GHOST_BROWSER_PROFILE=/tmp/ghost-pw GHOST_BROWSER_BACKEND=playwright`. |
 | `node scripts/smoke-tools.mjs` | Bare terminal + Playwright sanity check (no app code, no LLM). |
-| `node scripts/smoke-openrouter.mjs [openrouter\|gemini]` | One-shot chat through an OpenAI-compatible provider — checks the key/model used for background summaries. |
-| `node scripts/probe-gemini.mjs` · `node scripts/find-free-model.mjs` | List / probe free OpenRouter models (needs `OPENROUTER_API_KEY`). |
 | `node scripts/voice-transcribe.mjs` | The Whisper STT worker the app spawns per utterance (not run by hand). |
 
 The Playwright-backed smokes need the bundled browser once: `npx playwright install chromium`.
@@ -173,10 +167,9 @@ Every on/off flag takes the same spelling: `1` / `0` is canonical, and `true`/`o
 | `CLAUDE_AGENT_MODEL` | `sonnet` | `sonnet` \| `opus` \| `haiku` — Claude brain model (`/model` in chat). |
 | `CLAUDE_AGENT_EFFORT` | `low` | `low` \| `medium` \| `high` \| `xhigh` \| `max` (ignored on haiku). |
 | `CLAUDE_AGENT_THINKING` | `1` | `0` disables extended thinking for the fastest first token (`/thinking off` in chat does the same per session). |
-| `GHOST_PROVIDER` | `gemini` | `claude-agent` \| `gemini` \| `openrouter` — **background only** (auto-summaries, proactive lines). |
+| `GHOST_PROVIDER` | `gemini` | `claude-agent` \| `gemini` — **background only** (auto-summaries, proactive lines). |
 | `GHOST_FALLBACK_PROVIDER` | `gemini` | Backup for those background calls when `GHOST_PROVIDER=claude-agent` is unavailable. |
 | `GHOST_MODEL` | — | Overrides the model for background calls on any OpenAI-compatible provider. |
-| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | — / `openai/gpt-oss-120b:free` | Only used when a background provider is `openrouter`. |
 | `GHOST_CANVA` | `1` | `0` skips spawning the Canva MCP server for the Claude brain (saves tokens; needs Node ≥ 22 when on). |
 | `GHOST_SCREEN_TOOLS` | `0` | `1` enables the experimental `screen_screenshot` desktop tool (limited on Crostini). |
 
@@ -276,7 +269,7 @@ src/
 │   │                        #   + in-process MCP servers (shell, browser, memory, files, reminders…)
 │   ├── tools/               # index.js (Gemini tool specs), browser.js + browser-bridge.js (Playwright /
 │   │                        #   extension / phone), shell-sessions.js + terminal.js, files.js + file-undo.js,
-│   │                        #   web.js, reminders.js, jarvis.js, screen.js (experimental), site-policy.js
+│   │                        #   web.js, reminders.js, screen.js (experimental), site-policy.js
 │   ├── discord/index.js     # Discord bot: DM / channel → agent, live-edited replies, !commands
 │   ├── proactive.js         # morning briefing + idle check-ins
 │   ├── hotkey.js            # global wake-up shortcut (recordable in Settings)
@@ -288,7 +281,6 @@ src/
     └── components/          # chat/ (ChatInput, MessageList, Message, Markdown), tools/, GhostCore (three.js gem),
                              #   SessionSidebar, ActivityPanel, SettingsPanel, TerminalPanel (xterm dock)
 extension/                   # Chrome extension backend for the browser tools (talks to the local bridge)
-jarvis/                      # Python one-shots (volume, brightness, battery, weather)
 scripts/voice-transcribe.mjs # Whisper STT (Transformers.js), spawned per utterance
 migrations/                  # 001_init.sql (sessions/memories/preferences), 002_messages.sql, 003_reminders_and_attachments.sql
 ```
@@ -298,7 +290,7 @@ main → renderer over IPC (`chat:delta` / `chat:tool` / `chat:done` / `chat:err
 
 ## Crostini notes & gotchas
 
-(Windows: see `HANDOFF-WINDOWS.md` §5 for setup and the Linux-only code still to port.)
+(Windows: see `../docs/history/pc-app-handoff-windows-2026-10-12.md` §5 for setup and the Linux-only code still to port.)
 
 - **GPU:** hardware acceleration is **on by default** (`GHOST_GPU=1`, needed for the three.js
   core). If the window black-screens or the GPU process crash-loops on launch (`exit_code=8704` —

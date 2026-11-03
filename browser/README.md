@@ -16,7 +16,7 @@ The first time you give Ghost-Prime a task, it asks how to connect: **your Claud
 ## Run
 
 ```bash
-npm run build        # package the app + install the launcher, then auto-commit & push
+npm run build        # package the app + install the launcher (commits & pushes only if GP_AUTOPUSH=1)
 npm run app          # run from source without packaging
 npm run cli          # terminal-only agent driving a plain Chromium window
 npm test             # smoke-test every browser tool (no model calls)
@@ -72,7 +72,7 @@ On Windows, `scripts/install-windows.js` installs each build to `%LOCALAPPDATA%\
 
 ### GitHub auto-commit
 
-Every `npm run build` triggers npm's `postbuild` hook (`scripts/autocommit.js`). The hook stages everything, commits with a message like `build: v1.0.0 at 2026-10-28 12:30 UTC` listing the changed files, and pushes to `origin` (`github.com/ivanluckz/Ghost-Prime-browser`). It never fails the build.
+With `GP_AUTOPUSH=1` set, every `npm run build` triggers npm's `postbuild` hook (`scripts/autocommit.js`); without it the hook does nothing. The hook stages everything, commits with a message like `build: v1.0.0 at 2026-10-28 12:30 UTC` listing the changed files, and pushes to `origin` (`github.com/ivanluckz/Ghost`). It never fails the build.
 
 ## Using it
 

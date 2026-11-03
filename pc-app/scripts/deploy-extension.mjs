@@ -16,7 +16,7 @@ if (!dest) {
   console.error('Set GHOST_EXT_DEPLOY to the target folder, e.g.\n  /mnt/chromeos/MyFiles/Downloads/ghost-prime-extension')
   process.exit(1)
 }
-const src = join(dirname(fileURLToPath(import.meta.url)), '..', 'extension')
+const src = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'extension')
 try {
   mkdirSync(dest, { recursive: true })
   cpSync(src, dest, { recursive: true })

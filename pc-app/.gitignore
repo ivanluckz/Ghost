@@ -12,8 +12,6 @@ out/
 
 # Large vendored / downloaded binaries (regenerable, not source)
 vendor/
-daemon/.venv/
-daemon/model/
 .venv/
 __pycache__/
 

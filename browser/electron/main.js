@@ -1891,8 +1891,8 @@ function showAppMenu({ x, y }) {
     sep,
     { label: "Settings", click: () => openInternal("settings") }, // the settings hub (ghost://settings)
     { label: "Help", submenu: [
-      { label: "Ghost-Prime on GitHub", click: () => tabs.create("https://github.com/ivanluckz/Ghost-Prime-browser") },
-      { label: "Report a problem", click: () => tabs.create("https://github.com/ivanluckz/Ghost-Prime-browser/issues") },
+      { label: "Ghost-Prime on GitHub", click: () => tabs.create("https://github.com/ivanluckz/Ghost") },
+      { label: "Report a problem", click: () => tabs.create("https://github.com/ivanluckz/Ghost/issues") },
       sep,
       { label: "About Ghost-Prime Browser", click: () => dialog.showMessageBox(win, { type: "info", title: "About Ghost-Prime Browser",
         message: "Ghost-Prime Browser", detail: `Version ${app.getVersion()}\nElectron ${process.versions.electron} · Chromium ${process.versions.chrome}` }) },

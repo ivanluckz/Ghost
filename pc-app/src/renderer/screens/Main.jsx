@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import MessageList from '../components/chat/MessageList.jsx'
 import ChatInput from '../components/chat/ChatInput.jsx'
 import SessionSidebar from '../components/SessionSidebar.jsx'
+import PlanGo from '../components/PlanGo.jsx'
 import SettingsPanel from '../components/SettingsPanel.jsx'
 import ActivityPanel from '../components/ActivityPanel.jsx'
 import TerminalPanel from '../components/TerminalPanel.jsx'
@@ -10,7 +11,7 @@ import RunBar from '../components/RunBar.jsx'
 import GhostMark from '../components/GhostMark.jsx'
 import {
   IconSidebar, IconVoiceOn, IconVoiceOff, IconSound, IconSoundOff, IconMirror, IconTerminal, IconActivity,
-  IconSettings, IconMinimize, IconMaximize, IconClose, IconEye, IconPlay, IconAlert, IconPresenter, IconHand,
+  IconSettings, IconMinimize, IconMaximize, IconClose, IconEye, IconPlay, IconAlert, IconHand,
   IconDownload, IconFile
 } from '../components/icons.jsx'
 import { playActivate, isMuted, toggleMuted, onMuteChange } from '../audio.js'
@@ -34,22 +35,24 @@ const MAX_IMG_BYTES = 6 * 1024 * 1024 // 6 MB per image
 // must stay true: PLAN is enforced by agent/plan-gate.js, AUTO's "Are you sure?" card by
 // agent/confirm-gate.js, and FULL AUTO really does skip both.
 const MODES = [
-  { id: 'plan', label: 'PLAN', sub: 'only looks, changes nothing', Icon: IconEye, hint: 'PLAN: reads and plans only. Nothing is changed or run.' },
+  { id: 'plan', label: 'PLAN', sub: 'only looks, changes nothing', Icon: IconEye, hint: 'PLAN: reads and plans only. Nothing is changed or run. When the plan is in, press Run it.' },
   { id: 'auto', label: 'AUTO', sub: 'asks before risky steps', Icon: IconPlay, hint: 'AUTO: risky steps (deleting, risky commands, paying or sending) wait for your OK.' },
   { id: 'full', label: 'FULL AUTO', sub: 'no checks', Icon: IconAlert, hint: 'FULL AUTO: no checks. Every step runs without asking.' }
 ]
 
-// Launched for the showcase (bin/ghost-showcase → GHOST_SHOWCASE=1 → preload): presenter mode on,
-// and a safer starting mode. Read once; /showcase toggles presenter mode at runtime.
-const LAUNCHED_FOR_SHOWCASE = () => !!window.ghost?.platform?.showcase
+// The last real message is a finished assistant answer (not a system note or an error): in PLAN mode
+// that answer is the plan, so the "Run it" bar may show.
+function isPlanAnswer(messages) {
+  const last = [...messages].reverse().find((m) => m.role !== 'system' && m.role !== 'tool')
+  return !!last && last.role === 'assistant' && typeof last.content === 'string' && last.content.trim().length > 0 && !last.error && !last.proactive
+}
 
 export default function Main() {
   const [messages, setMessages] = useState([]) // { role:'user'|'assistant'|'tool', reqId, ... }
   const [running, setRunning] = useState({}) // reqId -> { prompt, startedAt } — the single in-flight task
   const [queue, setQueue] = useState([]) // prompts waiting their turn (FIFO) — one task runs at a time
-  // FULL AUTO by default; a showcase launch starts in AUTO so a public demo never begins with no checks.
-  const [mode, setMode] = useState(() => (LAUNCHED_FOR_SHOWCASE() ? 'auto' : 'full'))
-  const [presenter, setPresenter] = useState(LAUNCHED_FOR_SHOWCASE) // big-text projector mode
+  const [mode, setMode] = useState('full') // FULL AUTO by default
+  const [planDismissedAt, setPlanDismissedAt] = useState(-1) // messages.length when "Not now" was pressed
   // { model, effort, thinking } — runtime overrides via / commands. The model choice is remembered
   // across restarts, like Claude Code's /model; storage can be unavailable, so it is only a convenience.
   const [agent, setAgent] = useState(() => {
@@ -71,12 +74,11 @@ export default function Main() {
   const [ttsOk, setTtsOk] = useState(false)
   const [sessions, setSessions] = useState([])
   const [activeId, setActiveId] = useState(null)
-  // Presenter mode opens with the chat list tucked away: old chat titles stay off the projector.
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(LAUNCHED_FOR_SHOWCASE)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [mirror, setMirror] = useState(true) // auto-sync chat into Chrome's side panel
 
-  const [activityOpen, setActivityOpen] = useState(() => !LAUNCHED_FOR_SHOWCASE()) // right-hand Mission Control activity panel
+  const [activityOpen, setActivityOpen] = useState(true) // right-hand Mission Control activity panel
   const [browserTarget, setBrowserTarget] = useState('group') // which tab browser tools act on
   const [muted, setMutedState] = useState(isMuted()) // master sound mute (intro sting + sfx)
   const [shellSessions, setShellSessions] = useState([]) // live terminals (shared with the agent)
@@ -91,9 +93,6 @@ export default function Main() {
   // message, a new chat or another chat. Purely visual (the kit's paused look); Stop itself is unchanged.
   const [tookOver, setTookOver] = useState(null) // timestamp or null
   const prevShellCount = useRef(0)
-  // Panel layout to restore when presenter mode is switched off. A showcase launch starts in
-  // presenter mode, so "before" is the normal layout: history and Activity both open.
-  const beforePresenter = useRef(LAUNCHED_FOR_SHOWCASE() ? { sidebarCollapsed: false, activityOpen: true } : null)
   const voiceOutRef = useRef(false)
   const sendRef = useRef(null) // latest send(), so externally-pushed tasks avoid a stale closure
   const newChatRef = useRef(null) // latest newChat(), so the global key handler avoids a stale closure
@@ -120,13 +119,6 @@ export default function Main() {
 
   const busy = Object.keys(running).length > 0
   const refreshSessions = () => window.ghost.recentSessions().then(setSessions).catch(() => {})
-
-  // Presenter mode is a class on <html>, so presenter.css can restyle every panel (and the Settings
-  // popover) from one place.
-  useEffect(() => {
-    document.documentElement.classList.toggle('presenter', presenter)
-    return () => document.documentElement.classList.remove('presenter')
-  }, [presenter])
 
   // Spoken replies on Windows: main sends Gemini's audio here to play (voice-player.js).
   useEffect(() => {
@@ -494,22 +486,6 @@ export default function Main() {
     refreshSessions()
   }
 
-  // Presenter mode on/off. Turning it on tucks both side panels away (the conversation gets the room,
-  // old chat titles leave the projector); turning it off puts them back as they were.
-  function changePresenter(on) {
-    if (on === presenter) return
-    if (on) {
-      beforePresenter.current = { sidebarCollapsed, activityOpen }
-      setSidebarCollapsed(true)
-      setActivityOpen(false)
-    } else if (beforePresenter.current) {
-      setSidebarCollapsed(beforePresenter.current.sidebarCollapsed)
-      setActivityOpen(beforePresenter.current.activityOpen)
-      beforePresenter.current = null
-    }
-    setPresenter(on)
-  }
-
   // Push a small dim "system note" into the transcript (used to confirm / commands).
   function note(content) {
     setMessages((prev) => [...prev, { role: 'system', content }])
@@ -600,17 +576,6 @@ export default function Main() {
       case 'settings':
         setSettingsOpen(true)
         return true
-      case 'showcase':
-      case 'presenter': {
-        if (arg && arg !== 'on' && arg !== 'off') {
-          note('Usage: /showcase (toggle) · /showcase on | off')
-          return true
-        }
-        const on = arg ? arg === 'on' : !presenter
-        changePresenter(on)
-        note(on ? '✓ Presenter mode on: big text for the projector. /showcase off to leave.' : '✓ Presenter mode off')
-        return true
-      }
       case 'new':
         newChat()
         return true
@@ -746,7 +711,7 @@ export default function Main() {
   // t = what the chat shows (text + 📎 chips); modelContent = what the brain gets (inlined text
   // files / image parts), kept on the message so EVERY later turn's history still carries the
   // attachment — both brains are stateless per turn and rebuild context from this list.
-  function dispatch(t, modelContent) {
+  function dispatch(t, modelContent, modeOverride) {
     playActivate() // swell as the Core powers up for this task
     const history = messages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
@@ -757,10 +722,16 @@ export default function Main() {
       }))
     const rich = modelContent != null && modelContent !== t
     history.push({ role: 'user', content: t, ...(rich ? { modelContent } : {}) }) // model may receive rich (array) content
-    const reqId = window.ghost.sendMessage(history, mode, agent)
+    const reqId = window.ghost.sendMessage(history, modeOverride || mode, agent)
     setMessages((prev) => [...prev, { role: 'user', content: t, reqId, ...(rich ? { modelContent } : {}) }]) // chat shows the display string
     setRunning({ [reqId]: { prompt: t, startedAt: Date.now() } }) // exactly one task at a time
     setTookOver(null)
+  }
+
+  // Dry run: PLAN mode answered with what it would do; "Run it" switches to AUTO and carries it out.
+  function runPlan() {
+    setMode('auto')
+    dispatch('Go ahead and carry out the plan you just gave me, step by step.', undefined, 'auto')
   }
 
   // One task runs at a time. If something's already running (or queued), this message waits its turn.
@@ -949,18 +920,6 @@ export default function Main() {
               <IconSettings />
             </button>
           </div>
-          {presenter && (
-            <button
-              type="button"
-              className="btn-exit-presenter"
-              onClick={() => changePresenter(false)}
-              title="Leave presenter mode (same as /showcase off)"
-              aria-label="Exit presenter"
-            >
-              <IconPresenter size={18} />
-              <span>Exit presenter</span>
-            </button>
-          )}
           {!window.ghost.platform?.nativeFrame && (
             <div className="win-controls">
               <span className="tb-sep" aria-hidden="true" />
@@ -994,11 +953,10 @@ export default function Main() {
         onNewSub={newSubChat}
         onDelete={removeSession}
         collapsed={sidebarCollapsed}
-        onPresenter={() => changePresenter(true)}
       />
       <div className="chat-pane">
         <MessageList messages={messages} onExample={send} runningIds={runningIds} brainByReq={brainByReq} />
-        {termOpen && <TerminalPanel sessions={shellSessions} onClose={() => setTermOpen(false)} fontSize={presenter ? 17 : 12.5} />}
+        {termOpen && <TerminalPanel sessions={shellSessions} onClose={() => setTermOpen(false)} />}
         {dropNote && <div className="drop-note">{dropNote}</div>}
         {attachments.length > 0 && (
           <div className="attach-row">
@@ -1018,6 +976,9 @@ export default function Main() {
               </span>
             ))}
           </div>
+        )}
+        {mode === 'plan' && !busy && queue.length === 0 && planDismissedAt !== messages.length && isPlanAnswer(messages) && (
+          <PlanGo onRun={runPlan} onDismiss={() => setPlanDismissedAt(messages.length)} />
         )}
         <RunBar
           busy={busy}

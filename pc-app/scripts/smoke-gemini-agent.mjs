@@ -1,4 +1,4 @@
-// Smoke test for Gemini Autonomous Agent with Jarvis tools
+// Smoke test for Gemini Autonomous Agent with tools
 // Run: node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-gemini-agent.mjs
 // (the loader stub stands in for `electron`, which tools/index.js's dependency graph imports)
 import 'dotenv/config'
@@ -17,17 +17,17 @@ const client = new OpenAI({
 })
 
 const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
-console.log('--- Testing Gemini Autonomous Agent with Jarvis Tools ---')
+console.log('--- Testing Gemini Autonomous Agent with tools ---')
 console.log('Using Model:', model)
 
 const messages = [
   {
     role: 'system',
-    content: 'You are Ghost-Prime (with Jarvis tools). You have tools to check battery, volume, and telemetry. Use your tools when asked.'
+    content: 'You are Ghost-Prime. You have tools to list reminders and read files. Use your tools when asked.'
   },
   {
     role: 'user',
-    content: 'Please check the battery status using system_power, then give a brief summary.'
+    content: 'Please list my reminders using reminder_list, then give a brief summary.'
   }
 ]
 
@@ -74,7 +74,7 @@ while (turns < 5) {
 
 console.log('\n--- Test Result ---')
 if (toolExecuted) {
-  console.log('SUCCESS: Gemini successfully executed Jarvis tool!')
+  console.log('SUCCESS: Gemini successfully executed a tool!')
 } else {
   console.log('NOTICE: Completed without tool execution')
 }

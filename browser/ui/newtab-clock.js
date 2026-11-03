@@ -1,29 +1,11 @@
-// The new-tab clock (ui/newtab.js): five styles drawn into one element, no libraries.
-//   minimal  thin numerals, a breathing colon        bold  Bodoni display numerals
-//   analog   an SVG face with sweeping hands          word  "It's half past eight"
-//   flip     split-flap cards
+// The new-tab clock (ui/newtab.js): two styles drawn into one element, no libraries.
+//   minimal  thin numerals, a breathing colon
+//   analog   an SVG face with sweeping hands
 // const c = gpClock.create(el, { mini }) → c.render(date, { style, h24, seconds, animate })
 // Only the parts that changed are touched: a digit that changes blurs out and the new one rises in
-// (or the card flips), unless animate is false (reduced motion, the Customize previews).
+// unless animate is false (reduced motion, the Customize previews).
 (() => {
   const SVGNS = "http://www.w3.org/2000/svg";
-  const NUMS = ["twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"];
-  const PHRASE = { 5: "five past", 10: "ten past", 15: "quarter past", 20: "twenty past", 25: "twenty-five past", 30: "half past",
-    35: "twenty-five to", 40: "twenty to", 45: "quarter to", 50: "ten to", 55: "five to" };
-
-  /** "It's just after half past eight": the time to the nearest five minutes, in words. → { near, phrase, hour } */
-  function words(d) {
-    const h = d.getHours(), m = d.getMinutes();
-    const r = Math.round(m / 5) * 5;
-    const near = m < r ? "almost" : m > r ? "just after" : "";
-    const five = r % 60;
-    let hour = r > 30 ? (h + 1) % 24 : h;
-    const name = hour === 0 && five === 0 ? "midnight" : hour === 12 && five === 0 ? "noon" : NUMS[hour % 12];
-    const phrase = five === 0 ? "" : PHRASE[five];
-    const tail = five === 0 && !/^(midnight|noon)$/.test(name) ? " o'clock" : "";
-    return { near, phrase, hour: `${name}${tail}` };
-  }
-
   /** Hours and minutes as text: "18:34" / "6:34" with "PM". */
   function parts(d, h24) {
     const h = d.getHours(), m = d.getMinutes();
@@ -38,7 +20,7 @@
   function create(el, { mini = false } = {}) {
     let built = null; // what's drawn: { style, key, ... }
 
-    // ---------- Digital (minimal, bold): one slot per character ----------
+    // ---------- Digital (minimal): one slot per character ----------
     function digital(d, o) {
       const { text, ampm } = parts(d, o.h24);
       const key = `${o.style}|${text.length}|${!!ampm}`;
@@ -72,61 +54,6 @@
       const ap = el.querySelector(".nt-ampm");
       if (ap) ap.textContent = ampm;
       built.text = text;
-    }
-
-    // ---------- Flip: split-flap cards ----------
-    function flip(d, o) {
-      const { text, ampm } = parts(d, o.h24);
-      const key = `flip|${text.length}|${!!ampm}`;
-      if (built?.key !== key) {
-        const row = span("nt-flip");
-        for (const ch of text) {
-          if (ch === ":") { row.append(span("nt-colon", ":")); continue; }
-          const card = span("nt-fc");
-          card.append(span("nt-fc-face", ch));
-          row.append(card);
-        }
-        el.replaceChildren(row, ...(ampm ? [span("nt-ampm", ampm)] : []));
-        built = { key, text, style: "flip" };
-        return;
-      }
-      if (built.text === text) return;
-      const cards = el.querySelectorAll(".nt-fc");
-      let i = 0;
-      [...text].forEach((ch, at) => {
-        if (ch === ":") return;
-        const card = cards[i++];
-        if (built.text[at] === ch) return;
-        const face = card.querySelector(".nt-fc-face");
-        if (!o.animate) { face.textContent = ch; return; }
-        card.classList.remove("is-flip-in");
-        card.classList.add("is-flip-out");
-        after(170, () => { face.textContent = ch; card.classList.remove("is-flip-out"); card.classList.add("is-flip-in"); });
-        after(520, () => card.classList.remove("is-flip-in"));
-      });
-      const ap = el.querySelector(".nt-ampm");
-      if (ap) ap.textContent = ampm;
-      built.text = text;
-    }
-
-    // ---------- Word clock ----------
-    function word(d, o) {
-      const w = words(d);
-      const sig = `${w.near}|${w.phrase}|${w.hour}`;
-      if (built?.style === "word" && built.sig === sig) return;
-      const line = span("nt-words");
-      line.append(span("nt-w-lead", "It's "));
-      if (w.near) line.append(span("nt-w-near", `${w.near} `));
-      if (w.phrase) line.append(span("nt-w-key", `${w.phrase} `));
-      line.append(span("nt-w-hour", w.hour));
-      const old = el.querySelector(".nt-words");
-      if (o.animate && old && built?.style === "word") {
-        old.classList.add("is-out");
-        line.classList.add("is-in");
-        el.append(line);
-        after(700, () => old.remove());
-      } else el.replaceChildren(line);
-      built = { style: "word", sig, key: "word" };
     }
 
     // ---------- Analog: an SVG face, hands turned by transform ----------
@@ -163,13 +90,11 @@
         if (built && built.style !== opts.style) built = null;
         el.dataset.style = opts.style;
         if (opts.style === "analog") analog(d, opts);
-        else if (opts.style === "word") word(d, opts);
-        else if (opts.style === "flip") flip(d, opts);
         else digital(d, opts);
       },
       reset() { built = null; },
     };
   }
 
-  window.gpClock = { create, words, parts };
+  window.gpClock = { create, parts };
 })();

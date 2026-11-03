@@ -19,12 +19,7 @@ const WRITERS = /(^|__)(file_write|file_create|file_move|file_delete|undo_last|s
 
 // ---- the shared decision -------------------------------------------------------------------
 const { isReadOnlyCall } = gate
-check(isReadOnlyCall('mcp__ghost-jarvis__system_power', { action: 'battery' }), 'battery is readable in PLAN mode (Claude name)')
-check(isReadOnlyCall('system_power', {}), 'system_power with no action (= battery) is readable')
-check(!isReadOnlyCall('system_power', { action: 'sleep' }), 'system_power sleep is blocked')
-check(!isReadOnlyCall('system_power', { action: 'lock' }), 'system_power lock is blocked')
-check(isReadOnlyCall('system_volume', { action: 'get' }) && !isReadOnlyCall('system_volume', { action: 'set', value: 80 }), 'volume: get allowed, set blocked')
-check(isReadOnlyCall('system_brightness', {}) && !isReadOnlyCall('system_brightness', { action: 'up' }), 'brightness: get allowed, up blocked')
+check(!isReadOnlyCall('system_power', {}), 'the removed system_power is not treated as readable')
 check(isReadOnlyCall('mcp__ghost-browser__browser_get_page', {}) && isReadOnlyCall('Read', {}), 'reading pages and files is allowed')
 for (const n of ['mcp__ghost-files__file_delete', 'mcp__ghost-shell__shell_run', 'file_write', 'Write', 'mcp__canva__create-design'])
   check(!isReadOnlyCall(n, {}), `${n} is blocked`)
@@ -50,9 +45,9 @@ check((p.disallowedTools || []).includes('mcp__canva'), 'PLAN: Canva is removed'
 check(typeof p.canUseTool === 'function', 'PLAN: a permission check decides the rest')
 if (typeof p.canUseTool === 'function') {
   const ask = (n, input) => p.canUseTool(n, input, { signal: new AbortController().signal })
-  check((await ask('mcp__ghost-jarvis__system_power', { action: 'battery' })).behavior === 'allow', 'PLAN: canUseTool allows the battery read')
-  const sleep = await ask('mcp__ghost-jarvis__system_power', { action: 'sleep' })
-  check(sleep.behavior === 'deny' && /PLAN MODE/.test(sleep.message), 'PLAN: canUseTool denies sleep with the PLAN MODE message')
+  check((await ask('mcp__ghost-browser__browser_get_page', {})).behavior === 'allow', 'PLAN: canUseTool allows reading a page')
+  const del = await ask('mcp__ghost-files__file_delete', { path: '/x' })
+  check(del.behavior === 'deny' && /PLAN MODE/.test(del.message), 'PLAN: canUseTool denies a delete with the PLAN MODE message')
   check((await ask('mcp__ghost-files__file_delete', { path: '~/Showcase' })).behavior === 'deny', 'PLAN: canUseTool denies file_delete')
   check((await ask('Bash', { command: 'rm -rf ~/Showcase' })).behavior === 'deny', 'PLAN: canUseTool denies Bash')
   check((await ask('ExitPlanMode', {})).behavior === 'deny', 'PLAN: the model cannot leave PLAN mode by itself')

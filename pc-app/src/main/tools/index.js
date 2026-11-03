@@ -2,7 +2,6 @@ import { runCommand } from './terminal.js'
 import * as browser from './browser.js'
 import * as files from './files.js'
 import * as web from './web.js'
-import * as jarvis from './jarvis.js'
 import * as screen from './screen.js'
 import * as phone from './phone.js'
 import { pairingInfo } from './pairing.js'
@@ -550,72 +549,6 @@ const ALL_TOOL_SPECS = [
   {
     type: 'function',
     function: {
-      name: 'system_volume',
-      description: 'Control Chromebook / Linux audio volume (get, set percentage, up, down, mute, unmute).',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: { type: 'string', enum: ['get', 'set', 'up', 'down', 'mute', 'unmute', 'toggle_mute'], description: 'Action' },
-          value: { type: 'number', description: 'For set: the level to set, 0-100 ("turn it to 80" = set 80). For up/down: how much to change it by (default 5). Never goes above 100.' }
-        },
-        required: ['action']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'system_brightness',
-      description: 'Get or set screen display brightness percentage.',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: { type: 'string', enum: ['get', 'set', 'up', 'down'], description: 'Action' },
-          value: { type: 'number', description: 'Brightness percentage (5-100)' }
-        },
-        required: ['action']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'system_power',
-      description: 'Inspect Chromebook battery level/status, or lock/sleep the system.',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: { type: 'string', enum: ['battery', 'lock', 'sleep'], description: 'Action to perform' }
-        },
-        required: ['action']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'system_telemetry',
-      description: 'Check real-time hardware telemetry: CPU usage %, RAM %, disk space, battery status, and load averages.',
-      parameters: { type: 'object', properties: {} }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'weather_get',
-      description: 'Get live weather conditions and 3-day forecast for any city or current location.',
-      parameters: {
-        type: 'object',
-        properties: {
-          location: { type: 'string', description: 'City name, zip code, or empty for local' },
-          units: { type: 'string', enum: ['metric', 'imperial'], description: 'Units (Celsius/Fahrenheit)' }
-        }
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
       name: 'reminder_set',
       description: 'Set a scheduled reminder with a desktop notification and audio chime. Give EITHER delay_seconds OR at_time (ISO 8601) — resolve vague times ("at 5", "in half an hour") yourself first.',
       parameters: {
@@ -674,20 +607,6 @@ const ALL_TOOL_SPECS = [
         type: 'object',
         properties: { id: { type: 'string', description: 'Reminder ID to cancel' } },
         required: ['id']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'youtube_play',
-      description: 'Search and open a YouTube video or search query in the browser.',
-      parameters: {
-        type: 'object',
-        properties: {
-          query: { type: 'string', description: 'Video title or topic search' },
-          url: { type: 'string', description: 'Direct YouTube video URL' }
-        }
       }
     }
   },
@@ -1196,27 +1115,6 @@ export async function executeTool(name, args = {}, { signal } = {}) {
         return { output: text }
       }
 
-      // Jarvis Tools
-      case 'system_volume': {
-        const res = await jarvis.systemVolume(args)
-        return { output: JSON.stringify(res, null, 2), isError: !!res.error }
-      }
-      case 'system_brightness': {
-        const res = await jarvis.systemBrightness(args)
-        return { output: JSON.stringify(res, null, 2), isError: !!res.error }
-      }
-      case 'system_power': {
-        const res = await jarvis.systemPower(args)
-        return { output: JSON.stringify(res, null, 2), isError: !!res.error }
-      }
-      case 'system_telemetry': {
-        const res = await jarvis.systemTelemetry()
-        return { output: JSON.stringify(res, null, 2), isError: !!res.error }
-      }
-      case 'weather_get': {
-        const res = await jarvis.weatherGet(args)
-        return { output: JSON.stringify(res, null, 2), isError: !!res.error }
-      }
       // Reminders — DB-backed + fired by the shared scheduler (survive restart; spoken if voice is on).
       case 'reminder_set': {
         try {
@@ -1256,10 +1154,6 @@ export async function executeTool(name, args = {}, { signal } = {}) {
       case 'reminder_cancel': {
         const ok = reminders.cancelReminderById(args.id)
         return { output: ok ? 'Reminder cancelled.' : 'No such reminder.', isError: !ok }
-      }
-      case 'youtube_play': {
-        const res = await jarvis.youtubePlay(args)
-        return { output: res.message || res.error, isError: !!res.error }
       }
 
       // Desktop

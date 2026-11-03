@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { IconPlus, IconBranch, IconX, IconChevronRight, IconChat, IconPresenter } from './icons.jsx'
+import { IconPlus, IconBranch, IconX, IconChevronRight, IconChat } from './icons.jsx'
 
 function fmtTime(ts) {
   const d = new Date(ts)
@@ -21,9 +21,9 @@ function bandOf(ts) {
   return 'Earlier'
 }
 
-// The chat history column. Collapsed, it becomes a slim rail (new chat, presenter mode); the toggle
+// The chat history column. Collapsed, it becomes a slim rail (new chat); the toggle
 // itself lives at the left end of the top bar (Main.jsx).
-export default function SessionSidebar({ sessions, activeId, onSelect, onNew, onNewSub, onDelete, collapsed, onPresenter }) {
+export default function SessionSidebar({ sessions, activeId, onSelect, onNew, onNewSub, onDelete, collapsed }) {
   const [confirmId, setConfirmId] = useState(null)
   const [collapsedIds, setCollapsedIds] = useState(() => new Set()) // parent ids whose sub-chats are hidden
 
@@ -141,12 +141,6 @@ export default function SessionSidebar({ sessions, activeId, onSelect, onNew, on
         <button className="rail-btn rail-new" onClick={onNew} title="New chat (Ctrl+N)" aria-label="New chat">
           <IconPlus />
         </button>
-        <span className="rail-fill" />
-        {onPresenter && (
-          <button className="rail-btn" onClick={onPresenter} title="Presenter mode (same as /showcase on)" aria-label="Presenter mode">
-            <IconPresenter />
-          </button>
-        )}
       </aside>
     )
   }
@@ -175,12 +169,6 @@ export default function SessionSidebar({ sessions, activeId, onSelect, onNew, on
           </section>
         ))}
       </div>
-      {onPresenter && (
-        <button className="sidebar-presenter" onClick={onPresenter} title="Big text for a projector (same as /showcase on)">
-          <IconPresenter size={18} />
-          <span>Presenter mode</span>
-        </button>
-      )}
     </aside>
   )
 }

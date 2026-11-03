@@ -2,6 +2,12 @@
 // changed and pushes it to GitHub. Never fails the build; it only warns.
 import { execFileSync } from "node:child_process";
 
+// Opt-in: committing and pushing on every build surprised people. Set GP_AUTOPUSH=1 to enable.
+if (process.env.GP_AUTOPUSH !== "1") {
+  console.log("[autocommit] skipped (set GP_AUTOPUSH=1 to commit and push after a build)");
+  process.exit(0);
+}
+
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 try {

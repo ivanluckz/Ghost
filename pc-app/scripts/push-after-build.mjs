@@ -10,6 +10,12 @@
 //
 // It NEVER fails the build — a problem (offline, no remote, nothing to commit) just prints a note.
 import { execSync } from 'node:child_process'
+
+// Opt-in: committing and pushing on every build surprised people. Set GP_AUTOPUSH=1 to enable.
+if (process.env.GP_AUTOPUSH !== '1') {
+  console.log('[push-after-build] skipped (set GP_AUTOPUSH=1 to commit and push after a build)')
+  process.exit(0)
+}
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 
 const sh = (cmd, opts = {}) => execSync(cmd, { stdio: ['ignore', 'pipe', 'pipe'], ...opts }).toString().trim()

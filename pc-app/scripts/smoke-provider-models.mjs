@@ -1,15 +1,12 @@
-// Gemini and OpenRouter through the real openai SDK, against a fake Google / OpenRouter (fetch is
+// Gemini through the real openai SDK, against a fake Google (fetch is
 // replaced, nothing leaves the machine). Bugs found 2 Nov:
-//  1. A retired model id pinned in .env (GEMINI_MODEL, OPENROUTER_MODEL) switched the brain off:
-//     no other model was ever tried. Now the chat brain and the background jobs move down the model
-//     ladder (Gemini's list, or OpenRouter's free router) and the chat stays on the model that answered.
-//  2. OpenRouter's default model, openai/gpt-oss-120b:free, no longer exists. Default is openrouter/free.
+//  1. A retired model id pinned in .env (GEMINI_MODEL) switched the brain off: no other model was
+//     ever tried. Now the chat brain and the background jobs move down Gemini's model ladder and the
+//     chat stays on the model that answered.
 //  3. A tool call without an id went back with no tool_call_id.
-//  4. GHOST_PROVIDER=openrouter never fell back to GHOST_FALLBACK_PROVIDER.
 //  5. Stop during a call must not walk down the ladder.
 // Run: node --import ./scripts/lib/register-offline-stubs.mjs scripts/smoke-provider-models.mjs
 process.env.GEMINI_API_KEY = 'test-key'
-process.env.OPENROUTER_API_KEY = 'test-key'
 process.env.GHOST_BRAIN_MODE = 'gemini'
 delete process.env.GHOST_MODEL
 
@@ -36,7 +33,7 @@ globalThis.fetch = async (url, init = {}) => {
 const completion = (message, finish = message.tool_calls ? 'tool_calls' : 'stop') => ({
   id: 'x', object: 'chat.completion', created: 0, model: 'm', choices: [{ index: 0, finish_reason: finish, message: { role: 'assistant', ...message } }]
 })
-// Google sends errors as an array; OpenRouter as an object.
+// Google sends errors as an array.
 const googleGone = (m) => [404, [{ error: { code: 404, message: `models/${m} is not found for API version v1beta`, status: 'NOT_FOUND' } }]]
 const routerGone = (m) => [400, { error: { code: 400, message: `${m} is not a valid model ID` } }]
 
@@ -97,31 +94,14 @@ try {
 }
 check(!!err && seen.length === 1, 'Stop during a call ends the turn without trying the next model', `${seen.length} requests`)
 
-// ---- 1 + 2. OpenRouter background job: retired OPENROUTER_MODEL → openrouter/free -----------------
+// ---- 6. A leftover GHOST_PROVIDER=openrouter in .env now means Gemini ----------------------------
 resetLadder()
 seen = []
 process.env.GHOST_PROVIDER = 'openrouter'
 process.env.GHOST_FALLBACK_PROVIDER = 'openrouter'
-process.env.OPENROUTER_MODEL = 'openai/gpt-oss-120b:free'
-answer = (host, b) => (b.model === 'openrouter/free' ? [200, completion({ content: 'Morning!' })] : routerGone(b.model))
-out = await provider.generateShort('Be brief.', 'Say good morning.')
-check(seen[0]?.host === 'openrouter.ai' && seen[0]?.path === '/api/v1/chat/completions', 'OpenRouter calls go to openrouter.ai/api/v1', seen[0]?.host + seen[0]?.path)
-check(out === 'Morning!' && seen.map((r) => r.body.model).join() === 'openai/gpt-oss-120b:free,openrouter/free', 'a retired OPENROUTER_MODEL falls to openrouter/free', `${JSON.stringify(out)} via ${seen.map((r) => r.body.model).join()}`)
-
-resetLadder()
-seen = []
-delete process.env.OPENROUTER_MODEL
-answer = () => [200, completion({ content: 'Hi.' })]
-await provider.generateShort('Be brief.', 'Hi')
-check(seen[0]?.body.model === 'openrouter/free', 'with no OPENROUTER_MODEL the default is openrouter/free', seen[0]?.body.model)
-
-// ---- 4. GHOST_PROVIDER=openrouter with a dead key → GHOST_FALLBACK_PROVIDER=gemini ---------------
-resetLadder()
-seen = []
-process.env.GHOST_FALLBACK_PROVIDER = 'gemini'
-answer = (host) => (host === 'openrouter.ai' ? [401, { error: { code: 401, message: 'User not found.' } }] : [200, completion({ content: 'From Gemini.' })])
+answer = () => [200, completion({ content: 'Hi from Gemini.' })]
 out = await provider.generateShort('Be brief.', 'Hi')
-check(out === 'From Gemini.' && seen.map((r) => r.host).join() === 'openrouter.ai,generativelanguage.googleapis.com', 'OpenRouter refused → the fallback provider answers', `${JSON.stringify(out)} via ${seen.map((r) => r.host).join()}`)
+check(out === 'Hi from Gemini.' && seen[0]?.host === 'generativelanguage.googleapis.com', 'GHOST_PROVIDER=openrouter falls back to Gemini', `${JSON.stringify(out)} via ${seen[0]?.host}`)
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

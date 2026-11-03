@@ -1,10 +1,8 @@
 // PLAN mode ("read-only", Shift+Tab) for BOTH brains. One list, so the Gemini loop and the Claude
 // Agent SDK agree on what may run while a teacher has the app in PLAN mode.
 //
-// A tool is read-only when it only looks at things (pages, files, memory, the weather). Some Jarvis
-// tools do both: system_power reads the battery by default but can also lock or sleep the computer,
-// system_volume / system_brightness default to 'get' but can also change the level. Those are judged
-// per call by their `action` (see isReadOnlyCall).
+// A tool is read-only when it only looks at things (pages, files, memory). A tool that can both read and
+// change things is judged per call by its `action`: list it in READ_ACTIONS below (see isReadOnlyCall).
 
 // Bare tool names (no mcp__server__ prefix). Built-in Claude tools included (Read, Glob, …).
 export const READ_ONLY_TOOLS = new Set([
@@ -31,8 +29,6 @@ export const READ_ONLY_TOOLS = new Set([
   'shell_list',
   'undo_list',
   'memory_recall',
-  'system_telemetry',
-  'weather_get',
   'reminder_list',
   'wait',
   'clipboard_read',
@@ -42,9 +38,6 @@ export const READ_ONLY_TOOLS = new Set([
 
 // Tools whose default action only reads. Maps the tool to [its default action, the read-only actions].
 const READ_ACTIONS = {
-  system_power: ['battery', ['battery']],
-  system_volume: ['get', ['get']],
-  system_brightness: ['get', ['get']]
 }
 
 export function bareToolName(name) {
