@@ -34,6 +34,7 @@ import { Highlights } from "./highlights.js";
 import { setupLibrary } from "./library-ui.js";
 import { setupPageTools } from "./page-tools.js";
 import { setupBoosts } from "./boosts.js";
+import { setupUserscripts } from "./userscripts-page.js"; // Tampermonkey-style userscripts, off until turned on (ghost://userscripts)
 import { setupMiniApps } from "./mini-apps.js";
 import { setupMarket } from "./market.js"; // ghost://market: share, check and install (electron/market.js)
 import { setupDrop } from "./drop-ui.js";
@@ -67,6 +68,8 @@ import { NewTabData, NEWTAB_KEY } from "./newtab-data.js";
 import { Wallpapers, GRADIENTS, LIVE, CUSTOM_RE, MAX_CUSTOM, resolveWallpaper, isWallpaperId, cleanGradient } from "./wallpaper.js";
 import { BrowserSession } from "../src/browser.js";
 import { createBrowserServer } from "../src/tools.js";
+import { typingDelay, withTypingSpeed, cleanTyping, wpmLabel, TYPING_CHOICES } from "../src/typing-speed.js";
+import { siteOf } from "../src/site-notes.js";
 import { Control } from "../src/control.js";
 import { setPointerAccent, setPointerMotion, HIDE_POINTER } from "../src/overlay.js";
 import { accentForWallpaper } from "./accent-from-wallpaper.js";
@@ -75,7 +78,7 @@ import { setPageBackdrop } from "./internal.js";
 import { runAgent, DEFAULT_MODEL, MODELS } from "../src/runner.js";
 import { runGemini } from "../src/gemini-runner.js";
 import { runOpenAI } from "../src/openai-runner.js";
-import { PROVIDERS, isProvider } from "../src/providers.js";
+import { PROVIDERS, isProvider, fastModel } from "../src/providers.js";
 import { AiProviders } from "./ai-providers.js";
 import { createConnectors } from "./connectors-page.js";
 import { LOCAL_ID, privateAuth, privateMode, smallFeaturesAuth } from "../src/local-models.js";
@@ -166,6 +169,7 @@ let duels = null; // agent duels on ghost://duels (electron/duels.js)
 let plans; // plan preview & progress (electron/plans.js)
 let historyIndex, tabArchive, highlights, pageTools; // history by meaning, tab cleanup, highlights & notes, the in-page tools
 let boosts, miniApps; // per-site CSS/JS (electron/boosts.js) and apps the AI makes (electron/mini-apps.js)
+let userscripts = null; // Tampermonkey-style userscripts on ghost://userscripts (electron/userscripts-page.js)
 let market = null; // the marketplace on ghost://market (electron/market.js)
 let showme = null; // "Show me" (electron/showme.js)
 let watchAlong = null; // Watch-along: notes, "Wait, what?" and flashcards for a video (electron/watchalong.js)
@@ -239,6 +243,8 @@ const settings = (() => {
     customGradients: [], // the user's own gradient wallpapers (wallpaper.js cleanGradient)
     webPanels: [], webPanelLast: null, webPanelOpen: false, webPanelsStrip: true, // web panels (panels.js): [{ id, url, title, mobile, width }]
     extensions: [], // Chrome extensions to load on start (extensions.js): [{ id, path, enabled, source }]
+    userscripts: false, // run userscripts and offer to install .user.js links (electron/userscripts-page.js); off until the user turns it on
+    typing: { ms: 15, sites: {} }, // how fast the agent types, ms per keystroke: the default and per-site overrides (src/typing-speed.js)
     sleepAfter: 30 }; // minutes before a tab you're not looking at lets go of its page (0 = never)
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(settingsFile, "utf8")); } catch {}
@@ -478,10 +484,11 @@ async function waitForCdpPort() {
 }
 
 // The browser tools for one set of tabs: the sidebar's (agentTabs) or a background job's.
-function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, job = null, gate = null, timeline = null }) { // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a duel run's, electron/duels.js)
+function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, job = null, gate = null, timeline = null, stopped = () => false }) { // stopped: the run was stopped (the type tool ends mid-text) // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a duel run's, electron/duels.js)
   return Object.assign(createBrowserServer(session, {
     tabs: tabsAdapter, control: ctl, askUser, requestApproval, onInjection, // onInjection: a page tried to instruct the AI (src/untrusted.js)
     memory, siteNotes, skills, plan, timeline,
+    typingDelay: (url) => typingDelay(settings.typing, url), stopped,
     permissions: gate ?? permissions?.gate({ source: tabsAdapter === agentTabs ? "sidebar" : "background task" }),
     duels: duels?.toolApi ?? null, // start_duel (electron/duels.js)
     tasks: tasksApi,
@@ -544,6 +551,7 @@ async function ensureBrowser() {
   tabs.on("event", toAgent);
   downloads.on("event", toAgent);
   sidebarTools = toolsFor(browser, agentTabs, {
+    stopped: () => abortController?.signal.aborted ?? true, // no run means nothing should still be typing
     control, plan: plans?.sidebarHost,
     askUser: (question) => askUI("ask", { question }),
     requestApproval: (req) => askUI("approval", req).then(Boolean),
@@ -574,10 +582,11 @@ async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, au
     providerConvs.set(sid, history);
     const run = rt.kind === "gemini" ? runGemini : runOpenAI;
     await run({ prompt, history, tools: t.tools, abortController: ac, onEvent, memory: agentMemory(),
-      key: rt.key, base: rt.base, model: rt.model, label: rt.label, headers: rt.headers, vision: rt.vision });
+      key: rt.key, base: rt.base, model: rt.model, label: rt.label, headers: rt.headers, vision: rt.vision, extraBody: rt.extraBody });
     return sid;
   }
   if (sid?.startsWith("mem:")) sid = undefined; // a provider's conversation can't continue on Claude
+  await connectors?.prepare().catch(() => {}); // signed-in connectors' tokens, refreshed if they're about to run out
   return runAgent({
     prompt, sessionId: sid, server: t.server, toolNames: t.toolNames, abortController: ac,
     model: ownModel || currentModel(),
@@ -671,8 +680,6 @@ async function runTask(prompt, { plan = null, hint = "" } = {}) { // plan: the s
     releaseBrowserSoon();
     builds?.afterRun(prompt, { companion: !!asked }); // the 3rd alike request in a week: the ghost offers a companion (electron/ghost-builds.js)
   }
-  if (apiFailure) return apiFailure;
-  if (!fresh) { sessionId = sid; chats.setSession(sid, auth); }
   return null;
 }
 
@@ -713,17 +720,17 @@ async function runJob(job, { tabs: jobTabs, abortController: ac, askUser, reques
   if (run) onEvent = run.tap(onEvent);
   try {
   await runOnce({ prompt: fromApp ? fromApp.prompt : job.plan?.length ? plans.withPlan(job.prompt, job.plan) : job.prompt, sid: undefined, auth: duel?.auth, model: duel?.model,
-    tools: toolsFor(session, jobTabs, { askUser, requestApproval, job, gate: duel?.gate ?? fromApp?.gate, timeline: run?.timeline, plan: job.plan?.length ? plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
+    tools: toolsFor(session, jobTabs, { askUser, requestApproval, job, stopped: () => ac.signal.aborted, gate: duel?.gate ?? fromApp?.gate, timeline: run?.timeline, plan: job.plan?.length ? plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
   } finally { run?.end(); }
 }
 
 // One-shot completions for small jobs (translation, a skill's inputs), on the AI that's set up.
-async function llm({ system, prompt, maxTokens }) {
+async function llm({ system, prompt, maxTokens, signal }) {
   // On the local model when "small features only" or private mode is on (ghost://local-ai, src/local-models.js).
   const auth = smallFeaturesAuth(settings, currentAuth(), aiProviders.connected(LOCAL_ID));
   if (!authReady(auth)) throw new Error(privateMode(settings) ? "Private mode is on, but no local model is connected (ghost://local-ai)." : "Connect Ghost-Prime to an AI first (Memory & account in the app menu).");
-  if (isProvider(auth)) return complete({ system, prompt, maxTokens, provider: aiProviders.runtime(auth) });
-  return complete({ system, prompt, maxTokens, auth, apiKey: auth === "key" ? account.getKey() : null, env: envFor(auth) });
+  if (isProvider(auth)) return complete({ system, prompt, maxTokens, signal, provider: aiProviders.runtime(auth) });
+  return complete({ system, prompt, maxTokens, signal, auth, apiKey: auth === "key" ? account.getKey() : null, env: envFor(auth) });
 }
 // The same, also given an image (Show me's screenshot) when the AI can take one (src/llm-vision.js). → { text, saw }
 // Streaming, for Ghost Render (Show me's visuals, src/llm-stream.js), on the "visual model" (settings.visualModel):
@@ -733,7 +740,8 @@ async function llmStream(opts) {
   let auth = smallFeaturesAuth(settings, currentAuth(), aiProviders.connected(LOCAL_ID));
   if (settings.visualModel === "local" && aiProviders.connected(LOCAL_ID)) auth = LOCAL_ID;
   if (!authReady(auth)) throw new Error(privateMode(settings) ? "Private mode is on, but no local model is connected (ghost://local-ai)." : "Connect Ghost-Prime to an AI first (Memory & account in the app menu).");
-  if (isProvider(auth)) return streamSee({ ...opts, provider: aiProviders.runtime(auth) });
+  // auto on Gemini/OpenRouter: a fast Flash (or Haiku) from the provider's list (src/providers.js fastModel); GP_VISUAL_MODEL or settings.visualModelId override it.
+  if (isProvider(auth)) { const rt = aiProviders.runtime(auth); if ((settings.visualModel ?? "auto") === "auto" && auth !== LOCAL_ID) rt.model = process.env.GP_VISUAL_MODEL || settings.visualModelId || fastModel(auth, aiProviders.models(auth), rt.model); return streamSee({ ...opts, provider: rt }); }
   return streamSee({ ...opts, auth, apiKey: auth === "key" ? account.getKey() : null, env: envFor(auth), model: settings.visualModel === "main" ? currentModel() : undefined });
 }
 // The Claude login's Agent SDK takes seconds to start: Show me starts it when Alt+S opens (src/llm-stream.js prewarm).
@@ -1370,7 +1378,11 @@ async function screenshot(wc = tabs.active?.wc) {
   fs.writeFileSync(file, img.toPNG());
   screenshots.add(file);
   let copied = true;
-  try { clipboard.writeImage(img); } catch (err) { copied = false; console.warn("screenshot: clipboard copy failed:", err.message); }
+  // This Electron build (castLabs 44) has no clipboard.writeImage: the async clipboard instead (as electron/showme.js copyImage).
+  try {
+    if (typeof clipboard.writeImage === "function") clipboard.writeImage(img);
+    else await clipboard.write([new electronApi.ClipboardItem({ "image/png": new Blob([img.toPNG()], { type: "image/png" }) })]);
+  } catch (err) { copied = false; console.warn("screenshot: clipboard copy failed:", err.message); }
   send("screenshot:done", { file, name: path.basename(file), copied });
 }
 
@@ -1796,6 +1808,7 @@ function showAppMenu({ x, y }) {
       { label: "Watch this page for changes…", enabled: web, click: () => prefill("Watch this page and tell me when ") },
       { label: "Show the plan before a task", submenu: [["always", "Always"], ["auto", "Only for long tasks"], ["never", "Never"]]
         .map(([id, label]) => ({ label, type: "radio", checked: planMode === id, click: () => setPlanMode(id) })) },
+      { label: "Agent typing speed", submenu: typingItems(url) },
       sep,
       { label: "Companions", submenu: orNone(items(safe(() => companions?.commands()))) },
       { label: "Triggers", submenu: orNone(items(safe(() => triggers?.commands()))) },
@@ -1984,6 +1997,30 @@ setInterval(() => {
   if (!tabs || !(settings.sleepAfter > 0)) return;
   tabs.sleepIdle(settings.sleepAfter, (t) => (abortController && t.id === agentTab) || t.id === media?.current || t.id === linkActive);
 }, Number(process.env.GP_SLEEP_CHECK_MS) || 60_000);
+// "Agent typing speed" (the Agent menu): the default for every site, and on a web page a submenu
+// for that site's own speed. A value only settings.json can hold shows as "Custom".
+const setTyping = (site, ms) => { settings.typing = withTypingSpeed(settings.typing, site, ms); saveSettings(); };
+const typingItems = (url) => {
+  const t = cleanTyping(settings.typing), site = siteOf(url);
+  const custom = (ms) => !TYPING_CHOICES.some(([c]) => c === ms);
+  const items = TYPING_CHOICES.map(([ms, label]) => ({ label, type: "radio", checked: t.ms === ms, click: () => setTyping(null, ms) }));
+  if (custom(t.ms)) items.unshift({ label: `Custom (${wpmLabel(t.ms)})`, type: "radio", checked: true, enabled: false });
+  if (site) items.push({ type: "separator" }, { label: `On ${site}${site in t.sites ? ` (${wpmLabel(t.sites[site])})` : ""}`, submenu: [
+    { label: "Same as everywhere else", type: "radio", checked: !(site in t.sites), click: () => setTyping(site, null) },
+    ...TYPING_CHOICES.map(([ms, label]) => ({ label, type: "radio", checked: t.sites[site] === ms, click: () => setTyping(site, ms) }))] });
+  return items;
+};
+// Sites Settings offers for "Give a site its own speed": open tabs first, then the most visited,
+// leaving out the ones that already have a speed.
+function typingSuggestions() {
+  const seen = new Set(Object.keys(cleanTyping(settings.typing).sites)), out = [];
+  const add = (site) => { if (site && !seen.has(site)) { seen.add(site); out.push(site); } };
+  for (const t of tabs?.list() ?? []) add(siteOf(t.url));
+  const visits = new Map();
+  for (const h of store?.history ?? []) { const site = siteOf(h.url); if (site) visits.set(site, (visits.get(site) ?? 0) + 1); }
+  [...visits].sort((a, b) => b[1] - a[1]).forEach(([site]) => add(site));
+  return out.slice(0, 15);
+}
 const sleepItems = () => SLEEP_CHOICES.map(([m, label]) => ({ label, type: "radio", checked: (settings.sleepAfter || 0) === m,
   click: () => { settings.sleepAfter = m; saveSettings(); } }));
 
@@ -2515,7 +2552,11 @@ function createWindow() {
   account = new Account(profiles.base); // shared by every profile: one Ghost-Prime
   aiProviders = new AiProviders({ account, settings, saveSettings });
   ({ store: connectors, page: connectorsPage } = createConnectors({ dir: account.dir, theme: () => store.theme, auth: () => currentAuth(),
-    providerLabel: (id) => PROVIDERS[id]?.label ?? null }));
+    providerLabel: (id) => PROVIDERS[id]?.label ?? null,
+    // One-click sign-in (electron/mcp-oauth.js): the service's sign-in page opens in a tab, where
+    // the user is likely signed in already; it closes when done, and ghost://connectors reloads.
+    openTab: (url) => { const id = tabs.create(url); return () => { if (tabs.tabs.has(id)) tabs.close(id); }; },
+    refresh: () => { for (const t of tabs.list()) if (t.url.startsWith("ghost://connectors")) tabs.tabs.get(t.id)?.wc.reload(); } }));
   usage = new Usage(account.dir);
   memory = new Memory(account.dir);
   siteNotes = new SiteNotes(account.dir);
@@ -2542,9 +2583,9 @@ function createWindow() {
     importSkillFile: pickSkillFile, exportSkillFile: saveSkillFile, highlightsChanged: () => pageTools?.highlightsChanged(),
     messages: () => messages,
     // ghost://settings: the hub's switches call the same functions as the palette and app menu (electron/settings-hub.js).
-    hub: () => ({ settings, saveSettings, send, setTheme, setAccent, setReduceMotion, setGlass, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink,
+    hub: () => ({ settings, saveSettings, send, typingSuggestions, setTheme, setAccent, setReduceMotion, setGlass, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink,
       tabNames, gaming, messages: () => messages, limits, showme, localAi, habits, modelLabel: () => modelInfo().label, ghostMode: () => ghostMode, twin: () => twin, voice: () => voice, voiceInput: () => voiceInput, lock: () => lock, everyday: () => everyday, videoWall: () => videoWall,
-      counts: () => ({ boosts: boosts?.boosts?.list().length, apps: miniApps?.apps?.list().length,spaces: spaces?.list?.length, routing: routing?.rules?.length,
+      counts: () => ({ boosts: boosts?.boosts?.list().length, userscripts: userscripts?.store.list().length, apps: miniApps?.apps?.list().length,spaces: spaces?.list?.length, routing: routing?.rules?.length,
         triggers: triggers?.triggers.list().length, companions: companions?.companions.list().length, library: library?.items?.length,
         connectors: connectors?.all().length, permissions: permissions?.rules().length, research: research?.list().length }) }),
     performance: () => limits &&((req, h) => performancePage(limits, { ...req, tabs }, h)), // ghost://performance
@@ -2570,6 +2611,7 @@ function createWindow() {
         () => everyday?.page(url, o), // ghost://tricks, ghost://together (electron/everyday.js)
         () => permissionsPage(permissions, url, o, { theme: store.theme }), // ghost://permissions (electron/permissions.js)
         () => connectorsPage?.(url, o), // ghost://connectors (electron/connectors-page.js)
+        () => userscripts?.page(url, o), // ghost://userscripts (electron/userscripts-page.js)
         () => wardrobe?.page(url, o), // ghost://wardrobe (electron/ghost-wardrobe.js)
         () => knowledge?.page(url, o), // ghost://concepts, ghost://palace (electron/knowledge.js)
         () => tutor?.page(url, o), // ghost://exam, ghost://explain (electron/tutor.js)
@@ -2654,6 +2696,10 @@ function createWindow() {
     offerTranslate: (offer) => { if (offer.tabId === tabs.activeId) send("translate:offer", offer); } });
   // Boosts (per-site CSS/JS) and mini-apps, both made with the AI (electron/boosts.js, mini-apps.js).
   boosts = setupBoosts({ session: ses, root: ROOT, ipcMain, tabs, dir: account.dir, llm, store, openInternal });
+  // Userscripts: off by default, and the agent has no tool for them; installing always shows the
+  // user a confirmation card first. Never on the browser's own file:// pages (the new tab).
+  userscripts = setupUserscripts({ session: ses, root: ROOT, ipcMain, tabs, dir: account.dir, settings, saveSettings, theme: () => store.theme, openInternal,
+    isAppPage: (url) => url.startsWith(pathToFileURL(ROOT).href) });
   miniApps = setupMiniApps({ session: ses, root: ROOT, ipcMain, tabs, dir: account.dir, llm, store, openInternal,
     // Agentic apps (electron/app-agent.js): ghostApp.ai on the small-features AI, ghostApp.agent as background jobs, notify on the island.
     aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), aiProviders.connected(LOCAL_ID))), agentReady: () => authReady(currentAuth()),
@@ -2782,7 +2828,8 @@ function createWindow() {
   // "Show me": hold Alt+S over a page and ask; the answer is spoken and drawn over it (electron/showme.js).
   showme = setupShowMe({ win, tabs, root: ROOT, llmSee, aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), aiProviders.connected(LOCAL_ID))),
     providers: aiProviders, settings, saveSettings, look: overlayLook, stt: voiceInput?.stt ?? null, // stt: the shared speech-to-text (electron/stt.js)
-    llmStream }); // Ghost Render: visuals streamed from a compact scene description (electron/ghost-render-ai.js)
+    llmStream, // Ghost Render: visuals streamed from a compact scene description (electron/ghost-render-ai.js)
+    dir: account.dir, library: () => library }); // kept scenes (showme-history.json) and "Save to Library" scenes
   // …and on the whole screen, in any app, with a global hotkey (settings.screenMode, on by default).
   try {
     showme.attachScreen(createScreenOverlay({ root: ROOT, settings, saveSettings, look: overlayLook, locked: () => !!lock?.locked, // the global hotkey does nothing while locked
@@ -2883,7 +2930,8 @@ function createWindow() {
     skills: () => skills.list(), runSkill: (s) => runSkillFlow(s), startRecording, recording: () => recorder.recording, askAboutTabs,
     creations: { commands: (web) => [...boosts.commands(web), ...miniApps.commands(), ...(market?.commands() ?? []),...(habits?.commands() ?? []), ...(project?.commands() ?? []), ...(companions?.commands() ?? []), ...(negotiator?.commands() ?? []), ...(library?.commands() ?? []), ...(showme?.commands() ?? []), ...(voice?.commands() ?? []), ...(voiceInput?.commands() ?? []), ...(sidekick?.commands() ?? []),...(ghostBuddy?.commands() ?? []), ...(ghostPet?.commands() ?? []), ...(ghostCrew?.commands() ?? []), ...(wardrobe?.commands() ?? []), ...(knowledge?.commands(web) ?? []), ...(tutor?.commands() ?? []),...(ghostChat?.commands() ?? []), ...(lock?.commands() ?? []), ...(videoWall?.commands() ?? []), ...(everyday?.commands() ?? []), ...(watchAlong?.commands() ?? []), ...(rewind?.commands() ?? []), ...(duels?.commands() ?? []), ...(shadow?.commands() ?? []),
       ...(builds?.commands() ?? []), // Ask the ghost to connect an app… / to make a companion… (electron/ghost-builds.js)
-      { id: "connectors", title: "Manage connectors", sub: "MCP servers Ghost-Prime can use", group: "Agent & tasks", icon: "code", run: () => openInternal("connectors"), keywords: "connectors mcp server tools github notion slack integrations plugins" }] }, // + Companions, Ask <name>…
+      { id: "connectors", title: "Manage connectors", sub: "MCP servers Ghost-Prime can use", group: "Agent & tasks", icon: "code", run: () => openInternal("connectors"), keywords: "connectors mcp server tools github notion slack integrations plugins" },
+      ...(userscripts?.commands() ?? [])] }, // Manage userscripts (electron/userscripts-page.js) + Companions, Ask <name>…
     cleanUpTabs, translatePage: () => pageTools.translate(tabs.active?.wc), messagesSettings: () => openInternal("messages"), startTimer: (m, kind) => timer.start(m, { kind }),
     gaming: () => !!gaming?.isOn, openTasks: () => { win?.webContents.focus(); send("tasks:open"); },
     tidyCommands: () => tidyCommands(), // tidy tab names, download names, resource limits, hot tabs

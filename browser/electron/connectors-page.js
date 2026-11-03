@@ -1,12 +1,13 @@
 import { safeStorage } from "electron";
 import { internalKit as K } from "./internal.js";
-import { Connectors, CATALOGUE, MASK, commandLine, runLine } from "./connectors.js";
+import { Connectors, CATALOGUE, ONE_CLICK, MASK, commandLine, runLine } from "./connectors.js";
 
 // ghost://connectors: the user's MCP servers (electron/connectors.js). Like the other ghost://
 // pages it has no script: every action is a token-carrying link or form that is performed here
 // before redirecting back. "Test" waits for the server (up to a minute) before the page returns.
 //
-// connectorsUi({ connectors, theme(), auth() → current auth mode, providerLabel(id) → name or null })
+// connectorsUi({ connectors, theme(), auth() → current auth mode, providerLabel(id) → name or null,
+//   openTab(url) → close() (a one-click sign-in's tab), refresh() (reload open ghost://connectors tabs) })
 //   → { page(url, { action, form }) → Response | Promise | null }
 // createConnectors({ dir, ...those }) → { store: Connectors, page }: the store with its secrets
 // encrypted by the system keychain (safeStorage), and its page.
@@ -32,10 +33,22 @@ const ago = (ts) => {
   return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(ts).toLocaleDateString();
 };
 
-export function connectorsUi({ connectors: c, theme = () => "night", auth = () => null, providerLabel = () => null }) {
+export function connectorsUi({ connectors: c, theme = () => "night", auth = () => null, providerLabel = () => null, openTab = null, refresh = () => {} }) {
   const { esc, token } = K;
   const go = (q = "") => K.back(`ghost://connectors${q}`);
   const note = (n) => go(`?n=${encodeURIComponent(n)}`);
+
+  // One-click sign-in runs in the background: the page returns at once, and reloads when it's done.
+  const signInErrors = new Map(); // id → why the last sign-in didn't finish
+  function startSignIn(id) {
+    if (c.signingIn.has(id)) return;
+    if (!openTab) throw new Error("Sign-in isn't available here.");
+    signInErrors.delete(id);
+    let close = null;
+    c.connect(id, { open: (u) => { close = openTab(u); } })
+      .catch((err) => signInErrors.set(id, String(err?.message ?? err).slice(0, 300)))
+      .finally(() => { try { close?.(); } catch {} refresh(); });
+  }
 
   // Synchronously null for other pages, so it can sit in main.js's chain of page handlers.
   const page = (url, o) => (url.host === "connectors" ? handle(url, o) : null);
@@ -62,6 +75,9 @@ export function connectorsUi({ connectors: c, theme = () => "night", auth = () =
         await c.test(id);
         return note(`tested:${id}`);
       }
+      if (action === "oneclick") { const added = c.addOneClick(p("key")); startSignIn(added.id); return go(`?n=signing#c-${added.id}`); }
+      if (action === "signin" && s) { startSignIn(id); return go(`?n=signing#c-${id}`); }
+      if (action === "signout" && s) { c.signOut(id); return go(`#c-${id}`); }
       if (action === "toggle" && s) { c.setEnabled(id, !s.enabled); return go(`#c-${id}`); }
       if (action === "ask" && s) { c.setAsk(id, s.ask === false); return go(`#c-${id}`); }
       if (action === "tool" && s) { c.setTool(id, p("tool"), p("on") === "1"); return go(`#c-${id}`); }
@@ -76,6 +92,11 @@ export function connectorsUi({ connectors: c, theme = () => "night", auth = () =
   // ---------- Rendering ----------
 
   function statusLine(s) {
+    if (c.signingIn.has(s.id)) return '<small data-status="signing-in">Waiting for you to sign in, in the new tab…</small>';
+    if (s.auth === "oauth" && !c.signedIn(s.id)) {
+      const why = signInErrors.get(s.id);
+      return `<small class="err" data-status="sign-in">${why ? `${esc(why)} ` : ""}Not signed in: Connect to use it.</small>`;
+    }
     if (c.testing.has(s.id)) return '<small>Testing…</small>';
     if (s.type === "stdio" && !c.confirmed(s)) return '<small class="err">Not started yet: confirm its command first (Test).</small>';
     const st = s.status;
@@ -98,7 +119,9 @@ export function connectorsUi({ connectors: c, theme = () => "night", auth = () =
     return `<div class="card conn${s.enabled ? "" : " off"}" id="c-${s.id}" data-id="${s.id}" data-name="${esc(s.name)}">
       <div class="row head"><span class="fav">${esc((s.name[0] || "·").toUpperCase())}</span>
         <div class="main"><span class="cn">${esc(s.name)} <i class="kind">${TYPE_LABEL[s.type]}</i></span><small class="mono">${esc(where)}</small>${statusLine(s)}</div>
-        <div class="actions">
+        <div class="actions">${s.auth === "oauth" ? (c.signedIn(s.id)
+          ? `<a class="gp-btn gp-btn-glass sm signout" href="ghost://connectors/signout?id=${s.id}&t=${token}" title="Forget this sign-in">Sign out</a>`
+          : `<a class="gp-btn gp-btn-primary sm signin" href="ghost://connectors/signin?id=${s.id}&t=${token}">Connect</a>`) : ""}
           <a class="gp-btn gp-btn-glass sm test" href="ghost://connectors/test?id=${s.id}&t=${token}">Test</a>
           <a class="gp-btn ${s.enabled ? "gp-btn-primary" : "gp-btn-glass"} sm toggle" href="ghost://connectors/toggle?id=${s.id}&t=${token}" title="Turn ${s.enabled ? "off" : "on"} for the agent">${s.enabled ? "On" : "Off"}</a>
           <a class="gp-btn gp-btn-glass sm" href="ghost://connectors?edit=${s.id}">Edit</a>
@@ -173,12 +196,23 @@ export function connectorsUi({ connectors: c, theme = () => "night", auth = () =
     const ed = editor(url);
     const list = c.all();
     const cards = list.map(serverCard).join("");
+    // One click: Connect adds the server and opens the service's sign-in; nothing else to fill in.
+    const oneClick = ONE_CLICK.map((x) => {
+      const have = list.find((s) => s.url === x.url);
+      const state = !have ? "connect" : c.signingIn.has(have.id) ? "waiting" : c.signedIn(have.id) ? "connected" : "connect";
+      const btn = state === "connected" ? `<a class="gp-btn gp-btn-glass sm" href="#c-${have.id}">Connected ✓</a>`
+        : state === "waiting" ? '<span class="gp-btn gp-btn-glass sm" aria-disabled="true">Signing in…</span>'
+        : `<a class="gp-btn gp-btn-primary sm connect" href="ghost://connectors/oneclick?key=${x.key}&t=${token}">Connect</a>`;
+      return `<div class="cat oc" data-oneclick="${x.key}" data-state="${state}"><b><span class="fav">${esc(x.name[0])}</span>${esc(x.name)}</b><small>${esc(x.blurb)}</small><div class="btns">${btn}</div></div>`;
+    }).join("");
     const catalogue = CATALOGUE.map((x) => `<div class="cat" data-catalog="${x.id}"><b>${esc(x.name)}</b><small>${esc(x.blurb)}</small>
       <small class="mono">${esc(x.type === "stdio" ? commandLine(x.command, x.args) : x.url)}</small>
       <div class="btns"><a class="gp-btn gp-btn-glass sm" href="ghost://connectors?new=${x.id}">Set up</a><a class="gp-btn gp-btn-glass sm" href="${esc(x.docs)}">Docs</a></div></div>`).join("");
     return K.page({ title: "Connectors", theme: theme(), style: STYLE, body: `
       <h1>Connectors<span>.</span></h1><p class="lede">Give Ghost-Prime more than the browser: MCP servers for your files, GitHub, Notion, Slack, search and more. Their tools sit next to the browser tools, and Ghost-Prime asks you before each call unless you say otherwise. Secrets are kept encrypted${c.storage() === "keychain" ? " with your system keychain" : ""}.</p>
       ${banners}${runCard}${removeCard}${ed}
+      ${n === "signing" ? '<div class="confirm" data-note="signing"><p><b>Sign in in the new tab.</b> When you approve Ghost-Prime there, the tab closes and this page shows the connector ready to use.</p></div>' : ""}
+      ${ed ? "" : `<div class="card danger-zone oneclick"><h2>Connect in one click</h2><p>Sign in with the service and you're done: no keys or setup. Ghost-Prime asks you before each call it makes.</p><div class="cats">${oneClick}</div></div>`}
       ${ed ? "" : '<div class="bar"><a class="gp-btn gp-btn-primary sm add" href="ghost://connectors?new=1">Add a connector</a></div>'}
       ${cards || `<div class="card">${K.emptyState("No connectors yet.", "Add your own, or set one up from the list below.")}</div>`}
       <div class="card danger-zone"><h2>Popular servers</h2><p>These fill in the form for you; nothing is installed or started until you save it and confirm the command. Community servers are made by others: check their docs first.</p>
@@ -212,4 +246,7 @@ const STYLE = `
   .cat small { color: var(--gp-text-2); font-size: 12px; }
   .cat small.mono { color: var(--gp-text-3); word-break: break-all; }
   .cat .btns { margin-top: auto; padding-top: 6px; }
+  .oc b { display: flex; align-items: center; gap: 8px; }
+  .oc .fav { width: 22px; height: 22px; font-size: 11px; }
+  .oc[data-state="connected"] { box-shadow: inset 0 0 0 1px var(--gp-accent); }
 `;

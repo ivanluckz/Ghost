@@ -28,16 +28,17 @@ The model sends JSON Lines: one JSON object per line, in drawing order. Keys are
 ```
 
 ### The scene line (first)
-`{"t":"scene", "title", "speech", "layout", "theme", "mode", "anchor"}`
+`{"t":"scene", "title", "speech", "layout", "theme", "mode", "anchor", "slides"}`
 - `speech` is 1–3 spoken sentences. Speaking starts with the first sentence as soon as this line arrives.
 - `layout` is `card` (the default, 400 px), `side` (docked at the right), `overlay` (520 px) or `full` (780 px, two columns; elements with `"w":"half"` share a row).
 - `mode: "add"` keeps what's on screen. `anchor` is `s12` (a page ref), a CSS selector, `cursor` or `side`.
+- `slides: true` turns the answer into a short deck: a new slide starts at every `title` and at every element with `"slide": true`. The user steps through with ◀ ▶ (or the arrow keys), and n/N shows where they are. Elements with `say` bring their slide up as their sentence is spoken. Use it for lessons of 3–6 steps, each a title plus one or two elements.
 - `{"t":"say","x":"…"}` adds a sentence to the speech at any point.
 
 ### Fields every element takes
-`id` · `say` (a sentence spoken when the element appears; elements with `say` appear one at a time, in step with the voice) · `step` (wait for that sentence) · `c` (a colour: `accent ember blue green amber violet pink teal gray red` or `#hex`) · `in` (`rise fade pop none`) · `w` (`half`)
+`id` · `say` (a sentence spoken when the element appears; elements with `say` appear one at a time, in step with the voice) · `step` (wait for that sentence) · `c` (a colour: `accent ember blue green amber violet pink teal gray red` or `#hex`) · `in` (`rise fade pop none`) · `w` (`half`) · `slide` (`true` starts a new slide in a `slides` scene)
 
-### Components (36)
+### Components (44)
 
 **Text and layout**
 
@@ -56,6 +57,7 @@ The model sends JSON Lines: one JSON object per line, in drawing order. Keys are
 | `code` | `x`, `lang`, `hl: [line numbers]`, `cap` (with syntax highlighting) |
 | `math` | `x` (LaTeX-ish, rendered locally as MathML: `\frac \sqrt ^ _ \sum \int`, Greek letters, `\pm \le \ne \to \vec`…), `cap` |
 | `image` | `src` (`data:image/png|jpeg|gif|webp` only), `alt`, `cap` |
+| `quiz` | `q` (the question), `opts` (2–6 options), `a` (the index of the right one, from 0), `why` (one sentence shown after answering). The user taps an option and gets instant right/wrong feedback. Use it to check understanding at the end of an explanation |
 
 **Diagrams.** The layout engine places every node, and boxes never overlap.
 
@@ -72,12 +74,16 @@ The model sends JSON Lines: one JSON object per line, in drawing order. Keys are
 |---|---|
 | `chart` | `kind`: bar, hbar, line, area, pie, donut, scatter or hist. Data as `labels` plus `data`, or `series: [{name, data, c}]`. `pts: [[x, y, label]]` for scatter. `x` and `y` axis labels, `unit`, `bins` |
 | `bigo` | `fns: ["O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n^2)", "O(2^n)", "O(n!)"]`, `hl` |
+| `boxplot` | `data: [numbers]` (the renderer works out the minimum, quartiles, median, maximum and the 1.5 × IQR outliers) or `five: [min, q1, median, q3, max]`; `label`, `unit` |
 
 **Maths and science**
 
 | t | fields |
 |---|---|
-| `plot` | `fn: ["x^2-2", "2sin(x)"]` (the safe parser: numbers, x/t/n, `+ - * / ^ ( ) | |`, sin cos tan asin acos atan sinh cosh tanh sqrt abs ln log log2 exp floor ceil round sign min max pow sec csc cot, pi, e, tau, implicit multiplication). `x: [min, max]`, `y`, `pts`, `labels`, `xl`, `yl` |
+| `plot` | `fn: ["x^2-2", "2sin(x)"]` (the safe parser: numbers, x/t/n, `+ - * / ^ ( ) | |`, sin cos tan asin acos atan sinh cosh tanh sqrt abs ln log log2 exp floor ceil round sign min max pow sec csc cot, pi, e, tau, implicit multiplication). `x: [min, max]`, `y`, `pts`, `labels`, `xl`, `yl`. `params: {"a": [min, max, default]}` (up to 4) gives each named parameter a labelled slider, and the curves follow it live: `{"t":"plot","fn":["a sin(b x)"],"params":{"a":[0.5,3,1],"b":[0.5,4,1]},"y":[-3.5,3.5]}`. Param names are 1–6 lowercase letters that aren't a function, a constant or x/t/n; put spaces or `*` between them (`a x`, `a*sin(x)`). Give `y` so the axes don't need to change while sliding |
+| `transform` | `fn: "x^2"` (one expression), `ops`: applied in order, any of `["shift", h, k]` (right h, up k), `["stretch", sx, sy]` (horizontal ×sx, vertical ×sy), `["reflect", "x"]` (in the x-axis) or `["reflect", "y"]`. Draws the original (dashed) and the result, and writes the result as `y = A·f(px + q) + B`. `x`, `y` |
+| `fraction` | `parts: [[n, d, label?]]` (up to 6, d ≤ 24): fraction bars, with the simplified form, mixed number and decimal worked out. `h` |
+| `matrix` | `rows: [[…]]` (up to 6 × 6 numbers), `name` (default A), `hl: [[row, col]]` (from 0), `op`: `det` (the determinant, with the working for 2 × 2) or `T` (the transpose) |
 | `numline` | `r: [a, b]`, `marks: [[v, label]]`, `iv: [[a, b, "open"\|"closed"]]`, `step` |
 | `geo` | `p: {A: [x, y]}`, `s: ["AB"]`, `poly: ["ABC"]`, `circ: [["O", r]]`, `ang: ["ABC"]` (marks and measures the angle at B), `lbl: {AB: "5 cm"}` |
 | `forces` | `body`, `f: [[angle° (0 = right, 90 = up), size, label]]`, `ground` |
@@ -88,6 +94,9 @@ The model sends JSON Lines: one JSON object per line, in drawing order. Keys are
 | `cell` | `kind`: animal, plant or bacteria; `hl: [organelles]` (labelled and highlighted) |
 | `wave` | `amp`, `cycles`, `kind`: transverse or longitudinal, `lbl`, `speed` |
 | `element` | `sym`, `name`, `z`, `mass`, `cat` (a periodic-table tile) |
+| `equation` | `x: "Fe + O2 -> Fe2O3"` (a chemical equation; `->`, `→` or `=`; brackets, hydrates `·5H2O` and state symbols are fine), `balance: true` (the renderer balances it itself, by exact linear algebra: here 4, 3, 2), `cap`. Digits become subscripts and an atom count shows each element on both sides. Never balance it yourself; if it can't be balanced it's shown as written, with a note |
+| `punnett` | `p1`, `p2`: the parents' genotypes, one or two genes (`"Aa"`, `"RrYy"`); `trait`; `key: {"A": "tall", "a": "short"}` names the phenotypes. The grid and the genotype and phenotype ratios are worked out for you |
+| `ptree` | `branches: [[label, p, [children…]?]]` (a probability tree: p as `0.5`, `"1/3"` or `"25%"`; up to 4 levels, 4 branches each). The product along each path is worked out and shown at the leaves: `{"t":"ptree","branches":[["Red","3/5",[["Red","2/4"],["Blue","2/4"]]],["Blue","2/5",[["Red","3/4"],["Blue","1/4"]]]]}` |
 
 **Code and computer science**
 
@@ -110,6 +119,20 @@ The model sends JSON Lines: one JSON object per line, in drawing order. Keys are
 **Pointing (`mark`)**
 
 `{"t":"mark", "ref": "s12" | "sel": "css" | "text": "visible text", "l": "label", "st": "box|arrow|highlight|number"}` draws on the real page, using Show me's annotation layer. In screen mode it takes `box: [x, y, w, h]` or `pt: [x, y]` in screenshot pixels, and `st` can also be `point`.
+
+## Interaction (for hosts)
+
+The renderer dispatches DOM events; the host (`ui/showme.js`) decides what to do with them. All bubble.
+- **Click to ask.** A plain click (no modifier key) on any element, or on one of its parts, dispatches `new CustomEvent("gr-ask", { bubbles: true, detail: { id, t, part, label } })` from the clicked node. `id` is the element's `id` or a generated `grN`; `t` its type; `part` the clicked part's id or label (a graph node's id, a bar's or slice's label, a cell organelle, a table row's first cell, a list item, a Punnett cell, a tree path…) or `null` for the element as a whole; `label` is readable text for it. Clicks on the renderer's own controls (quiz options, sliders, slide buttons) and text selections don't ask. The hover hint (a dashed outline and a help cursor) only shows when an ancestor of the scene has `data-askable="1"`.
+- **Quiz.** Answering dispatches `CustomEvent("gr-quiz", { bubbles: true, detail: { id, correct } })`. Each quiz is answered once.
+- **Slides.** Changing slide dispatches `CustomEvent("gr-slide", { bubbles: true, detail: { i, n } })` from the scene root (`i` counts from 0). `r.slides.go(i)`, `r.slides.i` and `r.slides.n` drive it from outside. The arrow keys work while the deck (or nothing) has focus.
+
+## Accessibility and motion
+- Text elements are read as they are. Every drawing (charts, diagrams, science and maths components) carries a summary of its data, built by `GhostRenderCore.summary(el)`: on the SVG as `aria-label`, or as a visually hidden line. For example: "Bar chart, Moons per planet: Earth 1, Mars 2, Jupiter 95…".
+- Animations are switched off (everything appears in its final state) under `prefers-reduced-motion`, under the app's **Reduce motion** setting (`.gp-rm` on `<body>`, from `ui/fx-motion.js`), or with `GhostRender.create(host, { reduceMotion: true })`.
+
+## Performance
+The renderer never loads three.js itself. A 3D element (or `molecule` with `3d: true`) is handed to the host's `make3d`, which builds a sandboxed frame and asks the main process for three.js (`showme:three`); the main process reads the files once, on that first request. A 3D element that isn't on screen yet (on a later slide, or waiting for its sentence) is only a placeholder until it's shown, so a scene without 3D, or one whose 3D slide is never opened, never loads three.js.
 
 ## Streaming and timing
 
@@ -134,7 +157,8 @@ If no line validates, Show me falls back:
 
 ## Safety
 - The renderer only builds DOM with `createElement`, `createElementNS` and `textContent`. Model text is never parsed as HTML, and nothing the model writes is executed.
-- Expressions go through `compileExpr`, a recursive-descent parser with a fixed list of functions. Anything else (`alert(1)`, `x.constructor`, quotes, brackets) is rejected.
+- Expressions go through `compileExpr`, a recursive-descent parser with a fixed list of functions. Anything else (`alert(1)`, `x.constructor`, quotes, brackets) is rejected. Slider params are only the names `validate()` accepted (short lowercase words that aren't functions, constants or prototype keys), looked up in a prototype-free environment.
+- Chemistry, genetics, statistics and matrix results are computed by the renderer (`balanceEquation`, `punnett`, `boxStats`, `matDet`… in `ghost-render-core.js`), with capped sizes, never taken from the model.
 - Images must be `data:` PNG, JPEG, GIF or WebP. The overlay session blocks the network anyway.
 - The 3D builder runs inside the same sandboxed frame as before (no same-origin, no network, strict CSP). Its code is Ghost Render's own `build3d`, and the model's spec is passed as JSON data.
 - `validate()` keeps only known keys, clamps numbers and lengths, and drops edges to unknown nodes.

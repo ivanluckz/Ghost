@@ -10,6 +10,7 @@
 // links and forms work exactly as before.
 
 import { ghostHubControls } from "./ghost-buddy-settings.js"; // the ghost buddy's rows (electron/ghost-buddy.js)
+import { cleanTyping, withTypingSpeed, wpmLabel, TYPING_CHOICES } from "../src/typing-speed.js";
 
 const esc =(s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const svg = (d) => `<svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -61,6 +62,7 @@ export const PAGES = {
   history: { group: "browsing", title: "History", desc: "Pages you visited, searchable by what they said. Clear browsing data.", k: "visited clear cookies cache browsing data" },
   bookmarks: { group: "browsing", title: "Bookmarks", desc: "Pages you starred.", k: "favourites favorites star" },
   boosts: { group: "browsing", title: "Boosts", desc: "Your own CSS and scripts for any site.", k: "css js userscript customise site style" },
+  userscripts: { group: "browsing", title: "Userscripts", desc: "Tampermonkey-style scripts for sites: install from a link or write your own, see what each may do first.", k: "userscripts user scripts tampermonkey greasemonkey violentmonkey greasy fork user.js gm" }, // electron/userscripts-page.js
   apps: { group: "browsing", title: "Apps", desc: "Small apps the AI made for you, opened as tabs; what each may do (AI, agent, schedules), its limits and log.", k: "mini apps tools make agentic ai agent permissions consent revoke limits" },
   market: { group: "browsing", title: "Marketplace", desc: "Install and share skills, companions, boosts and apps, safety-checked first.", k: "market store share feed install community" },
   extensions: { group: "browsing", title: "Extensions", desc: "Chrome extensions running in your tabs.", k: "chrome web store crx addons plugins" },
@@ -104,7 +106,7 @@ const ROWS = {
   ],
   ai: [
     { h: "Which AI" }, { p: "memory" }, { p: "local-ai" }, { c: "localSmall" },
-    { h: "How it works" }, { c: "planMode" }, { c: "screenMode" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "voiceAutoSend" }, { c: "appLink" }, { p: "permissions" }, { p: "connectors" },
+    { h: "How it works" }, { c: "planMode" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "voiceAutoSend" }, { c: "appLink" }, { p: "permissions" }, { p: "connectors" },
     { h: "Shadow agent" }, { c: "shadowOn" }, { c: "shadowWhere" }, { c: "shadowFreq" }, { c: "shadowSmart" }, { p: "shadow" },
     { h: "Ghost Mode (while you're away)" }, { c: "ghostOn" }, { c: "ghostIdle" }, { c: "ghostLock" }, { c: "ghostCap" }, { c: "ghostVoice" },
     { c: "ghostDiscord" }, { c: "ghostGmail" }, { c: "ghostInstagram" }, { p: "away" },
@@ -120,7 +122,7 @@ const ROWS = {
     { h: "Lock Ghost-Prime" }, { p: "lock" }, { c: "lockStartup" }, { c: "lockIdle" }, { c: "lockOnPcLock" }, { c: "lockKeepTasks" }, { c: "lockGreetSpeak" },
   ],
   browsing: [
-    { p: "boosts" }, { p: "apps" }, { p: "market" }, { p: "extensions" }, { c: "darkPages" }, { c: "backdrop" },
+    { p: "boosts" }, { c: "userscripts" }, { p: "userscripts" }, { p: "apps" }, { p: "market" }, { p: "extensions" }, { c: "darkPages" }, { c: "backdrop" },
     { i: "Peek", d: "Shift+click or long-press a link to preview it in a floating card, with a summary.", s: "Shift+click", k: "preview link card" },
     { i: "Reader & translate", d: "Pages in another language offer to translate; Ctrl+K → Translate this page does it on demand.", s: "Ctrl+K", k: "reader translate language" },
     { p: "history" }, { p: "bookmarks" }, { p: "archive" }, { p: "notes" },
@@ -142,6 +144,20 @@ const ROWS = {
 };
 
 const ACCENTS = [["crimson", "Crimson"], ["violet", "Violet"], ["cyan", "Cyan"], ["mint", "Mint"], ["amber", "Amber"], ["rose", "Rose"], ["auto", "Match wallpaper"]];
+
+// The typing speeds as a choice, with a hand-edited value (settings.json) first as "Custom".
+function speedOptions(ms) {
+  const list = TYPING_CHOICES.map(([v, l]) => [String(v), l]);
+  return list.some(([v]) => v === String(ms)) ? list : [[String(ms), `Custom (${wpmLabel(ms)})`], ...list];
+}
+
+// A row per site with its own typing speed ("typingSite:<site>"); "Same as everywhere else" removes it.
+function typingSiteRows(s, save) {
+  return Object.fromEntries(Object.entries(cleanTyping(s.typing).sites).map(([site, ms]) => [`typingSite:${site}`, {
+    title: `On ${site}`, desc: "This site's own typing speed.", k: `typing speed site per-site wpm agent ${site}`, reload: (v) => v === "",
+    options: [["", "Same as everywhere else (remove)"], ...speedOptions(ms)], get: () => String(cleanTyping(s.typing).sites[site] ?? ""),
+    set: (v) => { s.typing = withTypingSpeed(s.typing, site, v === "" ? null : Number(v)); save(); } }]));
+}
 
 /**
  * The switches and choices. d (from main.js): { settings, saveSettings, send, setTheme, setAccent, setReduceMotion,
@@ -195,6 +211,14 @@ export function hubControls(d) {
     localSmall: { title: "Local model for small features", desc: "Summaries, link peeks, tab names and translations run on your local model.", k: "ollama local private offline", ...local("small") },
     planMode: { title: "Plan preview", desc: "Show Ghost-Prime's plan as an editable card before it runs a task.", k: "plan steps preview approve", options: [["always", "Always"], ["auto", "Long tasks only"], ["never", "Never"]],
       get: () => (["always", "auto", "never"].includes(s.planMode) ? s.planMode : "auto"), set: (v) => { s.planMode = v; save(); d.send?.("plan:mode", v); } },
+    // The default for every site, then a picker that gives a site its own speed (a row per site below it).
+    typingSpeed: { title: "Agent typing speed", desc: "How fast the agent types into fields, on every site without its own speed.", k: "typing type speed wpm words per minute keystroke slow fast agent",
+      options: speedOptions(cleanTyping(s.typing).ms),
+      get: () => String(cleanTyping(s.typing).ms), set: (v) => { s.typing = withTypingSpeed(s.typing, null, Number(v)); save(); } },
+    typingAddSite: { title: "Give a site its own speed", desc: "Pick one of your open or most visited sites, then set its speed in the row that appears.", k: "typing speed site per-site wpm agent",
+      options: [["", "Choose a site…"], ...(d.typingSuggestions?.() ?? []).map((site) => [site, site])], get: () => "", reload: (v) => !!v,
+      set: (v) => { if (!v) return; s.typing = withTypingSpeed(s.typing, v, cleanTyping(s.typing).ms); save(); } },
+    ...typingSiteRows(s, save),
     screenMode: { title: "Show me on the whole screen", desc: "A global hotkey asks about anything on your screen, in any app.", k: "screen mode hotkey global show me desktop alt+s", ...flag("screenMode", true),
       set: (v) => (d.showme?.setScreenMode ? d.showme.setScreenMode(v) : (s.screenMode = v, save())) },
     rewindShots: { title: "Screenshots in run timelines", desc: "A small screenshot after each step that changes the page, kept on this computer (ghost://runs).", k: "rewind redo timeline screenshots runs privacy", ...flag("rewindShots", true) },
@@ -205,6 +229,9 @@ export function hubControls(d) {
     darkPages: { title: "Dark mode for websites", desc: "Sites with a dark mode use it on Night, or force dark everywhere.", k: "dark reader night sites", options: [["match", "Match theme"], ["force", "Force dark"], ["off", "Off"]],
       get: () => s.darkPages, set: (v) => d.setDarkPages(v) },
     backdrop: { title: "Ghost backdrop", desc: "Our gradient behind websites with transparent backgrounds.", k: "background gradient wallpaper sites", ...flag("backdrop", false), set: (v) => d.setBackdrop(v) },
+    // Userscripts (electron/userscripts-page.js): read as each page loads, so turning them off takes effect from the next load.
+    userscripts: { title: "Userscripts", desc: "Run scripts you install on sites, like Tampermonkey. Off by default; turning it off stops them from the next page load.",
+      k: "userscripts user scripts tampermonkey greasemonkey violentmonkey user.js", ...flag("userscripts", false) },
     msgPop: msg("pop", "Pop the island for new messages", "Shows who and what for a few seconds, then goes back."),
     msgDnd: msg("dnd", "Do not disturb", "Collect messages quietly. Keywords still get through."),
     msgEnabled: msg("enabled", "Show messages in the island", "New Discord, Gmail and Instagram messages from your open tabs."),
@@ -248,7 +275,7 @@ function pageState(id, c, d) {
     case "memory": return q(() => d?.modelLabel?.()) ?? "";
     case "local-ai": return d?.localAi ? (q(() => d.localAi.connected()) ? "Connected" : "Not connected") : "";
     case "messages": return q(() => (c.messages?.()?.prefs.enabled ? "On" : "Off")) ?? "";
-    default: return n(x[id], ...({ boosts: ["boost"], apps: ["app"], spaces: ["space"], routing: ["rule"], triggers: ["trigger"], companions: ["companion"],
+    default: return n(x[id], ...({ boosts: ["boost"], userscripts: ["script"], apps: ["app"], spaces: ["space"], routing: ["rule"], triggers: ["trigger"], companions: ["companion"],
       library: ["item"], connectors: ["server"], permissions: ["rule"], research: ["report"] }[id] ?? [""]));
   }
 }
@@ -412,6 +439,7 @@ const HUB_SCRIPT = (token) => `<script>(() => {
   async function set(id, v) {
     const r = await fetch("ghost://settings/set?json=1&id=" + encodeURIComponent(id) + "&v=" + encodeURIComponent(v) + "&t=" + T).then((r) => r.json()).catch(() => null);
     if (!r?.ok) { say(r?.error || "Couldn't change that."); return null; }
+    if (r.reload) { location.reload(); return r; }
     document.querySelectorAll('[data-id="' + id + '"]').forEach((el) => {
       if (el.classList.contains("hs-sw")) el.setAttribute("aria-checked", String(!!r.value)); else el.value = r.value;
     });
@@ -471,6 +499,7 @@ function hubBody({ ctx, deps, controls, token }) {
     const rows = ROWS[g.id].map((r) => {
       if (r.h) return `<p class="hs-sub">${esc(r.h)}</p>`;
       if (r.c)return controls[r.c] ? controlHtml(r.c, controls[r.c], token, g.id) : "";
+      if (r.cs) return Object.keys(controls).filter((id) => id.startsWith(r.cs)).map((id) => controlHtml(id, controls[id], token, g.id)).join(""); // rows that come and go (typingSite:…)
       if (r.i) return `<div class="hs-row" data-k="${esc(`${r.i} ${r.d} ${r.k ?? ""}`.toLowerCase())}"><div class="hs-txt"><b>${esc(r.i)}</b><small>${esc(r.d)}</small></div><div class="hs-ctl"><span class="hs-st">${esc(r.s ?? "")}</span></div></div>`;
       const p = PAGES[r.p];
       const title = r.title ?? p.title, desc = r.desc ?? p.desc;
@@ -498,7 +527,7 @@ export function handleHub({ action, url, ctx, kit }) {
     const id = url.searchParams.get("id"), raw = url.searchParams.get("v") ?? "";
     const json = url.searchParams.has("json");
     const c = Object.hasOwn(controls, id) ? controls[id] : null;
-    let error = null, value = null;
+    let error = null, value = null, reload = false;
     try {
       if (!c) throw new Error("Unknown setting.");
       if (c.ready && !c.ready()) throw new Error(c.why || "Not available right now.");
@@ -506,8 +535,9 @@ export function handleHub({ action, url, ctx, kit }) {
       if (c.options && !c.options.some(([o]) => o === v)) throw new Error("Not one of the choices.");
       c.set(v);
       value = c.get();
+      reload = !!c.reload?.(v); // the change adds or removes rows (a site's typing speed)
     } catch (e) { error = e.message; }
-    if (json) return new Response(JSON.stringify(error ? { ok: false, error } : { ok: true, id, value }), { headers: { "content-type": "application/json" } });
+    if (json) return new Response(JSON.stringify(error ? { ok: false, error } : { ok: true, id, value, reload }), { headers: { "content-type": "application/json" } });
     const g = url.searchParams.get("g");
     return kit.back(`ghost://settings${g && GROUPS.some((x) => x.id === g) ? `#${g}` : ""}`);
   }

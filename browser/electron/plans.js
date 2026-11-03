@@ -16,6 +16,7 @@ import { parseJson } from "../src/llm.js";
 
 export const MODES = ["always", "auto", "never"];
 const MAX_STEPS = 12;
+const PLAN_MS = 25_000; // how long "Planning…" may take before the task runs without a plan
 
 const VERBS = /\b(find|search|look up|compare|book|buy|order|purchase|fill( in| out)?|send|email|message|reply|post|download|upload|sign (up|in)|log ?in|subscribe|add|remove|delete|create|make|write|draft|schedule|check|open|go to|visit|read|summari[sz]e|collect|gather|list|save|copy|paste|share|pay|apply|register|cancel|update|change|compile|extract|export|translate|reserve|rent|track)\b/gi;
 const SEQUENCE = /\b(then|after that|afterwards|next|finally|and also|once (that'?s|it'?s) done|as well as|followed by)\b|;|\n\s*[-*\d]/gi;
@@ -70,8 +71,8 @@ const SYSTEM = `You write short plans for a browser agent (it can open sites, cl
 - If the request is a simple question or a single action, reply {"steps": []}.`;
 
 /** The model's plan for a request: a list of steps, or [] when it doesn't need one. */
-export async function makePlan(llm, text, { context = "" } = {}) {
-  const reply = await llm({ system: SYSTEM, prompt: `${context ? `${context}\n\n` : ""}Request: ${text}`, maxTokens: 700 });
+export async function makePlan(llm, text, { context = "", signal } = {}) {
+  const reply = await llm({ system: SYSTEM, prompt: `${context ? `${context}\n\n` : ""}Request: ${text}`, maxTokens: 700, signal });
   const j = parseJson(reply);
   return cleanSteps(Array.isArray(j) ? j : j?.steps ?? j?.plan);
 }
@@ -106,7 +107,9 @@ export function setupPlans({ win, settings, saveSettings, send, llm, aiReady, ru
     if (!wantsPlan(text, m) || !aiReady() || settings.chatSource === "app") return { steps: null, mode: m };
     if (/^\s*(?:please\s+)?(?:teach|make|create|add|new|save)\b[^:]{0,24}\btrick\b/i.test(String(text))) return { steps: null, mode: m }; // a trick to draft, not a task (electron/tricks.js)
     try {
-      const steps = await makePlan(llm, String(text));
+      // A plan is optional: an AI that's slow to write one shouldn't hold the task back
+      // ("Planning…" spun forever on a stuck provider). Past this, the task just runs unplanned.
+      const steps = await makePlan(llm, String(text), { signal: AbortSignal.timeout(PLAN_MS) });
       return { steps: steps.length >= (m === "always" ? 1 : 2) ? steps : null, mode: m };
     } catch (err) {
       return { steps: null, mode: m, error: err.message };

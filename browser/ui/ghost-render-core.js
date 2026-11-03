@@ -14,7 +14,7 @@
   // A tiny spec language per property: s:N string · n number · i:a:b integer · b bool · e:a|b enum
   // S:N:M string list · N:N number list · P:N:M pairs · c colour · id. Functions handle the rest.
   const COLORS = ["accent", "ember", "blue", "green", "amber", "violet", "pink", "teal", "gray", "red"];
-  const COMMON = { id: "id", say: "s:300", step: "i:0:60", in: "e:fade|rise|pop|draw|none", c: "c", w: "e:full|half" };
+  const COMMON = { id: "id", say: "s:300", step: "i:0:60", in: "e:fade|rise|pop|draw|none", c: "c", w: "e:full|half", slide: "b" };
   const pair = (n) => (v) => (Array.isArray(v) ? v.slice(0, n).filter((p) => Array.isArray(p) && p.length >= 2).map((p) => [str(p[0], 80) ?? "", str(p[1], 300) ?? ""]) : null);
   const items = (n, m) => (v) => (Array.isArray(v) ? v.slice(0, n).map((x) => (isObj(x) ? str(x.x ?? x.t ?? x.text ?? "", m) : str(x, m))).filter((x) => x != null && x !== "") : null);
   const nodeList = (v) => {
@@ -90,8 +90,79 @@
   const arrStep = (x) => (isObj(x) ? { ...(nums(12)(x.hl) ? { hl: nums(12)(x.hl) } : {}), ...(vec(2)(x.sw) ? { sw: vec(2)(x.sw).map(Math.round) } : {}), ...(isObj(x.ptr) ? { ptr: strMap(4, 4)(x.ptr) } : {}),
     ...(str(x.x ?? "", 120) ? { x: str(x.x, 120) } : {}), ...(Array.isArray(x.set) ? { set: x.set.slice(0, 32).map((v) => str(v, 12)) } : {}) } : null);
 
+  // plot params: {"a": [min, max, default?]} → up to 4 named sliders (names are short lowercase words
+  // that aren't a function, constant or x/t/n).
+  const paramMap = (v) => {
+    if (!isObj(v)) return null;
+    const out = {};
+    for (const [k0, r] of Object.entries(v).slice(0, 4)) {
+      const k = String(k0).toLowerCase();
+      if (!paramName(k) || !Array.isArray(r) || !fin(r[0]) || !fin(r[1])) continue;
+      let lo = clampN(num(r[0])), hi = clampN(num(r[1]));
+      if (lo === hi) continue;
+      if (lo > hi) [lo, hi] = [hi, lo];
+      const d = fin(r[2]) ? Math.max(lo, Math.min(hi, num(r[2]))) : (lo + hi) / 2;
+      out[k] = [lo, hi, d];
+    }
+    return Object.keys(out).length ? out : null;
+  };
+  const clampN = (v) => Math.max(-1e6, Math.min(1e6, v));
+  // A probability: 0.25, "1/4" or "25%" → 0…1
+  const prob = (v) => {
+    if (fin(v)) return Math.max(0, Math.min(1, num(v)));
+    const s = typeof v === "string" ? v.trim() : "";
+    let m = s.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/); if (m && +m[2] > 0) return Math.max(0, Math.min(1, +m[1] / +m[2]));
+    m = s.match(/^(\d+(?:\.\d+)?)\s*%$/); if (m) return Math.max(0, Math.min(1, +m[1] / 100));
+    return null;
+  };
+  // ptree branches: [[label, p, children?]], at most 4 levels, 4 per level, 32 leaves.
+  const branches = (v, depth = 0, budget = { n: 0 }) => {
+    if (!Array.isArray(v) || depth > 3) return null;
+    const out = [];
+    for (const b of v.slice(0, 4)) {
+      let label, p, kids;
+      if (Array.isArray(b)) [label, p, kids] = b;
+      else if (isObj(b)) { label = b.l ?? b.label; p = b.p; kids = b.c ?? b.children; }
+      else continue;
+      const pv = prob(p), l = str(label ?? "", 30);
+      if (pv == null || l == null || ++budget.n > 60) continue;
+      const ch = Array.isArray(kids) && kids.length ? branches(kids, depth + 1, budget) : null;
+      out.push(ch?.length ? [l, pv, ch] : [l, pv]);
+    }
+    return out.length ? out : null;
+  };
+  const genotype = (v) => { const s = str(v, 8)?.replace(/\s+/g, ""); return s && /^([A-Za-z]{2}){1,2}$/.test(s) ? s : null; };
+  const fracPart = (x) => {
+    if (typeof x === "string") { const m = x.match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/); x = m ? [m[1], m[2]] : null; }
+    if (!Array.isArray(x) || !fin(x[0]) || !fin(x[1])) return null;
+    const d = Math.round(num(x[1])); if (d < 1 || d > 24) return null;
+    const n = Math.max(0, Math.min(d * 4, Math.round(num(x[0]))));
+    const l = str(x[2] ?? "", 30);
+    return l ? [n, d, l] : [n, d];
+  };
+  const matrixRows = (v) => {
+    if (!Array.isArray(v)) return null;
+    const rows = v.slice(0, 6).filter(Array.isArray).map((r) => r.slice(0, 6).map((x) => (fin(x) ? clampN(num(x)) : null)));
+    if (!rows.length || rows.some((r) => !r.length || r.includes(null))) return null;
+    const w = rows[0].length;
+    return rows.every((r) => r.length === w) ? rows : null;
+  };
+  const cellList = (v) => (Array.isArray(v) ? v.slice(0, 36).filter((p) => Array.isArray(p) && fin(p[0]) && fin(p[1])).map((p) => [Math.round(num(p[0])), Math.round(num(p[1]))]) : null);
+  const tOp = (x) => {
+    if (!Array.isArray(x)) return null;
+    const k = String(x[0] ?? "").toLowerCase();
+    const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, num(v)));
+    if (k === "shift" && fin(x[1] ?? 0) && fin(x[2] ?? 0)) return ["shift", cl(x[1] ?? 0, -50, 50), cl(x[2] ?? 0, -50, 50)];
+    if (k === "stretch" && fin(x[1] ?? 1) && fin(x[2] ?? 1)) {
+      const s = (v) => { const a = cl(v ?? 1, -20, 20); return Math.abs(a) < 0.05 ? (a < 0 ? -0.05 : 0.05) : a; };
+      return ["stretch", s(x[1]), s(x[2])];
+    }
+    if (k === "reflect" && /^[xy]$/i.test(String(x[1] ?? "x"))) return ["reflect", String(x[1] ?? "x").toLowerCase()];
+    return null;
+  };
+
   const SPEC = {
-    scene: { title: "s:90", layout: "e:card|side|overlay|full", theme: "e:auto|dark|light", speech: "s:700", mode: "e:replace|add", anchor: "s:200" },
+    scene: { title: "s:90", layout: "e:card|side|overlay|full", theme: "e:auto|dark|light", speech: "s:700", mode: "e:replace|add", anchor: "s:200", slides: "b" },
     say: { x: "s:300" },
     title: { x: "s:120", sub: "s:200" },
     text: { x: "s:1400" },
@@ -112,7 +183,15 @@
     state: { n: nodeList, e: edgeList, start: "s:40", end: items(4, 40) },
     chart: { kind: "e:bar|hbar|line|area|pie|donut|scatter|hist", labels: items(40, 40), data: nums(200), series, pts: points, x: "s:50", y: "s:50", unit: "s:16", bins: "i:2:40", h: "s:60" },
     bigo: { fns: items(8, 12), hl: "s:12", n: "i:4:100" },
-    plot: { fn: items(4, 160), x: vec(2), y: vec(2), pts: points, labels: items(4, 40), xl: "s:30", yl: "s:30", trace: "b" },
+    plot: { fn: items(4, 160), x: vec(2), y: vec(2), pts: points, labels: items(4, 40), xl: "s:30", yl: "s:30", trace: "b", params: paramMap },
+    transform: { fn: "s:160", ops: anyList(6, tOp), x: vec(2), y: vec(2), xl: "s:30", yl: "s:30" },
+    quiz: { q: "s:300", opts: items(6, 160), a: "i:0:5", why: "s:400" },
+    punnett: { p1: genotype, p2: genotype, trait: "s:60", key: strMap(8, 40) },
+    ptree: { branches, h: "s:60" },
+    boxplot: { data: nums(500), five: vec(5), label: "s:60", unit: "s:16", h: "s:60" },
+    fraction: { parts: anyList(6, fracPart), h: "s:60" },
+    equation: { x: "s:200", balance: "b", cap: "s:120" },
+    matrix: { rows: matrixRows, hl: cellList, op: "e:det|t", name: "s:12" },
     numline: { r: vec(2), marks: anyList(16, (p) => (Array.isArray(p) && fin(p[0]) ? [num(p[0]), str(p[1] ?? "", 30) ?? ""] : fin(p) ? [num(p), ""] : null)),
       iv: anyList(4, (p) => (Array.isArray(p) && fin(p[0]) && fin(p[1]) ? [num(p[0]), num(p[1]), str(p[2] ?? "closed", 12)] : null)), step: "n" },
     geo: { p: ptsMap, s: items(16, 4), poly: items(4, 8), circ: anyList(4, (x) => (Array.isArray(x) && typeof x[0] === "string" && fin(x[1]) ? [x[0].slice(0, 4), num(x[1])] : null)), ang: items(6, 3), lbl: strMap(12, 30) },
@@ -134,13 +213,15 @@
   const ALIASES = { heading: "title", h: "title", p: "text", para: "text", list_: "bullets", ul: "bullets", note: "callout", keyvalue: "kv", facts: "kv", vs: "compare",
     flow: "graph", diagram: "graph", tree: "graph", hierarchy: "graph", mindmap: "graph", cycle: "graph", sm: "state", sequence: "seq", bar: "chart", pie: "chart", line: "chart",
     function: "plot", graphfn: "plot", "number-line": "numline", geometry: "geo", circuitry: "circuit", periodic: "element", callstack: "stack", linkedlist: "list",
-    scene3d: "3d", three: "3d", annotate: "mark", highlight: "mark", meta: "scene" };
+    scene3d: "3d", three: "3d", annotate: "mark", highlight: "mark", meta: "scene", mcq: "quiz", question: "quiz", punnettsquare: "punnett", probtree: "ptree", "probability-tree": "ptree",
+    box: "boxplot", "box-plot": "boxplot", fractions: "fraction", reaction: "equation", chem: "equation", mat: "matrix", transformation: "transform" };
   const ALIAS_LAYOUT = { flow: "lr", tree: "tree", hierarchy: "tree", mindmap: "mind", cycle: "cycle" };
   const ALIAS_KIND = { bar: "bar", pie: "pie", line: "line" };
   const REQUIRED = { title: ["x"], text: ["x"], bullets: ["items"], callout: ["x"], kv: ["items"], steps: ["items"], compare: ["a", "b"], timeline: ["items"], table: ["rows"],
     quote: ["x"], code: ["x"], math: ["x"], image: ["src"], graph: ["n"], venn: ["sets"], seq: ["actors", "m"], state: ["n"], chart: [], bigo: [], plot: [], numline: ["r"],
     geo: ["p"], forces: ["f"], vec: ["v"], circuit: ["parts"], atom: [], molecule: [], cell: [], wave: [], element: ["sym"], stack: ["frames"], array: ["items"], list: ["items"],
-    bst: ["items"], "3d": [], mark: [], say: ["x"], scene: [] };
+    bst: ["items"], "3d": [], mark: [], say: ["x"], scene: [], transform: ["fn"], quiz: ["q", "opts"], punnett: ["p1", "p2"], ptree: ["branches"], boxplot: [],
+    fraction: ["parts"], equation: ["x"], matrix: ["rows"] };
 
   function colour(c) {
     if (typeof c !== "string") return null;
@@ -194,8 +275,22 @@
     if (t === "chart" && !out.data?.length && !out.series?.length && !out.pts?.length) return { error: "chart: no data" };
     if (t === "plot") {
       if (!out.fn?.length && !out.pts?.length) return { error: "plot: no fn or pts" };
-      if (out.fn) { const ok = out.fn.filter((f) => compileExpr(f).ok); if (!ok.length && !out.pts?.length) return { error: "plot: no expression could be read" }; out.fn = ok; }
+      if (out.fn) { const names = Object.keys(out.params ?? {}); const ok = out.fn.filter((f) => compileExpr(f, names).ok); if (!ok.length && !out.pts?.length) return { error: "plot: no expression could be read" }; out.fn = ok; }
     }
+    if (t === "transform" && !compileExpr(out.fn).ok) return { error: "transform: the expression can't be read" };
+    if (t === "quiz") {
+      if (out.opts.length < 2) return { error: "quiz: needs at least 2 options" };
+      out.a = Math.min(out.a ?? 0, out.opts.length - 1);
+    }
+    if (t === "punnett") {
+      if (!punnett(out.p1, out.p2)) return { error: "punnett: parents must have the same genes, like Aa × Aa" };
+    }
+    if (t === "boxplot") {
+      if (out.five) out.five = out.five.slice().sort((a, b) => a - b);
+      if (!out.five && !(out.data?.length >= 2)) return { error: "boxplot: needs data (2+ numbers) or five" };
+    }
+    if (t === "equation" && !parseEquation(out.x).ok) return { error: "equation: can't read the reaction" };
+    if (t === "matrix") out.hl = (out.hl ?? []).filter(([r, c]) => r >= 0 && c >= 0 && r < out.rows.length && c < out.rows[0].length);
     if (t === "mark" && !out.ref && !out.sel && !out.text && !out.box && !out.pt) return { error: "mark: no target" };
     if (t === "graph" || t === "state") {
       const ids = new Set(out.n.map((x) => x.id));
@@ -277,8 +372,16 @@
     min: Math.min, max: Math.max, pow: Math.pow, sec: (x) => 1 / Math.cos(x), csc: (x) => 1 / Math.sin(x), cot: (x) => 1 / Math.tan(x) };
   const CONSTS = { pi: Math.PI, "π": Math.PI, e: Math.E, tau: Math.PI * 2 };
   const VARS = new Set(["x", "t", "n"]);
-  /** "2x^2 - sin(x)/3" → { ok, f(x), error }. Only numbers, x/t/n, + - * / ^ ( ), and the functions above. */
-  function compileExpr(src) {
+  /** A slider parameter's name: 1–6 lowercase letters (digits after the first), not a function, constant or x/t/n. */
+  function paramName(k) {
+    return typeof k === "string" && /^[a-z][a-z0-9]{0,5}$/.test(k) && !Object.hasOwn(FUNCS, k) && !Object.hasOwn(CONSTS, k) && !VARS.has(k);
+  }
+  /**
+   * "2x^2 - sin(x)/3" → { ok, f(x, params), error }. Only numbers, x/t/n, + - * / ^ ( ), the functions
+   * above and the named slider params (compileExpr("a sin(b x)", ["a", "b"]) → f(x, { a: 2, b: 1 })).
+   */
+  function compileExpr(src, params = []) {
+    const P = (Array.isArray(params) ? params : Object.keys(params ?? {})).map((k) => String(k).toLowerCase()).filter(paramName).slice(0, 8);
     let s = String(src ?? "").trim();
     if (s.length > 200) return { ok: false, error: "too long" };
     s = s.replace(/^\s*(?:y|f\s*\(\s*x\s*\))\s*=\s*/i, "").replace(/\*\*/g, "^").replace(/·|×/g, "*").replace(/−/g, "-").replace(/²/g, "^2").replace(/³/g, "^3");
@@ -298,8 +401,12 @@
         while (j < w.length) {
           const f = Object.keys(FUNCS).sort((a, b) => b.length - a.length).find((k) => w.startsWith(k, j));
           const c = Object.keys(CONSTS).sort((a, b) => b.length - a.length).find((k) => w.startsWith(k, j));
-          if (f) { toks.push({ k: "f", v: f }); j += f.length; }
-          else if (c) { toks.push({ k: "n", v: CONSTS[c] }); j += c.length; }
+          const p = P.slice().sort((a, b) => b.length - a.length).find((k) => w.startsWith(k, j));
+          // The longest match wins, so "ab" with params a, b is a·b but "abs" stays the function.
+          const best = [[f, "f"], [c, "c"], [p, "p"]].filter(([k]) => k).sort((a, b) => b[0].length - a[0].length)[0];
+          if (best?.[1] === "f") { toks.push({ k: "f", v: f }); j += f.length; }
+          else if (best?.[1] === "c") { toks.push({ k: "n", v: CONSTS[c] }); j += c.length; }
+          else if (best?.[1] === "p") { toks.push({ k: "v", v: p }); j += p.length; }
           else if (VARS.has(w[j])) { toks.push({ k: "v", v: w[j] }); j++; }
           else return { ok: false, error: `unknown name "${m[2]}"` };
         }
@@ -342,7 +449,7 @@
     try { ast = expr(); if (pos < t2.length) fail(`unexpected "${t2[pos].v}"`); } catch (e) { return { ok: false, error: e.message }; }
     const ev = (n, env) => {
       if (n.n != null) return n.n;
-      if (n.v) return env[n.v] ?? 0;
+      if (n.v) return Object.hasOwn(env, n.v) ? env[n.v] : 0;
       if (n.f) return FUNCS[n.f](...n.args.map((a) => ev(a, env)));
       const a = ev(n.a, env);
       switch (n.op) {
@@ -353,7 +460,13 @@
       }
       return NaN;
     };
-    return { ok: true, f: (x) => ev(ast, { x, t: x, n: x }), ast };
+    const f = (x, pv) => {
+      const env = Object.create(null);
+      env.x = env.t = env.n = x;
+      for (const k of P) { const v = pv?.[k]; env[k] = typeof v === "number" ? v : 0; }
+      return ev(ast, env);
+    };
+    return { ok: true, f, ast, params: P };
   }
 
   // ---------- The layout engine (graphs, flows, trees, cycles, radial mind maps) ----------
@@ -551,6 +664,271 @@
     return Q.map((p) => p.map((v, k) => +(v - c[k]).toFixed(3)));
   }
 
+  // ---------- Genetics (punnett) ----------
+  /** "Aa" × "Aa" (one or two genes) → { genes, g1, g2, grid, genotypes: [[geno, n]], phenotypes: [[[A|a per gene], n]], total } or null. */
+  function punnett(p1, p2) {
+    const a = String(p1 ?? "").replace(/\s+/g, ""), b = String(p2 ?? "").replace(/\s+/g, "");
+    if (!/^([A-Za-z]{2}){1,2}$/.test(a) || a.length !== b.length) return null;
+    const genes = [];
+    for (let i = 0; i < a.length; i += 2) {
+      const L = a[i].toUpperCase();
+      if ([a[i], a[i + 1], b[i], b[i + 1]].some((ch) => ch.toUpperCase() !== L)) return null;
+      genes.push(L);
+    }
+    if (new Set(genes).size !== genes.length) return null;
+    const gametes = (g) => {
+      let out = [""];
+      for (let i = 0; i < g.length; i += 2) out = out.flatMap((s) => [s + g[i], s + g[i + 1]]);
+      return out;
+    };
+    const pairOrder = (x, y) => (x === y ? x + y : x === x.toUpperCase() ? x + y : y + x); // dominant first
+    const g1 = gametes(a), g2 = gametes(b);
+    const grid = g1.map((x) => g2.map((y) => genes.map((_, k) => pairOrder(x[k], y[k])).join("")));
+    const geno = new Map(), pheno = new Map();
+    for (const row of grid) for (const c of row) {
+      geno.set(c, (geno.get(c) ?? 0) + 1);
+      const ph = genes.map((_, k) => c[2 * k]).join(""); // per gene "A" (the dominant allele shows) or "a"
+      pheno.set(ph, (pheno.get(ph) ?? 0) + 1);
+    }
+    const sortKeys = (m) => [...m.entries()].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)); // uppercase sorts first
+    return { genes, g1, g2, grid, genotypes: sortKeys(geno), phenotypes: sortKeys(pheno), total: g1.length * g2.length };
+  }
+
+  // ---------- Probability trees ----------
+  /** [[label, p, children?]] → every root-to-leaf path: [{ path: [labels], ps: [p…], p: product }] */
+  function ptreePaths(br, pre = [], ps = []) {
+    const out = [];
+    for (const [l, p, kids] of br ?? []) {
+      if (kids?.length) out.push(...ptreePaths(kids, [...pre, l], [...ps, p]));
+      else { const all = [...ps, p]; out.push({ path: [...pre, l], ps: all, p: all.reduce((a, b) => a * b, 1) }); }
+    }
+    return out;
+  }
+
+  // ---------- Statistics (boxplot) ----------
+  const median = (s) => { const n = s.length, m = n >> 1; return n % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  /** Numbers → { min, q1, med, q3, max, lo, hi (whisker ends), out: [outliers], n, mean }. Quartiles are the medians of the halves (Tukey). */
+  function boxStats(data) {
+    const s = (data ?? []).filter(Number.isFinite).slice().sort((a, b) => a - b);
+    if (!s.length) return null;
+    const n = s.length, half = n >> 1;
+    const lower = s.slice(0, half), upper = s.slice(n % 2 ? half + 1 : half);
+    const q1 = lower.length ? median(lower) : s[0], q3 = upper.length ? median(upper) : s[n - 1], iqr = q3 - q1;
+    const inside = s.filter((v) => v >= q1 - 1.5 * iqr && v <= q3 + 1.5 * iqr);
+    return { min: s[0], q1, med: median(s), q3, max: s[n - 1], lo: inside[0] ?? s[0], hi: inside.at(-1) ?? s[n - 1], out: s.filter((v) => v < q1 - 1.5 * iqr || v > q3 + 1.5 * iqr), n, mean: s.reduce((a, b) => a + b, 0) / n };
+  }
+
+  // ---------- Fractions ----------
+  const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a || 1; };
+  /** 6/8 → { n: 3, d: 4, whole: 0, rem: 3, value: 0.75 } (whole and remainder for improper fractions) */
+  function fraction(n, d) { const g = gcd(n, d), N = n / g, D = d / g; return { n: N, d: D, whole: Math.floor(N / D), rem: N % D, value: n / d }; }
+
+  // ---------- Chemistry (equation) ----------
+  /** "Ca(OH)2" → { Ca: 1, O: 2, H: 2 } (parentheses, brackets and ·5H2O hydrates), or null. */
+  function formulaAtoms(f) {
+    const s = String(f ?? "").replace(/\s+/g, "");
+    if (!s || s.length > 40) return null;
+    const out = {};
+    const parts = s.split(/[·.*]/);
+    for (let pi = 0; pi < parts.length; pi++) {
+      let p = parts[pi], mult = 1;
+      if (pi > 0) { const m = p.match(/^(\d+)/); if (m) { mult = +m[1]; p = p.slice(m[1].length); } }
+      const stack = [{}];
+      let i = 0;
+      const numAt = () => { const m = p.slice(i).match(/^\d+/); if (!m) return 1; i += m[0].length; return +m[0]; };
+      while (i < p.length) {
+        const ch = p[i];
+        if (ch === "(" || ch === "[") { stack.push({}); i++; }
+        else if (ch === ")" || ch === "]") {
+          if (stack.length < 2) return null;
+          i++; const k = numAt(), top = stack.pop(), into = stack[stack.length - 1];
+          for (const [el, c] of Object.entries(top)) into[el] = (into[el] ?? 0) + c * k;
+        } else if (/[A-Z]/.test(ch)) {
+          const m = p.slice(i).match(/^[A-Z][a-z]?/); i += m[0].length;
+          const k = numAt(), top = stack[stack.length - 1];
+          top[m[0]] = (top[m[0]] ?? 0) + k;
+        } else return null;
+      }
+      if (stack.length !== 1) return null;
+      for (const [el, c] of Object.entries(stack[0])) out[el] = (out[el] ?? 0) + c * mult;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+  /** "2H2 + O2 -> 2H2O" → { ok, lhs: [{ f, k, atoms }], rhs: […] } (k: the coefficient written, or 1). */
+  function parseEquation(src) {
+    const s = String(src ?? "").replace(/⟶|→|⇌|<=>|<->|-+>|=+>?/g, "→").replace(/\(\s*(?:s|l|g|aq)\s*\)/g, "");
+    const sides = s.split("→");
+    if (sides.length !== 2) return { ok: false, error: "needs one arrow" };
+    const side = (t) => t.split("+").map((x) => x.trim()).filter(Boolean).map((x) => {
+      const m = x.match(/^(\d+)\s*(.*)$/);
+      const f = m ? m[2] : x, k = m ? Math.max(1, Math.min(99, +m[1])) : 1;
+      return { f, k, atoms: formulaAtoms(f) };
+    });
+    const lhs = side(sides[0]), rhs = side(sides[1]);
+    if (!lhs.length || !rhs.length || lhs.length + rhs.length > 8 || [...lhs, ...rhs].some((x) => !x.atoms)) return { ok: false, error: "can't read a formula" };
+    return { ok: true, lhs, rhs };
+  }
+  /** The element counts on each side with the given coefficients → { ok: every element equal, rows: [[el, left, right]] } */
+  function equationCheck(lhs, rhs, k = [...lhs, ...rhs].map((x) => x.k)) {
+    const els = [...new Set([...lhs, ...rhs].flatMap((x) => Object.keys(x.atoms)))];
+    const rows = els.map((el) => [el, lhs.reduce((a, x, i) => a + (x.atoms[el] ?? 0) * k[i], 0), rhs.reduce((a, x, i) => a + (x.atoms[el] ?? 0) * k[lhs.length + i], 0)]);
+    return { ok: rows.every(([, a, b]) => a === b), rows };
+  }
+  /**
+   * Balances a reaction: the null space of the element × species matrix, by Gaussian elimination over
+   * exact rationals (BigInt), at most 8 species and 10 elements. → { ok, coefs: [ints], lhs, rhs, check } or
+   * { ok: false, error, lhs, rhs } when it can't be balanced, or not in one way only.
+   */
+  function balanceEquation(src) {
+    const eq = parseEquation(src);
+    if (!eq.ok) return eq;
+    const { lhs, rhs } = eq, sp = [...lhs, ...rhs];
+    const els = [...new Set(sp.flatMap((x) => Object.keys(x.atoms)))];
+    if (els.length > 10) return { ok: false, error: "too many elements", lhs, rhs };
+    const B = (v) => BigInt(v);
+    const bgcd = (a, b) => { a = a < 0n ? -a : a; b = b < 0n ? -b : b; while (b) [a, b] = [b, a % b]; return a; };
+    const R = (n, d = 1n) => { if (d < 0n) { n = -n; d = -d; } const g = bgcd(n, d) || 1n; return [n / g, d / g]; };
+    const sub = (a, b) => R(a[0] * b[1] - b[0] * a[1], a[1] * b[1]), mul = (a, b) => R(a[0] * b[0], a[1] * b[1]), div = (a, b) => R(a[0] * b[1], a[1] * b[0]);
+    const M = els.map((el) => sp.map((x, j) => R(B((x.atoms[el] ?? 0) * (j < lhs.length ? 1 : -1)))));
+    const cols = sp.length, pivots = [];
+    let r = 0;
+    for (let c = 0; c < cols && r < M.length; c++) {
+      const p = M.findIndex((row, i) => i >= r && row[c][0] !== 0n);
+      if (p < 0) continue;
+      [M[r], M[p]] = [M[p], M[r]];
+      const pv = M[r][c];
+      M[r] = M[r].map((v) => div(v, pv));
+      for (let i = 0; i < M.length; i++) if (i !== r && M[i][c][0] !== 0n) { const f = M[i][c]; M[i] = M[i].map((v, j) => sub(v, mul(f, M[r][j]))); }
+      pivots.push(c); r++;
+    }
+    const free = [...Array(cols).keys()].filter((c) => !pivots.includes(c));
+    if (free.length !== 1) return { ok: false, error: free.length ? "more than one way to balance" : "can't be balanced", lhs, rhs };
+    const fc = free[0], x = Array(cols).fill(null);
+    x[fc] = R(1n);
+    pivots.forEach((c, i) => { x[c] = R(-M[i][fc][0], M[i][fc][1]); });
+    let l = 1n; for (const [, d] of x) l = (l / bgcd(l, d)) * d;
+    let ints = x.map(([n, d]) => (n * l) / d);
+    if (ints.every((v) => v <= 0n)) ints = ints.map((v) => -v);
+    let g = 0n; for (const v of ints) g = bgcd(g, v);
+    ints = ints.map((v) => v / (g || 1n));
+    if (ints.some((v) => v <= 0n || v > 999n)) return { ok: false, error: "can't be balanced", lhs, rhs };
+    const coefs = ints.map(Number);
+    return { ok: true, coefs, lhs, rhs, check: equationCheck(lhs, rhs, coefs) };
+  }
+
+  // ---------- Matrices ----------
+  /** The determinant (partial-pivot elimination; integers stay integers when they should). */
+  function matDet(rows) {
+    const n = rows.length;
+    if (!n || rows.some((r) => r.length !== n)) return null;
+    const A = rows.map((r) => r.slice());
+    let det = 1;
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let i = c + 1; i < n; i++) if (Math.abs(A[i][c]) > Math.abs(A[p][c])) p = i;
+      if (Math.abs(A[p][c]) < 1e-12) return 0;
+      if (p !== c) { [A[p], A[c]] = [A[c], A[p]]; det = -det; }
+      det *= A[c][c];
+      for (let i = c + 1; i < n; i++) { const f = A[i][c] / A[c][c]; for (let j = c; j < n; j++) A[i][j] -= f * A[c][j]; }
+    }
+    const isInt = rows.every((r) => r.every(Number.isInteger));
+    return isInt ? Math.round(det) : +det.toPrecision(12);
+  }
+  const matT = (rows) => rows[0].map((_, j) => rows.map((r) => r[j]));
+
+  // ---------- Function transformations ----------
+  // shift(h, k): f(x − h) + k · stretch(sx, sy): sy·f(x / sx) · reflect x: −f(x) · reflect y: f(−x).
+  // Applied in order, any chain is y = A·f(p·x + q) + B.
+  /** ops → { A, p, q, B } */
+  function transformForm(ops = []) {
+    let A = 1, p = 1, q = 0, B = 0;
+    for (const op of ops) {
+      if (op[0] === "shift") { q -= p * op[1]; B += op[2]; }
+      else if (op[0] === "stretch") { A *= op[2]; B *= op[2]; p /= op[1]; }
+      else if (op[0] === "reflect") { if (op[1] === "y") p = -p; else { A = -A; B = -B; } }
+    }
+    const r = (v) => +v.toFixed(6);
+    return { A: r(A), p: r(p), q: r(q), B: r(B) };
+  }
+  /** f and [["shift",h,k],["stretch",sx,sy],["reflect","x"|"y"]] → g(x) */
+  function transformFn(f, ops = []) { const { A, p, q, B } = transformForm(ops); return (x) => A * f(p * x + q) + B; }
+  const nfmt = (v) => String(+(+v).toFixed(3));
+  /** "y = 2f(x − 2) + 1" for a chain of ops. */
+  function transformLabel(ops = []) {
+    const { A, p, q, B } = transformForm(ops), m = (v) => (v < 0 ? "−" : "") + nfmt(Math.abs(v));
+    const inner = `${p === 1 ? "" : p === -1 ? "−" : m(p)}x${q ? ` ${q < 0 ? "−" : "+"} ${nfmt(Math.abs(q))}` : ""}`;
+    return `y = ${A === 1 ? "" : A === -1 ? "−" : m(A)}f(${inner})${B ? ` ${B < 0 ? "−" : "+"} ${nfmt(Math.abs(B))}` : ""}`;
+  }
+  /** Plain words for a transform op ("shift right 2, up 1"). */
+  function describeOp(op) {
+    if (op[0] === "shift") { const [, h, k] = op; const p = [h ? `${h > 0 ? "right" : "left"} ${nfmt(Math.abs(h))}` : "", k ? `${k > 0 ? "up" : "down"} ${nfmt(Math.abs(k))}` : ""].filter(Boolean); return p.length ? `shift ${p.join(", ")}` : "no shift"; }
+    if (op[0] === "stretch") { const [, sx, sy] = op; return [sx !== 1 ? `horizontal stretch ×${nfmt(sx)}` : "", sy !== 1 ? `vertical stretch ×${nfmt(sy)}` : ""].filter(Boolean).join(", ") || "stretch ×1"; }
+    return op[1] === "y" ? "reflect in the y-axis" : "reflect in the x-axis";
+  }
+
+  // ---------- Text alternatives (screen readers, and the "what's on screen" line) ----------
+  const listOf = (a, n = 8) => (a.length > n ? `${a.slice(0, n).join(", ")}, and ${a.length - n} more` : a.join(", "));
+  const plain = (s) => String(s ?? "").replace(/\*\*|==|`|\$/g, "").replace(/(^|\s)\*([^*]+)\*/g, "$1$2");
+  /** One validated element → a sentence or two a screen reader can say ("Bar chart: Earth 1, Mars 2."). */
+  function summary(e) {
+    const kindName = { bar: "Bar chart", hbar: "Bar chart", line: "Line chart", area: "Area chart", pie: "Pie chart", donut: "Donut chart", scatter: "Scatter plot", hist: "Histogram" };
+    switch (e.t) {
+      case "title": return `${e.x}${e.sub ? `. ${e.sub}` : ""}`;
+      case "text": case "quote": case "math": return plain(e.x) + (e.by ? `, ${e.by}` : "");
+      case "callout": return `${e.h ? `${e.h}: ` : ""}${plain(e.x)}`;
+      case "bullets": case "steps": return `${e.t === "steps" ? `Steps${e.h ? `, ${e.h}` : ""}` : "List"}: ${e.items.map(plain).join("; ")}`;
+      case "kv": return e.items.map(([k, v]) => `${k}: ${plain(v)}`).join("; ");
+      case "timeline": return `Timeline: ${e.items.map(([w, x]) => `${w}, ${plain(x)}`).join("; ")}`;
+      case "compare": return `Comparison of ${e.a.h || "A"} and ${e.b.h || "B"}. ${e.a.h || "A"}: ${e.a.items.join("; ")}. ${e.b.h || "B"}: ${e.b.items.join("; ")}`;
+      case "table": return `Table with ${e.rows.length} rows${e.head?.length ? `: ${e.head.join(", ")}` : ""}`;
+      case "code": return `Code${e.lang ? ` in ${e.lang}` : ""}, ${e.x.split("\n").length} lines${e.cap ? `: ${e.cap}` : ""}`;
+      case "image": return e.alt || e.cap || "Image";
+      case "graph": case "state": {
+        const lab = new Map(e.n.map((n) => [n.id, n.l]));
+        const edges = (e.e ?? []).map((x) => `${lab.get(x.a)} ${x.both ? "↔" : x.none ? "–" : "→"} ${lab.get(x.b)}${x.l ? ` (${x.l})` : ""}`);
+        return `${e.t === "state" ? "State machine" : "Diagram"}${e.h ? `, ${e.h}` : ""}: ${edges.length ? listOf(edges, 10) : listOf(e.n.map((n) => n.l))}`;
+      }
+      case "venn": return `Venn diagram of ${e.sets.join(", ")}`;
+      case "seq": return `Sequence diagram: ${listOf(e.m, 8)}`;
+      case "chart": {
+        const k = e.kind ?? (e.pts ? "scatter" : "bar"), name = `${kindName[k] ?? "Chart"}${e.h ? `, ${e.h}` : ""}`;
+        if (k === "scatter") return `${name}: ${e.pts?.length ?? 0} points${e.x ? `, ${e.x}` : ""}${e.y ? ` against ${e.y}` : ""}`;
+        if (k === "hist") return `${name}${e.x ? ` of ${e.x}` : ""}: ${e.data?.length ?? 0} values`;
+        const u = e.unit ?? "";
+        if (e.series?.length > 1 || (e.series?.length && !e.data?.length)) return `${name}: ${e.series.map((s) => `${s.name || "series"}: ${listOf(s.data.map((v, i) => `${e.labels?.[i] ?? i + 1} ${v ?? "—"}${u}`))}`).join("; ")}`;
+        return `${name}: ${listOf((e.data ?? []).map((v, i) => `${e.labels?.[i] ?? `#${i + 1}`} ${v}${u}`), 12)}`;
+      }
+      case "bigo": return `Growth of ${listOf(e.fns ?? ["O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n^2)", "O(2^n)"])}${e.hl ? `, highlighting ${e.hl}` : ""}`;
+      case "plot": return `Graph of ${listOf((e.fn ?? []).map((f) => `y = ${f}`))}${e.params ? `, with sliders for ${Object.entries(e.params).map(([k, r]) => `${k} from ${r[0]} to ${r[1]}`).join(", ")}` : ""}${e.pts?.length ? `, ${e.pts.length} marked points` : ""}`;
+      case "transform": return `f(x) = ${e.fn} and its transformation ${transformLabel(e.ops)}: ${(e.ops ?? []).map(describeOp).join(", then ") || "no change"}`;
+      case "numline": return `Number line from ${e.r[0]} to ${e.r[1]}${e.marks?.length ? `, marked ${e.marks.map(([v, l]) => l || v).join(", ")}` : ""}`;
+      case "geo": return `Geometry figure with points ${Object.keys(e.p).join(", ")}`;
+      case "forces": return `Forces on ${e.body || "a body"}: ${e.f.map(([a, m, l]) => l || `${m} at ${a}°`).join(", ")}`;
+      case "vec": return `Vectors ${e.v.map(([x, y, l]) => `${l || ""} (${x}, ${y})`.trim()).join(", ")}${e.sum ? ", and their sum" : ""}`;
+      case "circuit": return `Series circuit: ${e.parts.join(", ")}`;
+      case "atom": return `Bohr model of ${e.el ?? (e.z ? `element ${e.z}` : "an atom")}`;
+      case "molecule": return `Molecule ${e.name ?? ""} ${e.f ?? ""}`.replace(/\s+/g, " ").trim();
+      case "cell": return `${(e.kind ?? "animal")[0].toUpperCase()}${(e.kind ?? "animal").slice(1)} cell${e.hl?.length ? `, highlighting ${e.hl.join(", ")}` : ""}`;
+      case "wave": return `${e.kind === "longitudinal" ? "Longitudinal" : "Transverse"} wave`;
+      case "element": return `Element ${e.sym}${e.name ? `, ${e.name}` : ""}${e.z ? `, atomic number ${e.z}` : ""}`;
+      case "stack": return `Call stack, top first: ${e.frames.slice().reverse().join(", ")}`;
+      case "array": return `Array: ${e.items.join(", ")}`;
+      case "list": return `Linked list: ${e.items.join(" → ")}`;
+      case "bst": return `Binary tree: ${e.items.filter((x) => x !== "").join(", ")}`;
+      case "3d": return `3D view${e.title ? `: ${e.title}` : e.model ? `: ${e.model}` : ""}`;
+      case "quiz": return `Question: ${plain(e.q)} Options: ${e.opts.map((o, i) => `${"ABCDEF"[i]}, ${plain(o)}`).join("; ")}`;
+      case "punnett": {
+        const P = punnett(e.p1, e.p2);
+        return `Punnett square, ${e.p1} × ${e.p2}${e.trait ? ` for ${e.trait}` : ""}: ${P.genotypes.map(([g, n]) => `${g} ${n}/${P.total}`).join(", ")}`;
+      }
+      case "ptree": return `Probability tree${e.h ? `, ${e.h}` : ""}: ${listOf(ptreePaths(e.branches).map((x) => `${x.path.join(" then ")} ${nfmt(x.p)}`), 10)}`;
+      case "boxplot": { const b = e.five ? { min: e.five[0], q1: e.five[1], med: e.five[2], q3: e.five[3], max: e.five[4] } : boxStats(e.data); return `Box plot${e.label ? ` of ${e.label}` : ""}: minimum ${nfmt(b.min)}, lower quartile ${nfmt(b.q1)}, median ${nfmt(b.med)}, upper quartile ${nfmt(b.q3)}, maximum ${nfmt(b.max)}`; }
+      case "fraction": return `Fraction bars: ${e.parts.map(([n, d, l]) => `${n}/${d}${l ? ` ${l}` : ""}`).join(", ")}`;
+      case "equation": return `Chemical equation: ${e.x}`;
+      case "matrix": return `${e.rows.length} by ${e.rows[0].length} matrix${e.name ? ` ${e.name}` : ""}: ${e.rows.map((r) => r.join(" ")).join("; ")}`;
+      default: return e.t;
+    }
+  }
+
   /** Rough token count (≈ 3.6 characters a token for JSON-ish text; good enough for the debug line). */
   const estimateTokens = (s) => Math.ceil(String(s ?? "").length / 3.6);
 
@@ -574,5 +952,6 @@
 
   const TYPES = Object.keys(SPEC).filter((t) => t !== "scene" && t !== "say");
   G.GhostRenderCore = { SPEC, TYPES, ALIASES, COLORS, PRIMS, validate, createParser, parseAll, compileExpr, layoutGraph, nodeSize, overlaps, textW, molecule, moleculeLayout,
-    estimateTokens, sentences, toJsonl, describe, colour };
+    estimateTokens, sentences, toJsonl, describe, colour, paramName, punnett, ptreePaths, boxStats, fraction, formulaAtoms, parseEquation, equationCheck, balanceEquation,
+    matDet, matT, transformForm, transformFn, transformLabel, describeOp, summary };
 })(typeof globalThis !== "undefined" ? globalThis : window);

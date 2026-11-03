@@ -22,7 +22,7 @@ import { tokens } from "./history-index.js";
 //     { q, kind, tag, source (a kind or an id), site, pinned, limit }
 //   library.on("change", ({ type: "add" | "update" | "remove", item }) => …)
 
-export const KINDS = { table: "Table", report: "Report", list: "List", code: "Code", links: "Links", file: "File" };
+export const KINDS = { table: "Table", report: "Report", list: "List", code: "Code", links: "Links", file: "File", scene: "Scene" }; // scene: a Show me visual (GRS lines + its question) that reopens with no model call (electron/showme-history.js)
 const ALIAS = { data: "table", csv: "table", spreadsheet: "table", summary: "report", markdown: "report", note: "report", research: "report",
   text: "report", snippet: "code", link: "links", bookmarks: "links", collection: "links", download: "file" };
 
@@ -39,7 +39,7 @@ export const hostOf = (u) => { try { return new URL(/^[a-z]+:/i.test(u) ? u : `h
 export function normalize(input = {}) {
   const i = typeof input === "string" ? { content: input } : input;
   let kind = String(i.kind ?? "").toLowerCase().trim();
-  kind = KINDS[kind] ? kind : ALIAS[kind] ?? (i.file ? "file" : i.rows ? "table" : i.links ? "links" : i.items ? "list" : i.language ? "code" : "report");
+  kind = KINDS[kind] ? kind : ALIAS[kind] ?? (i.grs ? "scene" : i.file ? "file" : i.rows ? "table" : i.links ? "links" : i.items ? "list" : i.language ? "code" : "report");
   const item = { id: randomUUID(), kind, title: "", content: str(i.content ?? i.text ?? i.markdown, MAX_CONTENT) };
   if (kind === "table") {
     let rows = Array.isArray(i.rows) ? i.rows.slice(0, MAX_ROWS) : [];
@@ -67,13 +67,19 @@ export function normalize(input = {}) {
     if (!item.links.length) throw new Error("A link collection needs links (http or https).");
   }
   if (kind === "code") item.language = str(i.language ?? i.lang, 30).toLowerCase();
+  if (kind === "scene") {
+    item.grs = str(Array.isArray(i.grs) ? i.grs.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join("\n") : i.grs, MAX_CONTENT);
+    item.question = str(i.question, 2000).trim();
+    if (!item.grs.trim()) throw new Error("A scene needs its GRS lines.");
+    if (!item.content.trim()) item.content = item.question;
+  }
   if (kind === "file") {
     const f = i.file ?? {};
     const p = str(f.path ?? i.path, 1000);
     item.file = { path: p, name: str(f.name ?? path.basename(p), 300), url: str(f.url, 2000), size: Number(f.size) || null, mime: str(f.mime, 100) };
     if (!p && !item.file.url) throw new Error("A file item needs a path or a url.");
   }
-  if (kind !== "table" && kind !== "list" && kind !== "links" && kind !== "file" && !item.content.trim()) throw new Error("There's nothing to save: pass content.");
+  if (kind !== "table" && kind !== "list" && kind !== "links" && kind !== "file" && kind !== "scene" && !item.content.trim()) throw new Error("There's nothing to save: pass content.");
   const firstLine = (item.content.split("\n").find((l) => l.trim()) ?? "").replace(/^[#>*\-\s]+/, "").replace(/[*_`]/g, "");
   item.title = str(i.title, 200).trim() || (kind === "file" ? item.file.name : "") || firstLine.slice(0, 80) || KINDS[kind];
   const src = typeof i.source === "string" ? { kind: i.source } : i.source ?? {};
@@ -202,6 +208,7 @@ export function toMarkdown(item, { title = true } = {}) {
   }
   if (item.kind === "list") return `${head}${item.items.map((x) => `- ${x}`).join("\n")}\n`;
   if (item.kind === "links") return `${head}${item.content ? `${item.content}\n\n` : ""}${item.links.map((l) => `- [${l.title || l.url}](${l.url})${l.note ? ` — ${l.note}` : ""}`).join("\n")}\n`;
+  if (item.kind === "scene") return `${head}${item.content ? `${item.content}\n\n` : ""}\`\`\`grs\n${item.grs}\n\`\`\`\n`;
   if (item.kind === "code") return `${head}\`\`\`${item.language ?? ""}\n${item.content}\n\`\`\`\n`;
   if (item.kind === "file") return `${head}File: ${item.file.name}${item.file.path ? `\nSaved at: ${item.file.path}` : ""}${item.file.url ? `\nFrom: ${item.file.url}` : ""}${item.content ? `\n\n${item.content}` : ""}\n`;
   return `${head}${item.content}\n`;

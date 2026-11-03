@@ -14,6 +14,14 @@ const own = (s) => ({ ...text(s), untrusted: "wrapped" });
 // agent re-reads the page instead of acting on stale refs.
 const MUTATING = new Set(["navigate", "history", "click", "type", "press_key", "hover",
   "select_option", "scroll", "drag", "upload_file", "evaluate", "tabs"]);
+// Ghost-Prime's own pages (ghost://connectors, userscripts, permissions, settings…) hold the
+// user's install and approval buttons. A web page that talked the agent into pressing them could
+// install a userscript or loosen its own permissions, so on those pages the agent can only read.
+const ACTS_ON_PAGE = new Set(["click", "type", "press_key", "select_option", "drag", "upload_file", "evaluate"]);
+const isOwnPage = (url) => /^ghost:/i.test(url ?? "");
+// Opening one to look is fine; its action links (a path, or the page token t=) are not.
+const ownPageAction = (url) => { try { const u = new URL(url); return isOwnPage(url) && ((u.pathname && u.pathname !== "/") || u.searchParams.has("t")); } catch { return isOwnPage(url); } };
+const OWN_PAGE_REFUSAL = "That's one of Ghost-Prime's own pages (ghost://). The agent can read it but can't click, type or change anything there: settings, connectors, userscripts and permissions are only the user's to change. This was NOT done. Tell the user what to change and where.";
 
 const RISKY = /\b(buy|place (your )?order|pay|purchase|check ?out|confirm (order|purchase|payment|booking)|submit order|book now|send|post|publish|tweet|reply|delete|remove account|close account|transfer|unsubscribe|subscribe)\b/i;
 const APPROVAL_GRACE_MS = 60_000;
@@ -48,6 +56,8 @@ const DESCRIBE_SUBMIT = () => {
  *     readable: false marks tabs read_tabs skips by default (the new-tab page)
  * - control: optional Control instance for pause/take over
  * - visuals: draw the agent cursor in the page
+ * - typingDelay: url → ms between keystrokes for the `type` tool
+ * - stopped: () → true once the run was stopped (the `type` tool ends mid-text)
  */
 export function createBrowserServer(browser, {
   askUser,
@@ -56,6 +66,8 @@ export function createBrowserServer(browser, {
   tabs = null,
   control = null,
   visuals = true,
+  typingDelay = () => 15, // typingDelay(url) → ms between the `type` tool's keystrokes (src/typing-speed.js)
+  stopped = () => false, // the run was stopped: a slow `type` ends at once instead of typing on
   memory = null, // { remember(fact), forget(text) → count removed } — the agent's GHOST.md
   // The Vault (saved passwords), when the host has one: logins(url) → [{ id, username, origin, exact }]
   // or null when locked; fill(id, url) → true once the login is filled into the agent's tab.
@@ -148,10 +160,25 @@ export function createBrowserServer(browser, {
 
   // Errors go back to the model as text instead of crashing the run, and any
   // browser events (dialogs, downloads, new tabs) ride along.
+  // The `type` tool's keystrokes, in pieces of about a quarter second, checking between them for a
+  // Stop or a take-over. page.keyboard.type can't be interrupted: at a slow typing speed a long
+  // text took minutes and went on typing into whatever the user clicked. → { done, total, why }
+  async function typeInPieces(page, value, delay) {
+    const chars = [...value]; // by code point, so an emoji isn't split between pieces
+    const size = delay > 0 ? Math.max(1, Math.ceil(250 / delay)) : chars.length;
+    for (let i = 0; i < chars.length; i += size) {
+      if (stopped()) return { done: i, total: chars.length, why: "stopped" };
+      if (control?.paused) return { done: i, total: chars.length, why: "took over" };
+      await page.keyboard.type(chars.slice(i, i + size).join(""), { delay });
+    }
+    return { done: chars.length, total: chars.length, why: null };
+  }
+
   function wrap(name, fn) {
     return async (args) => {
       let result, step = null;
       try {
+        if (ACTS_ON_PAGE.has(name) && isOwnPage(pageUrl())) return text(OWN_PAGE_REFUSAL);
         if (control && (await control.gate()) && MUTATING.has(name)) {
           return text("The user took over the browser and may have changed the page, so this action was NOT performed. Take a fresh snapshot, then continue.");
         }
@@ -212,6 +239,7 @@ export function createBrowserServer(browser, {
 
   const tools = [
     t("navigate", "Go to a URL in the active tab.", { url: z.string() }, async ({ url }) => {
+      if (ownPageAction(withScheme(url))) return text(OWN_PAGE_REFUSAL);
       const page = await browser.active();
       await page.goto(withScheme(url), { waitUntil: "domcontentloaded", timeout: 45000 });
       return text(await browser.snapshot());
@@ -298,13 +326,21 @@ export function createBrowserServer(browser, {
           await clickRef(page, ref, {}, () => page.mouse.click(point.x, point.y));
           if (!append) await el.fill("").catch(() => page.keyboard.press("ControlOrMeta+a"));
         }
-        await page.keyboard.type(value, { delay: 15 });
+        const t0 = Date.now();
+        const typed = await typeInPieces(page, value, typingDelay(page.url()));
+        if (typed.why) {
+          const cut = `Typed ${typed.done} of ${typed.total} characters, then the user ${typed.why === "stopped" ? "stopped the task" : "took over the browser"}.`;
+          return text(typed.why === "stopped" ? cut : `${cut} The rest was NOT typed and nothing was submitted. Take a fresh snapshot before you continue; don't retype what's already there.`);
+        }
+        const secs = (Date.now() - t0) / 1000;
         if (submit) {
           const declined = await riskyGate(page, "Submit", await page.evaluate(DESCRIBE_SUBMIT));
           if (declined) return declined;
           await page.keyboard.press("Enter");
         }
-        return text(await browser.snapshot());
+        // Slow typing takes real time: say so, so a long wait doesn't look like a stuck page.
+        const took = secs >= 2 ? `Typed ${typed.total} characters in ${secs < 60 ? `${Math.round(secs)} s` : `${Math.floor(secs / 60)} min ${Math.round(secs % 60)} s`} (the user's typing speed).\n` : "";
+        return text(took + (await browser.snapshot()));
       }),
 
     t("press_key",

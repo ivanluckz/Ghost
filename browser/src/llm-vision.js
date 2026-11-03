@@ -1,5 +1,6 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import Anthropic from "@anthropic-ai/sdk";
+import { maxTokens as tokenLimit, deadline, slowOr } from "./providers.js";
 import { complete } from "./llm.js";
 
 // One-shot completions that can also look at an image (a screenshot of the tab, for "Show me":
@@ -23,7 +24,7 @@ export async function completeSee(opts) {
   try {
     return { text: await withImage(opts), saw: true };
   } catch (err) {
-    if (opts.signal?.aborted) throw err;
+    if (opts.signal?.aborted || err.timedOut) throw err;
     console.warn("[llm-vision] no image this time:", err?.message ?? err);
     blind.add(key);
     return { text: await complete(rest), saw: false };
@@ -35,22 +36,22 @@ async function withImage({ system = "", prompt, image, auth, env, apiKey, provid
   if (provider?.kind === "gemini") {
     const base = (provider.base || "https://generativelanguage.googleapis.com").replace(/\/+$/, "");
     const r = await fetch(`${base}/v1beta/models/${encodeURIComponent(provider.model)}:generateContent?key=${encodeURIComponent(provider.key)}`, {
-      method: "POST", signal, headers: { "content-type": "application/json" },
+      method: "POST", signal: deadline(signal), headers: { "content-type": "application/json" },
       body: JSON.stringify({ ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
         contents: [{ role: "user", parts: [{ inline_data: { mime_type: type, data: image.data } }, { text: prompt }] }],
         generationConfig: { maxOutputTokens: maxTokens, responseMimeType: "application/json" } }),
-    });
+    }).catch((err) => { throw slowOr(err, signal, provider.label ?? "Gemini"); });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j?.error?.message ?? `Gemini error ${r.status}`);
     return (j.candidates?.[0]?.content?.parts ?? []).map((x) => x.text ?? "").join("");
   }
   if (provider) {
     const r = await fetch(`${provider.base.replace(/\/+$/, "")}/chat/completions`, {
-      method: "POST", signal,
+      method: "POST", signal: deadline(signal),
       headers: { "content-type": "application/json", ...(provider.key ? { authorization: `Bearer ${provider.key}` } : {}), ...(provider.headers ?? {}) },
-      body: JSON.stringify({ model: provider.model, max_tokens: maxTokens, messages: [...(system ? [{ role: "system", content: system }] : []),
+      body: JSON.stringify({ model: provider.model, ...tokenLimit(provider.base, maxTokens), messages: [...(system ? [{ role: "system", content: system }] : []),
         { role: "user", content: [{ type: "image_url", image_url: { url: `data:${type};base64,${image.data}` } }, { type: "text", text: prompt }] }] }),
-    });
+    }).catch((err) => { throw slowOr(err, signal, provider.label); });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error((typeof j?.error === "string" ? j.error : j?.error?.message) ?? `${provider.label ?? "The provider"} error ${r.status}`);
     return (j.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();

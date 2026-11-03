@@ -19,8 +19,9 @@
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null && k !== false)); return e; };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+  let reduced = false; // the app's reduce-motion setting (overlayLook().reduced in electron/main.js): this overlay has no fx-motion.js
   function applyLook(look) {
-    if (look) window.applyLook?.(look);
+    if (look) { window.applyLook?.(look); reduced = !!look.reduced; }
     const a = getComputedStyle(document.body).getPropertyValue("--gp-accent").trim();
     if (a && a !== accent) { accent = a; sm.send("showme:status", { accent }); }
   }
@@ -184,18 +185,22 @@
       speechEl.className = "sm-speech";
       grsCard = el("article", { className: "sm-card is-grs" });
       grsCard.dataset.status = "streaming";
+      if (m.hid) { grsCard.dataset.hid = String(m.hid); grsCard.dataset.askable = "1"; askable(grsCard); } // click-to-ask (ghost-render.js emits gr-ask / gr-quiz)
       list.appendChild(grsCard);
-      grs = window.GhostRender.create(grsCard, { speak: () => grsSpeak, make3d: grsScene, onLayout: relayout });
-      group.dataset.layout = m.layout || "card";
+      grs = window.GhostRender.create(grsCard, { speak: () => grsSpeak, make3d: grsScene, onLayout: relayout, reduceMotion: reduced || document.body.classList.contains("gp-rm") });
+      grsCard.dataset.reduceMotion = reduced || document.body.classList.contains("gp-rm") ? "1" : "0"; // (for tests)
+      if (!m.add || !group.dataset.layout) group.dataset.layout = m.layout || "card"; // a click-to-ask answer keeps the scene's layout
       const fresh = group.hidden;
       group.hidden = false;
       if (fresh) { group.classList.remove("is-out"); group.style.animation = "none"; void group.offsetWidth; group.style.animation = ""; }
       layout();
+      if (m.add) setTimeout(() => grsCard?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
       if (!gpos) gpos = m.layout === "full" ? { x: Math.max(10, (st.area.w - group.offsetWidth) / 2), y: 16 } : m.layout === "side" ? null : placeNear(m.anchor);
       layout();
       cue();
       return;
     }
+    if (m.op === "kept") { kept(m); return; }
     if (!grs) return;
     if (m.op === "el") {
       const node = grs.add(m.el);
@@ -210,6 +215,89 @@
       relayout();
     }
   });
+  // ---------- Kept scenes: the card's buttons, the cache note, click-to-ask (electron/showme.js) ----------
+  const cardOf = (hid) => [...list.querySelectorAll(".sm-card.is-grs")].find((c) => c.dataset.hid === String(hid)) ?? null;
+  const ICONS = {
+    library: "M6 4.5h12v15l-6-4-6 4z",
+    copy: "M8.5 8.5h10v10h-10zM5.5 15.5v-10h10",
+    png: "M12 4.5v10M7.5 10.5 12 15l4.5-4.5M5 19.5h14",
+  };
+  const icon = (d) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "gp-i"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); s.append(p); return s; };
+  function kept(m) {
+    const c = cardOf(m.hid);
+    if (!c || !sm.invoke) return;
+    c.querySelector(".sm-cached")?.remove();
+    if (m.cached) {
+      const redo = el("button", { type: "button", className: "sm-link", textContent: "Redo" });
+      redo.onclick = () => { redo.disabled = true; sm.send("showme:redo", { hid: m.hid }); };
+      c.prepend(el("p", { className: "sm-cached", title: "The same question here a moment ago: shown again with no AI call" }, "from a moment ago · ", redo));
+    }
+    if (c.querySelector(".sm-acts")) { relayout(); return; }
+    const btn = (act, label, run) => {
+      const b = el("button", { type: "button", className: "sm-act", title: label }, icon(ICONS[act]), el("span", { textContent: label }));
+      b.dataset.act = act;
+      b.onclick = async () => { if (b.disabled) return; b.disabled = true; try { await run(b); } finally { b.disabled = false; } };
+      return b;
+    };
+    const flash = (b, text) => { const s = b.querySelector("span"), was = s.dataset.was ??= s.textContent; s.textContent = text; setTimeout(() => { s.textContent = was; }, 1800); };
+    const shot = async (op) => { // the card without its buttons, as the host sees it
+      c.classList.add("is-capturing");
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const r = c.getBoundingClientRect();
+      try { return await sm.invoke("showme:scene", { op, hid: m.hid, rect: { x: r.left, y: r.top, width: r.width, height: r.height } }); }
+      finally { c.classList.remove("is-capturing"); }
+    };
+    c.append(el("div", { className: "sm-acts" },
+      btn("library", "Save to Library", async (b) => { const r = await sm.invoke("showme:scene", { op: "library", hid: m.hid }); if (r?.ok) c.dataset.saved = r.id; flash(b, r?.ok ? "Saved" : "Couldn't save"); }),
+      btn("copy", "Copy as image", async (b) => { const r = await shot("copy"); if (r?.ok) c.dataset.copied = `${r.w}x${r.h}`; flash(b, r?.ok ? "Copied" : "Couldn't copy"); }),
+      btn("png", "Save as PNG", async (b) => { const r = await shot("png"); if (r?.ok) flash(b, "Saved"); else if (!r?.canceled) flash(b, "Couldn't save"); })));
+    relayout();
+  }
+
+  // Click-to-ask: Ghost Render emits gr-ask {id, t, part, label} on a click on a part, and gr-quiz on a quiz
+  // answer. Harmless when they never fire. One follow-up at a time; quick repeat clicks count once.
+  let askTimer = 0, askBusyUntil = 0;
+  function askable(card) {
+    card.addEventListener("gr-ask", (e) => {
+      const d = e.detail && typeof e.detail === "object" ? e.detail : {};
+      if (Date.now() < askBusyUntil || ["thinking", "listening", "transcribing"].includes(st.phase)) return;
+      const str = (v, n) => (v == null ? "" : String(v).slice(0, n));
+      const msg = { id: str(d.id, 60), t: str(d.t, 30), part: str(d.part, 30), label: str(d.label, 80), hid: card.dataset.hid };
+      if (!msg.label && !msg.part) return;
+      clearTimeout(askTimer);
+      askTimer = setTimeout(() => { askBusyUntil = Date.now() + 1500; sm.send("showme:followup", msg); }, 300);
+    });
+    card.addEventListener("gr-quiz", (e) => {
+      const d = e.detail && typeof e.detail === "object" ? e.detail : {};
+      const keep = {};
+      for (const k of ["id", "q", "question", "label", "answer", "choice"]) if (d[k] != null) keep[k] = String(d[k]).slice(0, 200);
+      if (typeof d.correct === "boolean") keep.correct = d.correct;
+      sm.send("showme:quiz", { ...keep, hid: card.dataset.hid });
+    });
+  }
+
+  // The header's history list: the last scenes, open one again (no AI call).
+  const histBtn = $("hist"), histBox = $("hist-list");
+  if (histBtn && sm.invoke) {
+    histBtn.hidden = false;
+    histBtn.onclick = async () => {
+      if (!histBox.hidden) { histBox.hidden = true; histBtn.setAttribute("aria-expanded", "false"); relayout(); return; }
+      const r = await sm.invoke("showme:scene", { op: "history" });
+      const items = r?.items ?? [];
+      const when = (t) => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { day: "numeric", month: "short" }); };
+      histBox.replaceChildren(...(items.length ? items.map((x) => {
+        const b = el("button", { type: "button", className: "sm-hist-row", title: "Open again" }, el("span", { textContent: x.question || x.title || "Show me scene" }), el("small", { textContent: when(x.at) }));
+        b.dataset.id = x.id;
+        b.onclick = async () => { histBox.hidden = true; histBtn.setAttribute("aria-expanded", "false"); await sm.invoke("showme:scene", { op: "open", id: x.id }); };
+        return b;
+      }) : [el("p", { className: "sm-hist-empty", textContent: "No scenes yet." })]));
+      histBox.hidden = false;
+      histBtn.setAttribute("aria-expanded", "true");
+      relayout();
+    };
+  }
+
   const voiceCancel = () => { window.gpVoice ? window.gpVoice.cancel() : speechSynthesis.cancel(); };
   // One sentence at a time: Ghost Render reveals each step as its sentence starts.
   function grsSpeak(text, { onEnd } = {}) {
@@ -240,6 +328,8 @@
   sm.on("showme:clear", () => clear());
   function clear() {
     grs = null; grsCard = null;
+    clearTimeout(askTimer);
+    if (histBox) histBox.hidden = true;
     window.gpVoice ? window.gpVoice.cancel() : speechSynthesis.cancel(); // ui/gp-voice.js
     stopWave();
     list.replaceChildren();

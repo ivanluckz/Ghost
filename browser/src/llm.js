@@ -1,5 +1,6 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import Anthropic from "@anthropic-ai/sdk";
+import { maxTokens as tokenLimit, deadline, slowOr } from "./providers.js";
 
 // One-shot text completions for the browser's small AI jobs (translating a page, naming a
 // skill's inputs, summing up tabs), outside the agent loop and without browser tools.
@@ -38,11 +39,11 @@ export async function complete({ system = "", prompt, auth, env, apiKey, provide
 
 async function openai(p, system, prompt, maxTokens, signal) {
   const r = await fetch(`${p.base.replace(/\/+$/, "")}/chat/completions`, {
-    method: "POST", signal,
+    method: "POST", signal: deadline(signal),
     headers: { "content-type": "application/json", ...(p.key ? { authorization: `Bearer ${p.key}` } : {}), ...(p.headers ?? {}) },
-    body: JSON.stringify({ model: p.model, max_tokens: maxTokens, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }] }),
+    body: JSON.stringify({ model: p.model, ...tokenLimit(p.base, maxTokens), messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }] }),
   }).catch((err) => {
-    if (signal?.aborted || err.name === "TimeoutError") throw err;
+    if (signal?.aborted || err.name === "TimeoutError") throw slowOr(err, signal, p.label);
     // A local model (Ollama, LM Studio…) that isn't running is the usual cause.
     throw new Error(/\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(p.base) ? `${p.label ?? "The local model"} isn't answering at ${p.base}. Is it running? (ghost://local-ai)` : `Couldn't reach ${p.label ?? "the provider"}. Are you online?`);
   });
@@ -54,10 +55,10 @@ async function openai(p, system, prompt, maxTokens, signal) {
 async function gemini(p, system, prompt, maxTokens, signal) {
   const base = (p.base || "https://generativelanguage.googleapis.com").replace(/\/+$/, "");
   const r = await fetch(`${base}/v1beta/models/${encodeURIComponent(p.model)}:generateContent?key=${encodeURIComponent(p.key)}`, {
-    method: "POST", signal, headers: { "content-type": "application/json" },
+    method: "POST", signal: deadline(signal), headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}), contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: { maxOutputTokens: maxTokens } }),
-  });
+  }).catch((err) => { throw slowOr(err, signal, p.label ?? "Gemini"); });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j?.error?.message ?? `Gemini error ${r.status}`);
   return (j.candidates?.[0]?.content?.parts ?? []).map((x) => x.text ?? "").join("");

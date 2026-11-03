@@ -100,6 +100,87 @@ check("the expression parser rejects code", evil.every((s) => !G.compileExpr(s).
 check("…and never uses eval or Function", !/\beval\s*\(|new Function|Function\(/.test(fs.readFileSync(path.resolve("ui/ghost-render-core.js"), "utf8").replace(/\/\/.*$/gm, "")));
 check("the renderer never parses model text as HTML", !/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new Function/.test(fs.readFileSync(path.resolve("ui/ghost-render.js"), "utf8").replace(/\/\/.*$/gm, "")));
 
+// ---------- Interactivity: plot params, quiz, slides ----------
+{
+  const c = G.compileExpr("a sin(b x) + c", ["a", "b", "c"]);
+  check("compileExpr with params: named params evaluate", c.ok && Math.abs(c.f(Math.PI / 2, { a: 2, b: 1, c: 1 }) - 3) < 1e-9 && c.f(1, {}) === 0);
+  check("compileExpr with params: \"ab\" is a·b, \"abs\" stays the function", G.compileExpr("ab", ["a", "b"]).f(0, { a: 2, b: 3 }) === 6 && G.compileExpr("abs(x)", ["a", "b"]).f(-3) === 3);
+  const evilP = ["alert(1)", "x.constructor", "constructor", "a.constructor", "a[0]", "this", "__proto__", "globalThis", "a=1", "(() => a)()"];
+  check("compileExpr with params still rejects code", evilP.every((s) => !G.compileExpr(s, ["a", "b"]).ok), evilP.filter((s) => G.compileExpr(s, ["a", "b"]).ok).join(" | "));
+  check("a param can't be named like a function, constant, x or a prototype key", ["sin", "pi", "e", "x", "constructor", "__proto__", "toString", "A b", ""].every((k) => !G.paramName(k)) && G.paramName("a") && G.paramName("k2"));
+  check("unknown params are still rejected", !G.compileExpr("a x + q", ["a"]).ok);
+  const p = v({ t: "plot", fn: ["a x^2", "zz(x)"], params: { a: [3, -2, 9], b: [1, 1], sin: [0, 1], constructor: [0, 1], c: [0, "x"], d: [0, 1], e2: [0, 1], f2: [0, 1] } }).el;
+  check("plot params: ranges ordered, defaults clamped, bad names/ranges dropped, at most 4", JSON.stringify(p.params?.a) === "[-2,3,3]" && !["b", "sin", "constructor", "c"].some((k) => Object.hasOwn(p.params, k)) && Object.keys(p.params).length <= 4 && p.fn.join() === "a x^2", JSON.stringify(p));
+  check("plot: a param expression is rejected without its params", !!v({ t: "plot", fn: ["a x"] }).error);
+  const q = v({ t: "quiz", q: "2+2?", opts: ["3", "4", { x: "5" }], a: 7, why: "Count.", evil: 1 }).el;
+  check("quiz: validated, answer index clamped to the options", q?.a === 2 && q.opts.length === 3 && !("evil" in q));
+  check("quiz: needs a question and 2+ options", !!v({ t: "quiz", opts: ["a", "b"] }).error && !!v({ t: "quiz", q: "?", opts: ["a"] }).error);
+  check("slides: scene slides and element slide flags validate", v({ t: "scene", slides: true }).el.slides === true && v({ t: "text", x: "a", slide: true }).el.slide === true && v({ t: "text", x: "a", slide: "nope" }).el.slide === undefined);
+}
+
+// ---------- New components: schema and maths ----------
+{
+  const pn = v({ t: "punnett", p1: "Aa", p2: "Aa", key: { A: "tall", a: "short" }, trait: "height" }).el;
+  check("punnett: validates", pn?.p1 === "Aa" && pn.key.A === "tall");
+  check("punnett: mismatched or bad parents are rejected", !!v({ t: "punnett", p1: "Aa", p2: "Bb" }).error && !!v({ t: "punnett", p1: "Aa", p2: "AaBb" }).error && !!v({ t: "punnett", p1: "A1", p2: "Aa" }).error && !!v({ t: "punnett", p1: "AaBbCc", p2: "AaBbCc" }).error);
+  const m = G.punnett("Aa", "Aa");
+  check("punnett Aa × Aa: AA 1 · Aa 2 · aa 1, phenotypes 3 : 1", JSON.stringify(m.genotypes) === '[["AA",1],["Aa",2],["aa",1]]' && JSON.stringify(m.phenotypes) === '[["A",3],["a",1]]' && m.total === 4, JSON.stringify(m));
+  const di = G.punnett("AaBb", "AaBb");
+  check("punnett AaBb × AaBb: 16 cells, 9 genotypes, 9 : 3 : 3 : 1", di.total === 16 && di.genotypes.length === 9 && di.phenotypes.map(([, n]) => n).join(":") === "9:3:3:1");
+  check("punnett Aa × aa: 1 : 1", JSON.stringify(G.punnett("Aa", "aa").genotypes) === '[["Aa",2],["aa",2]]');
+
+  const pt = v({ t: "ptree", branches: [["R", "3/5", [["R", "2/4"], ["B", 0.5]]], ["B", "40%", [["R", 0.75], ["B", 0.25]]], ["bad", "x"]] }).el;
+  check("ptree: fractions, percents and decimals read; bad branches dropped", pt?.branches.length === 2 && pt.branches[0][1] === 0.6 && pt.branches[1][1] === 0.4, JSON.stringify(pt));
+  const paths = G.ptreePaths(pt.branches);
+  check("ptree: path products (3/5·2/4 = 0.3 … all add to 1)", paths.length === 4 && Math.abs(paths[0].p - 0.3) < 1e-12 && Math.abs(paths[3].p - 0.1) < 1e-12 && Math.abs(paths.reduce((a, x) => a + x.p, 0) - 1) < 1e-12 && paths[2].path.join() === "B,R");
+  check("ptree: depth and size are capped", (() => { const deep = (d) => (d ? [["x", 0.5, deep(d - 1)]] : [["x", 0.5]]); const el = v({ t: "ptree", branches: deep(9) }).el; let k = 0, b = el.branches; while (b?.[0]?.[2]) { k++; b = b[0][2]; } return k <= 3; })());
+
+  const bx = G.boxStats([1, 2, 3, 4, 5, 6, 7, 8]);
+  check("boxplot stats: [1…8] → Q1 2.5, median 4.5, Q3 6.5", bx.min === 1 && bx.q1 === 2.5 && bx.med === 4.5 && bx.q3 === 6.5 && bx.max === 8);
+  const bo = G.boxStats([10, 12, 13, 14, 15, 16, 60]);
+  check("boxplot stats: odd count and an outlier", bo.med === 14 && bo.q1 === 12 && bo.q3 === 16 && bo.out.join() === "60" && bo.hi === 16);
+  check("boxplot: five numbers are sorted; no data is rejected", v({ t: "boxplot", five: [5, 1, 3, 2, 4] }).el.five.join() === "1,2,3,4,5" && !!v({ t: "boxplot", label: "x" }).error && !!v({ t: "boxplot", data: [1] }).error);
+
+  const fr = v({ t: "fraction", parts: [[3, 4, "three quarters"], "2/3", [1, 0], [99, 2], [1, 100]] }).el;
+  check("fraction: parts validate, zero/huge denominators dropped, numerators capped", fr?.parts.length === 3 && fr.parts[1].join() === "2,3" && fr.parts[2].join() === "8,2", JSON.stringify(fr));
+  check("fraction maths: 6/8 = 3/4, 7/4 = 1 3/4", (() => { const a = G.fraction(6, 8), b = G.fraction(7, 4); return a.n === 3 && a.d === 4 && a.value === 0.75 && b.whole === 1 && b.rem === 3; })());
+
+  const bal = (s) => G.balanceEquation(s).coefs?.join(",");
+  check("equation: Fe + O2 -> Fe2O3 balances to 4, 3, 2", bal("Fe + O2 -> Fe2O3") === "4,3,2");
+  check("equation: CH4, C3H8 combustion, Ca(OH)2 + HCl, KMnO4 + HCl", bal("CH4 + O2 -> CO2 + H2O") === "1,2,1,2" && bal("C3H8+O2=CO2+H2O") === "1,5,3,4" && bal("Ca(OH)2 + HCl → CaCl2 + H2O") === "1,2,1,2" && bal("KMnO4 + HCl -> KCl + MnCl2 + H2O + Cl2") === "2,16,2,2,8,5");
+  check("equation: hydrates and state symbols read", JSON.stringify(G.formulaAtoms("CuSO4·5H2O")) === '{"Cu":1,"S":1,"O":9,"H":10}' && bal("H2(g) + O2(g) -> H2O(l)") === "2,1,2");
+  check("equation: impossible or ambiguous reactions report it", !G.balanceEquation("H2O -> H2O2").ok && /more than one/.test(G.balanceEquation("H2 + O2 -> H2O + H2O2").error) && !G.balanceEquation("H2 + O2").ok);
+  check("equation: given coefficients are checked", G.equationCheck(G.parseEquation("2H2 + O2 -> 2H2O").lhs, G.parseEquation("2H2 + O2 -> 2H2O").rhs).ok && !G.equationCheck(G.parseEquation("H2 + O2 -> H2O").lhs, G.parseEquation("H2 + O2 -> H2O").rhs).ok);
+  check("equation: validates; unreadable reactions are rejected", v({ t: "equation", x: "Fe + O2 -> Fe2O3", balance: true }).el?.balance === true && !!v({ t: "equation", x: "hello -> world" }).error && !!v({ t: "equation", x: "<script>" }).error);
+  check("equation: the size is capped (≤ 8 species)", !G.parseEquation("H + H + H + H + H -> H2 + H2 + H2 + H2").ok);
+
+  const mx = v({ t: "matrix", rows: [[1, 2], [3, 4]], op: "det", hl: [[0, 1], [9, 9], ["x", 0]] }).el;
+  check("matrix: validates, out-of-range highlights dropped, op case-insensitive", mx?.hl.length === 1 && mx.op === "det" && v({ t: "matrix", rows: [[1]], op: "T" }).el.op === "t");
+  check("matrix: ragged, empty, non-numeric and >6×6 are rejected or cut", !!v({ t: "matrix", rows: [[1, 2], [3]] }).error && !!v({ t: "matrix", rows: [] }).error && !!v({ t: "matrix", rows: [["a"]] }).error && v({ t: "matrix", rows: Array(9).fill(Array(9).fill(1)) }).el.rows.length === 6);
+  check("matrix maths: det [[1,2],[3,4]] = −2, a 3×3, singular = 0, non-square → null; transpose", G.matDet([[1, 2], [3, 4]]) === -2 && G.matDet([[6, 1, 1], [4, -2, 5], [2, 8, 7]]) === -306 && G.matDet([[1, 2], [2, 4]]) === 0 && G.matDet([[1, 2, 3]]) === null && JSON.stringify(G.matT([[1, 2, 3], [4, 5, 6]])) === "[[1,4],[2,5],[3,6]]");
+
+  const tf = v({ t: "transform", fn: "x^2", ops: [["shift", 2, 0], ["stretch", 1, 2], ["reflect", "x"], ["explode"], ["stretch", 0, 0]] }).el;
+  check("transform: ops validate, unknown dropped, zero stretches clamped", tf?.ops.length === 4 && tf.ops[3][1] === 0.05, JSON.stringify(tf));
+  const g = G.transformFn((x) => x * x, [["shift", 2, 0], ["stretch", 1, 2], ["reflect", "x"]]);
+  check("transform maths: x² shifted right 2, stretched ×2, reflected → −2(x − 2)²", g(5) === -18 && g(2) === -0 + 0 && G.transformLabel([["shift", 2, 0], ["stretch", 1, 2], ["reflect", "x"]]) === "y = −2f(x − 2)");
+  check("transform: a bad expression is rejected", !!v({ t: "transform", fn: "alert(1)" }).error);
+}
+
+// ---------- Accessibility: every element has a text alternative ----------
+{
+  const els = FIX.flatMap((f) => f.lines.map((l) => v(l).el)).filter((e) => e && e.t !== "scene" && e.t !== "mark");
+  const bad = els.filter((e) => { try { return !G.summary(e) || G.summary(e) === e.t; } catch { return true; } }).map((e) => e.t);
+  check("every fixture element has a summary", !bad.length, bad.join(", "));
+  check("chart summaries read the data (\"Bar chart: A 3, B 5\")", G.summary(v({ t: "chart", kind: "bar", labels: ["A", "B"], data: [3, 5] }).el) === "Bar chart: A 3, B 5");
+  check("graph summaries read the edges", /Sunlight → Leaf \(light energy\)/.test(G.summary(v(FIX.find((f) => f.name === "Flow (LR)").lines[0]).el)));
+}
+
+// ---------- Performance: three.js only for 3D ----------
+{
+  const src = fs.readFileSync(path.resolve("ui/ghost-render.js"), "utf8").replace(/\/\/.*$/gm, "");
+  check("the renderer never imports or fetches three.js itself", !/import\s*\(|from\s+["']three|three\.module|fetch\(|showme:three/.test(src));
+}
+
 // ---------- The prompt ----------
 const examples = GRS_SYSTEM.split("EXAMPLES")[1].split("\n").filter((l) => l.startsWith("{"));
 const qs = GRS_SYSTEM.split("EXAMPLES")[1].split("\n").filter((l) => l.startsWith("Q:"));
@@ -135,6 +216,8 @@ for (const theme of ["night", "day"]) {
     const bad = r?.results.filter((x) => !x.ok || !x.drawn) ?? [];
     check(`every fixture draws without errors (${r?.results.length ?? 0} scenes)`, r && !bad.length, JSON.stringify(bad));
     check("no console errors", r && !r.errors.length, r?.errors.join("\n"));
+    for (const c of r?.checks ?? []) check(`page: ${c.name}`, c.pass, c.info);
+    check("the page self-checks ran", (r?.checks?.length ?? 0) >= 20, JSON.stringify(r?.checks?.length));
     check("the 3D parts scenes build (or report no WebGL)", r && r.frames.length >= 2 && r.frames.every((f) => f === "ok" || f === "nowebgl"), JSON.stringify(r?.frames));
   } else check("the Day theme gallery draws too", !!r && r.results.every((x) => x.ok), JSON.stringify(r?.results.filter((x) => !x.ok)));
   const shot = out.match(/^SHOT (.*)$/m)?.[1]?.trim();
