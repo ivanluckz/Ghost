@@ -11,14 +11,17 @@ import { Library, KINDS, exportItem, formatsFor, toMarkdown, hostOf } from "./li
 // keeps it as `library`, so other modules call library.add(item) / list(query) / on("change").
 // A module whose items have their own place to go back to registers an opener:
 //   library.openers.companion = (source) => …   (used by "Open source" on ghost://library)
+// Show me (electron/showme.js) registers library.scenes = { list(), reopen(id), keep(id) }: its scene history,
+// shown on ghost://library?view=scenes, and the opener for "scene" items (they reopen with no model call).
 
-const SOURCE_LABEL = { chat: "Chat", job: "Background task", schedule: "Scheduled task", companion: "Companion", research: "Research", user: "You" };
+const SOURCE_LABEL = { chat: "Chat", job: "Background task", schedule: "Scheduled task", companion: "Companion", research: "Research", showme: "Show me", user: "You" };
 const FORMAT_LABEL = { csv: "CSV", xlsx: "Excel", md: "Markdown", json: "JSON", code: "Code file" };
 const CONTEXT_MAX = 8000;
 
 export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, chats, store, send, win, openInternal, agentTabId, openChat }) {
   const library = new Library(dir);
   library.openers = {};
+  library.scenes = null; // Show me's scene history (electron/showme.js)
 
   const chatSource = () => (chats.current ? { kind: "chat", id: chats.current.id, title: chats.current.title } : { kind: "chat" });
   const jobSource = (j) => ({ kind: j.companionId || j.source === "companion" ? "companion" : j.scheduleId ? "schedule" : "job", id: j.id, title: j.title, scheduleId: j.scheduleId ?? null });
@@ -99,6 +102,13 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
   function page(url, { action, form }) {
     if (url.host !== "library") return null;
     const id = url.searchParams.get("id") ?? form?.get("id");
+    // Show me's scene history (ghost://library?view=scenes): reopen a scene, or keep it in the Library.
+    if (action === "scene-open" || action === "scene-keep") {
+      const sc = library.scenes;
+      if (!sc) return backTo(url, "gone");
+      if (action === "scene-open") return backTo(url, sc.reopen(id) ? "reopened" : "gone");
+      return backTo(url, sc.keep(id) ? "kept" : "gone");
+    }
     const item = id ? library.get(id) : null;
     if (action && !item) return backTo(url, "gone");
     switch (action) {
@@ -144,6 +154,8 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
   };
   const fmtBytes = (n) => (!n ? "" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
   const plain = (s) => String(s ?? "").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`|[\]()-]+/g, " ").replace(/\s+/g, " ").trim();
+  // A scene's parts, from its GRS lines (read as data: only the "t" of each line).
+  const grsKinds = (grs) => { const t = [...String(grs ?? "").matchAll(/"t"\s*:\s*"([a-z0-9]{1,20})"/g)].map((m) => m[1]).filter((x) => x !== "scene" && x !== "say"); return t.length ? [...new Set(t)].slice(0, 6).join(", ") : "scene"; };
   const meta = (it) => [SOURCE_LABEL[it.source?.kind] ?? it.source?.kind, it.sites.slice(0, 2).join(", "), fmtWhen(it.created)].filter(Boolean).map(esc).join(" · ");
 
   // The bit of an item a card shows.
@@ -153,6 +165,7 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
     if (it.kind === "list") return `<ul>${it.items.slice(0, 4).map((x) => `<li>${esc(x.slice(0, 90))}</li>`).join("")}</ul>${it.items.length > 4 ? `<small>+${it.items.length - 4} more</small>` : ""}`;
     if (it.kind === "links") return `<ul>${it.links.slice(0, 3).map((l) => `<li>${esc(l.title || hostOf(l.url))}</li>`).join("")}</ul><small>${it.links.length} link${it.links.length === 1 ? "" : "s"}</small>`;
     if (it.kind === "code") return `<pre>${esc(it.content.split("\n").slice(0, 6).join("\n").slice(0, 400))}</pre>`;
+    if (it.kind === "scene") return `<p>${esc(plain(it.question || it.content).slice(0, 220))}</p><small>${esc(grsKinds(it.grs))}</small>`;
     if (it.kind === "file") return `<p>${esc(it.file.name)}${it.file.size ? ` · ${fmtBytes(it.file.size)}` : ""}</p>`;
     return `<p>${esc(plain(it.content).slice(0, 220))}</p>`;
   }
@@ -166,6 +179,7 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
     if (it.kind === "links") return `${it.content ? `<div class="lib-md">${markdownHtml(it.content)}</div>` : ""}<div class="lib-links">${it.links.map((l) => `<div class="row"><span class="fav">${esc((hostOf(l.url)[0] ?? "·").toUpperCase())}</span>
       <div class="main"><a href="${esc(l.url)}">${esc(l.title || l.url)}</a><small>${esc(hostOf(l.url))}${l.note ? ` · ${esc(l.note)}` : ""}</small></div></div>`).join("")}</div>`;
     if (it.kind === "code") return `<pre class="lib-code"><code>${esc(it.content)}</code></pre>`;
+    if (it.kind === "scene") return `<p class="lib-md">${esc(it.question || it.content)}</p><p class="lib-meta">${esc(grsKinds(it.grs))} · reopens over the current tab, with no AI call</p><pre class="lib-code"><code>${esc(it.grs.slice(0, 6000))}</code></pre>`;
     if (it.kind === "file") {
       const there = it.file.path && fs.existsSync(it.file.path);
       return `<div class="row"><div class="main"><b>${esc(it.file.name)}</b><small>${esc(it.file.path || "")}${it.file.size ? ` · ${fmtBytes(it.file.size)}` : ""}${there ? "" : " · no longer on this computer"}</small>
@@ -185,10 +199,11 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
         <a class="gp-ibtn sm" title="Close" aria-label="Close" href="${esc(href(s, { open: "" }))}">${K.ICON.x}</a></div>
       <p class="lib-meta">${meta(it)}${src.title && src.kind !== "user" ? ` · “${esc(src.title.slice(0, 80))}”` : ""}${it.tags.length ? ` · ${it.tags.map((t) => `<a href="${esc(href(s, { tag: t, open: "" }))}">#${esc(t)}</a>`).join(" ")}` : ""}</p>
       <div class="lib-acts">
-        <a class="gp-btn gp-btn-primary sm" data-act="continue" href="${act("continue", it.id, s)}">Continue with Ghost-Prime</a>
+        ${it.kind === "scene" && library.openers.showme ? `<a class="gp-btn gp-btn-primary sm" data-act="reopen" href="${act("source", it.id, s)}">Open again</a>` : ""}
+        <a class="gp-btn ${it.kind === "scene" ? "gp-btn-glass" : "gp-btn-primary"} sm" data-act="continue" href="${act("continue", it.id, s)}">Continue with Ghost-Prime</a>
         <a class="gp-btn gp-btn-glass sm" data-act="copy" href="${act("copy", it.id, s)}">Copy</a>
         <span class="lib-export">Export ${exports}</span>
-        ${canOpenSource ? `<a class="gp-btn gp-btn-glass sm" data-act="source" href="${act("source", it.id, s)}">Open ${esc((SOURCE_LABEL[src.kind] ?? "source").toLowerCase())}</a>` : ""}
+        ${canOpenSource && it.kind !== "scene" ? `<a class="gp-btn gp-btn-glass sm" data-act="source" href="${act("source", it.id, s)}">Open ${esc((SOURCE_LABEL[src.kind] ?? "source").toLowerCase())}</a>` : ""}
         <a class="gp-btn gp-btn-glass sm" data-act="pin" href="${act("pin", it.id, s)}">${it.pinned ? "Unpin" : "Pin"}</a>
         <a class="gp-btn gp-btn-glass sm" data-act="delete" href="${esc(href(s, { confirm: it.id }))}">Delete</a>
       </div>
@@ -213,6 +228,7 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
       ${chip("All", "kind", "", null)}${f.kinds.map(([k, c]) => chip(KINDS[k] ?? k, "kind", k, c)).join("")}
       ${f.sources.length > 1 || s.source ? `<span class="lib-sep"></span>${f.sources.map(([k, c]) => chip(SOURCE_LABEL[k] ?? k, "source", k, c)).join("")}` : ""}
       ${f.tags.length ? `<span class="lib-sep"></span>${f.tags.slice(0, 16).map(([t, c]) => chip(`#${t}`, "tag", t, c)).join("")}` : ""}</div>`;
+    if (s.view === "scenes") return scenesPage(url, s, n);
     const list = s.view === "list";
     const cards = items.map((it) => `<div class="lib-item${list ? " is-row" : ""}${it.pinned ? " is-pinned" : ""}${open?.id === it.id ? " is-open" : ""}" data-id="${it.id}" data-kind="${it.kind}">
       <a class="lib-hit" href="${esc(href(s, { open: it.id }))}#open" aria-label="${esc(it.title)}"></a>
@@ -221,6 +237,7 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
       <h3>${esc(it.title)}</h3>${list ? "" : `<div class="lib-snip">${snippet(it)}</div>`}
       <p class="lib-meta">${meta(it)}${it.tags.length ? ` · ${it.tags.slice(0, 3).map((t) => `#${esc(t)}`).join(" ")}` : ""}</p></div>`).join("");
     const NOTES = { copied: "Copied to the clipboard.", deleted: "Deleted.", saved: "Saved.", continued: "It's in the sidebar: say what to do next.",
+      reopened: "It's open again over this tab.", kept: "Saved to the library.",
       gone: "That item isn't in the library any more.", busy: "Ghost-Prime is busy; open the chat when it's done.", nosource: "Where this came from isn't around any more.", missing: "That file isn't on this computer any more." };
     const confirm = doomed ? `<div class="confirm"><p>Delete <b>${esc(doomed.title)}</b> from the library?${doomed.kind === "file" ? " The file itself stays where it is." : ""}</p>
       <a class="gp-btn gp-btn-glass sm" href="${esc(href(s))}">Cancel</a><a class="gp-btn gp-btn-primary sm" href="${act("delete", doomed.id, { ...s, open: s.open === doomed.id ? "" : s.open })}">Delete</a></div>` : "";
@@ -232,11 +249,27 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
       ${NOTES[n] ? `<div class="card" style="padding:12px 16px" id="note">${esc(NOTES[n])}</div>` : ""}${confirm}
       <form class="bar" action="ghost://library">${["kind", "tag", "source", "view"].filter((k) => s[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(s[k])}">`).join("")}
         <label class="search">${K.ICON.search}<input name="q" value="${esc(s.q)}" placeholder="Search everything in the library" autofocus></label>
-        <a class="gp-btn gp-btn-glass sm" href="${esc(href(s, { view: list ? "" : "list" }))}">${list ? "Grid" : "List"}</a></form>
+        <a class="gp-btn gp-btn-glass sm" href="${esc(href(s, { view: list ? "" : "list" }))}">${list ? "Grid" : "List"}</a>${library.scenes ? `<a class="gp-btn gp-btn-glass sm" data-act="scenes" href="${esc(href({}, { view: "scenes" }))}">Show me history</a>` : ""}</form>
       ${library.items.length ? filters : ""}
       ${open ? preview(open, s) : ""}
       ${cards ? `<div class="lib-grid${list ? " is-list" : ""}" id="items">${cards}</div>` : `<div class="card">${empty}</div>`}
       <script>${SORT_SCRIPT}</script>` });
+  }
+
+  // Show me's recent scenes (electron/showme-history.js): open one again (no AI call) or keep it.
+  function scenesPage(url, s, n) {
+    const rows = library.scenes?.list() ?? [];
+    const NOTES = { reopened: "It's open again over this tab.", kept: "Saved to the library.", gone: "That scene isn't in the history any more." };
+    const back = href({}, { view: "scenes" });
+    const sact = (name, id) => `ghost://library/${name}?id=${encodeURIComponent(id)}&back=${encodeURIComponent(back)}&t=${token}`;
+    const list = rows.map((e) => `<div class="lib-item is-row" data-scene="${esc(e.id)}"><span class="lib-kind k-scene">Scene</span>
+      <h3>${esc(e.question || e.title || "Show me scene")}</h3><p class="lib-meta">${esc([e.title && e.title !== e.question ? e.title : "", hostOf(e.url), fmtWhen(e.at)].filter(Boolean).join(" · "))}</p>
+      <a class="gp-btn gp-btn-primary sm" data-act="scene-open" href="${sact("scene-open", e.id)}">Open again</a>
+      <a class="gp-btn gp-btn-glass sm" data-act="scene-keep" href="${sact("scene-keep", e.id)}">Save to Library</a></div>`).join("");
+    return K.page({ title: "Show me history", theme: store.theme, style: LIB_STYLE, body: `
+      <h1>Show me history<span>.</span></h1><p class="lede">The last ${rows.length === 1 ? "scene" : `${rows.length} scenes`} Show me drew, kept on this computer. Open one again over the current tab (no AI call), or keep it in the library. <a href="ghost://library">Back to the library</a></p>
+      ${NOTES[n] ? `<div class="card" style="padding:12px 16px" id="note">${esc(NOTES[n])}</div>` : ""}
+      ${list ? `<div class="lib-grid is-list" id="scenes">${list}</div>` : `<div class="card">${K.emptyState("No scenes yet.", "Press Alt+S on a page and ask: the visuals Show me draws are kept here.")}</div>`}` });
   }
 
   return Object.assign(library, { page, commands, toolApi });

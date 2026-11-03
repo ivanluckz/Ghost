@@ -71,17 +71,57 @@ const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|audio|realtime|transcri|im
 /** The chat models worth listing, from a /models answer (OpenAI shape: { data: [{ id, … }] }). */
 export function chatModels(id, json) {
   const p = PROVIDERS[id];
-  let list = (json?.data ?? json?.models ?? []).filter((m) => m && typeof m.id === "string" && !NOT_CHAT.test(m.id));
+  // ":batch" variants (OpenRouter) only take batch jobs, not live chat.
+  let list = (json?.data ?? json?.models ?? []).filter((m) => m && typeof m.id === "string" && !NOT_CHAT.test(m.id) && !/:batch$/.test(m.id));
   if (p?.families) {
     list = list.filter((m) => p.families.test(m.id) && (!m.supported_parameters || m.supported_parameters.includes("tools")));
   }
-  return [...new Set(list.map((m) => m.id))].sort().slice(0, 200);
+  return [...new Set(list.map((m) => m.id))].sort().slice(0, 300);
 }
 
-/** The model to start on: the first that matches the provider's preferences, else the first listed. */
+/** The output limit, for a chat completions body: OpenAI's own API refuses max_tokens on its reasoning models (gpt-5, o-series). */
+export const maxTokens = (base, n) => (/\/\/api\.openai\.com\//.test(base ?? "") ? { max_completion_tokens: n } : { max_tokens: n });
+
+// The small jobs (src/llm*.js) call providers with fetch, which waits forever by default: a slow
+// or stuck provider left "Planning…" and the like spinning with no way out. Every such request
+// gets a deadline on top of the caller's own signal.
+// GP_SMALL_JOB_MS shortens every such deadline for the tests (test/providers.js).
+export const SMALL_JOB_MS = 90_000;
+export function deadline(signal, ms = SMALL_JOB_MS) {
+  ms = Number(process.env.GP_SMALL_JOB_MS) || ms;
+  return signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
+}
+/** The error for a request that ran past its deadline: rethrown as is when the caller stopped it. */
+export function slowOr(err, signal, label) {
+  if (signal?.aborted || err?.name !== "TimeoutError") return err;
+  const e = new Error(`${label ?? "The AI"} didn't answer in time. Try again, or pick a faster model.`);
+  e.timedOut = true; // not worth asking again without the image: that would just double the wait
+  return e;
+}
+
+// Ghost Render's "auto" visual model (electron/main.js llmStream): a visual is 80–400 tokens of GRS,
+// so the first line arrives sooner on a fast model than on a big one. In order of preference.
+const FAST = {
+  gemini: [/^gemini-[\d.]+-flash(-preview)?(-[\d-]+)?$/, /^gemini-flash-latest$/, /^gemini-[\d.]+-flash-lite(-preview)?(-[\d-]+)?$/, /^gemini-flash-lite-latest$/],
+  openrouter: [/^google\/gemini-[\d.]+-flash(-preview)?$/, /^anthropic\/claude-haiku/, /^google\/gemini-[\d.]+-flash-lite(-preview)?$/, /^openai\/gpt-[\d.]+-mini$/],
+};
+const fastRank = (m) => Number(m.match(/(\d+(?:\.\d+)?)/)?.[1] ?? 0) * 10 + (/preview|exp/.test(m) ? 0 : 1); // newest, stable before preview
+/** The model for visuals: the current one when it's already fast, else the newest fast one on the list, else the current one. */
+export function fastModel(id, models, current) {
+  const res = FAST[id];
+  if (!res || (current && res.some((re) => re.test(current)))) return current;
+  for (const re of res) {
+    const hit = (models ?? []).filter((m) => re.test(m)).sort((a, b) => fastRank(a) - fastRank(b)).at(-1);
+    if (hit) return hit;
+  }
+  return current;
+}
+
+/** The model to start on: the newest match of the provider's first preference that matches, else the first listed. */
 export function preferredModel(id, models) {
   for (const re of PROVIDERS[id]?.prefer ?? []) {
-    const hit = models.find((m) => re.test(m));
+    // Lists are sorted by name, so the first match was the oldest (claude-sonnet-4.5 before 5.5).
+    const hit = models.filter((m) => re.test(m)).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
     if (hit) return hit;
   }
   return models[0] ?? null;

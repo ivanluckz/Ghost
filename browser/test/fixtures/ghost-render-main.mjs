@@ -20,9 +20,10 @@ app.whenReady().then(async () => {
     await win.loadFile(path.join(root, "ui/ghost-render-gallery.html"), { hash: process.env.GP_GALLERY_THEME === "day" ? "day" : "" });
     await new Promise((r) => setTimeout(r, 3500)); // entrance animations, fonts, the 3D frames
     const results = await win.webContents.executeJavaScript("window.__galleryResults");
+    const checks = await win.webContents.executeJavaScript("Promise.resolve(window.__galleryChecks ?? [])");
     const frames = await win.webContents.executeJavaScript("[...document.querySelectorAll('iframe')].map(f => { try { return f.contentDocument?.body?.dataset.status ?? 'cross-origin'; } catch { return 'blocked'; } })");
     const h = await win.webContents.executeJavaScript("Math.ceil(document.documentElement.scrollHeight)");
-    log(`RESULTS ${JSON.stringify({ results, frames, errors, height: h })}`);
+    log(`RESULTS ${JSON.stringify({ results, checks, frames, errors, height: h })}`);
     // Full-height screenshot, in slices the GPU can handle.
     win.setContentSize(W, Math.min(h, 7800));
     await new Promise((r) => setTimeout(r, 1200));

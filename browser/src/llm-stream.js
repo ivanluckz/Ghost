@@ -1,5 +1,6 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import Anthropic from "@anthropic-ai/sdk";
+import { maxTokens as tokenLimit, deadline, slowOr } from "./providers.js";
 
 // Streaming one-shot completions, for Ghost Render (electron/showme.js): the text arrives in pieces
 // (onText) so each GRS line can be drawn the moment it's complete. The same routes as complete() in
@@ -10,14 +11,68 @@ import Anthropic from "@anthropic-ai/sdk";
 
 const FAST_CLAUDE = "claude-haiku-5-5";
 const blind = new Set();
+const STREAM_MS = 150_000; // a whole streamed answer (Ghost Render's lines), longer than a one-shot
+
+// Thinking. Gemini 2.5+/3.x, OpenAI's gpt-5 and o-series (and the same models on OpenRouter) think
+// before answering by default, and the thinking counts against the output limit: the first GRS line
+// came seconds late and long scenes were cut off. A visual needs little thought, so streamSee asks for
+// the least each model accepts (thinking: "minimal", the default · "low" · "model" = send nothing),
+// adds headroom to the output limit for whatever thinking remains, and when a model rejects the
+// setting (400) steps down a ladder — minimal → low → nothing — remembering what worked per model.
+const HEADROOM = { minimal: 1024, low: 4096, model: 8192 };
+const thinkStep = new Map(); // `${base}|${model}` → the ladder rung that worked (or the next to try)
+
+/** The Gemini thinkingConfig ladder for a model: [config, …, null]. Gemini 2.5 takes thinkingBudget; 3.x+ takes thinkingLevel. */
+export function geminiThinking(model, level = "minimal") {
+  const m = String(model ?? "").toLowerCase().replace(/^models\//, "");
+  if (level === "model" || /gemma|-image|-tts|embedding|-live|native-audio/.test(m) || !/gemini/.test(m)) return [null];
+  const pro = /pro/.test(m), ver = Number(m.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] ?? NaN);
+  if (ver < 2.5) return [null]; // 2.0 and older don't think, and refuse a thinkingConfig
+  if (ver < 3) { // 2.5: a token budget (Pro can't turn it off: 128 is its minimum; Flash and Flash-Lite take 0)
+    const b = level === "low" ? 512 : pro ? 128 : 0;
+    return [{ thinkingBudget: b }, null];
+  }
+  // 3.x and the "-latest" aliases: a level. Not every model takes "minimal" (Pro and some Flash take low and up).
+  return [...(level === "minimal" && !pro ? [{ thinkingLevel: "minimal" }] : []), { thinkingLevel: "low" }, null];
+}
+/** The reasoning-effort ladder for an OpenAI-compatible provider: [body fields, …, null]. Only where the API takes it. */
+export function openaiReasoning(base, model, level = "minimal", id = null) {
+  const b = String(base ?? ""), m = String(model ?? "").toLowerCase();
+  if (level === "model") return [null];
+  if (id === "openrouter" || /\/\/openrouter\.ai\//.test(b)) {
+    // Only the families that think by default (Claude doesn't: an effort would turn its thinking ON).
+    if (!/^(google\/gemini-(2\.5|[3-9])|openai\/(gpt-5|o\d)|openai\/gpt-oss)/.test(m) || /image|-chat\b/.test(m)) return [null];
+    return [{ reasoning: { effort: "low", exclude: true } }, null];
+  }
+  if (id === "openai" || /\/\/api\.openai\.com\//.test(b)) {
+    if (!/^(gpt-5|o\d)/.test(m) || /-chat\b|search|audio|realtime/.test(m)) return [null];
+    // "minimal" exists on gpt-5 (and -mini/-nano); later gpt-5.x and o-series start at "low".
+    const minimal = level === "minimal" && /^gpt-5(-mini|-nano)?(-\d{4}-\d\d-\d\d)?$/.test(m);
+    return [...(minimal ? [{ reasoning_effort: "minimal" }] : []), { reasoning_effort: "low" }, null];
+  }
+  return [null]; // Ollama, LM Studio, Groq, Mistral… : never sent
+}
+const thinkingRejected = (status, msg) => status === 400 && /think|reason|effort|budget/i.test(msg ?? "");
+/** Runs send(rung) down a ladder: a 400 about thinking moves to the next rung (and is remembered). */
+async function ladder(key, rungs, send) {
+  for (let i = Math.min(thinkStep.get(key) ?? 0, rungs.length - 1); ; i++) {
+    try { const r = await send(rungs[i]); thinkStep.set(key, i); return r; } catch (err) {
+      if (!(i < rungs.length - 1 && thinkingRejected(err.status, err.message))) throw err;
+      console.warn(`[llm-stream] thinking setting refused (${JSON.stringify(rungs[i])}): ${err.message}`);
+      thinkStep.set(key, i + 1);
+    }
+  }
+}
+const httpError = (msg, status) => Object.assign(new Error(msg), { status });
 
 /**
- * streamSee({ system, prompt, blindPrompt, image, auth, env, apiKey, provider, model, maxTokens, signal, onText(delta, all) })
- * → { text, saw, firstTokenMs, ms }
+ * streamSee({ system, prompt, blindPrompt, image, auth, env, apiKey, provider, model, maxTokens, thinking, signal, onText(delta, all) })
+ * → { text, saw, firstTokenMs, ms, usage: { input, output, thinking } | null }
  */
 export async function streamSee(opts) {
   const t0 = Date.now();
   let first = null, all = "";
+  opts = { ...opts, meta: {} }; // the paths fill meta.usage
   const think = thinkFilter();
   const onText = (d) => {
     const out = think(d);
@@ -30,18 +85,18 @@ export async function streamSee(opts) {
   const withImage = !!opts.image?.data && !blind.has(key);
   try {
     await route({ ...opts, image: withImage ? opts.image : null, prompt: withImage || !opts.blindPrompt ? opts.prompt : opts.blindPrompt }, onText);
-    return { text: all, saw: withImage, firstTokenMs: first, ms: Date.now() - t0 };
+    return { text: all, saw: withImage, firstTokenMs: first, ms: Date.now() - t0, usage: opts.meta.usage ?? null };
   } catch (err) {
-    if (!withImage || opts.signal?.aborted || all) throw err;
+    if (!withImage || opts.signal?.aborted || all || err.timedOut) throw err;
     console.warn("[llm-stream] no image this time:", err?.message ?? err);
     blind.add(key);
     await route({ ...opts, image: null, prompt: opts.blindPrompt ?? opts.prompt }, onText);
-    return { text: all, saw: false, firstTokenMs: first, ms: Date.now() - t0 };
+    return { text: all, saw: false, firstTokenMs: first, ms: Date.now() - t0, usage: opts.meta.usage ?? null };
   }
 }
 
 // <think>…</think> from reasoning models never reaches the parser.
-function thinkFilter() {
+export function thinkFilter() {
   let buf = "", inside = false, started = false;
   return (d) => {
     buf += d;
@@ -78,35 +133,63 @@ async function* sse(res, signal) {
   if (buf.trim().startsWith("data:")) yield buf.trim().slice(5).trim();
 }
 
-async function openai({ system, prompt, image, provider: p, maxTokens = 2000, signal }, onText) {
+async function openai({ provider: p, signal: stop, ...o }, onText) {
+  const signal = deadline(stop, STREAM_MS);
+  try { await openaiStream({ ...o, provider: p, signal }, onText); } catch (err) { throw slowOr(err, stop, p.label); }
+}
+function openaiStream(o, onText) {
+  const rungs = openaiReasoning(o.provider.base, o.provider.model, o.thinking, o.provider.id);
+  return ladder(`${o.provider.base}|${o.provider.model}`, rungs, (r) => openaiOnce({ ...o, reasoning: r, thinker: rungs.length > 1 }, onText));
+}
+async function openaiOnce({ system, prompt, image, provider: p, maxTokens = 2000, signal, reasoning, thinker, meta }, onText) {
   const content = image ? [{ type: "image_url", image_url: { url: `data:${image.type || "image/jpeg"};base64,${image.data}` } }, { type: "text", text: prompt }] : prompt;
+  // A thinking model's reasoning counts against the limit: headroom so it can't starve the scene.
+  const limit = maxTokens + (thinker ? HEADROOM[reasoning ? "low" : "model"] : 0);
+  const usage = p.id === "openai" || p.id === "openrouter" || /\/\/(api\.openai\.com|openrouter\.ai)\//.test(p.base) ?{ stream_options: { include_usage: true } } : {};
   const r = await fetch(`${p.base.replace(/\/+$/, "")}/chat/completions`, {
     method: "POST", signal,
     headers: { "content-type": "application/json", ...(p.key ? { authorization: `Bearer ${p.key}` } : {}), ...(p.headers ?? {}) },
-    body: JSON.stringify({ model: p.model, max_tokens: maxTokens, stream: true, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content }] }),
+    body: JSON.stringify({ model: p.model, ...tokenLimit(p.base, limit), ...(reasoning ?? {}), ...usage, stream: true, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content }] }),
   }).catch((err) => {
     if (signal?.aborted || err.name === "TimeoutError") throw err;
     throw new Error(/\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(p.base) ? `${p.label ?? "The local model"} isn't answering at ${p.base}. Is it running? (ghost://local-ai)` : `Couldn't reach ${p.label ?? "the provider"}. Are you online?`);
   });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((typeof j?.error === "string" ? j.error : j?.error?.message) ?? `${p.label ?? "The provider"} error ${r.status}`); }
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw httpError((typeof j?.error === "string" ? j.error : j?.error?.message) ?? `${p.label ?? "The provider"} error ${r.status}`, r.status); }
+  const count = (u) => { if (u) meta.usage = { input: u.prompt_tokens ?? 0, output: u.completion_tokens ?? 0, thinking: u.completion_tokens_details?.reasoning_tokens ?? 0 }; };
   // Some servers ignore stream: true and answer in one JSON body.
-  if (!/event-stream/.test(r.headers.get("content-type") ?? "")) { const j = await r.json().catch(() => ({})); onText(j.choices?.[0]?.message?.content ?? ""); return; }
+  if (!/event-stream/.test(r.headers.get("content-type") ?? "")) { const j = await r.json().catch(() => ({})); count(j.usage); onText(j.choices?.[0]?.message?.content ?? ""); return; }
   for await (const data of sse(r, signal)) {
     if (data === "[DONE]") break;
-    try { const j = JSON.parse(data); const d = j.choices?.[0]?.delta?.content; if (d) onText(d); if (j.error) throw new Error(j.error.message ?? String(j.error)); } catch (err) { if (!(err instanceof SyntaxError)) throw err; }
+    try { const j = JSON.parse(data); const d = j.choices?.[0]?.delta?.content; if (d) onText(d); count(j.usage); if (j.error) throw new Error(j.error.message ?? String(j.error)); } catch (err) { if (!(err instanceof SyntaxError)) throw err; }
   }
 }
 
-async function gemini({ system, prompt, image, provider: p, maxTokens = 2000, signal }, onText) {
+async function gemini({ provider: p, signal: stop, ...o }, onText) {
+  const signal = deadline(stop, STREAM_MS);
+  try { await geminiStream({ ...o, provider: p, signal }, onText); } catch (err) { throw slowOr(err, stop, p.label ?? "Gemini"); }
+}
+function geminiStream(o, onText) {
+  const rungs = geminiThinking(o.provider.model, o.thinking);
+  return ladder(`${o.provider.base}|${o.provider.model}`, rungs, (t) => geminiOnce({ ...o, think: t, thinker: rungs.length > 1 }, onText));
+}
+async function geminiOnce({ system, prompt, image, provider: p, maxTokens = 2000, signal, think, thinker, meta }, onText) {
   const base = (p.base || "https://generativelanguage.googleapis.com").replace(/\/+$/, "");
   const parts = [...(image ? [{ inline_data: { mime_type: image.type || "image/jpeg", data: image.data } }] : []), { text: prompt }];
+  // maxOutputTokens includes the thoughts: headroom for them, so a scene is never cut off by thinking.
+  const room = !thinker ? 0 : think?.thinkingBudget != null ? think.thinkingBudget : HEADROOM[think?.thinkingLevel ?? "model"] ?? HEADROOM.low;
+  const generationConfig = { maxOutputTokens: maxTokens + room, ...(think ? { thinkingConfig: think } : {}) };
   const r = await fetch(`${base}/v1beta/models/${encodeURIComponent(p.model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(p.key)}`, {
     method: "POST", signal, headers: { "content-type": "application/json" },
-    body: JSON.stringify({ ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}), contents: [{ role: "user", parts }], generationConfig: { maxOutputTokens: maxTokens } }),
+    body: JSON.stringify({ ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}), contents: [{ role: "user", parts }], generationConfig }),
   });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j?.error?.message ?? `Gemini error ${r.status}`); }
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw httpError(j?.error?.message ?? `Gemini error ${r.status}`, r.status); }
   for await (const data of sse(r, signal)) {
-    try { const j = JSON.parse(data); for (const x of j.candidates?.[0]?.content?.parts ?? []) if (x.text) onText(x.text); } catch {}
+    try {
+      const j = JSON.parse(data);
+      for (const x of j.candidates?.[0]?.content?.parts ?? []) if (x.text && !x.thought) onText(x.text);
+      const u = j.usageMetadata;
+      if (u) meta.usage = { input: u.promptTokenCount ?? 0, output: u.candidatesTokenCount ?? 0, thinking: u.thoughtsTokenCount ?? 0 };
+    } catch {}
   }
 }
 

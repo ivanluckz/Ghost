@@ -324,4 +324,148 @@ ol.gr-ul .gr-li::before { content: counter(gr); width: 18px; height: 18px; left:
 .gr-debug { display: none; font: 500 10.5px var(--gr-mono); color: var(--gr-ink-3); margin-top: 6px; }
 .gr-debug.is-on { display: block; }
 
-@media (prefers-reduced-motion: reduce) { .gr-root *, .gr-el { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
+/* ---------- Plot sliders (plot params) ---------- */
+.gr-fn.is-ghost { stroke-dasharray: .02 .015 !important; animation: none !important; stroke-width: 1.8; filter: none; opacity: .8; }
+.gr-sliders { display: grid; gap: 6px; margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: var(--gr-fill); border: 1px solid var(--gr-line); }
+.gr-slider { display: grid; grid-template-columns: 34px 1fr 44px; align-items: center; gap: 10px; font: 600 12px var(--gr-mono); }
+.gr-slider-k { color: color-mix(in srgb, var(--gr-accent), var(--gr-ink) 25%); font-style: italic; }
+.gr-slider-in { width: 100%; accent-color: var(--gr-accent); margin: 0; cursor: pointer; }
+.gr-slider-v { text-align: right; color: var(--gr-ink-2); font-variant-numeric: tabular-nums; }
+.gr-tf-steps { margin: 6px 0 0; padding-left: 20px; font-size: 12.5px; color: var(--gr-ink-2); display: grid; gap: 2px; }
+.gr-tf-steps li::marker { color: var(--gr-accent); font: 600 11px var(--gr-mono); }
+
+/* ---------- Quiz ---------- */
+.gr-quiz { display: grid; gap: 9px; }
+.gr-quiz-q { margin: 0; font-weight: 600; font-size: 14px; }
+.gr-quiz-opts { display: grid; gap: 6px; }
+.gr-quiz-opt { display: flex; align-items: center; gap: 10px; text-align: left; width: 100%; padding: 8px 11px; border-radius: 11px; cursor: pointer; font: inherit; color: var(--gr-ink);
+  background: var(--gr-fill); border: 1px solid var(--gr-line-2); transition: background .2s, border-color .2s, transform .15s; }
+.gr-quiz-opt:hover:not(:disabled) { border-color: var(--gr-accent); background: var(--gr-tint); }
+.gr-quiz-opt:active:not(:disabled) { transform: scale(.99); }
+.gr-quiz-opt:focus-visible { outline: 2px solid var(--gr-accent); outline-offset: 2px; }
+.gr-quiz-opt:disabled { cursor: default; }
+.gr-quiz-l { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 650 11px/1 var(--gr-mono); background: var(--gr-fill-2); border: 1px solid var(--gr-line-2); }
+.gr-quiz-opt.is-correct { border-color: #3ddc97; background: color-mix(in srgb, #3ddc97 16%, transparent); }
+.gr-quiz-opt.is-correct .gr-quiz-l { background: #3ddc97; border-color: #3ddc97; color: #06140d; }
+.gr-quiz-opt.is-wrong { border-color: #ff4d5e; background: color-mix(in srgb, #ff4d5e 14%, transparent); }
+.gr-quiz-opt.is-wrong .gr-quiz-l { background: #ff4d5e; border-color: #ff4d5e; color: #fff; }
+.gr-quiz-opt:disabled:not(.is-correct):not(.is-wrong) { opacity: .55; }
+.gr-quiz-fb:empty { display: none; }
+.gr-quiz-fb { padding: 8px 11px; border-radius: 11px; font-size: 13px; background: var(--gr-fill); border-left: 3px solid var(--gr-accent); }
+.is-right .gr-quiz-fb { border-left-color: #3ddc97; }
+.is-missed .gr-quiz-fb { border-left-color: #ffb020; }
+.gr-quiz-verdict { font-weight: 650; }
+.is-right .gr-quiz-fb { animation: gr-pop .35s cubic-bezier(.2, 1.2, .4, 1) both; }
+
+/* ---------- Punnett square ---------- */
+.gr-punwrap { display: grid; gap: 8px; }
+.gr-tablewrap.is-pun { justify-self: center; overflow: visible; border: 0; }
+.gr-pun { border-collapse: separate; border-spacing: 4px; font: 600 14px var(--gr-mono); }
+.gr-pun th, .gr-pun td { width: 52px; height: 42px; text-align: center; border-radius: 9px; padding: 0; }
+.gr-pun-g { color: color-mix(in srgb, var(--gr-accent), var(--gr-ink) 25%); background: var(--gr-fill); font-size: 13px; }
+.gr-pun-corner { font: 600 10.5px var(--gr-mono); color: var(--gr-ink-3); line-height: 1.25; }
+.gr-pun-corner span, .gr-pun-corner i { display: block; font-style: normal; }
+.gr-pun-c { background: color-mix(in srgb, var(--c) 20%, transparent); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); }
+.is-in .gr-pun-c { animation: gr-pop .4s calc(var(--i) * 45ms + 150ms) cubic-bezier(.2, 1.2, .4, 1) both; }
+.gr-pun-r { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 12.5px; }
+.gr-pun-r > b { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--gr-ink-3); min-width: 82px; }
+.gr-pun-chips { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.gr-pun-chip { display: inline-flex; align-items: center; gap: 5px; font: 600 12.5px var(--gr-mono); }
+.gr-pun-chip em { color: var(--gr-ink); font-weight: 650; }
+.gr-pun-dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.gr-pun-sep { color: var(--gr-ink-3); }
+.gr-pun-r small { color: var(--gr-ink-3); font: 500 11px var(--gr-mono); }
+
+/* ---------- Probability tree ---------- */
+.gr-pt-edge { stroke: var(--gr-edge); stroke-width: 1.4; }
+.gr-pt-node circle, .gr-pt-root { fill: var(--gr-accent); }
+.gr-pt-l { font-size: 12px !important; font-weight: 600; }
+.gr-pt-p { font: 600 10.5px var(--gr-mono) !important; fill: color-mix(in srgb, var(--gr-accent), var(--gr-ink) 30%) !important; }
+.gr-pt-prod { font: 600 11px var(--gr-mono) !important; fill: var(--gr-ink-2) !important; }
+.is-in .gr-pt-edge, .is-in .gr-pt-node, .is-in .gr-pt-p, .is-in .gr-pt-prod { animation: gr-in .45s calc(var(--i, 0) * 160ms + 120ms) both; }
+
+/* ---------- Box plot ---------- */
+.gr-box-w { stroke: var(--gr-ink-2); stroke-width: 1.6; }
+.gr-box-b { fill: color-mix(in srgb, var(--gr-accent) 22%, transparent); stroke: var(--gr-accent); stroke-width: 1.6; }
+.gr-box-m { stroke: var(--gr-ink); stroke-width: 2.6; }
+.gr-box-o { fill: none; stroke: var(--gr-ember); stroke-width: 1.6; }
+.gr-box-l { font: 600 10.5px var(--gr-mono) !important; fill: var(--gr-ink-2) !important; }
+.is-in .gr-box-g { animation: gr-growx .7s .15s cubic-bezier(.2, 1, .3, 1) both; transform-box: fill-box; transform-origin: 50% 50%; }
+.gr-box-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-top: 4px; font: 600 11.5px var(--gr-mono); }
+.gr-box-facts i { font-style: normal; color: var(--gr-ink-3); font-weight: 500; }
+
+/* ---------- Fraction bars ---------- */
+.gr-fracs { display: grid; gap: 10px; }
+.gr-frac { display: grid; gap: 4px; }
+.gr-frac-h { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.gr-frac-n { display: inline-flex; align-items: center; font: 650 15px var(--gr-mono); color: var(--c); }
+.gr-frac-n i { font-style: normal; margin: 0 1px; }
+.gr-frac-n sup, .gr-frac-n sub { font-size: 12px; }
+.gr-frac-eq { margin-left: auto; font: 500 11.5px var(--gr-mono); color: var(--gr-ink-3); }
+.gr-frac-bars { display: grid; gap: 4px; }
+.gr-frac-bar { display: flex; height: 22px; border-radius: 7px; overflow: hidden; border: 1px solid var(--gr-line-2); }
+.gr-frac-bar i { flex: 1; border-left: 1px solid var(--gr-line-2); background: var(--gr-fill); }
+.gr-frac-bar i:first-child { border-left: 0; }
+.gr-frac-bar i.is-on { background: color-mix(in srgb, var(--c) 72%, transparent); }
+.is-in .gr-frac-bar i.is-on { animation: gr-in .35s calc(var(--i) * 120ms + var(--k) * 45ms + 150ms) both; }
+
+/* ---------- Chemical equations ---------- */
+.gr-eq { display: grid; gap: 8px; justify-items: center; }
+.gr-eq-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 6px 9px; font: 500 19px/1.3 "Geist", "Segoe UI", system-ui, sans-serif; }
+.gr-eq-sp { white-space: nowrap; }
+.gr-eq-k { color: color-mix(in srgb, var(--gr-accent), var(--gr-ink) 15%); font-weight: 700; margin-right: 1px; }
+.is-in .gr-eq-k { animation: gr-pop .45s calc(var(--i) * 90ms + 350ms) cubic-bezier(.2, 1.4, .4, 1) both; display: inline-block; }
+.gr-chem sub { font-size: .66em; vertical-align: -.28em; line-height: 0; }
+.gr-eq-op { color: var(--gr-ink-3); }
+.gr-eq-arrow { color: var(--gr-accent); font-weight: 600; padding: 0 4px; }
+.gr-eq-check { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; font: 500 11px var(--gr-mono); color: var(--gr-ink-2); }
+.gr-eq-check > span { padding: 2px 8px; border-radius: 99px; background: var(--gr-fill); border: 1px solid var(--gr-line); }
+.gr-eq-check b { color: var(--gr-ink); }
+.gr-eq-st { font-weight: 650; }
+.gr-eq.is-balanced .gr-eq-st { color: #3ddc97; border-color: color-mix(in srgb, #3ddc97 50%, transparent) !important; }
+.gr-eq.is-unbalanced .gr-eq-st, .gr-eq-atom.is-off { color: #ff6b78; border-color: color-mix(in srgb, #ff4d5e 50%, transparent) !important; }
+
+/* ---------- Matrices ---------- */
+.gr-matwrap { display: grid; gap: 6px; justify-items: center; }
+.gr-mat-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 12px; }
+.gr-mat-name { font: italic 600 17px "Bodoni Moda", Georgia, serif; }
+.gr-mat-name i { font-style: italic; }
+.gr-mat-name sup { font: 600 10px var(--gr-mono); }
+.gr-mat { position: relative; display: grid; grid-template-columns: repeat(var(--cols), minmax(30px, auto)); gap: 4px 8px; padding: 6px 12px; font: 600 13.5px var(--gr-mono); text-align: center;
+  border-left: 2px solid var(--gr-ink-2); border-right: 2px solid var(--gr-ink-2); border-radius: 8px; }
+.gr-mat-c { padding: 3px 4px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.gr-mat-c.is-hl { background: var(--gr-tint); color: color-mix(in srgb, var(--gr-accent), var(--gr-ink) 20%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gr-accent) 60%, transparent); }
+.gr-mat-det { margin: 0; font: 500 13px var(--gr-mono); color: var(--gr-ink-2); }
+.gr-mat-det b { color: var(--gr-ink); font-size: 15px; }
+.gr-mat-det small { color: var(--gr-ink-3); }
+
+/* ---------- Slides ---------- */
+.gr-el.is-offslide { display: none; }
+.gr-slidenav { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; }
+.gr-slide-b { width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font: 600 11px/1 inherit; font-family: inherit; color: var(--gr-ink-2); background: var(--gr-fill-2); border: 1px solid var(--gr-line-2); }
+.gr-slide-b:hover:not(:disabled) { color: var(--gr-ink); border-color: var(--gr-accent); }
+.gr-slide-b:disabled { opacity: .35; cursor: default; }
+.gr-slide-b:focus-visible { outline: 2px solid var(--gr-accent); outline-offset: 2px; }
+.gr-slide-n { font: 600 11.5px var(--gr-mono); color: var(--gr-ink-3); min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; }
+.gr-root.is-slides:focus { outline: none; }
+
+/* ---------- 3D waiting for its turn (three.js loads only when it's shown) ---------- */
+.gr-3d-wait { min-height: 60px; display: grid; place-items: center; border-radius: 13px; border: 1px dashed var(--gr-line-2); color: var(--gr-ink-3); font-size: 12px; }
+
+/* ---------- Click to ask: a hint only where the host listens (data-askable="1") ---------- */
+[data-askable="1"] .gr-el:not(.gr-k-mark) { cursor: help; border-radius: 12px; transition: outline-color .15s; outline: 1px dashed transparent; outline-offset: 4px; }
+[data-askable="1"] .gr-el:hover { outline-color: color-mix(in srgb, var(--gr-accent) 45%, transparent); }
+[data-askable="1"] .gr-el [data-part] { cursor: help; }
+[data-askable="1"] .gr-el :is(li, tr, div, span)[data-part]:hover { outline: 1px solid color-mix(in srgb, var(--gr-accent) 60%, transparent); outline-offset: 1px; border-radius: 6px; }
+[data-askable="1"] .gr-el svg [data-part]:hover { filter: drop-shadow(0 0 5px var(--gr-accent)) brightness(1.15); }
+[data-askable="1"] .gr-el :is(button, input, label) { cursor: pointer; }
+
+/* ---------- Accessibility ---------- */
+.gr-sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.gr-el { position: relative; }
+/* Reduced motion: the system setting, the app's "Reduce motion" (.gp-rm on <body>, ui/fx-motion.js) or the
+   renderer's own opts.reduceMotion (.is-still). Everything lands in its final state at once. */
+@media (prefers-reduced-motion: reduce) {
+  .gr-root *, .gr-root .gr-el { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
+}
+.gp-rm .gr-root *, .gp-rm .gr-root .gr-el, .gr-root.is-still *, .gr-root.is-still .gr-el { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }

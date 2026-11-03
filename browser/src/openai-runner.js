@@ -119,15 +119,21 @@ export async function runOpenAI({
         onEvent({ type: "text", text: `${label} didn't answer (${j.choices?.[0]?.finish_reason ?? "empty reply"}).` });
         break;
       }
-      // Some local servers leave out ids, or send the arguments as an object.
+      // Some local servers leave out ids, or send the arguments as an object. extra_content holds
+      // Gemini's thought signature (its OpenAI-compatible API): it must go back with the call.
       const calls = (msg.tool_calls ?? []).filter((c) => c?.function?.name).map((c, i) => ({
         id: c.id || `call_${turn}_${i}`, type: "function",
         function: { name: c.function.name, arguments: typeof c.function.arguments === "string" ? c.function.arguments : JSON.stringify(c.function.arguments ?? {}) },
+        ...(c.extra_content ? { extra_content: c.extra_content } : {}),
       }));
       const said = visible(textOf(msg.content));
-      // Only the fields every provider accepts back (DeepSeek refuses its own reasoning_content).
-      history.push({ role: "assistant", content: textOf(msg.content) || (calls.length ? null : ""), ...(calls.length ? { tool_calls: calls } : {}) });
+      // Only the fields every provider accepts back (DeepSeek refuses its own reasoning_content),
+      // plus OpenRouter's reasoning_details, which Gemini and others need back after a tool call.
+      history.push({ role: "assistant", content: textOf(msg.content) || (calls.length ? null : "(no answer)"), ...(calls.length ? { tool_calls: calls } : {}),
+        ...(Array.isArray(msg.reasoning_details) && msg.reasoning_details.length ? { reasoning_details: msg.reasoning_details } : {}) });
       if (said) onEvent({ type: "text", text: said });
+      // An empty answer (cut off, filtered…) would otherwise show nothing at all.
+      else if (!calls.length) onEvent({ type: "text", text: `${label} didn't answer (${j.choices?.[0]?.finish_reason ?? "empty reply"}).` });
       if (!calls.length) break;
 
       const images = [];

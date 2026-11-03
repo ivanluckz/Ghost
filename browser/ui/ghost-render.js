@@ -10,7 +10,7 @@
   "use strict";
   const C = window.GhostRenderCore;
   const SVGNS = "http://www.w3.org/2000/svg", MATHNS = "http://www.w3.org/1998/Math/MathML";
-  const H = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat()) if (k != null && k !== false) e.append(k); return e; };
+  const H = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat(3)) if (k != null && k !== false) e.append(k); return e; };
   const T = (tag, cls, text) => { const e = H(tag, cls); e.textContent = text ?? ""; return e; };
   const S = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) e.setAttribute(k, String(v)); for (const k of kids.flat()) if (k != null && k !== false) e.append(k); return e; };
   const ST = (attrs, text) => { const t = S("text", attrs); t.textContent = String(text ?? ""); return t; };
@@ -140,17 +140,17 @@
   const K = {};
   K.title = (e) => H("div", "gr-titleblk", T("h2", "gr-h", e.x), e.sub ? T("p", "gr-sub", e.sub) : null);
   K.text = (e) => H("p", "gr-p", rich(e.x));
-  K.bullets = (e) => { const l = H(e.ordered ? "ol" : "ul", "gr-ul"); e.items.forEach((x, i) => { const li = H("li", "gr-li", rich(x)); li.style.setProperty("--i", i); l.append(li); }); return l; };
+  K.bullets = (e) => { const l = H(e.ordered ? "ol" : "ul", "gr-ul"); e.items.forEach((x, i) => { const li = H("li", "gr-li", rich(x)); li.style.setProperty("--i", i); li.dataset.part = String(i + 1); li.dataset.label = x; l.append(li); }); return l; };
   K.callout = (e) => {
     const tone = e.tone ?? "info";
     const icon = { info: "i", tip: "✦", warn: "!", key: "★", ok: "✓" }[tone];
     return H("div", `gr-callout is-${tone}`, T("span", "gr-callout-i", icon), H("div", "", e.h ? T("b", "gr-callout-h", e.h) : null, H("p", "", rich(e.x))));
   };
-  K.kv = (e) => H("dl", "gr-kv", e.items.map(([k, v], i) => { const d = H("div", "gr-kv-row", T("dt", "", k), H("dd", "", rich(v))); d.style.setProperty("--i", i); return d; }));
+  K.kv = (e) => H("dl", "gr-kv", e.items.map(([k, v], i) => { const d = H("div", "gr-kv-row", T("dt", "", k), H("dd", "", rich(v))); d.style.setProperty("--i", i); d.dataset.part = k; d.dataset.label = `${k}: ${v}`; return d; }));
   K.steps = (e) => {
     const box = H("div", "gr-stepsblk", e.h ? T("b", "gr-cap-h", e.h) : null);
     const ol = H("ol", "gr-steps");
-    e.items.forEach((x, i) => { const li = H("li", "gr-step", T("span", "gr-step-n", String(i + 1)), H("span", "gr-step-x", rich(x))); li.style.setProperty("--i", i); ol.append(li); });
+    e.items.forEach((x, i) => { const li = H("li", "gr-step", T("span", "gr-step-n", String(i + 1)), H("span", "gr-step-x", rich(x))); li.style.setProperty("--i", i); li.dataset.part = `step ${i + 1}`; li.dataset.label = x; ol.append(li); });
     box.append(ol);
     return box;
   };
@@ -158,11 +158,11 @@
     const side = (c, k) => H("div", `gr-cmp-col is-${k}`, T("b", "gr-cmp-h", c.h || (k === "a" ? "A" : "B")), H("ul", "gr-cmp-ul", c.items.map((x, i) => { const li = H("li", "", rich(x)); li.style.setProperty("--i", i); return li; })));
     return H("div", "gr-cmp", side(e.a, "a"), T("span", "gr-cmp-vs", e.vs || "vs"), side(e.b, "b"));
   };
-  K.timeline = (e) => H("ol", "gr-tl", e.items.map(([w, x], i) => { const li = H("li", "gr-tl-item", T("span", "gr-tl-when", w), H("span", "gr-tl-what", rich(x))); li.style.setProperty("--i", i); return li; }));
+  K.timeline = (e) => H("ol", "gr-tl", e.items.map(([w, x], i) => { const li = H("li", "gr-tl-item", T("span", "gr-tl-when", w), H("span", "gr-tl-what", rich(x))); li.style.setProperty("--i", i); li.dataset.part = w; li.dataset.label = `${w}: ${x}`; return li; }));
   K.table = (e) => {
     const t = H("table", "gr-table");
     if (e.head?.length) t.append(H("thead", "", H("tr", "", e.head.map((h) => T("th", "", h)))));
-    t.append(H("tbody", "", e.rows.map((r, i) => { const tr = H("tr", "", r.map((c) => H("td", /^[-+]?[\d.,]+\s*%?$/.test(c) ? "is-num" : "", rich(c)))); tr.style.setProperty("--i", i); return tr; })));
+    t.append(H("tbody", "", e.rows.map((r, i) => { const tr = H("tr", "", r.map((c) => H("td", /^[-+]?[\d.,]+\s*%?$/.test(c) ? "is-num" : "", rich(c)))); tr.style.setProperty("--i", i); tr.dataset.part = r[0] ?? `row ${i + 1}`; tr.dataset.label = r.map((c, j) => (e.head?.[j] ? `${e.head[j]}: ${c}` : c)).join(", "); return tr; })));
     return H("div", "gr-tablewrap", t);
   };
   K.quote = (e) => H("figure", "gr-quote", H("blockquote", "", rich(e.x)), e.by ? T("figcaption", "", `— ${e.by}`) : null);
@@ -247,7 +247,7 @@
       }
     });
     L.nodes.forEach((n, i) => {
-      const ng = nodeShape(n);
+      const ng = nodeShape(n, { "data-part": n.id, "data-label": n.l });
       ng.style.setProperty("--i", i);
       if (state && e.end?.includes(n.id)) ng.prepend(S("rect", { x: n.x - n.w / 2 - 4, y: n.y - n.h / 2 - 4, width: n.w + 8, height: n.h + 8, rx: (n.h + 8) / 2, class: "gr-node-ring" }));
       g.append(ng);
@@ -266,7 +266,7 @@
     const cs = n === 2 ? [[W / 2 - 52, 105], [W / 2 + 52, 105]] : [[W / 2 - 46, 98], [W / 2 + 46, 98], [W / 2, 176]];
     const s = svg(W, Hh, "gr-venn");
     const letters = "ABC";
-    cs.forEach(([x, y], i) => { const c = S("circle", { cx: x, cy: y, r: R, class: "gr-venn-c", style: `--c:${col(null, i)};--i:${i}` }); s.append(c); });
+    cs.forEach(([x, y], i) => { const c = S("circle", { cx: x, cy: y, r: R, class: "gr-venn-c", "data-part": e.sets[i], style: `--c:${col(null, i)};--i:${i}` }); s.append(c); });
     cs.forEach(([x, y], i) => {
       const lx = n === 2 ? x + (i ? 40 : -40) : i === 2 ? x : x + (i ? 44 : -44), ly = n === 2 ? 22 : i === 2 ? y + R + 16 : y - R - 8;
       s.append(ST({ x: lx, y: n === 2 ? 18 : ly, "text-anchor": "middle", class: "gr-venn-l", style: `fill:${col(null, i)}` }, e.sets[i]));
@@ -291,7 +291,7 @@
     A.forEach((a, i) => {
       const x = colW * i + colW / 2, w = Math.min(colW - 10, C.textW(a, 12) + 22);
       s.append(S("line", { x1: x, y1: top - 6, x2: x, y2: Hh - 8, class: "gr-life" }));
-      s.append(S("g", { class: "gr-actor" }, S("rect", { x: x - w / 2, y: 4, width: w, height: 28, rx: 9 }), ST({ x, y: 22.5, "text-anchor": "middle" }, a)));
+      s.append(S("g", { class: "gr-actor", "data-part": a }, S("rect", { x: x - w / 2, y: 4, width: w, height: 28, rx: 9 }), ST({ x, y: 22.5, "text-anchor": "middle" }, a)));
     });
     msgs.forEach((m, i) => {
       const x1 = xOf(m.a), x2 = xOf(m.b), y = top + 20 + i * rowH;
@@ -330,7 +330,7 @@
       const xs = niceTicks(Math.min(...P.map((p) => p[0])), Math.max(...P.map((p) => p[0])));
       const ys = niceTicks(Math.min(0, ...P.map((p) => p[1])), Math.max(...P.map((p) => p[1])));
       axes(g, iw, ih, xs, ys, e);
-      P.forEach((p, i) => { const cx = ((p[0] - xs.lo) / (xs.hi - xs.lo)) * iw, cy = ih - ((p[1] - ys.lo) / (ys.hi - ys.lo)) * ih; g.append(S("circle", { cx: r1(cx), cy: r1(cy), r: 4.5, class: "gr-dot", style: `--i:${i % 30}` })); if (p[2]) g.append(ST({ x: cx + 7, y: cy - 6, class: "gr-ptl" }, p[2])); });
+      P.forEach((p, i) => { const cx = ((p[0] - xs.lo) / (xs.hi - xs.lo)) * iw, cy = ih - ((p[1] - ys.lo) / (ys.hi - ys.lo)) * ih; g.append(S("circle", { cx: r1(cx), cy: r1(cy), r: 4.5, class: "gr-dot", "data-part": p[2] ?? `(${p[0]}, ${p[1]})`, "data-label": `${p[2] ? `${p[2]}: ` : ""}(${p[0]}, ${p[1]})`, style: `--i:${i % 30}` })); if (p[2]) g.append(ST({ x: cx + 7, y: cy - 6, class: "gr-ptl" }, p[2])); });
       return chartWrap(e, s, []);
     }
     vals = data.flatMap((d) => d.data.filter((v) => v != null));
@@ -347,7 +347,7 @@
       data.forEach((d, si) => d.data.forEach((v, i) => {
         if (v == null) return;
         const x = band * i + band / 2 - (bw * k) / 2 + bw * si, y0 = yOf(Math.max(0, ys.lo)), y = yOf(v);
-        const rect = S("rect", { x: r1(x + (kind === "hist" ? 0 : 1)), y: r1(Math.min(y, y0)), width: r1(Math.max(1, bw - (kind === "hist" ? 1 : 2))), height: r1(Math.abs(y0 - y)), rx: kind === "hist" ? 1.5 : 4, class: "gr-bar", style: `--c:${col(d.c, si)};--i:${i}` });
+        const rect = S("rect", { x: r1(x + (kind === "hist" ? 0 : 1)), y: r1(Math.min(y, y0)), width: r1(Math.max(1, bw - (kind === "hist" ? 1 : 2))), height: r1(Math.abs(y0 - y)), rx: kind === "hist" ? 1.5 : 4, class: "gr-bar", "data-part": String(labels[i] ?? `#${i + 1}`), "data-label": `${labels[i] ?? `#${i + 1}`}${d.name && data.length > 1 ? ` (${d.name})` : ""}: ${fmt(v, e.unit)}`, style: `--c:${col(d.c, si)};--i:${i}` });
         g.append(rect);
         if (k === 1 && count <= 8) g.append(ST({ x: r1(x + bw / 2), y: r1(Math.min(y, y0) - 5), "text-anchor": "middle", class: "gr-val", style: `--i:${i}` }, fmt(v, e.unit)));
       }));
@@ -362,7 +362,7 @@
           if (kind === "area") g.append(S("path", { d: `${dd} L${r1(seg.at(-1)[0])} ${r1(yOf(Math.max(0, ys.lo)))} L${r1(seg[0][0])} ${r1(yOf(Math.max(0, ys.lo)))} Z`, class: "gr-area", style: `--c:${col(d.c, si)}` }));
           g.append(S("path", { d: dd, class: "gr-line", pathLength: 1, style: `--c:${col(d.c, si)}` }));
         }
-        pts.forEach((p, i) => p && count <= 24 && g.append(S("circle", { cx: r1(p[0]), cy: r1(p[1]), r: 3.2, class: "gr-ldot", style: `--c:${col(d.c, si)};--i:${i}` })));
+        pts.forEach((p, i) => p && count <= 24 && g.append(S("circle", { cx: r1(p[0]), cy: r1(p[1]), r: 3.2, class: "gr-ldot", "data-part": String(labels[i] ?? `#${i + 1}`), "data-label": `${labels[i] ?? `#${i + 1}`}${d.name ? ` (${d.name})` : ""}: ${fmt(d.data[i], e.unit)}`, style: `--c:${col(d.c, si)};--i:${i}` })));
       });
     }
     return chartWrap(e, s, data.length > 1 ? data.map((d, i) => [d.name, col(d.c, i)]) : []);
@@ -382,6 +382,7 @@
     return H("div", "gr-chartblk", e.h ? T("b", "gr-cap-h", e.h) : null, H("div", "gr-hbars", d.map((v, i) => {
       const row = H("div", "gr-hbar", T("span", "gr-hbar-l", labels[i] ?? ""), H("span", "gr-hbar-t", Object.assign(H("i"), { style: `--w:${((v ?? 0) / max) * 100}%;--c:${col(data[0].c, 0)}` })), T("span", "gr-hbar-v", fmt(v ?? 0, e.unit)));
       row.style.setProperty("--i", i);
+      row.dataset.part = String(labels[i] ?? `#${i + 1}`); row.dataset.label = `${labels[i] ?? `#${i + 1}`}: ${fmt(v ?? 0, e.unit)}`;
       return row;
     })));
   }
@@ -399,7 +400,7 @@
     vals.forEach((v, i) => {
       const a1 = a + (v / tot) * Math.PI * 2;
       const mida = (a + a1) / 2;
-      const p = S("path", { d: arc(a, a1, R, r0), class: "gr-slice", style: `--c:${col(null, i)};--i:${i};--dx:${r1(Math.cos(mida) * 6)}px;--dy:${r1(Math.sin(mida) * 6)}px` });
+      const p = S("path", { d: arc(a, a1, R, r0), class: "gr-slice", "data-part": String(e.labels?.[i] ?? `#${i + 1}`), "data-label": `${e.labels?.[i] ?? `#${i + 1}`}: ${fmt(v, e.unit)} (${Math.round((v / tot) * 100)}%)`, style: `--c:${col(null, i)};--i:${i};--dx:${r1(Math.cos(mida) * 6)}px;--dy:${r1(Math.sin(mida) * 6)}px` });
       s.append(p);
       if (v / tot > 0.07) s.append(ST({ x: r1(cx + Math.cos(mida) * (r0 ? (R + r0) / 2 : R * 0.62)), y: r1(cy + Math.sin(mida) * (r0 ? (R + r0) / 2 : R * 0.62) + 4), "text-anchor": "middle", class: "gr-slice-t", style: `--i:${i}` }, `${Math.round((v / tot) * 100)}%`));
       const lab = H("span", "", Object.assign(H("i"), { style: `background:${col(null, i)}` }), T("b", "", e.labels?.[i] ?? `#${i + 1}`), T("em", "", fmt(v, e.unit)));
@@ -439,11 +440,13 @@
   };
 
   // ---------- Science & maths ----------
-  K.plot = (e) => {
-    const fns = (e.fn ?? []).map((f) => ({ src: f, ...C.compileExpr(f) })).filter((f) => f.ok);
+  // A function plot: axes, grid and one path per curve. curves: [{ f(x), c, dash }]. → { s, set(curves) }
+  // set() re-samples and moves the existing paths (sliders), so the axes stay put and nothing re-animates.
+  function plotFrame(e, curves) {
     const [x0, x1] = e.x ?? [-5, 5];
     let ylo = e.y?.[0], yhi = e.y?.[1];
-    const samples = fns.map((f) => { const pts = []; for (let k = 0; k <= 300; k++) { const x = x0 + ((x1 - x0) * k) / 300; let y; try { y = f.f(x); } catch { y = NaN; } pts.push([x, y]); } return pts; });
+    const sample = (f) => { const pts = []; for (let k = 0; k <= 300; k++) { const x = x0 + ((x1 - x0) * k) / 300; let y; try { y = f(x); } catch { y = NaN; } pts.push([x, y]); } return pts; };
+    const samples = curves.map((c) => sample(c.f));
     if (ylo == null || yhi == null) {
       const ys = samples.flat().map((p) => p[1]).filter(Number.isFinite).concat((e.pts ?? []).map((p) => p[1]));
       ys.sort((a, b) => a - b);
@@ -463,8 +466,7 @@
     if (e.yl) s.append(ST({ x: r1(clamp(X(0), P, W - P) + 6), y: P - 8, class: "gr-axl" }, e.yl));
     const clip = `gr-c${++uid}`;
     s.append(S("defs", {}, S("clipPath", { id: clip }, S("rect", { x: P, y: P, width: W - P * 2, height: Hh - P * 2 }))));
-    const legend = [];
-    samples.forEach((pts, i) => {
+    const pathD = (pts) => {
       let d = "", pen = false;
       for (let k = 0; k < pts.length; k++) {
         const [x, y] = pts[k];
@@ -473,12 +475,54 @@
         d += `${pen ? "L" : "M"}${r1(X(x))} ${r1(Y(clamp(y, ylo - (yhi - ylo), yhi + (yhi - ylo))))}`;
         pen = true;
       }
-      const c = col(null, i);
-      s.append(S("path", { d, class: "gr-fn", pathLength: 1, "clip-path": `url(#${clip})`, style: `--c:${c};--i:${i}` }));
-      legend.push([e.labels?.[i] ?? `y = ${fns[i].src}`, c]);
+      return d || "M0 0";
+    };
+    const paths = curves.map((c, i) => {
+      const p = S("path", { d: pathD(samples[i]), class: `gr-fn${c.dash ? " is-ghost" : ""}`, pathLength: 1, "clip-path": `url(#${clip})`, style: `--c:${c.c};--i:${i}` });
+      s.append(p);
+      return p;
     });
-    (e.pts ?? []).forEach((p, i) => { if (p[0] < x0 || p[0] > x1 || p[1] < ylo || p[1] > yhi) return; s.append(S("circle", { cx: r1(X(p[0])), cy: r1(Y(p[1])), r: 4.5, class: "gr-dot", style: `--i:${i}` })); if (p[2]) s.append(ST({ x: r1(X(p[0]) + 7), y: r1(Y(p[1]) - 7), class: "gr-ptl" }, p[2])); });
-    return H("div", "gr-chartblk", s, legend.length ? H("div", "gr-legend is-mono", legend.map(([n, c]) => H("span", "", Object.assign(H("i"), { style: `background:${c}` }), n))) : null);
+    (e.pts ?? []).forEach((p, i) => { if (p[0] < x0 || p[0] > x1 || p[1] < ylo || p[1] > yhi) return; s.append(S("circle", { cx: r1(X(p[0])), cy: r1(Y(p[1])), r: 4.5, class: "gr-dot", "data-part": p[2] ?? `(${p[0]}, ${p[1]})`, style: `--i:${i}` })); if (p[2]) s.append(ST({ x: r1(X(p[0]) + 7), y: r1(Y(p[1]) - 7), class: "gr-ptl" }, p[2])); });
+    const set = (cs) => cs.forEach((c, i) => paths[i]?.setAttribute("d", pathD(sample(c.f))));
+    return { s, set };
+  }
+  const legendOf = (items) => (items.length ? H("div", "gr-legend is-mono", items.map(([n, c]) => H("span", "", Object.assign(H("i"), { style: `background:${c}` }), n))) : null);
+  const numStr = (v) => String(+(+v).toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2));
+  K.plot = (e) => {
+    const names = Object.keys(e.params ?? {});
+    const fns = (e.fn ?? []).map((f) => ({ src: f, ...C.compileExpr(f, names) })).filter((f) => f.ok);
+    const vals = Object.fromEntries(names.map((k) => [k, e.params[k][2]]));
+    const curves = () => fns.map((f, i) => ({ f: (x) => f.f(x, vals), c: col(null, i) }));
+    const { s, set } = plotFrame(e, curves());
+    const blk = H("div", "gr-chartblk", s, legendOf(fns.map((f, i) => [e.labels?.[i] ?? `y = ${f.src}`, col(null, i)])));
+    if (names.length) {
+      // One labelled slider per param; the curves follow live.
+      const box = H("div", "gr-sliders");
+      let raf = 0;
+      for (const k of names) {
+        const [lo, hi, d] = e.params[k];
+        const step = Math.pow(10, Math.floor(Math.log10((hi - lo) / 100)));
+        const input = H("input", "gr-slider-in");
+        Object.assign(input, { type: "range", min: String(lo), max: String(hi), step: String(step), value: String(d) });
+        const out = T("output", "gr-slider-v", numStr(d));
+        input.addEventListener("input", () => {
+          vals[k] = Number(input.value);
+          out.textContent = numStr(vals[k]);
+          cancelAnimationFrame(raf);
+          raf = requestAnimationFrame(() => set(curves()));
+        });
+        box.append(H("label", "gr-slider", T("span", "gr-slider-k", k), input, out));
+      }
+      blk.append(box);
+    }
+    return blk;
+  };
+  K.transform = (e) => {
+    const f = C.compileExpr(e.fn).f, g = C.transformFn(f, e.ops ?? []);
+    const { s } = plotFrame(e, [{ f, c: "var(--gr-ink-3)", dash: true }, { f: g, c: col(null, 0) }]);
+    const steps = (e.ops ?? []).map(C.describeOp);
+    return H("div", "gr-chartblk", s, legendOf([[`f(x) = ${e.fn}`, "var(--gr-ink-3)"], [C.transformLabel(e.ops), col(null, 0)]]),
+      steps.length ? H("ol", "gr-tf-steps", steps.map((x, i) => { const li = T("li", "", x); li.style.setProperty("--i", i); return li; })) : null);
   };
 
   K.numline = (e) => {
@@ -688,7 +732,7 @@
       add("vacuole", S("rect", { x: 96, y: 66, width: 132, height: 96, rx: 40, class: "gr-vacuole" }), [162, 114]);
       add("nucleus", S("circle", { cx: 252, cy: 74, r: 22, class: "gr-nucleus-c" }), [252, 74]);
       s.append(S("circle", { cx: 256, cy: 70, r: 7, class: "gr-nucleolus" }));
-      [[72, 64], [74, 156], [250, 160], [190, 186], [110, 186]].forEach(([x, y], i) => { const c = S("ellipse", { cx: x, cy: y, rx: 17, ry: 9, transform: `rotate(${i * 37} ${x} ${y})`, class: "gr-chloro" }); s.append(c); if (!i) parts.push(["chloroplast", [x, y]]); });
+      [[72, 64], [74, 156], [250, 160], [190, 186], [110, 186]].forEach(([x, y], i) => { const c = S("ellipse", { cx: x, cy: y, rx: 17, ry: 9, transform: `rotate(${i * 37} ${x} ${y})`, class: "gr-chloro", "data-part": "chloroplast" }); s.append(c); if (!i) parts.push(["chloroplast", [x, y]]); });
       add("mitochondrion", S("ellipse", { cx: 252, cy: 120, rx: 15, ry: 8, class: "gr-mito" }), [252, 120]);
     } else if (kind === "bacteria") {
       add("cell wall", S("rect", { x: 50, y: 64, width: 240, height: 108, rx: 54, class: "gr-wall" }), [80, 72]);
@@ -721,7 +765,7 @@
     show.forEach((p, i) => {
       const [n, [x, y]] = p;
       const left = x < W / 2, lx = left ? 6 : W - 6, ly = clamp(ys.get(p), 12, Hh - 6);
-      const g = S("g", { class: `gr-cell-l${hl.size ? " is-hl" : ""}`, style: `--i:${i}` });
+      const g = S("g", { class: `gr-cell-l${hl.size ? " is-hl" : ""}`, "data-part": n, style: `--i:${i}` });
       g.append(S("path", { d: `M${x} ${y} L${left ? lx + C.textW(n, 11) + 6 : lx - C.textW(n, 11) - 6} ${ly}`, class: "gr-leader" }), S("circle", { cx: x, cy: y, r: 2.6, class: "gr-leader-dot" }), ST({ x: lx, y: ly + 4, "text-anchor": left ? "start" : "end" }, n));
       s.append(g);
     });
@@ -777,7 +821,7 @@
   K.array = (e) => {
     const wrap = H("div", "gr-arrwrap", e.h ? T("b", "gr-cap-h", e.h) : null);
     const row = H("div", "gr-arr");
-    const cells = e.items.map((v, i) => { const c = H("div", "gr-cell", T("span", "gr-cell-v", v ?? ""), T("span", "gr-cell-i", String(i))); c.style.setProperty("--i", i); row.append(c); return c; });
+    const cells = e.items.map((v, i) => { const c = H("div", "gr-cell", T("span", "gr-cell-v", v ?? ""), T("span", "gr-cell-i", String(i))); c.style.setProperty("--i", i); c.dataset.part = `[${i}]`; row.append(c); return c; });
     const ptrRow = H("div", "gr-ptrs");
     const cap = T("p", "gr-arr-cap", "");
     wrap.append(row, ptrRow, cap);
@@ -812,6 +856,7 @@
     const hl = new Set(e.hl ?? []);
     e.items.forEach((v, i) => {
       const n = H("div", `gr-lnode${hl.has(i) ? " is-hl" : ""}`, T("span", "gr-lval", v ?? ""), T("span", "gr-lnext", ""));
+      n.dataset.part = v ?? "";
       n.style.setProperty("--i", i);
       row.append(n, T("span", `gr-larrow${e.dbl ? " is-dbl" : ""}`, e.dbl ? "⇄" : "→"));
     });
@@ -829,8 +874,194 @@
     if (order.length === 1) pos.set(order[0], [W / 2, 26]);
     edges.forEach((ed, k) => { const a = pos.get(+ed.a), b = pos.get(+ed.b); if (a && b) s.append(S("line", { x1: r1(a[0]), y1: r1(a[1]), x2: r1(b[0]), y2: r1(b[1]), class: "gr-edge", pathLength: 1, style: `--i:${k}` })); });
     const hl = new Set((e.hl ?? []).map(String));
-    order.forEach((i, k) => { const [x, y] = pos.get(i); s.append(S("g", { class: `gr-tnode${hl.has(String(items[i])) ? " is-hl" : ""}`, style: `--i:${depth(i)}` }, S("circle", { cx: r1(x), cy: r1(y), r: 16 }), ST({ x: r1(x), y: r1(y + 4.5), "text-anchor": "middle" }, items[i]))); });
+    order.forEach((i, k) => { const [x, y] = pos.get(i); s.append(S("g", { class: `gr-tnode${hl.has(String(items[i])) ? " is-hl" : ""}`, "data-part": items[i], style: `--i:${depth(i)}` }, S("circle", { cx: r1(x), cy: r1(y), r: 16 }), ST({ x: r1(x), y: r1(y + 4.5), "text-anchor": "middle" }, items[i]))); });
     return H("div", "gr-diagram", s);
+  };
+
+  // ---------- Learning: quiz ----------
+  const elId = (node) => { const w = node.closest?.(".gr-el"); return w?.dataset.id ?? w?.dataset.gid ?? null; };
+  K.quiz = (e) => {
+    const box = H("div", "gr-quiz");
+    const fb = H("div", "gr-quiz-fb");
+    fb.setAttribute("aria-live", "polite");
+    const opts = H("div", "gr-quiz-opts");
+    opts.setAttribute("role", "group");
+    let done = false;
+    const btns = e.opts.map((o, i) => {
+      const b = H("button", "gr-quiz-opt", T("span", "gr-quiz-l", "ABCDEF"[i]), H("span", "gr-quiz-x", rich(o)));
+      b.type = "button";
+      b.style.setProperty("--i", i);
+      b.addEventListener("click", () => {
+        if (done) return;
+        done = true;
+        const correct = i === e.a;
+        btns.forEach((x, j) => { x.disabled = true; x.classList.toggle("is-correct", j === e.a); x.classList.toggle("is-wrong", j === i && !correct); x.setAttribute("aria-pressed", String(j === i)); });
+        box.classList.add(correct ? "is-right" : "is-missed");
+        fb.replaceChildren(T("b", "gr-quiz-verdict", correct ? "Correct!" : `Not quite: it's ${"ABCDEF"[e.a]}.`), e.why ? H("span", "", " ", rich(e.why)) : null);
+        b.dispatchEvent(new CustomEvent("gr-quiz", { bubbles: true, detail: { id: elId(b), correct } }));
+      });
+      opts.append(b);
+      return b;
+    });
+    box.append(H("p", "gr-quiz-q", rich(e.q)), opts, fb);
+    return box;
+  };
+
+  // ---------- Genetics: Punnett square ----------
+  K.punnett = (e) => {
+    const P = C.punnett(e.p1, e.p2), key = e.key ?? {};
+    const phName = (ph) => P.genes.map((L, k) => (ph[k] === L ? key[L] ?? `${L}_` : key[L.toLowerCase()] ?? `${L.toLowerCase()}${L.toLowerCase()}`)).join(", ");
+    const phIdx = new Map(P.phenotypes.map(([ph], i) => [ph, i]));
+    const phOf = (geno) => P.genes.map((_, k) => geno[2 * k]).join("");
+    const t = H("table", "gr-pun");
+    const corner = H("th", "gr-pun-corner", T("span", "", e.p1), T("i", "", "×"), T("span", "", e.p2));
+    t.append(H("thead", "", H("tr", "", corner, P.g2.map((g) => T("th", "gr-pun-g", g)))));
+    t.append(H("tbody", "", P.grid.map((row, i) => H("tr", "", T("th", "gr-pun-g", P.g1[i]), row.map((g, j) => {
+      const ph = phOf(g), td = T("td", "gr-pun-c", g);
+      td.style.setProperty("--c", col(null, phIdx.get(ph)));
+      td.style.setProperty("--i", i * row.length + j);
+      td.dataset.part = g; td.dataset.label = `${g} (${phName(ph)})`;
+      return td;
+    })))));
+    const pct = (n) => `${+((n / P.total) * 100).toFixed(1)}%`;
+    const ratio = (list, name, colour) => H("div", "gr-pun-r", T("b", "", name), H("span", "gr-pun-chips", list.map(([k, n], i) => {
+      const c = H("span", "gr-pun-chip", colour ? Object.assign(H("i", "gr-pun-dot"), { style: `background:${col(null, i)}` }) : null, T("em", "", k), ` ${n}`);
+      return i < list.length - 1 ? [c, T("span", "gr-pun-sep", ":")] : c;
+    })), T("small", "", list.map(([, n]) => pct(n)).join(" · ")));
+    return H("div", "gr-punwrap", e.trait ? T("b", "gr-cap-h", e.trait) : null, H("div", "gr-tablewrap is-pun", t),
+      ratio(P.genotypes, "Genotypes", false), ratio(P.phenotypes.map(([ph, n]) => [phName(ph), n]), "Phenotypes", true));
+  };
+
+  // ---------- Probability tree ----------
+  const fracOf = (p) => { for (let d = 1; d <= 100; d++) { const n = Math.round(p * d); if (Math.abs(n / d - p) < 1e-9) return d === 1 ? String(n) : `${n}/${d}`; } return null; };
+  const probStr = (p) => { const f = fracOf(p); const dec = +p.toFixed(3); return f && f !== String(dec) ? `${f}` : String(dec); };
+  K.ptree = (e) => {
+    const leaves = C.ptreePaths(e.branches);
+    const depth = Math.max(...leaves.map((l) => l.path.length));
+    const colW = depth > 3 ? 70 : 92, rowH = 30, lw = 112, W = 16 + depth * colW + lw, Hh = leaves.length * rowH + 16;
+    const s = svg(W, Hh, "gr-ptree");
+    // Pass 1: leaves evenly down the side, each parent at its children's middle.
+    let leaf = 0;
+    const nodes = [];
+    const root = { x: 16, y: 0, d: 0, path: [], prod: 1 };
+    const place = (br, parent) => {
+      let sum = 0;
+      for (const [l, p, kids] of br) {
+        const n = { l, p, parent, d: parent.d + 1, x: 16 + (parent.d + 1) * colW, path: [...parent.path, l], prod: parent.prod * p, leaf: !kids?.length };
+        nodes.push(n);
+        n.y = n.leaf ? 8 + rowH * leaf++ + rowH / 2 : place(kids, n);
+        sum += n.y;
+      }
+      return sum / br.length;
+    };
+    root.y = place(e.branches, root);
+    // Pass 2: draw.
+    const gE = S("g"), gN = S("g");
+    s.append(gE, gN);
+    for (const n of nodes) {
+      const a = n.parent;
+      gE.append(S("line", { x1: r1(a.x + 4), y1: r1(a.y), x2: r1(n.x - 5), y2: r1(n.y), class: "gr-pt-edge", style: `--i:${n.d}` }));
+      const mx = (a.x + n.x) / 2, my = (a.y + n.y) / 2, up = n.y <= a.y;
+      gN.append(ST({ x: r1(mx), y: r1(my + (up ? -6 : 13)), "text-anchor": "middle", class: "gr-pt-p", style: `--i:${n.d}` }, probStr(n.p)));
+      const g = S("g", { class: "gr-pt-node", style: `--i:${n.d}`, "data-part": n.path.join(" → "), "data-label": `${n.path.join(", then ")}: ${probStr(n.prod)}` });
+      g.append(S("circle", { cx: r1(n.x), cy: r1(n.y), r: 3.4 }), n.leaf ? ST({ x: r1(n.x + 7), y: r1(n.y + 4), class: "gr-pt-l" }, n.l) : ST({ x: r1(n.x), y: r1(n.y - 9), "text-anchor": "middle", class: "gr-pt-l" }, n.l));
+      gN.append(g);
+      if (n.leaf) gN.append(ST({ x: W - 4, y: r1(n.y + 4), "text-anchor": "end", class: "gr-pt-prod", style: `--i:${n.d}` }, `P = ${probStr(n.prod)}`));
+    }
+    gN.append(S("circle", { cx: root.x, cy: r1(root.y), r: 4.5, class: "gr-pt-root" }));
+    const sum = leaves.reduce((a, l) => a + l.p, 0);
+    return H("div", "gr-diagram", e.h ? T("b", "gr-cap-h", e.h) : null, s, T("p", "gr-cap", `Multiply along a path · ${leaves.length} outcomes add to ${+sum.toFixed(4)}`));
+  };
+
+  // ---------- Statistics: box plot ----------
+  K.boxplot = (e) => {
+    const b = e.five ? { min: e.five[0], q1: e.five[1], med: e.five[2], q3: e.five[3], max: e.five[4], lo: e.five[0], hi: e.five[4], out: [], n: null } : C.boxStats(e.data);
+    const W = 360, Hh = 120, P = 24, ticks = niceTicks(b.min, b.max === b.min ? b.min + 1 : b.max, 6);
+    const X = (v) => P + ((v - ticks.lo) / (ticks.hi - ticks.lo || 1)) * (W - P * 2), y = 52, bh = 34;
+    const s = svg(W, Hh, "gr-box");
+    for (const v of ticks.ticks) { s.append(S("line", { x1: r1(X(v)), x2: r1(X(v)), y1: 18, y2: Hh - 26, class: "gr-grid" })); s.append(ST({ x: r1(X(v)), y: Hh - 10, "text-anchor": "middle", class: "gr-tick" }, fmt(v, e.unit))); }
+    const g = S("g", { class: "gr-box-g" });
+    g.append(S("line", { x1: r1(X(b.lo)), x2: r1(X(b.q1)), y1: y, y2: y, class: "gr-box-w" }), S("line", { x1: r1(X(b.q3)), x2: r1(X(b.hi)), y1: y, y2: y, class: "gr-box-w" }),
+      S("line", { x1: r1(X(b.lo)), x2: r1(X(b.lo)), y1: y - 10, y2: y + 10, class: "gr-box-w" }), S("line", { x1: r1(X(b.hi)), x2: r1(X(b.hi)), y1: y - 10, y2: y + 10, class: "gr-box-w" }),
+      S("rect", { x: r1(X(b.q1)), y: y - bh / 2, width: r1(Math.max(1, X(b.q3) - X(b.q1))), height: bh, rx: 6, class: "gr-box-b", "data-part": "IQR", "data-label": `middle half, ${fmt(b.q1)} to ${fmt(b.q3)}` }),
+      S("line", { x1: r1(X(b.med)), x2: r1(X(b.med)), y1: y - bh / 2, y2: y + bh / 2, class: "gr-box-m", "data-part": "median" }));
+    for (const v of b.out) g.append(S("circle", { cx: r1(X(v)), cy: y, r: 3.6, class: "gr-box-o", "data-part": `outlier ${v}` }));
+    const lab = [["min", b.lo], ["Q1", b.q1], ["median", b.med], ["Q3", b.q3], ["max", b.hi]];
+    let last = -1e9;
+    for (const [k, v] of lab) { const x = Math.max(X(v), last + 34); last = x; g.append(ST({ x: r1(x), y: y - bh / 2 - 7, "text-anchor": "middle", class: "gr-box-l" }, fmt(v))); }
+    s.append(g);
+    const facts = [["min", b.min], ["Q1", b.q1], ["median", b.med], ["Q3", b.q3], ["max", b.max], ["IQR", b.q3 - b.q1], ...(b.n ? [["n", b.n], ["mean", b.mean]] : [])];
+    return H("div", "gr-chartblk", e.h || e.label ? T("b", "gr-cap-h", e.h ?? e.label) : null, s,
+      H("div", "gr-box-facts", facts.map(([k, v]) => H("span", "", T("i", "", k), ` ${fmt(v, k === "n" ? "" : e.unit)}`))), b.out.length ? T("p", "gr-cap", `Outliers (beyond 1.5 × IQR): ${b.out.join(", ")}`) : null);
+  };
+
+  // ---------- Fraction bars ----------
+  K.fraction = (e) => H("div", "gr-fracs", e.h ? T("b", "gr-cap-h", e.h) : null, e.parts.map(([n, d, l], i) => {
+    const f = C.fraction(n, d), bars = Math.max(1, Math.ceil(n / d));
+    const eq = [`${n}/${d}`, f.d !== d ? `${f.n}/${f.d}` : null, f.whole && f.rem ? `${f.whole} ${f.rem}/${f.d}` : null, `${+f.value.toFixed(3)}`].filter(Boolean);
+    const row = H("div", "gr-frac", H("div", "gr-frac-h", H("span", "gr-frac-n", T("sup", "", String(n)), T("i", "", "/"), T("sub", "", String(d))), l ? T("b", "", l) : null, T("span", "gr-frac-eq", eq.join(" = "))),
+      H("div", "gr-frac-bars", Array.from({ length: bars }, (_, b) => H("div", "gr-frac-bar", Array.from({ length: d }, (_, k) => { const c = H("i", b * d + k < n ? "is-on" : ""); c.style.setProperty("--k", k); return c; })))));
+    row.style.setProperty("--c", col(null, i));
+    row.style.setProperty("--i", i);
+    row.dataset.part = `${n}/${d}`; if (l) row.dataset.label = `${l}: ${n}/${d}`;
+    return row;
+  }));
+
+  // ---------- Chemistry: equations ----------
+  // "Fe2(SO4)3·5H2O": digits after an element or a bracket are subscripts; a number after the dot is a coefficient.
+  function chem(f) {
+    const out = H("span", "gr-chem");
+    const re = /(\d+)|([^\d]+)/g;
+    let m, prev = "";
+    while ((m = re.exec(f))) {
+      if (m[1] && /[A-Za-z)\]]$/.test(prev)) out.append(T("sub", "", m[1]));
+      else out.append(m[1] ?? m[2]);
+      prev = m[0];
+    }
+    return out;
+  }
+  K.equation = (e) => {
+    const parsed = C.parseEquation(e.x);
+    let lhs = parsed.lhs, rhs = parsed.rhs, k = [...lhs, ...rhs].map((x) => x.k), note = null, status;
+    if (e.balance) {
+      const b = C.balanceEquation(e.x);
+      if (b.ok) { k = b.coefs; status = "balanced"; }
+      else note = `Couldn't balance this (${b.error}), so it's shown as written.`;
+    }
+    const check = C.equationCheck(lhs, rhs, k);
+    if (!status) status = check.ok ? "balanced" : "unbalanced";
+    const side = (list, off) => list.flatMap((x, i) => {
+      const sp = H("span", "gr-eq-sp", k[off + i] > 1 ? T("b", "gr-eq-k", String(k[off + i])) : null, chem(x.f));
+      sp.dataset.part = x.f; sp.style.setProperty("--i", off + i);
+      return i ? [T("span", "gr-eq-op", "+"), sp] : [sp];
+    });
+    return H("div", `gr-eq is-${status}`, H("div", "gr-eq-line", side(lhs, 0), T("span", "gr-eq-arrow", "→"), side(rhs, lhs.length)),
+      H("div", "gr-eq-check", T("span", `gr-eq-st`, status === "balanced" ? "✓ balanced" : "✗ not balanced"), check.rows.map(([el, a, b]) => H("span", `gr-eq-atom${a === b ? "" : " is-off"}`, T("b", "", el), ` ${a} → ${b}`))),
+      note ? T("p", "gr-cap", note) : null, e.cap ? T("p", "gr-cap", e.cap) : null);
+  };
+
+  // ---------- Matrices ----------
+  function matBox(rows, hl = []) {
+    const h = new Set(hl.map(([r, c]) => `${r},${c}`));
+    const g = H("div", "gr-mat");
+    g.style.setProperty("--cols", rows[0].length);
+    rows.forEach((r, i) => r.forEach((v, j) => { const c = T("span", `gr-mat-c${h.has(`${i},${j}`) ? " is-hl" : ""}`, numStr(v)); c.dataset.part = `${i + 1},${j + 1}`; c.dataset.label = `row ${i + 1}, column ${j + 1}: ${v}`; g.append(c); }));
+    return g;
+  }
+  K.matrix = (e) => {
+    const name = e.name || "A";
+    const parts = [H("span", "gr-mat-name", T("i", "", name), " ="), matBox(e.rows, e.hl)];
+    if (e.op === "t") parts.push(H("span", "gr-mat-name", T("i", "", name), T("sup", "", "T"), " ="), matBox(C.matT(e.rows)));
+    let det = null;
+    if (e.op === "det") {
+      const d = C.matDet(e.rows);
+      if (d == null) det = T("p", "gr-cap", "The determinant needs a square matrix.");
+      else {
+        const r = e.rows, two = r.length === 2 ? ` = ${numStr(r[0][0])}·${numStr(r[1][1])} − ${numStr(r[0][1])}·${numStr(r[1][0])}` : "";
+        det = H("p", "gr-mat-det", T("span", "", `det(${name})${two} = `), T("b", "", numStr(d)), d === 0 ? T("small", "", " · singular: no inverse") : null);
+      }
+    }
+    return H("div", "gr-matwrap", H("div", "gr-mat-row", parts), det);
   };
 
   // ---------- 3D: handed to the host (a sandboxed three.js frame) ----------
@@ -962,18 +1193,114 @@
   // ======================================================================
   // The renderer
   // ======================================================================
+  // Elements whose own content is already readable text; everything else gets a summary (C.summary).
+  const TEXTY = new Set(["title", "text", "bullets", "callout", "kv", "steps", "compare", "timeline", "quote", "code", "math", "image", "quiz", "table"]);
+  const LAZY3D = (e) => e.t === "3d" || (e.t === "molecule" && e["3d"]);
+  const reducedMotion = (opts) => !!opts.reduceMotion || document.body?.classList.contains("gp-rm") || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  // Keyboard arrows go to the most recent slide deck when nothing else has focus.
+  let activeDeck = null;
+  document.addEventListener("keydown", (ev) => {
+    const d = activeDeck;
+    if (!d || !d.root.isConnected || ev.defaultPrevented || ev.__grSlide || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const a = document.activeElement;
+    if (a && a !== document.body && !d.root.contains(a)) return;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    if (ev.key === "ArrowRight" || ev.key === "PageDown") { d.go(d.cur + 1); ev.preventDefault(); }
+    else if (ev.key === "ArrowLeft" || ev.key === "PageUp") { d.go(d.cur - 1); ev.preventDefault(); }
+  });
+
   function create(host, opts = {}) {
     opts3d = opts;
     const root = H("div", "gr-root");
     const head = H("div", "gr-head");
     const body = H("div", "gr-body");
     root.append(head, body);
+    if (reducedMotion(opts)) root.classList.add("is-still");
     host.append(root);
     const els = [];
     const speechQ = []; // [{ text, step }]
-    let speaking = false, step = 0, maxStep = 0, title = null, stopped = false;
+    let speaking = false, step = 0, maxStep = 0, title = null, stopped = false, count = 0;
     const pending = new Map(); // step → [nodes]
     const instant = !!opts.instant;
+
+    // ---------- Click to ask: a plain click on an element (or one of its parts) → "gr-ask" ----------
+    // { id, t, part, label }: part is the clicked part's id or label (a node, bar, slice, organelle, row…) or null.
+    root.addEventListener("click", (ev) => {
+      if (ev.button !== 0 || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+      const target = ev.target instanceof Element ? ev.target : ev.target?.parentElement;
+      const wrap = target?.closest(".gr-el");
+      if (!wrap || !root.contains(wrap)) return;
+      if (target.closest("button, input, select, textarea, a, label, iframe, .gr-slidenav")) return; // its own controls
+      if (String(window.getSelection?.() ?? "").trim()) return; // selecting text, not asking
+      const e = wrap.__el;
+      const pe = target.closest("[data-part]");
+      const part = pe && wrap.contains(pe) ? pe.getAttribute("data-part") : null;
+      const label = (part != null ? pe.getAttribute("data-label") || part : null) ?? C.summary(e).slice(0, 160);
+      target.dispatchEvent(new CustomEvent("gr-ask", { bubbles: true, detail: { id: wrap.dataset.id ?? wrap.dataset.gid, t: e.t, part, label } }));
+    });
+
+    // ---------- Slides: "slides": true on the scene groups top-level elements into steps ----------
+    let deck = null;
+    function makeDeck() {
+      const nav = H("div", "gr-slidenav");
+      const prev = T("button", "gr-slide-b", "◀"), next = T("button", "gr-slide-b", "▶"), pos = T("span", "gr-slide-n", "1/1");
+      prev.type = next.type = "button";
+      prev.setAttribute("aria-label", "Previous slide"); next.setAttribute("aria-label", "Next slide");
+      pos.setAttribute("aria-live", "polite");
+      nav.append(prev, pos, next);
+      root.append(nav);
+      root.classList.add("is-slides");
+      root.tabIndex = -1;
+      const d = {
+        root, slides: [[]], cur: 0, touched: false,
+        sync() {
+          const n = d.slides.length;
+          pos.textContent = `${d.cur + 1}/${n}`;
+          prev.disabled = d.cur <= 0; next.disabled = d.cur >= n - 1;
+          d.slides.forEach((list, i) => list.forEach((w) => { w.classList.toggle("is-offslide", i !== d.cur); }));
+          for (const w of d.slides[d.cur] ?? []) build3d(w);
+        },
+        go(i, auto = false) {
+          const n = d.slides.length, k = clamp(i, 0, n - 1);
+          if (!auto) d.touched = true;
+          if (k === d.cur) return;
+          d.cur = k;
+          d.sync();
+          root.dispatchEvent(new CustomEvent("gr-slide", { bubbles: true, detail: { i: k, n } }));
+          opts.onLayout?.();
+        },
+        add(wrap, e) {
+          const last = d.slides[d.slides.length - 1];
+          if ((e.slide || e.t === "title") && last.length) d.slides.push([]);
+          const idx = d.slides.length - 1;
+          d.slides[idx].push(wrap);
+          wrap.dataset.slide = String(idx);
+          d.sync();
+          return idx !== d.cur;
+        },
+      };
+      prev.addEventListener("click", () => d.go(d.cur - 1));
+      next.addEventListener("click", () => d.go(d.cur + 1));
+      root.addEventListener("keydown", (ev) => {
+        if (ev.altKey || ev.ctrlKey || ev.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target?.tagName)) return;
+        const k = ev.key === "ArrowRight" || ev.key === "PageDown" ? 1 : ev.key === "ArrowLeft" || ev.key === "PageUp" ? -1 : 0;
+        if (!k) return;
+        d.go(d.cur + k); ev.preventDefault(); ev.__grSlide = true;
+      });
+      activeDeck = d;
+      return d;
+    }
+
+    // ---------- 3D on demand: built when it's actually on screen (its step, its slide) ----------
+    function build3d(wrap) {
+      if (!wrap.__build || wrap.classList.contains("is-wait") || wrap.classList.contains("is-offslide")) return;
+      const make = wrap.__build; wrap.__build = null;
+      opts3d = opts;
+      let node;
+      try { node = make(); } catch (err) { console.warn("[ghost-render] 3d", err); node = H("div", "gr-err", T("span", "", "Couldn't draw this 3D view.")); }
+      if (node) wrap.replaceChildren(node);
+      opts.onLayout?.();
+    }
 
     let ended = false;
     function speakNext() {
@@ -996,7 +1323,14 @@
       step = Math.max(step, k);
       for (const [s, nodes] of pending) if (s <= step) { for (const n of nodes) show(n); pending.delete(s); }
     }
-    function show(n) { n.classList.remove("is-wait"); n.classList.add("is-in"); n.querySelector(".gr-arrwrap")?.__start?.(); opts.onLayout?.(); }
+    function show(n) {
+      n.classList.remove("is-wait"); n.classList.add("is-in");
+      n.querySelector(".gr-arrwrap")?.__start?.();
+      // A slide deck follows the voice: an element revealed by its sentence brings its slide up (until the user steps through by hand).
+      if (deck && n.__spoken && !deck.touched && n.dataset.slide != null) deck.go(Number(n.dataset.slide), true);
+      build3d(n);
+      opts.onLayout?.();
+    }
 
     function add(e) {
       if (!e || stopped) return null;
@@ -1005,26 +1339,49 @@
         if (e.title && !title) { title = T("h3", "gr-title", e.title); head.append(title); }
         if (e.layout) root.dataset.layout = e.layout;
         if (e.theme && e.theme !== "auto") root.dataset.theme = e.theme;
+        if (e.slides && !deck) deck = makeDeck();
         if (e.speech) say(e.speech, null);
         opts.onLayout?.();
         return null;
       }
       if (e.t === "say") { say(e.x, e.step ?? null); return null; }
       const make = K[e.t];
-      if (!make) return null;
-      let node;
-      try { node = make(e); } catch (err) { console.warn("[ghost-render]", e.t, err); node = H("div", "gr-err", T("span", "", `Couldn't draw this ${e.t}.`)); }
-      if (!node) return null;
-      const wrap = H("section", `gr-el gr-k-${e.t.replace(/\W/g, "")}${e.w === "half" ? " is-half" : ""}${e.in ? ` in-${e.in}` : ""}`, node);
-      wrap.dataset.t = e.t;
-      if (e.id) wrap.dataset.id = e.id;
-      if (e.c) wrap.style.setProperty("--gr-accent", col(e.c));
-      body.append(wrap);
+      if (!make || e.t === "mark") return null; // marks are drawn on the page by the host
+      const gid = `gr${++count}`;
       // Revealed now, or when its step's sentence starts (its own `say`, or a later `say` line).
       const st = e.step ?? (e.say ? ++maxStep : null);
       if (e.step != null) maxStep = Math.max(maxStep, e.step);
-      if (st == null || st <= step || instant) { if (e.say) say(e.say, null); requestAnimationFrame(() => show(wrap)); }
-      else { wrap.classList.add("is-wait"); (pending.get(st) ?? pending.set(st, []).get(st)).push(wrap); if (e.say) say(e.say, st); }
+      const waits = !(st == null || st <= step || instant);
+      const wrap = H("section", `gr-el gr-k-${e.t.replace(/\W/g, "")}${e.w === "half" ? " is-half" : ""}${e.in ? ` in-${e.in}` : ""}`);
+      wrap.dataset.t = e.t;
+      wrap.dataset.gid = gid;
+      wrap.__el = e;
+      if (e.id) wrap.dataset.id = e.id;
+      if (e.c) wrap.style.setProperty("--gr-accent", col(e.c));
+      if (waits) wrap.classList.add("is-wait");
+      const offSlide = deck ? deck.add(wrap, e) : false;
+      body.append(wrap);
+      let node;
+      if (LAZY3D(e) && (waits || offSlide)) {
+        // three.js only loads for a 3D view that's actually shown (its step has come, its slide is up).
+        node = H("div", "gr-3d-wait", T("span", "", e.title ?? e.name ?? "3D view"));
+        wrap.__build = () => make(e);
+      } else {
+        opts3d = opts;
+        try { node = make(e); } catch (err) { console.warn("[ghost-render]", e.t, err); node = H("div", "gr-err", T("span", "", `Couldn't draw this ${e.t}.`)); }
+      }
+      if (!node) { wrap.remove(); if (deck) { for (const list of deck.slides) { const i = list.indexOf(wrap); if (i >= 0) list.splice(i, 1); } if (deck.slides.length > 1 && !deck.slides.at(-1).length) deck.slides.pop(); deck.sync(); } return null; }
+      wrap.append(node);
+      // A text alternative: readable elements speak for themselves; drawings get a summary of their data.
+      if (!TEXTY.has(e.t)) {
+        let sum = "";
+        try { sum = C.summary(e); } catch { sum = e.t; }
+        const svgs = node.querySelectorAll("svg.gr-svg");
+        if (svgs.length) { svgs[0].setAttribute("aria-label", sum.slice(0, 600)); for (const x of [...svgs].slice(1)) x.setAttribute("aria-hidden", "true"); }
+        else wrap.append(T("p", "gr-sr", sum.slice(0, 600)));
+      }
+      if (!waits) { if (e.say) say(e.say, null); requestAnimationFrame(() => show(wrap)); }
+      else { wrap.__spoken = true; (pending.get(st) ?? pending.set(st, []).get(st)).push(wrap); if (e.say) say(e.say, st); }
       opts.onLayout?.();
       return wrap;
     }
@@ -1035,9 +1392,10 @@
       if (stats) root.dataset.stats = JSON.stringify({ valid: stats.valid, invalid: stats.invalid });
       opts.onLayout?.();
     }
-    function clear() { stopped = true; speechQ.length = 0; root.remove(); }
+    function clear() { stopped = true; speechQ.length = 0; if (activeDeck === deck) activeDeck = null; root.remove(); }
     function flushSteps() { reveal(1e9); }
-    return { add, end, reveal, clear, flushSteps, root, els, get step() { return step; } };
+    const slides = { go: (i) => deck?.go(i), get i() { return deck?.cur ?? 0; }, get n() { return deck?.slides.length ?? 0; } };
+    return { add, end, reveal, clear, flushSteps, root, els, slides, get step() { return step; } };
   }
 
   window.GhostRender = { create, build3d, components: Object.keys(K), math, rich };

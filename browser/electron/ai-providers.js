@@ -59,7 +59,7 @@ export class AiProviders {
   /** What a runner needs for this provider. */
   runtime(id) {
     const p = PROVIDERS[id];
-    return { kind: p.kind, label: p.short, key: this.key(id) ?? "", base: this.base(id), model: this.model(id),
+    return { id, kind: p.kind, label: p.short, key: this.key(id) ?? "", base: this.base(id), model: this.model(id),
       headers: p.headers ?? {}, vision: p.vision !== false, extraBody: p.extraBody ?? {} };
   }
 

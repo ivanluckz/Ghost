@@ -120,7 +120,9 @@ export async function runGemini({
       input += j.usageMetadata?.promptTokenCount ?? 0;
       output += (j.usageMetadata?.candidatesTokenCount ?? 0) + (j.usageMetadata?.thoughtsTokenCount ?? 0);
       const cand = j.candidates?.[0];
-      if (!cand?.content) {
+      // A turn with no parts (MALFORMED_FUNCTION_CALL, MAX_TOKENS spent thinking…) shows nothing, and
+      // kept in the history it makes every later request fail ("contents.parts must not be empty").
+      if (!cand?.content?.parts?.length) {
         const why = j.promptFeedback?.blockReason || cand?.finishReason || "no answer";
         history.push({ role: "model", parts: [{ text: "(no answer)" }] });
         onEvent({ type: "text", text: `Gemini didn't answer (${why}).` });

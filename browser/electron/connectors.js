@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { listTools, spawnable } from "./mcp-client.js";
+import { signIn, fresh } from "./mcp-oauth.js";
 
 // Connectors: MCP servers the agent can use next to its browser tools (ghost://connectors).
 // A server is a local program (stdio: command + arguments + environment) or a remote one
@@ -55,6 +56,29 @@ export const CATALOGUE = [
     command: "npx", args: ["-y", "@brave/brave-search-mcp-server"], env: { BRAVE_API_KEY: "" },
     note: "Get a free API key at brave.com/search/api.",
     docs: "https://github.com/brave/brave-search-mcp-server" },
+];
+
+// Remote servers that connect in one click, like claude.ai's connectors: each asks for OAuth and
+// lets Ghost-Prime register itself, so Connect only opens the service's own sign-in page
+// (electron/mcp-oauth.js). Checked 2026-11-02 against each server's metadata.
+export const ONE_CLICK = [
+  { key: "notion", name: "Notion", blurb: "Search, read and edit your pages and databases.", url: "https://mcp.notion.com/mcp" },
+  { key: "linear", name: "Linear", blurb: "Issues, projects and cycles.", url: "https://mcp.linear.app/mcp" },
+  { key: "atlassian", name: "Atlassian", blurb: "Jira issues and Confluence pages.", url: "https://mcp.atlassian.com/v1/mcp" },
+  { key: "canva", name: "Canva", blurb: "Find, create and export designs.", url: "https://mcp.canva.com/mcp" },
+  { key: "figma", name: "Figma", blurb: "Read designs, components and variables.", url: "https://mcp.figma.com/mcp" },
+  { key: "zapier", name: "Zapier", blurb: "Run actions across thousands of apps.", url: "https://mcp.zapier.com/api/mcp/mcp" },
+  { key: "huggingface", name: "Hugging Face", blurb: "Models, datasets, Spaces and papers.", url: "https://huggingface.co/mcp" },
+  { key: "sentry", name: "Sentry", blurb: "Errors, issues and releases.", url: "https://mcp.sentry.dev/mcp" },
+  { key: "vercel", name: "Vercel", blurb: "Projects, deployments and logs.", url: "https://mcp.vercel.com" },
+  { key: "supabase", name: "Supabase", blurb: "Databases, tables and SQL.", url: "https://mcp.supabase.com/mcp" },
+  { key: "cloudflare", name: "Cloudflare", blurb: "Workers, KV, R2 and D1.", url: "https://bindings.mcp.cloudflare.com/mcp" },
+  { key: "webflow", name: "Webflow", blurb: "Sites, pages and CMS collections.", url: "https://mcp.webflow.com/mcp" },
+  { key: "stripe", name: "Stripe", blurb: "Customers, payments and invoices.", url: "https://mcp.stripe.com" },
+  { key: "paypal", name: "PayPal", blurb: "Invoices, orders and transactions.", url: "https://mcp.paypal.com/mcp" },
+  { key: "square", name: "Square", blurb: "Payments, orders and catalogue.", url: "https://mcp.squareup.com/mcp" },
+  { key: "intercom", name: "Intercom", blurb: "Conversations and contacts.", url: "https://mcp.intercom.com/mcp" },
+  { key: "monday", name: "monday.com", blurb: "Boards, items and updates.", url: "https://mcp.monday.com/mcp" },
 ];
 
 /** The command line as one string, quoting arguments with spaces ("npx -y pkg \"C:\\My Files\""). */
@@ -129,6 +153,7 @@ export class Connectors {
     this.crypt = crypt;
     this.locked = false; // the secrets file exists but couldn't be decrypted this session
     this.testing = new Set(); // ids with a Test running
+    this.signingIn = new Set(); // ids with a sign-in tab open
     fs.mkdirSync(dir, { recursive: true });
     this.list = this.#loadList();
     this.secrets = this.#loadSecrets(); // { [id]: { env: {}, headers: {} } }
@@ -183,7 +208,80 @@ export class Connectors {
     const s = this.get(id);
     if (!s) return null;
     const sec = this.secrets[id] ?? {};
-    return { ...s, env: { ...(sec.env ?? {}) }, headers: { ...(sec.headers ?? {}) } };
+    const headers = { ...(sec.headers ?? {}) };
+    // A signed-in server (one click): its access token, refreshed by prepare() before a run.
+    if (s.auth === "oauth" && sec.oauth?.tokens?.access_token) headers.Authorization = `Bearer ${sec.oauth.tokens.access_token}`;
+    return { ...s, env: { ...(sec.env ?? {}) }, headers };
+  }
+
+  // ---------- One-click sign-in (electron/mcp-oauth.js) ----------
+
+  /** This connector's OAuth state and a save(patch) that keeps it encrypted with the other secrets. */
+  #oauth(id) {
+    const sec = (this.secrets[id] ??= {});
+    const state = (sec.oauth ??= {});
+    return [state, (patch) => { Object.assign(state, patch); this.#saveSecrets(); }];
+  }
+
+  /** Adds a server from ONE_CLICK (or finds the one already added). → the server */
+  addOneClick(key) {
+    const d = ONE_CLICK.find((x) => x.key === key);
+    if (!d) throw new Error("That service isn't in the list.");
+    if (this.locked) throw new Error("Saved connector secrets couldn't be unlocked, so nothing was changed.");
+    const have = this.list.find((s) => s.url === d.url);
+    if (have) return have;
+    const s = this.save({ name: d.name, type: "http", url: d.url, headers: {}, ask: true, catalog: `oneclick:${d.key}` });
+    s.auth = "oauth";
+    this.#save();
+    return s;
+  }
+
+  /**
+   * Signs in to a one-click server: open(url) shows the service's sign-in page (a tab), and this
+   * resolves once it's done and the server has been tested. Throws with a message for the user.
+   */
+  async connect(id, { open, timeoutMs, fetchFn } = {}) {
+    const s = this.get(id);
+    if (!s || s.auth !== "oauth") throw new Error("That connector doesn't sign in.");
+    const [state, save] = this.#oauth(id);
+    this.signingIn.add(id);
+    try {
+      await signIn(s.url, state, save, { open, timeoutMs, fetchFn });
+    } finally {
+      this.signingIn.delete(id);
+    }
+    s.needsSignIn = false;
+    this.#save();
+    return this.test(id);
+  }
+
+  /** Whether a one-click server has a sign-in the agent can use. */
+  signedIn(id) {
+    const s = this.get(id);
+    return !!s && s.auth === "oauth" && !s.needsSignIn && !!this.secrets[id]?.oauth?.tokens?.access_token;
+  }
+
+  /** Signs out of a one-click server: forgets its tokens (the server stays, ready to Connect again). */
+  signOut(id) {
+    const s = this.get(id);
+    if (!s || s.auth !== "oauth") return;
+    const [, save] = this.#oauth(id);
+    save({ tokens: null, expiresAt: null });
+    s.needsSignIn = true;
+    s.status = null;
+    this.#save();
+  }
+
+  /** Before a run: refresh the tokens of signed-in servers that are about to run out. Never opens a tab. */
+  async prepare({ fetchFn } = {}) {
+    await Promise.all(this.list.filter((s) => s.enabled && s.auth === "oauth" && !s.needsSignIn).map(async (s) => {
+      const [state, save] = this.#oauth(s.id);
+      try { await fresh(s.url, state, save, { fetchFn }); } catch (err) {
+        if (!err?.signIn) return; // offline or the like: try with the token we have
+        s.needsSignIn = true;
+        this.#save();
+      }
+    }));
   }
 
   /** The exact command line a local server has been confirmed to run, if it still matches. */
@@ -215,9 +313,12 @@ export class Connectors {
       keys: Object.keys(values), catalog: input.catalog ?? s.catalog ?? null,
       confirmed: line && input.confirm === line ? line : (line && s.confirmed === line ? line : null) });
     if (changed) s.status = null;
-    // Secrets first: if they can't be written, nothing changes.
+    // Secrets first: if they can't be written, nothing changes. A one-click sign-in is kept
+    // unless the address changed (the tokens belong to the old server).
     const before = this.secrets[s.id];
-    this.secrets[s.id] = { [kind]: values };
+    const keepOauth = before?.oauth && !(existing && existing.url !== v.url);
+    if (existing?.auth === "oauth" && !keepOauth) s.needsSignIn = true;
+    this.secrets[s.id] = { [kind]: values, ...(keepOauth ? { oauth: before.oauth } : {}) };
     try { this.#saveSecrets(); } catch (err) { if (before) this.secrets[s.id] = before; else delete this.secrets[s.id]; throw err; }
     if (!existing) this.list.push(s);
     this.#save();
@@ -259,6 +360,13 @@ export class Connectors {
     this.testing.add(id);
     let status;
     try {
+      if (s.auth === "oauth") { // a fresh token first; no tab opens from a Test
+        const [state, save] = this.#oauth(id);
+        try { s.headers.Authorization = `Bearer ${await fresh(s.url, state, save)}`; } catch (err) {
+          if (err?.signIn) { const live = this.get(id); if (live) live.needsSignIn = true; }
+          throw err;
+        }
+      }
       const r = await listTools(s.type === "stdio" ? { type: "stdio", command: s.command, args: s.args, env: s.env }
         : { type: s.type, url: s.url, headers: s.headers }, { timeoutMs });
       status = { ok: true, at: Date.now(), server: r.server, tools: r.tools };
@@ -276,7 +384,8 @@ export class Connectors {
 
   /** The servers the agent may use now: on, confirmed, and with their secrets readable. */
   active() {
-    return this.list.filter((s) => s.enabled && this.confirmed(s) && !(this.locked && s.keys?.length));
+    return this.list.filter((s) => s.enabled && this.confirmed(s) && !(this.locked && s.keys?.length)
+      && !(s.auth === "oauth" && (s.needsSignIn || !this.secrets[s.id]?.oauth?.tokens?.access_token)));
   }
 
   /** The connector behind an SDK tool name ("mcp__c_github__create_issue"), with the tool's own name. */

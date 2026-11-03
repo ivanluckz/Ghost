@@ -5,7 +5,9 @@
 // pinned to a real element + a three.js scene, the annotation following the element as the page
 // scrolls, the overlay staying small so the page stays clickable, the generated code's sandbox
 // (no network, no Node), a follow-up that carries the conversation, Esc, and the agent's
-// show_visual tool.
+// show_visual tool. Then Ghost Render scenes (streamed GRS): kept in the history, Save to Library and
+// reopened from ghost://library with no model call, Copy as image, the 10-minute cache ("from a moment
+// ago"), and click-to-ask (a synthetic gr-ask event) appending a follow-up below the scene.
 //   node test/e2e-showme.js            (GP_SHOTS=<dir> keeps the screenshots there)
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -26,7 +28,7 @@ const modelFile = path.join(dir, "tri.gltf");
 fs.writeFileSync(modelFile, JSON.stringify({ asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
   meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], buffers: [{ byteLength: 36, uri: `data:application/octet-stream;base64,${tri.toString("base64")}` }],
   bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }], accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [0, 0, 0], max: [1, 1, 0] }] }));
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open", showMeMuted: true }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open", showMeMuted: true, reduceMotion: true })); // reduceMotion: must reach Ghost Render in the overlay
 
 const asks = []; // what the fake AI was asked for Show me: { user, image }
 const hits = [];
@@ -64,6 +66,28 @@ label("Cylinder block", [0, -.7, .7]);
 label("Pistons", pistons[0]);
 onFrame((t) => pistons.forEach((p, i) => { p.position.y = .85 + Math.sin(t * 6 + i * Math.PI / 2) * .15; }));`;
 
+// Ghost Render answers (streamed GRS) for questions starting "GRSQ", and click-to-ask follow-ups.
+const grsAsks = []; // { q, user }
+const SCENE_LINES = [
+  { t: "scene", title: "Four strokes", speech: "Air comes in, gets squeezed, burns and leaves." },
+  { t: "graph", layout: "lr", n: ["in:Intake", "sq:Compression", "pw:Power", "ex:Exhaust"], e: ["in>sq", "sq>pw", "pw>ex"] },
+  { t: "callout", tone: "key", x: "Suck, squeeze, bang, blow." },
+];
+const FOLLOW_LINES = [ // no "mode": the app draws it below the scene anyway
+  { t: "scene", title: "Compression", speech: "The piston squeezes the air and fuel." },
+  { t: "callout", tone: "info", x: "Squeezing makes the bang **stronger**." },
+];
+async function streamGrs(res, lines) {
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+  for (const l of lines) {
+    const text = `${JSON.stringify(l)}\n`;
+    for (let i = 0; i < text.length; i += 23) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: text.slice(i, i + 23) } }] })}\n\n`);
+    await new Promise((r) => setTimeout(r, 60));
+  }
+  res.write("data: [DONE]\n\n");
+  res.end();
+}
+
 let refOfEngine = null;
 const server = http.createServer(async (req, res) => {
   let body = "";
@@ -78,6 +102,8 @@ const server = http.createServer(async (req, res) => {
       const last = msgs.at(-1).content;
       const user = Array.isArray(last) ? last.filter((p) => p.type === "text").map((p) => p.text).join("\n") : last;
       const image = Array.isArray(last) && last.some((p) => p.type === "image_url" && /^data:image\/jpeg;base64,/.test(p.image_url?.url));
+      const q = user.match(/The user asks: (.*)/)?.[1] ?? "";
+      if (/Ghost Render/.test(system) && /^(GRSQ|Explain )/.test(q)) { grsAsks.push({ q, user }); return streamGrs(res, /^Explain /.test(q) ? FOLLOW_LINES : SCENE_LINES); }
       if (/"Show me"/.test(system)) {
         asks.push({ user, image });
         refOfEngine = user.match(/\[(s\d+)\] div#engine/)?.[1] ?? null;
@@ -265,6 +291,83 @@ try {
   const tool = await until(async () => { const b = await boxes(); return b?.arrow && b.tags.includes("Intake") ? b : null; }, 6000);
   check("the agent's show_visual draws over the page", !!tool && /Shown over the page/.test(said), said);
   await work.keyboard.press("Escape").catch(() => {});
+  await until(async () => stage.evaluate(() => document.getElementById("group").hidden), 5000);
+
+  // ---------- Ghost Render scenes: kept, saved, cached, click-to-ask ----------
+  const findFile = (name, d = userData, depth = 0) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isFile() && e.name === name) return p;
+      if (e.isDirectory() && depth < 3 && !/cache|gpu|blob|indexeddb|local storage|session storage|service worker|code cache/i.test(e.name)) { const r = findFile(name, p, depth + 1); if (r) return r; }
+    }
+    return null;
+  };
+  const QUESTION = "GRSQ how do the four strokes work?";
+  const askGrs = async (text) => {
+    await work.keyboard.press("Alt+s");
+    await until(() => stage.evaluate(() => !document.getElementById("ask").hidden), 6000);
+    await stage.fill("#q", text);
+    await stage.press("#q", "Enter");
+  };
+  await askGrs(QUESTION);
+  const sc = await until(() => stage.evaluate(() => { const c = document.querySelector(".is-grs"); return c?.dataset.status === "done" && c.querySelector(".sm-acts")
+    ? { nodes: c.querySelectorAll(".gr-graph .gr-node").length, askable: c.dataset.askable, hid: c.dataset.hid, acts: [...c.querySelectorAll(".sm-acts [data-act]")].map((b) => b.dataset.act).join(",") } : null; }), 15000);
+  check("a Ghost Render scene renders, with Save to Library / Copy as image / Save as PNG", sc?.nodes === 4 && sc.acts === "library,copy,png", JSON.stringify({ sc, grsAsks: grsAsks.length }) + appLog.join("").slice(-500));
+  check("…its root is marked askable", sc?.askable === "1");
+  const still = await stage.evaluate(() => { const c = document.querySelector(".is-grs"); return { flag: c.dataset.reduceMotion, still: !!c.querySelector(".gr-root.is-still") }; });
+  check("the app's reduce-motion setting reaches Ghost Render in the overlay", still.flag === "1" && still.still, JSON.stringify(still));
+  const histFile = await until(async () => findFile("showme-history.json"), 4000);
+  const hist = histFile ? JSON.parse(fs.readFileSync(histFile, "utf8")) : [];
+  check("the scene's GRS and question are kept in showme-history.json", hist[0]?.question === QUESTION && hist[0]?.id === sc?.hid && /"t":"graph"/.test(hist[0]?.grs ?? ""), JSON.stringify(hist[0] ?? null).slice(0, 300));
+
+  // Click-to-ask: Ghost Render emits gr-ask on a click on a part (here, synthetic and repeated: it counts once).
+  const asked = grsAsks.length;
+  await stage.evaluate(() => { const c = document.querySelector('.is-grs[data-askable="1"]'); const t = c.querySelector(".gr-node") ?? c;
+    for (let i = 0; i < 3; i++) t.dispatchEvent(new CustomEvent("gr-ask", { bubbles: true, detail: { id: "sq", t: "graph", part: "node", label: "Compression" } })); });
+  const fu = await until(() => stage.evaluate(() => { const cs = [...document.querySelectorAll(".is-grs")]; return cs.length === 2 && cs[1].dataset.status === "done" ? cs.map((c) => c.querySelector(".gr-title")?.textContent ?? "") : null; }), 15000);
+  await sleep(2000); // room for a second (debounced) request, which mustn't come
+  const fq = grsAsks.slice(asked);
+  check("gr-ask starts one follow-up about that part", fq.length === 1 && /^Explain Compression in this graph diagram, briefly/.test(fq[0]?.q ?? ""), JSON.stringify(fq.map((x) => x.q)));
+  check("…with the scene's GRS as context", /<scene_on_screen>[\s\S]*in:Intake[\s\S]*<\/scene_on_screen>/.test(fq[0]?.user ?? ""), (fq[0]?.user ?? "").slice(-900));
+  check("…drawn below the scene, which stays", !!fu && /Four strokes/.test(fu[0]) && /Compression/.test(fu[1]), JSON.stringify(fu));
+  await stage.evaluate(() => document.querySelector(".is-grs").dispatchEvent(new CustomEvent("gr-quiz", { bubbles: true, detail: { id: "q1", correct: true, answer: "Compression" } })));
+  check("a gr-quiz result is recorded", !!(await until(async () => /\[showme\] quiz q1: right/.test(appLog.join("")), 4000)));
+
+  // Save to Library, Copy as image.
+  await stage.click(".is-grs >> nth=0 >> [data-act=library]");
+  const savedId = await until(() => stage.evaluate(() => document.querySelector(".is-grs").dataset.saved || null), 5000);
+  const libFile = findFile("library.json");
+  const libItem = libFile ? JSON.parse(fs.readFileSync(libFile, "utf8")).find((x) => x.id === savedId) : null;
+  check("Save to Library stores a scene item (GRS + question)", libItem?.kind === "scene" && libItem.question === QUESTION && /"t":"graph"/.test(libItem.grs), JSON.stringify(libItem).slice(0, 300));
+  await stage.click(".is-grs >> nth=0 >> [data-act=copy]");
+  const copied = await until(() => stage.evaluate(() => document.querySelector(".is-grs").dataset.copied || null), 6000);
+  check("Copy as image captures the card", /^\d+x\d+$/.test(copied ?? "") && Number(copied.split("x")[0]) > 100, copied);
+
+  // The same question again within 10 minutes: the stored scene, no model call.
+  await work.keyboard.press("Escape");
+  await until(async () => stage.evaluate(() => document.getElementById("group").hidden), 5000);
+  const before2 = grsAsks.length;
+  await askGrs(QUESTION);
+  const cached = await until(() => stage.evaluate(() => { const c = document.querySelector(".is-grs"); return c?.dataset.status === "done" && c.querySelector(".sm-cached") ? c.querySelector(".sm-cached").textContent : null; }), 8000);
+  check("the same question again reuses the scene (\"from a moment ago · Redo\"), with no model call", /from a moment ago/.test(cached ?? "") && /Redo/.test(cached ?? "") && grsAsks.length === before2, JSON.stringify({ cached, asks: grsAsks.length - before2 }));
+
+  // Reopen the Library item from ghost://library: drawn again with no model call.
+  await work.keyboard.press("Escape");
+  await until(async () => stage.evaluate(() => document.getElementById("group").hidden), 5000);
+  await ui.fill("#address", `ghost://library?open=${savedId}`);
+  await ui.press("#address", "Enter");
+  const reopenLink = await until(async () => (await work.evaluate(() => location.href)).startsWith("ghost://library") && await work.locator('[data-act="reopen"]').count(), 10000);
+  check("the Library shows the scene with Open again", !!reopenLink);
+  const before3 = grsAsks.length;
+  await work.click('[data-act="reopen"]');
+  const re = await until(() => stage.evaluate(() => { const c = document.querySelector(".is-grs"); return !document.getElementById("group").hidden && c?.dataset.status === "done" ? c.querySelector(".gr-title")?.textContent ?? "" : null; }), 12000);
+  check("Open again draws the saved scene with no model call", /Four strokes/.test(re ?? "") && grsAsks.length === before3, JSON.stringify({ re, asks: grsAsks.length - before3 }) + appLog.join("").slice(-400));
+  await work.keyboard.press("Escape").catch(() => {});
+  await ui.fill("#address", "ghost://library?view=scenes");
+  await ui.press("#address", "Enter");
+  const rows = await until(async () => ((await work.evaluate(() => location.href)).includes("view=scenes") ? (await work.locator("[data-scene]").count()) || null : null), 8000);
+  check("ghost://library?view=scenes lists the kept scenes", rows >= 2, rows);
+  await stage.screenshot({ path: path.join(shots, "5-scenes.png") }).catch(() => {});
 } catch (err) {
   check("no errors", false, err.stack);
 } finally {
