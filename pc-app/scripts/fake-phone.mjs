@@ -6,9 +6,10 @@
 // these stubs.
 //
 // Run standalone against a live app:  PHONE_PORT=8731 PHONE_TOKEN=ghost-local node scripts/fake-phone.mjs
+import { readPersistedToken } from '../src/main/tools/bridge-token.js'
 const HOST = process.env.PHONE_HOST || '127.0.0.1'
 const PORT = process.env.PHONE_PORT || process.env.GHOST_BRIDGE_PORT || 8731
-const TOKEN = process.env.PHONE_TOKEN || process.env.GHOST_BRIDGE_TOKEN || 'ghost-local'
+const TOKEN = process.env.PHONE_TOKEN || process.env.GHOST_BRIDGE_TOKEN || readPersistedToken() || 'ghost-local'
 const ID = process.env.PHONE_ID || 'phone-sim-1'
 const NAME = process.env.PHONE_NAME || 'Pixel 8 (sim)'
 const BRAND = process.env.PHONE_BRAND || 'Pixel'

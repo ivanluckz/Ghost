@@ -67,6 +67,8 @@ SUITES=(
   "extension-e2e|$E|smoke-extension-e2e.mjs"
   "bridge||smoke-bridge.mjs"
   "bridge-health|$E|smoke-bridge-health.mjs"
+  "bridge-token|$E|smoke-bridge-token.mjs"
+  "epipe-guard||smoke-epipe-guard.mjs"
   "phone-control||smoke-phone-control.mjs"
   "bridge-e2e||bridge-smoke.mjs"
   "browser-link|$E|smoke-browser-link.mjs"

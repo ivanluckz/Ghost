@@ -20,13 +20,9 @@ Not promises, just a list so ideas don't live only in chat. Move items to `CHANG
 - "Explain what just happened" on a failed run, in plain words.
 - Battery and data-saver mode for the phone agent (fewer screenshots, slower polls).
 - Skill sharing by QR code between the apps.
-- Random bridge token generated at first run (needs a one-time re-pair of the extension and phone, so
-  it was left alone: today the default is the public string `ghost-local`, safe on 127.0.0.1 only).
 
 ## Organisation work not done yet
-- Split the big files: `browser/electron/main.js` (about 3,200 lines, 93 IPC handlers),
-  `pc-app/src/main/agent/provider.js` (about 2,200), `extension/background.js`, `pc-app/src/main/tools/browser.js`.
-  Do it one area at a time with the e2e suites green after each move.
+- Split the rest of the big files: `extension/background.js` (about 2,100 lines), `pc-app/src/main/tools/browser.js` (about 1,900) and `browser/ui/app.js`. `browser/electron/main.js` and `pc-app/src/main/agent/provider.js` are already split; `createWindow()` in `main.js` is still one 500-line function.
 - Regroup `browser/electron/` (about 150 flat files) into folders. The preload scripts, `ghost://assets/`
   serving and the tests reference files by path, so it needs one careful commit. See `browser/electron/README.md`.
 - Tests for the phone app (none yet) and more for the extension.

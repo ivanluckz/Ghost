@@ -1,5 +1,6 @@
 // Must be the very first import: loads .env before any module below reads process.env at top level.
 import { envBool } from './env.js'
+import './epipe-guard.js'
 import { log } from './log.js'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
