@@ -1,8 +1,31 @@
 # electron/: main-process modules
 
-About 150 flat files. They are not moved into folders yet because `main.js`, the preload scripts
-(`*-preload.cjs`), `ghost://assets/` serving and the tests all reference them by path. If you
+About 160 flat files. They are not moved into folders yet because the preload scripts
+(`*-preload.cjs`), `ghost://assets/` serving and the tests reference them by path. If you
 regroup them, do it in one commit with the e2e suites green. Until then, this is the map.
+
+## How `main.js` is organised
+
+`main.js` used to be one 3,200-line file. It is now about 1,600 lines of wiring (settings, the big
+`createWindow()` that registers the IPC handlers, startup), and the rest lives beside it:
+
+| File | What it holds |
+|---|---|
+| `state.js` | `S`, the shared mutable state. What used to be a module-level `let` in `main.js` (tabs, store, win, account...) is `S.tabs`, `S.store`, `S.win`... Assign as `S.tabs = new TabManager(...)`. |
+| `menus.js` | the app, tab, group, extensions, profile, ad-block and page context menus |
+| `agent-run.js` | tools for a task, one-off runs, jobs, background tasks, the LLM helpers, switching accounts |
+| `appearance.js` | theme, accent, dark pages, wallpaper, effects, glass style |
+| `island.js` | what the island shows and does, tidy tabs, gaming mode, messages |
+| `omnibox.js` | address-bar suggestions |
+| `page-actions.js` | navigate, bookmark, save, screenshot, reader, picture-in-picture, clear data |
+| `tasks-flow.js` | the task list, taught skills, recordings, tab clean-up |
+| `vault-flow.js`, `permissions-flow.js`, `app-link.js` | the password vault flow, site permission prompts, the link to the desktop app |
+
+The split files import a few helpers back from `main.js` (it exports them). That is a circular import
+on purpose and is safe because nothing runs at load time: modules only define functions, and `main.js`
+calls them after startup. Do not add top-level code to these files that calls something from `main.js`.
+`node ../scripts/find-undefined.mjs electron/*.js` and `node ../scripts/check-imports.mjs electron/*.js`
+(run from `pc-app/`, which has the parser they need) catch a missing name or a missing export.
 
 | Area | Files |
 |---|---|

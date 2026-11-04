@@ -1,5 +1,6 @@
 import QRCode from 'qrcode'
 import { getBridgeInfo } from './browser-bridge.js'
+import { bridgeToken } from './bridge-token.js'
 
 // Phone pairing: a QR code carrying everything the Android connector needs (bridge host, port,
 // token). The phone's camera opens the ghostprime:// link straight into the connector app, which
@@ -11,7 +12,7 @@ import { getBridgeInfo } from './browser-bridge.js'
 export async function pairingInfo({ host } = {}) {
   const info = getBridgeInfo() || {}
   const port = Number(info.port || process.env.GHOST_BRIDGE_PORT || 8731)
-  const token = (process.env.GHOST_BRIDGE_TOKEN || 'ghost-local').trim()
+  const token = bridgeToken()
   const h = String(host || process.env.GHOST_PHONE_HOST || '').trim()
   const problems = []
   if (!h) problems.push("Enter the Chromebook's Wi-Fi IP (Settings → Network → Wi-Fi → IP address).")

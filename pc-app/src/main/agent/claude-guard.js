@@ -1,0 +1,30 @@
+import { confirmGate } from './confirm-gate.js'
+import * as browser from '../tools/browser.js'
+
+// Stop on the Claude brain: the SDK only kills the Claude CLI ~2 s after an abort, and in that window
+// the CLI can still call our in-process tools. Every Ghost-Prime MCP tool is wrapped so it refuses
+// while the run it belongs to is stopped. Runs never overlap (the run slot is held until the old
+// CLI is gone, see streamChatClaudeAgent), so "the active run" is the one calling.
+// The same wrapper is where AUTO mode asks "Are you sure?" before a dangerous call (confirm-gate.js).
+let activeClaudeSignal = null
+let activeClaudeMode = 'auto'
+export const getActiveClaudeSignal = () => activeClaudeSignal
+export const getActiveClaudeMode = () => activeClaudeMode
+// Called once per run, right before the SDK starts, so guardTool judges calls by the run that owns them.
+export const setActiveClaude = ({ signal, mode }) => {
+  activeClaudeSignal = signal
+  activeClaudeMode = mode || 'auto'
+}
+export const guardTool = (sdkTool) => (name, description, schema, handler, ...rest) =>
+  sdkTool(
+    name,
+    description,
+    schema,
+    async (args, extra) => {
+      if (activeClaudeSignal?.aborted) return { content: [{ type: 'text', text: 'Not run: the user pressed Stop.' }], isError: true }
+      const refused = await confirmGate(name, args, { mode: activeClaudeMode, signal: activeClaudeSignal, lookupRef: browser.refLabel })
+      if (refused) return { content: [{ type: 'text', text: refused }], isError: true }
+      return handler(args, extra)
+    },
+    ...rest
+  )

@@ -39,6 +39,7 @@
     "e2e:resources": "node test/e2e-resources.js",
     "e2e:research": "node test/e2e-research.js",
     "e2e:duels": "node test/e2e-duels.js",
+    "test:epipe-guard": "node test/epipe-guard.js",
     "test:permissions": "node test/permissions.js",
     "test:typing-speed": "node test/typing-speed.js",
     "e2e:permissions": "node test/e2e-permissions.js",

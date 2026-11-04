@@ -12,13 +12,15 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readPersistedToken } from '../src/main/tools/bridge-token.js'
 
 // Resolve .env next to the repo, not the cwd: a cron / systemd job runs from $HOME and would
 // otherwise never see the repo's GHOST_BRIDGE_TOKEN / GHOST_LAUNCH_CMD.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 dotenv.config({ path: join(ROOT, '.env') })
 const BRIDGE = (process.env.GHOST_BRIDGE_URL || 'http://127.0.0.1:8731').replace(/\/$/, '')
-const TOKEN = process.env.GHOST_BRIDGE_TOKEN || 'ghost-local'
+// .env, else the private token the app saved on first run, else the public default.
+const TOKEN = process.env.GHOST_BRIDGE_TOKEN || readPersistedToken() || 'ghost-local'
 const LAUNCHER = join(ROOT, 'bin', 'ghost-prime')
 // Single-quoted for `sh -c` so a checkout under a path with spaces still runs the launcher.
 const shq = (s) => `'${s.replace(/'/g, `'\\''`)}'`

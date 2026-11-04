@@ -9,6 +9,14 @@ import { runOpenAI } from "../src/openai-runner.js";
 import { runGemini } from "../src/gemini-runner.js";
 import { chatModels, preferredModel, maxTokens } from "../src/providers.js";
 
+// main.js was split into several files in electron/ (see electron/README.md): these checks read the
+// main process source as a whole, so they look in all of them.
+function mainSource() {
+  const dir = new URL("../electron/", import.meta.url);
+  const files = ["main.js", "agent-run.js", "appearance.js", "menus.js", "island.js", "omnibox.js", "page-actions.js", "app-link.js", "tasks-flow.js", "vault-flow.js", "permissions-flow.js"];
+  return files.map((f) => fs.readFileSync(new URL(f, dir), "utf8")).join("\n");
+}
+
 const requests = [];
 let script = []; // what the fake server answers to each /chat/completions call
 let gScript = []; // …and to each Gemini generateContent call
@@ -149,7 +157,7 @@ assert.deepEqual(back.tool_calls[0].extra_content, { google: { thought_signature
 assert.equal(ev8.filter((e) => e.type === "text").at(-1)?.text, "Fake didn't answer (length).", "an empty answer is shown, not swallowed");
 assert.equal(h8.at(-1).content, "(no answer)", "no empty assistant message in the history");
 assert.deepEqual([ev8.at(-1).input, ev8.at(-1).output, ev8.at(-1).cost], [12, 5, 0.003]);
-assert.ok(fs.readFileSync(new URL("../electron/main.js", import.meta.url), "utf8").includes("vision: rt.vision, extraBody: rt.extraBody }"), "main.js passes the provider's extraBody to the runner");
+assert.ok(mainSource().includes("vision: rt.vision, extraBody: rt.extraBody }"), "main.js passes the provider's extraBody to the runner");
 assert.deepEqual(chatModels("openrouter", { data: [{ id: "anthropic/claude-sonnet-5.5:batch", supported_parameters: ["tools"] }, { id: "anthropic/claude-sonnet-5.5", supported_parameters: ["tools"] }] }), ["anthropic/claude-sonnet-5.5"], ":batch variants are left out");
 assert.equal(preferredModel("openrouter", ["anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4.6", "anthropic/claude-sonnet-5", "anthropic/claude-sonnet-5.5"]), "anthropic/claude-sonnet-5.5", "the newest, not the oldest");
 assert.equal(preferredModel("openai", ["gpt-4o", "gpt-5", "gpt-5.10", "gpt-5.9"]), "gpt-5.10");
@@ -200,7 +208,7 @@ let planSignal = null;
 await makePlan(async ({ signal }) => { planSignal = signal; return '{"steps":[]}'; }, "x", { signal: AbortSignal.timeout(25_000) });
 assert.ok(planSignal instanceof AbortSignal, "makePlan passes its signal to the AI call");
 assert.match(fs.readFileSync(new URL("../electron/plans.js", import.meta.url), "utf8"), /makePlan\(llm, String\(text\), \{ signal: AbortSignal\.timeout\(PLAN_MS\) \}\)/, "plan:make caps the plan");
-assert.match(fs.readFileSync(new URL("../electron/main.js", import.meta.url), "utf8"), /async function llm\(\{ system, prompt, maxTokens, signal \}\)/, "main.js's llm() passes the signal on");
+assert.match(mainSource(), /async function llm\(\{ system, prompt, maxTokens, signal \}\)/, "main.js's llm() passes the signal on");
 hung.closeAllConnections?.();
 hung.close();
 
@@ -299,7 +307,7 @@ hung.close();
   assert.equal(fastModel("openrouter", ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-4.5", "google/gemini-3-flash-preview"], "anthropic/claude-sonnet-5.5"), "google/gemini-3-flash-preview");
   assert.equal(fastModel("openrouter", ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-4.5"], "anthropic/claude-sonnet-5.5"), "anthropic/claude-haiku-4.5");
   assert.equal(fastModel("openai", ["gpt-5", "gpt-5-mini"], "gpt-5"), "gpt-5", "other providers: unchanged");
-  assert.match(fs.readFileSync(new URL("../electron/main.js", import.meta.url), "utf8"), /fastModel\(auth, aiProviders\.models\(auth\), rt\.model\)/, "main.js routes auto visuals through fastModel");
+  assert.match(mainSource(), /fastModel\(auth, (S\.)?aiProviders\.models\(auth\), rt\.model\)/, "main.js routes auto visuals through fastModel");
   fake.closeAllConnections?.();
   fake.close();
 }

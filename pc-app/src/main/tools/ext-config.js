@@ -1,5 +1,6 @@
 import { writeFileSync, mkdirSync, chmodSync } from 'node:fs'
 import { join } from 'node:path'
+import { bridgeToken, DEFAULT_TOKEN } from './bridge-token.js'
 
 // Drop a bridge-config.json next to the DEPLOYED extension copy so it connects with zero typing:
 // the extension reads it as its defaults (host / port / token) until the user overrides them in
@@ -8,8 +9,8 @@ import { join } from 'node:path'
 // bridge listens beyond loopback (GHOST_BRIDGE_HOST=0.0.0.0); otherwise 127.0.0.1.
 export function bridgeConfigForExtension(env = process.env) {
   const bindHost = (env.GHOST_BRIDGE_HOST || '127.0.0.1').trim()
-  const token = (env.GHOST_BRIDGE_TOKEN || 'ghost-local').trim()
-  const offLoopback = bindHost === '0.0.0.0' && token !== 'ghost-local'
+  const token = bridgeToken(env)
+  const offLoopback = bindHost === '0.0.0.0' && token !== DEFAULT_TOKEN
   // GHOST_BRIDGE_EXT_HOST pins what the extension dials (e.g. 127.0.0.1 when Chrome OS port
   // forwarding maps the host's localhost:8731 into the container).
   const pinned = (env.GHOST_BRIDGE_EXT_HOST || '').trim()
@@ -48,7 +49,7 @@ export function writeBrowserLink(appDataDir, bound, env = process.env) {
   const h = String(bound?.host || '127.0.0.1')
   const host = h === '0.0.0.0' || h === '::' ? '127.0.0.1' : h
   const port = Number(bound?.port) || Number(env.GHOST_BRIDGE_PORT) || 8731
-  const token = (env.GHOST_BRIDGE_TOKEN || 'ghost-local').trim()
+  const token = bridgeToken(env)
   mkdirSync(join(appDataDir, 'Ghost-Prime Link'), { recursive: true })
   writeFileSync(file, JSON.stringify({ host, port, token }, null, 2), { mode: 0o600 })
   try {

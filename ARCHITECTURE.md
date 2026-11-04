@@ -24,8 +24,9 @@
 (`id`, `name`, `kind`) on `GET /poll`, receives queued commands, and returns results on
 `POST /result`. Commands go to the selected device; the Ghost-Prime Browser is the default browser
 when connected. Requests with a foreign `Origin` are rejected, POSTs must be JSON, and binding beyond
-loopback requires a private `GHOST_BRIDGE_TOKEN`. The default token (`ghost-local`) is only safe on
-127.0.0.1.
+loopback requires a private token. The token is `GHOST_BRIDGE_TOKEN` from `.env`, else a random one the
+desktop app creates on first run and saves in `<appData>/Ghost-Prime Link/bridge-token` (mode 0600,
+`tools/bridge-token.js`), else the public default `ghost-local` (only outside the real app, e.g. in tests).
 
 The Ghost-Prime Browser finds the bridge through a file the PC app writes
 (`<appdata>/Ghost-Prime Link/bridge.json`, `ext-config.js`); the extension reads
@@ -39,11 +40,13 @@ poll and queued commands, and warnings such as the default token or no browser c
 
 ## Each app
 
-- **pc-app**: `src/main` (index.js, `agent/` brains and gates, `tools/`, `memory/` SQLite, `voice/`,
+- **pc-app**: `src/main` (index.js, `agent/` brains and gates, with `agent/mcp/` holding one file per Claude tool
+  server (browser, shell, files, memory, reminders, phone, system, screen, extras) and `agent/claude-guard.js` the Stop /
+  "Are you sure?" wrapper they share; `tools/`, `memory/` SQLite, `voice/`,
   `discord/`), `src/preload` (the only renderer to main bridge), `src/renderer` (React).
   Two brains chosen per turn (`pickBrain`): Claude via the Agent SDK, Gemini via an OpenAI-compatible
   endpoint. Modes: PLAN (read-only), AUTO, FULL.
-- **browser**: `electron/` main-process modules (see `electron/README.md`), `ui/` pages and overlays,
+- **browser**: `electron/` main-process modules (`main.js` plus the files split from it; see `electron/README.md`), `ui/` pages and overlays,
   `src/` the agent (runners, providers, tools, memory), `market/` starter skills, `test/` unit and e2e.
 - **extension**: `background.js` (command executor, bridge client), `agent.js` + `sidepanel.js`
   (standalone agent), `popup`/`options`.

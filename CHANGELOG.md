@@ -3,6 +3,12 @@
 User-visible changes across the four apps, newest first. Add a line when you change behaviour.
 
 ## Unreleased
+- Fixed (both apps): a closed stdout/stderr (app started from a terminal or launcher that went away) crashed the main process with "write EPIPE" ("JavaScript error occurred in the main process"). `epipe-guard.js` now ignores EPIPE, and only EPIPE, on both streams. Tests added in both apps.
+- Refactor, no behaviour change: `pc-app/src/main/agent/provider.js` (2,300 lines) is now 1,300, with each Claude tool server in `agent/mcp/` and the Stop/confirm wrapper in `agent/claude-guard.js`.
+- Refactor, no behaviour change: `browser/electron/main.js` (3,200 lines) is now about 1,600, with the shared state in `state.js` (`S.tabs` etc.) and ten feature files beside it (menus, agent-run, appearance, island, omnibox, page-actions, tasks-flow, vault-flow, permissions-flow, app-link).
+- Tooling: `scripts/find-undefined.mjs` and `scripts/check-imports.mjs` catch a missing name or export after moving code between files.
+- pc-app: the bridge token is now a private random one created on first run (saved in `<appData>/Ghost-Prime Link/bridge-token`, mode 0600) unless `GHOST_BRIDGE_TOKEN` is set in `.env`. Installs that set it are unchanged; a default install needs the extension reloaded and the phone re-paired once.
+- Removed the ignored local `pc-app/jarvis/` folder (compiled caches and an old config).
 - pc-app: **Dry run.** In PLAN mode, once the agent has answered with its plan, a "Run it" bar appears above the composer. One click switches to AUTO and carries the plan out; "Not now" keeps it a plan.
 - pc-app: the bridge has a `/health` route and `npm run health` (at the repo root) prints devices, last poll, queued commands and warnings.
 - pc-app: removed the Jarvis one-shot tools (volume, brightness, power, telemetry, weather, YouTube), the OpenRouter provider (a leftover `GHOST_PROVIDER=openrouter` now means Gemini), the `daemon/` wake-word piece, and presenter mode with the offline replay and `bin/ghost-showcase`.

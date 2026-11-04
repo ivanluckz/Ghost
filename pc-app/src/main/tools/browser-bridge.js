@@ -1,6 +1,7 @@
 import { log } from '../log.js'
 import http from 'node:http'
 import { writeBridgeConfig, writeBridgeConfigs } from './ext-config.js'
+import { bridgeToken } from './bridge-token.js'
 import { timingSafeEqual } from 'node:crypto'
 import { watch, cpSync, mkdirSync } from 'node:fs'
 import { listConfirmations, resolveConfirmationRemote } from '../agent/confirm-gate.js'
@@ -119,7 +120,7 @@ export function bridgeHealth() {
       selected: d.id === selectedId
     }))
   const warnings = []
-  if (bridgeToken === 'ghost-local') warnings.push('using the public default token "ghost-local": fine on 127.0.0.1 only')
+  if (activeToken === 'ghost-local') warnings.push('using the public default token "ghost-local": fine on 127.0.0.1 only')
   if (bridgeInfo?.downgraded) warnings.push('asked to bind beyond loopback, but fell back to 127.0.0.1 (set a private GHOST_BRIDGE_TOKEN)')
   if (!list.some((d) => d.connected && d.kind === 'browser')) warnings.push('no browser is connected')
   return {
@@ -128,7 +129,7 @@ export function bridgeHealth() {
     host: bridgeInfo?.host || null,
     port: bridgeInfo?.port || null,
     uptimeS: bridgeStartedAt ? Math.round((now - bridgeStartedAt) / 1000) : 0,
-    defaultToken: bridgeToken === 'ghost-local',
+    defaultToken: activeToken === 'ghost-local',
     pendingCommands: pending.size,
     devices: list,
     warnings
@@ -335,7 +336,7 @@ const isJson = (req) => String(req.headers['content-type'] || '').toLowerCase().
 
 let bridgeInfo = null // { port, host, downgraded } — what startBridge() actually bound
 let bridgeStartedAt = 0
-let bridgeToken = ''
+let activeToken = ''
 
 // What the bridge is actually listening on (null before startBridge()). Lets browser.js explain a
 // "not connected" error when the cause is the loopback downgrade below, not a missing extension.
@@ -348,7 +349,7 @@ export function startBridge() {
   if (server) return bridgeInfo
   // Read at call time (after dotenv has loaded — module-top would run before .env is applied).
   const port = Number(process.env.GHOST_BRIDGE_PORT || 8731)
-  const token = process.env.GHOST_BRIDGE_TOKEN || 'ghost-local'
+  const token = bridgeToken()
   let host = (process.env.GHOST_BRIDGE_HOST || '127.0.0.1').trim() // 0.0.0.0 lets a phone / host browser reach it
   // Any loopback spelling (LOCALHOST, 127.0.0.2, ::1) is fine with the default token.
   const h = host.toLowerCase()
@@ -364,7 +365,7 @@ export function startBridge() {
   }
   bridgeInfo = { port, host, downgraded }
   bridgeStartedAt = Date.now()
-  bridgeToken = token
+  activeToken = token
   server = http.createServer((req, res) => {
     let url
     try {

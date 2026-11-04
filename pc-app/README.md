@@ -213,7 +213,7 @@ Every on/off flag takes the same spelling: `1` / `0` is canonical, and `true`/`o
 | Variable | Default | Meaning |
 |---|---|---|
 | `GHOST_BRIDGE_PORT` | `8731` | Local HTTP bridge port. |
-| `GHOST_BRIDGE_TOKEN` | `ghost-local` | Shared secret; **set a private one** (same value in the extension / phone app). |
+| `GHOST_BRIDGE_TOKEN` | a random token the app creates on first run | Shared secret. Leave it unset to use the saved random one (`<appData>/Ghost-Prime Link/bridge-token`; the extension and the Ghost-Prime Browser pick it up automatically, the phone via the pairing QR). Set it to use your own; outside the real app (tests) the default is `ghost-local`. |
 | `GHOST_BRIDGE_HOST` | `127.0.0.1` | `0.0.0.0` lets a phone / host browser reach it — refused (downgraded to loopback) while the token is still the default. |
 | `GHOST_BRIDGE_URL` | `http://127.0.0.1:8731` | Where `scripts/run-task.mjs` posts tasks. |
 | `GHOST_LAUNCH_CMD` | `bin/ghost-prime`, else `gtk-launch ghost-prime` | How `run-task.mjs` starts the app when it is down; `GHOST_LAUNCH_WAIT_S` (`90`) caps the wait. |
