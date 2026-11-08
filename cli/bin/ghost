@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+// Ghost CLI — the terminal companion for Spectre Studio, the Ghost-Prime Browser and the Ghost PC app.
+// Zero dependencies, plain ESM. `ghost help` lists the commands.
+import { main } from '../src/main.js'
+
+main(process.argv.slice(2)).then(
+  (code) => process.exit(code ?? 0),
+  (err) => { console.error(`ghost: ${err?.message ?? err}`); process.exit(1) }
+)

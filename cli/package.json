@@ -1,0 +1,13 @@
+{
+  "name": "ghost-cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ghost — the terminal companion for Spectre Studio, the Ghost-Prime Browser and the Ghost PC app",
+  "type": "module",
+  "bin": { "ghost": "bin/ghost" },
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "install:local": "mkdir -p ~/.local/bin && ln -sf \"$(pwd)/bin/ghost\" ~/.local/bin/ghost && echo installed: ~/.local/bin/ghost"
+  }
+}
