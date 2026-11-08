@@ -127,6 +127,7 @@ import { answerVault, offerSave, vaultChanged, vaultExport, vaultImport } from "
 import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, toggleReader, viewSource } from "./page-actions.js";
 import { modelItems, pageMenuItems, showAdblockMenu, showAppMenu, showExtensionsMenu, showGroupMenu, showProfileMenu, showTabMenu, typingSuggestions } from "./menus.js";
 import { sendLinkStatus, setAppLink, startAppChat } from "./app-link.js";
+import { mcpCommands, setMcp, setupMcp } from "./mcp-setup.js"; // Claude controls this browser over MCP
 import { answerPermission, setupPermissions, setupUiPermissions } from "./permissions-flow.js";
 import { omniClose, omniInput, preconnect } from "./omnibox.js";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -186,6 +187,7 @@ export const settings = (() => {
     // Ghost-Prime PC app can't drive its tabs, unless the user turns these on.
     appLink: false, // let the Ghost-Prime PC app work in our tabs (ghost-link.js)
     appLinkChosen: false, // the user set appLink themselves (before this, it was on by default)
+    mcpServer: false, // let Claude (Claude Code, Claude Desktop) see and control this browser over MCP (mcp-setup.js)
     chatSource: "browser", // the sidebar chat: "browser" (its own AI) | "app" (the PC app's chat)
     model: null, // the agent's model from the picker; null = BROWSER_AGENT_MODEL or Opus 5.5
     userName: "", wallpaper: "ghost", startupAnimation: true, // new-tab greeting, wallpaper (electron/wallpaper.js), startup animation
@@ -962,7 +964,7 @@ function createWindow() {
     importSkillFile: pickSkillFile, exportSkillFile: saveSkillFile, highlightsChanged: () => S.pageTools?.highlightsChanged(),
     messages: () => S.messages,
     // ghost://settings: the hub's switches call the same functions as the palette and app menu (electron/settings-hub.js).
-    hub: () => ({ settings, saveSettings, send, typingSuggestions, setTheme, setAccent, setReduceMotion, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink,
+    hub: () => ({ settings, saveSettings, send, typingSuggestions, setTheme, setAccent, setReduceMotion, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink, setMcp,
       tabNames: S.tabNames, gaming: S.gaming, messages: () => S.messages, limits: S.limits, showme: S.showme, localAi, habits: S.habits, modelLabel: () => modelInfo().label, ghostMode: () => S.ghostMode, twin: () => S.twin, voice: () => S.voice, voiceInput: () => S.voiceInput, lock: () => S.lock, everyday: () => S.everyday, videoWall: () => S.videoWall,
       counts: () => ({ boosts: S.boosts?.boosts?.list().length, userscripts: S.userscripts?.store.list().length, apps: S.miniApps?.apps?.list().length,spaces: S.spaces?.list?.length, routing: S.routing?.rules?.length,
         triggers: S.triggers?.triggers.list().length, companions: S.companions?.companions.list().length, library: S.library?.items?.length,
@@ -1167,6 +1169,7 @@ function createWindow() {
   setupMediaExtras({ app, media: S.media, tabs: S.tabs, ipcMain });
   S.volume = setupTabVolume({ tabs: S.tabs, ipcMain, send });
   S.link = new GhostLink({ tabs: S.tabs, downloads: S.downloads });
+  setupMcp(); // starts the MCP server only if the user turned it on
   S.link.on("status", () => sendLinkStatus());
   S.link.on("activity", (id) => {
     // Ring the tab while the app works in it, until it has been quiet for a few seconds.
@@ -1307,7 +1310,7 @@ function createWindow() {
     actions: ACTIONS, matchShortcut, look: overlayLook, isBookmarked: (url) => S.store.isBookmarked(url), openInternal,
     setTheme, setAdblock, setDarkPages, setBackdrop,
     skills: () => S.skills.list(), runSkill: (s) => runSkillFlow(s), startRecording, recording: () => S.recorder.recording, askAboutTabs,
-    creations: { commands: (web) => [...S.boosts.commands(web), ...S.miniApps.commands(), ...(S.market?.commands() ?? []),...(S.habits?.commands() ?? []), ...(S.project?.commands() ?? []), ...(S.companions?.commands() ?? []), ...(S.negotiator?.commands() ?? []), ...(S.library?.commands() ?? []), ...(S.showme?.commands() ?? []), ...(S.voice?.commands() ?? []), ...(S.voiceInput?.commands() ?? []), ...(S.sidekick?.commands() ?? []),...(S.ghostBuddy?.commands() ?? []), ...(S.ghostPet?.commands() ?? []), ...(S.ghostCrew?.commands() ?? []), ...(S.wardrobe?.commands() ?? []), ...(S.knowledge?.commands(web) ?? []), ...(S.tutor?.commands() ?? []),...(S.ghostChat?.commands() ?? []), ...(S.lock?.commands() ?? []), ...(S.videoWall?.commands() ?? []), ...(S.everyday?.commands() ?? []), ...(S.watchAlong?.commands() ?? []), ...(S.rewind?.commands() ?? []), ...(S.duels?.commands() ?? []), ...(S.shadow?.commands() ?? []),
+    creations: { commands: (web) => [...mcpCommands(), ...S.boosts.commands(web), ...S.miniApps.commands(), ...(S.market?.commands() ?? []),...(S.habits?.commands() ?? []), ...(S.project?.commands() ?? []), ...(S.companions?.commands() ?? []), ...(S.negotiator?.commands() ?? []), ...(S.library?.commands() ?? []), ...(S.showme?.commands() ?? []), ...(S.voice?.commands() ?? []), ...(S.voiceInput?.commands() ?? []), ...(S.sidekick?.commands() ?? []),...(S.ghostBuddy?.commands() ?? []), ...(S.ghostPet?.commands() ?? []), ...(S.ghostCrew?.commands() ?? []), ...(S.wardrobe?.commands() ?? []), ...(S.knowledge?.commands(web) ?? []), ...(S.tutor?.commands() ?? []),...(S.ghostChat?.commands() ?? []), ...(S.lock?.commands() ?? []), ...(S.videoWall?.commands() ?? []), ...(S.everyday?.commands() ?? []), ...(S.watchAlong?.commands() ?? []), ...(S.rewind?.commands() ?? []), ...(S.duels?.commands() ?? []), ...(S.shadow?.commands() ?? []),
       ...(S.builds?.commands() ?? []), // Ask the ghost to connect an app… / to make a companion… (electron/ghost-builds.js)
       { id: "connectors", title: "Manage connectors", sub: "MCP servers Ghost-Prime can use", group: "Agent & tasks", icon: "code", run: () => openInternal("connectors"), keywords: "connectors mcp server tools github notion slack integrations plugins" },
       ...(S.userscripts?.commands() ?? [])] }, // Manage userscripts (electron/userscripts-page.js) + Companions, Ask <name>…

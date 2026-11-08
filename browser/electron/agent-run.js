@@ -55,7 +55,7 @@ export function toolsFor(session, tabsAdapter, { askUser, requestApproval, contr
 export function releaseBrowserSoon() {
   clearTimeout(S.browserIdle);
   S.browserIdle = setTimeout(() => {
-    if (!S.browser || S.abortController || S.jobs?.running.length) return releaseBrowserSoon();
+    if (!S.browser || S.abortController || S.mcpBusy || S.jobs?.running.length) return releaseBrowserSoon();
     const b = S.browser;
     S.browser = null;
     S.sidebarTools = null;
@@ -86,6 +86,32 @@ export async function ensureBrowser() {
     onInjection: (i) => agentEvent({ type: "injection", ...i }), // the sidebar's "instructions aimed at AI" warning
     timeline: S.rewind?.sidebarTimeline ?? null, // each step into the current run's timeline (electron/rewind.js)
   });
+}
+
+// The tools an outside MCP client (Claude Code, Claude Desktop: electron/mcp-server.js) gets: the web-driving
+// ones only. Not the agent's own housekeeping (memory, triggers, companions, the password vault, boosts...),
+// not upload_file (it reads files off this computer), not ask_user/request_approval (the client has its own).
+export const MCP_TOOLS = ["navigate", "history", "snapshot", "screenshot", "get_text", "read_article", "click", "type", "press_key", "hover",
+  "select_option", "scroll", "drag", "wait", "evaluate", "tabs", "read_tabs"];
+let mcpSet = null;
+export async function mcpTools() {
+  await ensureBrowser(); // attaches to our own tabs over CDP if it isn't yet
+  if (!mcpSet || mcpSet.session !== S.browser) { // a new session after the browser was released when idle
+    const set = toolsFor(S.browser, agentTabs, {
+      stopped: () => false, control: null, plan: null, timeline: null,
+      askUser: (question) => askUI("ask", { question }),
+      requestApproval: (req) => askUI("approval", req).then(Boolean), // the same card the sidebar shows
+      onInjection: (i) => agentEvent({ type: "injection", ...i }),
+      gate: S.permissions?.gate({ source: "Claude (MCP)" }), // the user's per-site rules (ghost://permissions)
+    });
+    set.newTask();
+    // Count calls in flight so the idle release (releaseBrowserSoon) never drops the attachment mid-call,
+    // e.g. while the user is deciding on an approval.
+    const counted = (t) => ({ ...t, handler: async (a, e) => { S.mcpBusy++; try { return await t.handler(a, e); } finally { S.mcpBusy--; releaseBrowserSoon(); } } });
+    mcpSet = { session: S.browser, tools: MCP_TOOLS.map((n) => set.tools.find((t) => t.name === n)).filter(Boolean).map(counted) };
+  }
+  releaseBrowserSoon(); // let go of the CDP attachment again once the calls stop
+  return mcpSet.tools;
 }
 
 export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null, model: pinnedModel = null }) { // pinned: a duel side's own AI (electron/duels.js)

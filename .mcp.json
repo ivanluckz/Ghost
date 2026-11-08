@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "ghost-prime-browser": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "browser/mcp/ghost-browser-mcp.mjs"
+      ],
+      "env": {}
+    }
+  }
+}

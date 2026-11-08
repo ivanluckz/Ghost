@@ -33,6 +33,15 @@ The Ghost-Prime Browser finds the bridge through a file the PC app writes
 `bridge-config.json`, written next to it; the phone gets the address and token from a pairing QR code
 (`tools/pairing.js`).
 
+## Claude controlling the browser (MCP)
+
+The Ghost-Prime Browser can be an MCP server for an outside Claude (`browser/electron/mcp-server.js`, wired by
+`mcp-setup.js`, off until the user turns it on). It is a second way in, next to the bridge above: loopback HTTP,
+stateless MCP, bearer token, Host/Origin checks. It serves 17 of the agent's own web tools (`mcp-tools` list in
+`agent-run.js`), so the per-site permissions, approval cards and untrusted-page marking apply. Clients that only
+launch commands use `browser/mcp/ghost-browser-mcp.mjs`, which reads the address and token from
+`<appData>/Ghost-Prime Link/browser-mcp.json`. `.mcp.json` at the repo root registers that bridge for Claude Code.
+
 ## Checking the bridge
 
 `GET /health?token=…` (or `npm run health` at the repo root) reports what the bridge bound to, each device's last
