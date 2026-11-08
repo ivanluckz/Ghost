@@ -107,6 +107,9 @@
     "test:connectors-oauth": "node test/connectors-oauth.js",
     "test:userscripts": "node test/userscripts.js",
     "e2e:userscripts": "node test/e2e-userscripts.js",
+    "test:mcp-server": "node test/mcp-server.js",
+    "test:mcp-proxy": "node test/mcp-proxy.js",
+    "e2e:mcp": "node test/e2e-mcp.js",
     "test:own-pages": "node test/own-pages.js"
   },
   "author": "",
@@ -143,6 +146,7 @@
     "asar": false,
     "files": [
       "electron/**",
+      "mcp/**",
       "src/**",
       "ui/**",
       "market/**",

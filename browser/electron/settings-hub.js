@@ -106,7 +106,7 @@ const ROWS = {
   ],
   ai: [
     { h: "Which AI" }, { p: "memory" }, { p: "local-ai" }, { c: "localSmall" },
-    { h: "How it works" }, { c: "planMode" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "voiceAutoSend" }, { c: "appLink" }, { p: "permissions" }, { p: "connectors" },
+    { h: "How it works" }, { c: "planMode" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "voiceAutoSend" }, { c: "appLink" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
     { h: "Shadow agent" }, { c: "shadowOn" }, { c: "shadowWhere" }, { c: "shadowFreq" }, { c: "shadowSmart" }, { p: "shadow" },
     { h: "Ghost Mode (while you're away)" }, { c: "ghostOn" }, { c: "ghostIdle" }, { c: "ghostLock" }, { c: "ghostCap" }, { c: "ghostVoice" },
     { c: "ghostDiscord" }, { c: "ghostGmail" }, { c: "ghostInstagram" }, { p: "away" },
@@ -222,6 +222,7 @@ export function hubControls(d) {
     rewindShots: { title: "Screenshots in run timelines", desc: "A small screenshot after each step that changes the page, kept on this computer (ghost://runs).", k: "rewind redo timeline screenshots runs privacy", ...flag("rewindShots", true) },
     voiceAutoSend: { title: "Send voice prompts automatically", desc: "A dictated prompt sends when you stop talking, without Enter.", k: "voice dictation microphone speech", ...flag("voiceAutoSend", false), set: (v) => d.setFx({ voiceAutoSend: v }) },
     appLink: { title: "Let the Ghost-Prime PC app use this browser", desc: "The desktop app can work in your tabs.", k: "pc app link desktop ghost link", ...flag("appLink", false), set: (v) => d.setAppLink?.(v) },
+    mcpServer: { title: "Let Claude control this browser", desc: "Starts a local MCP server (this computer only, with a token) so Claude Code or Claude Desktop can see and drive your tabs. Risky steps still ask you first. Connect with Ctrl+K → \"Copy the Claude Code command\".", k: "claude mcp control browser server code desktop connect ai agent", ...flag("mcpServer", false), set: (v) => d.setMcp?.(v) },
     localPrivate: { title: "Private mode", desc: "Never send page content to the cloud: everything, including the agent, runs on the local model.", k: "private local ai offline ollama cloud privacy", ...local("private") },
     adblock: { title: "Block ads & trackers", desc: "Blocks ads and trackers on every site; allow a site from its address bar shield.", k: "adblock privacy tracking", ...flag("adblock", true), set: (v) => d.setAdblock(v) },
     darkPages: { title: "Dark mode for websites", desc: "Sites with a dark mode use it on Night, or force dark everywhere.", k: "dark reader night sites", options: [["match", "Match theme"], ["force", "Force dark"], ["off", "Off"]],

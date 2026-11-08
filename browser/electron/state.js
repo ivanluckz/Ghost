@@ -108,5 +108,8 @@ export const S = {
   sessionTimer: null,
   closing: false, // once the window starts closing, tabs shutting down must not overwrite the session
   peekSeq: 0,
+  mcpHost: null, // the MCP server that lets Claude control the browser (mcp-setup.js)
+  lastMcpCall: null, // { name, ok, at } of the last tool call an MCP client made
+  mcpBusy: 0, // MCP tool calls in flight (agent-run.js keeps the CDP attachment while > 0)
   widevineLate: null,
 };

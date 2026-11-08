@@ -625,6 +625,22 @@ For tests, `GP_<PROVIDER>_KEY` and `GP_<PROVIDER>_BASE` (e.g. `GP_OPENAI_BASE`) 
 
 **Memory** lives in `GHOST.md` in that same folder. It's added to every task. Ghost-Prime saves facts you tell it (`remember`) and removes them (`forget`), and these show as steps in the sidebar. It refuses to store passwords, codes, card numbers, or API keys. You can read and edit the whole file on `ghost://memory`, including an **Instructions** section for how you want it to behave.
 
+### Let Claude control this browser (MCP)
+
+Ghost-Prime Browser can act as an **MCP server**, so Claude (Claude Code, Claude Desktop, any MCP client) can see and drive your tabs: read a page, take a screenshot, click, type, open and switch tabs. Your own agent is separate; this is for an outside Claude.
+
+**Turn it on:** Settings → AI & agent → **Let Claude control this browser**, or Ctrl+K → **Let Claude control this browser**. It is off until you do. While it is on, the browser listens on `http://127.0.0.1:8765/mcp` (another free port if 8765 is taken), only reachable from this computer, and every request needs a token.
+
+**Connect Claude Code:** Ctrl+K → **Copy the Claude Code command for this browser**, then paste it in a terminal (`claude mcp add --transport http ghost-prime-browser … --header "Authorization: Bearer …"`). In this repo, `.mcp.json` already has an entry that goes through the stdio bridge below; Claude Code asks you to approve it the first time.
+
+**Connect Claude Desktop** (it only starts local commands): Ctrl+K → **Copy the Claude Desktop config for this browser**, add it to `claude_desktop_config.json` and restart Claude Desktop. It runs `mcp/ghost-browser-mcp.mjs`, a small bridge with no dependencies that reads where the browser listens, and the token, from `<appData>/Ghost-Prime Link/browser-mcp.json` (mode 0600, written while the switch is on). The config holds no secret. Ctrl+K → **Reset the Claude connection token** locks out every client until it is given the new one.
+
+**What Claude gets** (the 17 web-driving tools of the agent): `tabs`, `navigate`, `history`, `snapshot` (the page's elements with refs), `screenshot`, `get_text`, `read_article`, `read_tabs`, `click`, `type`, `press_key`, `hover`, `select_option`, `scroll`, `drag`, `wait`, `evaluate`. Not offered: the password vault, file upload, memory, triggers, companions, boosts and the agent's other housekeeping tools.
+
+**What still protects you:** the same rules as the sidebar agent. Risky steps (buying, sending, posting, deleting) stop and ask you in the sidebar, and Claude waits for your answer. Your per-site rules on `ghost://permissions` apply, labelled "Claude (MCP)". Page text reaches Claude marked as data, not instructions. `ghost://` pages can be read but not clicked. While the sidebar agent is running a task, MCP calls are refused so the two never fight over the tab.
+
+**Safety of the connection:** loopback only; the token is checked in constant time; requests with a foreign `Host` or a web page's `Origin` are refused, so a website cannot drive your browser even from another tab; the token and connection files are readable only by you. Tests: `npm run test:mcp-server`, `test:mcp-proxy`, `e2e:mcp`.
+
 ### Connectors (MCP)
 
 Give Ghost-Prime more than the browser: [MCP](https://modelcontextprotocol.io) servers for your files, GitHub, Notion, Slack, search and so on. Open `ghost://connectors` (or Ctrl+K → **Manage connectors**) and add one: a **local command** (command, arguments one per line, `NAME=value` environment) or a remote server over **HTTP** or **SSE** (address and `Name: value` headers). Their tools sit next to the browser tools, and the sidebar shows them by name ("GitHub · create issue").
