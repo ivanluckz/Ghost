@@ -59,14 +59,6 @@ window.api.on("suggest:items", (data) => {
     for (const k of [...b.style]) if (k.startsWith("--gpa-")) b.style.removeProperty(k);
     for (const [k, v] of Object.entries(data.accentVars ?? {})) if (k.startsWith("--gpa-")) b.style.setProperty(k, v);
     b.classList.toggle("gp-rm", !!data.reduced || matchMedia("(prefers-reduced-motion: reduce)").matches);
-    // Glass style: soap-bubble films on the list (ui/gp-bubble.js, loaded on first use).
-    b.classList.toggle("glass-bubble", data.glass !== "liquid");
-    if (data.glass !== "liquid" && !document.querySelector("script[data-gp-bubble]")) {
-      const s = document.createElement("script");
-      s.src = "gp-bubble.js";
-      s.dataset.gpBubble = "";
-      document.head.append(s);
-    }
   }
   render(data.selected);
 });

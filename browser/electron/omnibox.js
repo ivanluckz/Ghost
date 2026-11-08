@@ -67,7 +67,7 @@ export async function omniInput({ text, rect }) {
     const top = items[0];
     if (top) preconnect(top.kind === "search" ? "https://www.google.com" : /^[a-z]+:/i.test(top.text) ? top.text : `https://${top.text}`);
     const look = accentPayload();
-    S.suggest.show({ rect, items, theme: settings.theme, accent: look.name, accentVars: look.vars, reduced: !!settings.reduceMotion, glass: settings.glass, typed: text.trim() });
+    S.suggest.show({ rect, items, theme: settings.theme, accent: look.name, accentVars: look.vars, reduced: !!settings.reduceMotion, typed: text.trim() });
     send("omni:items", items.map((i) => ({ text: i.text, kind: i.kind })));
   };
   show(buildItems(text));

@@ -31,7 +31,6 @@
     "e2e:sidekick": "node test/e2e-sidekick.js",
     "e2e:island": "node test/e2e-island.js",
     "e2e:newtab-design": "node test/e2e-newtab-design.js",
-    "e2e:bubble": "node test/e2e-bubble.js",
     "e2e:sidebar": "node test/e2e-sidebar.js",
     "e2e:mic-button": "node test/e2e-mic-button.js",
     "e2e:frame": "node test/e2e-frame.js",
