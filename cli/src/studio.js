@@ -9,7 +9,10 @@ import { PROTOCOL, encode, framer, nextId } from './frames.js'
 
 export function studioPaths(env = process.env) {
   const runtime = env.XDG_RUNTIME_DIR && existsSync(env.XDG_RUNTIME_DIR) ? env.XDG_RUNTIME_DIR : null
-  const userData = env.SPECTRE_STUDIO_USER_DATA || join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'spectre-studio')
+  // Electron names userData after productName ("Spectre Studio"); older builds used the package name. Take the
+  // first that holds a cli.token, else the productName one.
+  const cfg = env.XDG_CONFIG_HOME || join(homedir(), '.config')
+  const userData = env.SPECTRE_STUDIO_USER_DATA || [join(cfg, 'Spectre Studio'), join(cfg, 'spectre-studio')].find((d) => existsSync(join(d, 'cli.token'))) || join(cfg, 'Spectre Studio')
   const sock = env.SPECTRE_SOCK || (process.platform === 'win32' ? `\\\\.\\pipe\\spectre-studio-${env.USERNAME || 'user'}` : join(runtime || userData, 'spectre-studio', 'ghost.sock'))
   const tokenFile = env.SPECTRE_TOKEN_FILE || join(userData, 'cli.token')
   return { sock, tokenFile, userData }

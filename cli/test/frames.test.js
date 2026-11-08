@@ -33,6 +33,6 @@ test('paths: env overrides win, defaults are owner-local', () => {
   const p = studioPaths({ SPECTRE_SOCK: '/tmp/s.sock', SPECTRE_TOKEN_FILE: '/tmp/t' })
   assert.equal(p.sock, '/tmp/s.sock'); assert.equal(p.tokenFile, '/tmp/t')
   const d = studioPaths({ XDG_CONFIG_HOME: '/cfg' })
-  assert.match(d.tokenFile, /^\/cfg\/spectre-studio\/cli\.token$/)
+  assert.match(d.tokenFile, /^\/cfg\/Spectre Studio\/cli\.token$/)
   assert.match(bridgeFile({ XDG_CONFIG_HOME: '/cfg' }), /\/cfg\/Ghost-Prime Link\/bridge\.json$/)
 })
