@@ -3,6 +3,7 @@
 User-visible changes across the four apps, newest first. Add a line when you change behaviour.
 
 ## Unreleased
+- browser: **the soap-bubble UI is gone; the browser uses frosted glass only.** Removed the soap-bubble engine, the "Glass style" setting, the "Soap bubble" site boost (saved ones are dropped) and the `e2e:bubble` test. Fixes the agent sidebar dropping down: after Enter, or after picking a chat from history, the bubble canvas lost its absolute positioning, became a 838 px flex child, pushed the header down and squeezed the chat log to 32 px.
 - Fixed (both apps): a closed stdout/stderr (app started from a terminal or launcher that went away) crashed the main process with "write EPIPE" ("JavaScript error occurred in the main process"). `epipe-guard.js` now ignores EPIPE, and only EPIPE, on both streams. Tests added in both apps.
 - Refactor, no behaviour change: `pc-app/src/main/agent/provider.js` (2,300 lines) is now 1,300, with each Claude tool server in `agent/mcp/` and the Stop/confirm wrapper in `agent/claude-guard.js`.
 - Refactor, no behaviour change: `browser/electron/main.js` (3,200 lines) is now about 1,600, with the shared state in `state.js` (`S.tabs` etc.) and ten feature files beside it (menus, agent-run, appearance, island, omnibox, page-actions, tasks-flow, vault-flow, permissions-flow, app-link).

@@ -35,7 +35,7 @@ calls them after startup. Do not add top-level code to these files that calls so
 | Automation | `triggers*.js`, `schedules.js`, `watchers.js`, `recorder*`, `routing.js`, `ghost-link.js` and `link-page.js` (the PC-app bridge; `link-page.js` is generated) |
 | Pages and tools | `boosts*`, `userscripts*`, `mini-apps*`, `market.js`, `library*.js`, `connectors*.js`, `mcp-*.js`, `page-tools*`, `reader.js`, `highlights.js`, `settings-hub.js` |
 | Browsing | `downloads.js`, `download-names.js`, `adblock.js`, `darkmode.js`, `permissions.js`, `vault*`, `extensions*.js`, `favicons.js`, `history-index.js`, `tab-*.js`, `spaces.js`, `suggest.js`, `peek*`, `palette.js` |
-| Look | `accent-from-wallpaper.js`, `bubble-bundle.js`, `fx-minimap.js`, `island-*.js`, `overlay-preload.cjs` |
+| Look | `accent-from-wallpaper.js`, `fx-minimap.js`, `island-*.js`, `overlay-preload.cjs` |
 | Voice, media, comms | `tts*`, `stt*`, `vad.js`, `ptt*`, `media*`, `lyrics.js`, `meetings*`, `messages*`, `drop*`, `ghost-drop*`, `rooms*` |
 | Safety | `lock*`, `permissions.js`, `vault*`, `resource-limits.js` |
 | Games and extras | `gaming.js`, `sidekick*`, `everyday.js`, `tutor.js` |

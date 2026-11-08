@@ -119,7 +119,7 @@ import { randomUUID } from "node:crypto";
 import { Permissions, permissionsPage } from "./permissions.js";
 
 import { S } from "./state.js"; // shared mutable state: see state.js
-import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, liveAccent, saveGradient, setAccent, setBackdrop, setDarkPages, setFx, setGlass, setReduceMotion, setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
+import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, liveAccent, saveGradient, setAccent, setBackdrop, setDarkPages, setFx, setReduceMotion, setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
 import { islandAct, islandState, refreshIsland, setupGaming, setupMessages, setupTidyAndLimits, stepText, tidyCommands } from "./island.js";
 import { agentEvent, askUI, authReady, companion, currentAuth, llm, llmSee, llmStream, resolvePending, runTask, setAgentAuth, stopTask } from "./agent-run.js";
 import { askAboutTabs, cleanUpTabs, notify, pickSkillFile, runSkillFlow, saveRecording, saveSkillFile, setupTasks, startRecording } from "./tasks-flow.js";
@@ -190,7 +190,6 @@ export const settings = (() => {
     model: null, // the agent's model from the picker; null = BROWSER_AGENT_MODEL or Opus 5.5
     userName: "", wallpaper: "ghost", startupAnimation: true, // new-tab greeting, wallpaper (electron/wallpaper.js), startup animation
     accent: "crimson", // UI accent colour (ui/fx-accent.css): crimson | violet | cyan | mint | amber | rose | auto (match wallpaper)
-    glass: "bubble", // the panels' material: "bubble" (soap film, ui/gp-bubble.js) | "liquid" (frosted glass)
     reduceMotion: false, // force the calm, reduced-motion variants (ui/fx-motion.*) whatever the system says
     sounds: false, voiceAutoSend: false, // quiet UI sounds (ui/fx-sound.js); send dictated prompts without Enter
     adblock: true, adblockAllow: [], // block ads & trackers; hosts where the user allowed them
@@ -210,18 +209,18 @@ export const saveSettings = () => { try { fs.writeFileSync(settingsFile, JSON.st
 // ?k= unlocks the page's data on ghost://newtab (electron/newtab-data.js).
 // The hash carries the theme, plus the accent when it isn't the default: #night or #day.violet;
 // a colour taken from the wallpaper travels as .c<hex> (#night.c3366ff, rebuilt by ui/accent-palette.js),
-// .rm asks for reduced motion, and .lq for liquid glass instead of soap bubbles.
+// and .rm asks for reduced motion.
 export const newTabUrl = () => {
   const look = accentLook();
   const accent = look.name === "custom" ? `.c${look.hex.slice(1)}` : look.name !== "crimson" ? `.${look.name}` : "";
-  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${settings.reduceMotion ? ".rm" : ""}${settings.glass === "liquid" ? ".lq" : ""}`;
+  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${settings.reduceMotion ? ".rm" : ""}`;
 };
 
 // Theme for the views drawn above the page (palette, tab preview), like the suggestion popup's.
 export function overlayLook() {
   const look = accentLook();
   const accent = look.name !== "crimson" ? `accent-${look.name}` : null; // ui/fx-accent.css
-  return { theme: settings.theme, accentClass: accent, vars: look.vars ?? null, reduced: !!settings.reduceMotion, glass: settings.glass === "liquid" ? "liquid" : "bubble",
+  return { theme: settings.theme, accentClass: accent, vars: look.vars ?? null, reduced: !!settings.reduceMotion,
     video: S.videoWall?.payload("lock") ?? null }; // the lock screen plays the video wallpaper (ui/lock.js)
 }
 
@@ -809,7 +808,7 @@ export const linkWanted = () => settings.appLink || S.linkFromApp;
 
 // ---------- Ghost mode, voice, sounds ----------
 
-export const fxSettings = () => ({ sounds: settings.sounds, voiceAutoSend: settings.voiceAutoSend, reduceMotion: !!settings.reduceMotion, glass: settings.glass === "liquid" ? "liquid" : "bubble" });
+export const fxSettings = () => ({ sounds: settings.sounds, voiceAutoSend: settings.voiceAutoSend, reduceMotion: !!settings.reduceMotion });
 
 
 ipcMain.on("fx:minimap", (e, data) => { if (e.sender === S.win?.webContents) S.minimap?.update(data); });
@@ -916,7 +915,6 @@ function createWindow() {
   S.store = new Store(app.getPath("userData"));
   S.store.theme = settings.theme;
   S.store.reduceMotion = !!settings.reduceMotion;
-  S.store.glass = settings.glass;
   setPointerMotion({ reduced: !!settings.reduceMotion });
   // Video wallpapers (electron/video-wallpaper.js): gp-wall:// on both sessions, before the first accent.
   try {
@@ -964,7 +962,7 @@ function createWindow() {
     importSkillFile: pickSkillFile, exportSkillFile: saveSkillFile, highlightsChanged: () => S.pageTools?.highlightsChanged(),
     messages: () => S.messages,
     // ghost://settings: the hub's switches call the same functions as the palette and app menu (electron/settings-hub.js).
-    hub: () => ({ settings, saveSettings, send, typingSuggestions, setTheme, setAccent, setReduceMotion, setGlass, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink,
+    hub: () => ({ settings, saveSettings, send, typingSuggestions, setTheme, setAccent, setReduceMotion, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink,
       tabNames: S.tabNames, gaming: S.gaming, messages: () => S.messages, limits: S.limits, showme: S.showme, localAi, habits: S.habits, modelLabel: () => modelInfo().label, ghostMode: () => S.ghostMode, twin: () => S.twin, voice: () => S.voice, voiceInput: () => S.voiceInput, lock: () => S.lock, everyday: () => S.everyday, videoWall: () => S.videoWall,
       counts: () => ({ boosts: S.boosts?.boosts?.list().length, userscripts: S.userscripts?.store.list().length, apps: S.miniApps?.apps?.list().length,spaces: S.spaces?.list?.length, routing: S.routing?.rules?.length,
         triggers: S.triggers?.triggers.list().length, companions: S.companions?.companions.list().length, library: S.library?.items?.length,

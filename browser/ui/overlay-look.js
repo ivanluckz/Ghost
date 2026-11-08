@@ -11,13 +11,4 @@ window.applyLook = (look = {}) => {
   for (const [k, v] of Object.entries(look.vars ?? {})) if (k.startsWith("--gp")) b.style.setProperty(k, v);
   // Reduced motion: the app's setting or the system's (fx-motion.css styles .gp-rm).
   b.classList.toggle("gp-rm", !!look.reduced || matchMedia("(prefers-reduced-motion: reduce)").matches);
-  // Glass style (Settings → Appearance): soap-bubble films on the view's panels (ui/gp-bubble.js,
-  // loaded on first use). Views whose look doesn't say yet get the default, bubbles.
-  b.classList.toggle("glass-bubble", look.glass !== "liquid");
-  if (look.glass !== "liquid" && !document.querySelector("script[data-gp-bubble]")) {
-    const s = document.createElement("script");
-    s.src = "gp-bubble.js";
-    s.dataset.gpBubble = "";
-    document.head.append(s);
-  }
 };

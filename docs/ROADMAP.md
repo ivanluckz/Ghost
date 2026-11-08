@@ -26,7 +26,6 @@ Not promises, just a list so ideas don't live only in chat. Move items to `CHANG
 - Regroup `browser/electron/` (about 150 flat files) into folders. The preload scripts, `ghost://assets/`
   serving and the tests reference files by path, so it needs one careful commit. See `browser/electron/README.md`.
 - Tests for the phone app (none yet) and more for the extension.
-- Make soap-bubble glass opt-in instead of the default.
 
 ## Already done
 See `CHANGELOG.md`.

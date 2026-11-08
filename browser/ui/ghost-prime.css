@@ -904,15 +904,3 @@
 .gp.gp-rm .gp-approve { box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-2), 0 0 0 1px var(--gp-accent) !important; }
 .gp.gp-rm .gp-live::after { display: none; }
 
-/* ---------- Soap-bubble glass (ui/gp-bubble.js; Settings → Appearance → Glass style) ----------
-   A panel with a film keeps its frosted body for readability, with a lighter tint. The film is
-   drawn on a canvas behind the panel's content that bleeds 12px past its edge for the rim's light. */
-.gp-soap { isolation: isolate; }
-.gp-soap > .gp-soap-canvas { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px);
-  z-index: -1; display: block; pointer-events: none; opacity: 0; transition: opacity 420ms var(--gp-ease-out, ease-out); }
-.gp-soap[data-soap-ready] > .gp-soap-canvas { opacity: 1; }
-.glass-bubble .gp-soap[data-soap-ready] { --glass-tint: rgba(12, 10, 16, .1); --gp-glass-1: rgba(22, 10, 13, .26); --gp-glass-2: rgba(26, 11, 15, .34);
-  --gp-glass-3: rgba(34, 13, 18, .42); --gp-glass-4: rgba(30, 12, 16, .62); }
-.glass-bubble.theme-day .gp-soap[data-soap-ready], .theme-day .glass-bubble .gp-soap[data-soap-ready], .glass-bubble .theme-day .gp-soap[data-soap-ready] {
-  --glass-tint: rgba(255, 255, 255, .22); --gp-glass-1: rgba(255, 255, 255, .3); --gp-glass-2: rgba(255, 251, 252, .36);
-  --gp-glass-3: rgba(255, 255, 255, .46); --gp-glass-4: rgba(255, 253, 253, .7); }

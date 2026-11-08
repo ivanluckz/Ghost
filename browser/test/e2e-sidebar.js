@@ -6,7 +6,7 @@ import fs from "node:fs"; import os from "node:os"; import path from "node:path"
 const root = path.resolve(".");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-sb-")); const ud = path.join(dir, "p"); fs.mkdirSync(ud);
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
-const app = spawn(path.join(root, "node_modules/electron/dist/electron.exe"), ["."], { cwd: root, env: { ...env, GP_USER_DATA: ud, GP_OFFLINE: "1", GP_NO_INTRO: "1" } });
+const app = spawn(path.join(root, "node_modules/electron/dist/" + (process.platform === "win32" ? "electron.exe" : "electron")), ["."], { cwd: root, env: { ...env, GP_USER_DATA: ud, GP_OFFLINE: "1", GP_NO_INTRO: "1" } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let port; for (let i = 0; i < 120 && !port; i++) { await sleep(500); try { port = fs.readFileSync(path.join(ud, "DevToolsActivePort"), "utf8").split("\n")[0].trim(); } catch {} }
 const b = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);

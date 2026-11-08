@@ -1,4 +1,4 @@
-// Look of the browser: theme, accent, dark pages, wallpaper, effects and glass style.
+// Look of the browser: theme, accent, dark pages, wallpaper, and effects.
 // Split out of main.js. Shared state is S (state.js); helpers that stayed in main.js are imported from it.
 import { accentForWallpaper } from "./accent-from-wallpaper.js";
 import { setPointerAccent, setPointerMotion } from "../src/overlay.js";
@@ -216,10 +216,3 @@ export function setReduceMotion(on) {
   S.videoWall?.refresh(); // a still frame instead of the playing video
 }
 
-// "Glass style": soap bubbles or liquid glass, for the main UI (fx:settings), new tabs (their hash)
-// and ghost:// pages (the store).
-export function setGlass(v) {
-  setFx({ glass: v === "liquid" ? "liquid" : "bubble" });
-  if (S.store) S.store.glass = settings.glass;
-  reskinPages();
-}

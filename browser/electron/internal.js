@@ -104,7 +104,7 @@ ${refresh ? '<meta http-equiv="refresh" content="1">' : ""}
 ${CHROME_STYLE}
 ${style}
 </style></head>
-<body class="gp${theme === "day" ? " theme-day" : ""}${accent && accent !== "crimson" ? ` accent-${esc(accent)}` : ""}${pageMotion ? " gp-rm" : ""}${pageGlass === "bubble" ? " glass-bubble" : ""}"${accent === "custom" ? ` style="${esc(accentStyle(pageAccentVars))}"` : ""}>
+<body class="gp${theme === "day" ? " theme-day" : ""}${accent && accent !== "crimson" ? ` accent-${esc(accent)}` : ""}${pageMotion ? " gp-rm" : ""}"${accent === "custom" ? ` style="${esc(accentStyle(pageAccentVars))}"` : ""}>
 <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
 <div class="gp-smoke" aria-hidden="true"></div>
 ${pageBackdrop(host)}
@@ -114,7 +114,7 @@ ${side}
 ${crumb}
 ${body}
 </main></div>
-${CHROME_SCRIPT}<script src="ghost://assets/gp-bubble.js"></script></body></html>`;
+${CHROME_SCRIPT}</body></html>`;
 }
 
 const letter = (url) => esc((hostOf(url)[0] || "·").toUpperCase());
@@ -127,7 +127,6 @@ const favTile = (url) => {
 };
 // The accent of the page being rendered (set per request from the store; main.js setAccent).
 let pageAccent = "crimson";
-let pageGlass = "bubble"; // ui/gp-bubble.js: soap-film panels unless "liquid"
 // A colour from the wallpaper (accent "custom"): its --gpa-* tokens, inlined on <body> for fx-accent.css.
 let pageAccentVars = null;
 let pageMotion = false; // the app's "Reduce motion" setting
@@ -727,7 +726,6 @@ export function serveInternalPages(ses, ctx) {
     pageAccent = store.accent ?? "crimson";
     pageAccentVars = store.accentVars ?? null;
     pageMotion = !!store.reduceMotion;
-    pageGlass = store.glass === "liquid" ? "liquid" : "bubble";
     pageHost = url.host;
     // ghost://hub is another name for ghost://settings (one origin, so its switches can fetch).
     if (url.host === "hub") return back(`ghost://settings${url.search}`);
@@ -748,12 +746,11 @@ export function serveInternalPages(ses, ctx) {
       case "settings": // the Settings hub (electron/settings-hub.js)
         return handleHub({ action, url, ctx, kit: { page, html, back, token: TOKEN, theme: store.theme } });
       case "assets": {
-        // Stylesheets, plus the soap-bubble glass (ui/gp-bubble.js and the vendored engine it imports).
-        const m = /^\/(?:(vendor\/(?:soap-bubble|html-to-image))\/)?([\w.-]+\.(css|js))$/.exec(url.pathname);
-        const ok = m && (m[3] === "css" ? !m[1] : !!m[1] || m[2] === "gp-bubble.js");
-        const file = ok ? path.join(ctx.uiDir, m[1] ?? "", m[2]) : "";
-        if (!ok || !fs.existsSync(file)) return new Response("Not found", { status: 404 });
-        return new Response(fs.readFileSync(file), { headers: { "content-type": m[3] === "css" ? "text/css" : "text/javascript; charset=utf-8" } });
+        // The kit's stylesheets only.
+        const m = /^\/([\w.-]+\.css)$/.exec(url.pathname);
+        const file = m ? path.join(ctx.uiDir, m[1]) : "";
+        if (!m || !fs.existsSync(file)) return new Response("Not found", { status: 404 });
+        return new Response(fs.readFileSync(file), { headers: { "content-type": "text/css" } });
       }
       case "history":
         if (action === "delete") { store.deleteVisit(Number(url.searchParams.get("ts"))); return back(`ghost://history${q ? `?q=${encodeURIComponent(q)}` : ""}`); }
