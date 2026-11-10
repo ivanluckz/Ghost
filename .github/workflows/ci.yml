@@ -2,7 +2,7 @@ name: ci
 on: [push, pull_request]
 jobs:
   shared:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright has no Chromium build for ubuntu-latest (26.04) yet
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,7 +14,7 @@ jobs:
           node browser/scripts/sync-link-page.js
           git diff --exit-code browser/electron/link-page.js
   pc-app:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright has no Chromium build for ubuntu-latest (26.04) yet
     defaults: { run: { working-directory: pc-app } }
     steps:
       - uses: actions/checkout@v4
@@ -28,12 +28,16 @@ jobs:
         env: { GHOST_TEST_SKIP: 'terminal browser-download browser-launch-error extension-e2e' }
         run: bash scripts/run-offline-tests.sh
   browser-unit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright has no Chromium build for ubuntu-latest (26.04) yet
     defaults: { run: { working-directory: browser } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci --ignore-scripts
-      - name: Unit tests that need no display or model (the e2e:* ones launch the app and are run by hand)
-        run: node scripts/test-unit.mjs
+      - name: Electron's binary (appchat, injection and typing-interrupt launch the app)
+        run: |
+          node node_modules/electron/install.js
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0  # Electron's sandbox on 24.04
+      - name: Unit tests that need no model (the e2e:* ones are run by hand)
+        run: xvfb-run -a node scripts/test-unit.mjs
