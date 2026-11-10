@@ -15,7 +15,24 @@
   // S:N:M string list · N:N number list · P:N:M pairs · c colour · id. Functions handle the rest.
   const COLORS = ["accent", "ember", "blue", "green", "amber", "violet", "pink", "teal", "gray", "red"];
   const COMMON = { id: "id", say: "s:300", step: "i:0:60", in: "e:fade|rise|pop|draw|none", c: "c", w: "e:full|half", slide: "b" };
-  const pair = (n) => (v) => (Array.isArray(v) ? v.slice(0, n).filter((p) => Array.isArray(p) && p.length >= 2).map((p) => [str(p[0], 80) ?? "", str(p[1], 300) ?? ""]) : null);
+  // kv and timeline rows. The documented shape is [[key, value]]; models also send {"key": "value"},
+  // ["key: value"] and [{k, v}] / [{when, what}], and dropping the whole element for that is a waste.
+  const PAIR_K = ["k", "key", "when", "date", "year", "time", "label", "name", "h", "term"], PAIR_V = ["v", "value", "what", "event", "x", "text", "desc", "description", "def"];
+  const pairOf = (p) => {
+    if (Array.isArray(p)) return p.length >= 2 ? [p[0], p[1]] : null;
+    if (typeof p === "string") { const m = p.match(/^\s*(.{1,80}?)(?::\s+|\s+[–—-]\s+)(.+)$/) ?? p.match(/^\s*([^:]{1,80}?):(?!\/\/|\d)(.+)$/); return m ? [m[1], m[2]] : null; } // "10:30 – Lunch" keeps its time
+    if (!isObj(p)) return null;
+    const k = PAIR_K.find((x) => p[x] != null), val = PAIR_V.find((x) => p[x] != null && x !== k);
+    if (k && val) return [p[k], p[val]];
+    const vs = Object.values(p);
+    return vs.length >= 2 ? [vs[0], vs[1]] : null;
+  };
+  const pair = (n) => (v) => {
+    const list = Array.isArray(v) ? v : isObj(v) ? Object.entries(v) : null;
+    return list ? list.slice(0, n).map(pairOf).filter(Boolean).map((p) => [str(p[0], 80) ?? "", str(p[1], 300) ?? ""]) : null;
+  };
+  // A table row keeps its empty cells: dropping them would slide the rest of the row one column left.
+  const tableRow = (r) => (Array.isArray(r) ? r.slice(0, 8).map((c) => str(isObj(c) ? c.x ?? c.text ?? "" : c ?? "", 120) ?? "") : null);
   const items = (n, m) => (v) => (Array.isArray(v) ? v.slice(0, n).map((x) => (isObj(x) ? str(x.x ?? x.t ?? x.text ?? "", m) : str(x, m))).filter((x) => x != null && x !== "") : null);
   const nodeList = (v) => {
     if (!Array.isArray(v)) return null;
@@ -32,22 +49,50 @@
     }
     return out;
   };
-  // "a>b:label", "a<>b", "a-b" (no arrow), "a~>b" (dashed)
-  const edgeList = (v) => {
+  // "a>b:label", "a<>b", "a-b" (no arrow), "a~>b" (dashed). Mermaid habits read the same way:
+  // "a --> b", "a -.-> b", "a -- b", "a <-> b", "a → b". Longest operators first.
+  const EDGE_OPS = [["<-->", "both"], ["<->", "both"], ["<=>", "both"], ["<>", "both"], ["↔", "both"], ["-.->", "dash"], ["..>", "dash"], ["~>", "dash"], ["-->", ""], ["==>", ""], ["=>", ""], ["->", ""], ["→", ""],
+    ["<--", "rev"], ["<-", "rev"], ["←", "rev"], ["---", "none"], ["--", "none"], [">", ""], ["<", "rev"], ["—", "none"], ["–", "none"], ["-", "none"]];
+  /**
+   * One "a>b:label" string → { a, b, kind, l } or null. With the node list, the split that names two
+   * real nodes wins, so ids with a hyphen ("co2-in>leaf") and edges written with labels instead of ids
+   * ("Sunlight>Leaf") still connect.
+   */
+  function edgeOf(x, find) {
+    const ci = x.indexOf(":");
+    const head = ci >= 0 ? x.slice(0, ci) : x, l = ci >= 0 ? x.slice(ci + 1).trim() : "";
+    let first = null, strong = null;
+    for (let i = 1; i < head.length; i++) {
+      const op = EDGE_OPS.find(([o]) => head.startsWith(o, i));
+      if (!op) continue;
+      const a = head.slice(0, i).trim(), b = head.slice(i + op[0].length).trim();
+      if (a && b) {
+        const c = { a, b, kind: op[1], l };
+        if (find && find(a) != null && find(b) != null) return c;
+        first ??= c;
+        if (!strong && op[0] !== "-" && op[0] !== "--") strong = c;
+      }
+      i += op[0].length - 1;
+    }
+    return strong ?? first;
+  }
+  function edgeList(v, nodes) {
     if (!Array.isArray(v)) return null;
+    const ids = new Set((nodes ?? []).map((n) => n.id)), byLabel = new Map((nodes ?? []).map((n) => [String(n.l).trim().toLowerCase(), n.id]));
+    const find = nodes ? (name) => (ids.has(name) ? name : byLabel.get(String(name).trim().toLowerCase()) ?? null) : null;
+    const end = (name) => String(find?.(name) ?? name).slice(0, 40);
     const out = [];
     for (const x of v.slice(0, 80)) {
-      if (typeof x === "string") {
-        const m = x.match(/^\s*([^<>~:\-]+?)\s*(<>|~>|->|>|-|<)\s*([^:]+?)\s*(?::\s*(.*))?$/);
-        if (!m) continue;
-        let [, a, op, b, l] = m;
-        if (op === "<") [a, b, op] = [b, a, ">"];
-        out.push({ a: a.slice(0, 40), b: b.slice(0, 40), ...(l ? { l: l.slice(0, 60) } : {}), ...(op === "<>" ? { both: true } : {}), ...(op === "-" ? { none: true } : {}), ...(op === "~>" ? { dash: true } : {}) });
-      } else if (Array.isArray(x) && x.length >= 2) out.push({ a: String(x[0]).slice(0, 40), b: String(x[1]).slice(0, 40), ...(x[2] ? { l: String(x[2]).slice(0, 60) } : {}) });
-      else if (isObj(x) && x.a != null && x.b != null) out.push({ a: String(x.a).slice(0, 40), b: String(x.b).slice(0, 40), ...(x.l ? { l: String(x.l).slice(0, 60) } : {}) });
+      let c = null;
+      if (typeof x === "string") c = edgeOf(x, find);
+      else if (Array.isArray(x) && x.length >= 2) c = { a: String(x[0]), b: String(x[1]), kind: "", l: x[2] ? String(x[2]) : "" };
+      else if (isObj(x)) { const a = x.a ?? x.from ?? x.source ?? x.s, b = x.b ?? x.to ?? x.target ?? x.t; if (a != null && b != null) c = { a: String(a), b: String(b), kind: x.both ? "both" : x.dash ? "dash" : x.none ? "none" : "", l: str(x.l ?? x.label ?? "", 60) ?? "" }; }
+      if (!c) continue;
+      if (c.kind === "rev") [c.a, c.b, c.kind] = [c.b, c.a, ""];
+      out.push({ a: end(c.a), b: end(c.b), ...(c.l ? { l: c.l.slice(0, 60) } : {}), ...(c.kind === "both" ? { both: true } : {}), ...(c.kind === "none" ? { none: true } : {}), ...(c.kind === "dash" ? { dash: true } : {}) });
     }
     return out;
-  };
+  }
   const nums = (n) => (v) => (Array.isArray(v) ? v.slice(0, n).map(num).filter(Number.isFinite) : null);
   const vec = (n) => (v) => (Array.isArray(v) && v.length >= n && v.slice(0, n).every(fin) ? v.slice(0, n).map(num) : null);
   const series = (v) => (Array.isArray(v) ? v.slice(0, 6).filter(isObj).map((s) => ({ name: str(s.name ?? s.n ?? "", 40) ?? "", data: (Array.isArray(s.data ?? s.d) ? (s.data ?? s.d) : []).slice(0, 60).map((x) => (fin(x) ? num(x) : null)), ...(colour(s.c) ? { c: colour(s.c) } : {}) })).filter((s) => s.data.length) : null);
@@ -172,15 +217,15 @@
     steps: { items: items(10, 260), h: "s:60" },
     compare: { a: col, b: col, vs: "s:20" },
     timeline: { items: pair(14) },
-    table: { head: items(8, 60), rows: anyList(24, items(8, 120)) },
+    table: { head: items(8, 60), rows: anyList(24, tableRow) },
     quote: { x: "s:500", by: "s:80" },
     code: { x: "s:5000", lang: "s:20", hl: nums(30), cap: "s:120" },
     math: { x: "s:500", cap: "s:160" },
     image: { src: "s:3000000", alt: "s:160", cap: "s:160" },
-    graph: { n: nodeList, e: edgeList, layout: "e:lr|tb|cycle|tree|radial|layered|mind", flow: "b", h: "s:60" },
+    graph: { n: nodeList, e: (v) => edgeList(v), layout: "e:lr|tb|cycle|tree|radial|layered|mind", flow: "b", h: "s:60" },
     venn: { sets: items(3, 40), items: strMap(8, 60) },
     seq: { actors: items(6, 30), m: anyList(24, (x) => (typeof x === "string" ? str(x, 160) : null)) },
-    state: { n: nodeList, e: edgeList, start: "s:40", end: items(4, 40) },
+    state: { n: nodeList, e: (v) => edgeList(v), start: "s:40", end: items(4, 40) },
     chart: { kind: "e:bar|hbar|line|area|pie|donut|scatter|hist", labels: items(40, 40), data: nums(200), series, pts: points, x: "s:50", y: "s:50", unit: "s:16", bins: "i:2:40", h: "s:60" },
     bigo: { fns: items(8, 12), hl: "s:12", n: "i:4:100" },
     plot: { fn: items(4, 160), x: vec(2), y: vec(2), pts: points, labels: items(4, 40), xl: "s:30", yl: "s:30", trace: "b", params: paramMap },
@@ -263,6 +308,20 @@
     if (o0.items == null && o0.i != null) o0.items = o0.i;
     if (o0.n == null && o0.nodes != null) o0.n = o0.nodes;
     if (o0.e == null && o0.edges != null) o0.e = o0.edges;
+    // Shapes models send instead of the documented ones (cheap to read, expensive to drop).
+    if ((t === "graph" || t === "state") && o0.n == null && Array.isArray(o0.e)) o0.n = [...new Set((edgeList(o0.e) ?? []).flatMap((e) => [e.a, e.b]))]; // edges only: the nodes are their ends
+    if ((t === "bullets" || t === "steps") && typeof o0.items === "string") o0.items = o0.items.split(/\n+|(?<=[.!?])\s+(?=[A-Z0-9])/).map((x) => x.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim()).filter(Boolean);
+    if (t === "table" && Array.isArray(o0.rows) && o0.rows.length && o0.rows.every(isObj)) { // rows as objects: the keys are the header
+      const keys = [...new Set(o0.rows.slice(0, 24).flatMap((r) => Object.keys(r)))].slice(0, 8);
+      if (o0.head == null) o0.head = keys;
+      o0.rows = o0.rows.map((r) => keys.map((k) => r[k] ?? ""));
+    }
+    if (t === "chart" && o0.pts == null && Array.isArray(o0.data) && o0.data.length && o0.data.every((d) => Array.isArray(d) && fin(d[0]) && fin(d[1]))) { o0.pts = o0.data; o0.data = null; } // [[x, y]] as data: points
+    if (t === "chart" && o0.data != null && o0.labels == null) { // {"A": 1}, [["A", 1]] or [{label, value}] → labels + data
+      const rows = isObj(o0.data) ? Object.entries(o0.data) : Array.isArray(o0.data) && o0.data.length && o0.data.every((d) => (Array.isArray(d) && d.length === 2 && !fin(d[0])) || isObj(d))
+        ? o0.data.map((d) => (Array.isArray(d) ? d : [d.label ?? d.name ?? d.x ?? d.k ?? d.l ?? "", d.value ?? d.v ?? d.y ?? d.n ?? d.count])) : null;
+      if (rows?.length && rows.every((r) => fin(r[1]))) { o0.labels = rows.map((r) => String(r[0])); o0.data = rows.map((r) => r[1]); }
+    }
     const out = { t };
     for (const [key, sp] of Object.entries({ ...COMMON, ...spec })) {
       if (o0[key] == null) continue;
@@ -278,6 +337,8 @@
       if (out.fn) { const names = Object.keys(out.params ?? {}); const ok = out.fn.filter((f) => compileExpr(f, names).ok); if (!ok.length && !out.pts?.length) return { error: "plot: no expression could be read" }; out.fn = ok; }
     }
     if (t === "transform" && !compileExpr(out.fn).ok) return { error: "transform: the expression can't be read" };
+    // A range written backwards is put right; an empty one ([2, 2]) is dropped so the default applies.
+    if (t === "plot" || t === "transform") for (const k of ["x", "y"]) if (out[k]) { out[k].sort((a, b) => a - b); if (out[k][0] === out[k][1]) delete out[k]; }
     if (t === "quiz") {
       if (out.opts.length < 2) return { error: "quiz: needs at least 2 options" };
       out.a = Math.min(out.a ?? 0, out.opts.length - 1);
@@ -294,7 +355,7 @@
     if (t === "mark" && !out.ref && !out.sel && !out.text && !out.box && !out.pt) return { error: "mark: no target" };
     if (t === "graph" || t === "state") {
       const ids = new Set(out.n.map((x) => x.id));
-      out.e = (out.e ?? []).filter((e) => ids.has(e.a) && ids.has(e.b));
+      out.e = (edgeList(o0.e, out.n) ?? []).filter((e) => ids.has(e.a) && ids.has(e.b)); // read again, now that the nodes are known
     }
     if (t === "3d" && !out.parts?.length && !out.model) return { error: "3d: no parts or model" };
     if (t === "molecule" && !out.f && !out.atoms?.length) return { error: "molecule: no formula or atoms" };
@@ -314,7 +375,23 @@
     const stats = { valid: 0, invalid: 0, chars: 0, errors: [] };
     function done(text) {
       let raw;
-      try { raw = JSON.parse(text); } catch (e) { stats.invalid++; stats.errors.push("bad JSON"); onInvalid?.("bad JSON", text); return; }
+      try { raw = JSON.parse(text); } catch (e) {
+        try { raw = JSON.parse(repairJson(text)); } catch { stats.invalid++; if (stats.errors.length < 20) stats.errors.push("bad JSON"); onInvalid?.("bad JSON", text); return; }
+      }
+      // One object wrapping the whole scene ({"title": …, "elements": [{"t": …}, …]}) is unpacked. Only
+      // entries with a real "t" count, so a legacy answer ({speech, visuals: [{type: "card"}]}) still fails
+      // here and falls back the way it always did.
+      if (isObj(raw) && raw.t == null && raw.type == null && raw.kind == null) {
+        const inner = WRAP_KEYS.map((k) => raw[k]).find((v) => Array.isArray(v) && v.some((x) => isObj(x) && typeof x.t === "string"));
+        if (inner) {
+          if (!inner.some((x) => x?.t === "scene") && (raw.title != null || raw.speech != null)) one({ ...raw, t: "scene" }, text);
+          for (const x of inner.slice(0, 80)) one(x, text);
+          return;
+        }
+      }
+      one(raw, text);
+    }
+    function one(raw, text) {
       const r = validate(raw);
       if (r.error) { stats.invalid++; if (stats.errors.length < 20) stats.errors.push(r.error); onInvalid?.(r.error, text); return; }
       stats.valid++;
@@ -332,12 +409,14 @@
         }
         buf += ch;
         if (buf.length > 3_200_000) { depth = 0; buf = ""; stats.invalid++; continue; } // runaway
+        // A new element starting a line while the last one never closed (a missing brace, or a string
+        // left open, which also swallows the quotes after it): drop the broken one and start again here.
+        if (ch === ":" && buf.length > 12 && /\n[ \t]*\{\s*"t"\s*:$/.test(buf.slice(-24))) { stats.invalid++; if (stats.errors.length < 20) stats.errors.push("unclosed line"); buf = '{"t":'; depth = 1; inStr = false; esc = false; continue; }
         if (inStr) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false; continue; }
         if (ch === '"') inStr = true;
         else if (ch === "{") depth++;
         else if (ch === "}" && --depth === 0) { const t = buf; buf = ""; done(t); }
-        // A new element starting a line while the last one never closed: drop the broken one.
-        else if (ch === ":" && depth >= 2 && /\n[ \t]*\{"t":$/.test(buf)) { stats.invalid++; if (stats.errors.length < 20) stats.errors.push("unclosed line"); buf = '{"t":'; depth = 1; }
+
       }
     }
     function end() {
@@ -351,6 +430,28 @@
       return stats;
     }
     return { push, end, stats };
+  }
+
+  const WRAP_KEYS = ["elements", "els", "grs", "lines", "scene", "children", "body"];
+  /**
+   * The slips a model makes inside one object: a raw line break or tab inside a string (common in
+   * `code`), and a comma before a closing bracket. Only tried after JSON.parse has already failed.
+   */
+  function repairJson(text) {
+    let out = "", inStr = false, esc = false;
+    for (const ch of text) {
+      if (inStr) {
+        if (esc) { esc = false; out += ch; }
+        else if (ch === "\\") { esc = true; out += ch; }
+        else if (ch === '"') { inStr = false; out += ch; }
+        else out += ch === "\n" ? "\\n" : ch === "\t" ? "\\t" : ch === "\r" ? "" : ch;
+      } else {
+        if (ch === '"') inStr = true;
+        else if (ch === "}" || ch === "]") out = out.replace(/,\s*$/, "");
+        out += ch;
+      }
+    }
+    return out;
   }
 
   /** All valid elements in a whole text (or an array of objects): → { els, stats } */
@@ -481,7 +582,10 @@
   /**
    * layoutGraph(nodes, edges, { layout }) → { nodes: [{ id, x, y, w, h }] (x, y = centre), width, height, layout }
    * lr / tb / layered: ranks by longest path, barycentre ordering · tree: parents centred over children
-   * cycle: a ring · radial / mind: rings around the first node. Boxes never overlap.
+   * cycle: a ring · radial / mind: rings around the first node · htree: the first node at the left, its
+   * branches to the right with the leaves stacked down the page (a mind map that fits a narrow card).
+   * radial, mind and htree nodes also get depth and branch (which of the root's children they hang off).
+   * A labelled edge widens the gap it crosses, so its label never has to sit on a node. Boxes never overlap.
    */
   function layoutGraph(nodes, edges = [], { layout = "lr", gapX = 56, gapY = 26 } = {}) {
     const N = nodes.map((n) => ({ ...n, ...nodeSize(n) }));
@@ -498,13 +602,32 @@
       N.forEach((n, i) => { const a = -Math.PI / 2 + (i / N.length) * Math.PI * 2; n.x = Math.cos(a) * r * 1.25; n.y = Math.sin(a) * r; });
       return finish(N, L, () => N.forEach((n) => { n.x *= 1.12; n.y *= 1.12; }));
     }
-    if (L === "radial") {
-      const root = N.reduce((b, n) => ((out.get(n.id).length + inc.get(n.id).length) > (out.get(b.id).length + inc.get(b.id).length) ? n : b), N[0]);
-      const rootNode = layout === "mind" || layout === "radial" ? N[0] : root;
+    if (L === "radial" || L === "htree") {
+      // A spanning tree from the first node, ignoring edge direction ("c-a" and "a-c" mean the same here).
+      const rootNode = N[0];
       const adj = new Map(N.map((n) => [n.id, [...out.get(n.id), ...inc.get(n.id)]]));
       const kids = new Map(), depth = new Map([[rootNode.id, 0]]), order = [rootNode.id];
       for (let qi = 0; qi < order.length; qi++) { const id = order[qi]; kids.set(id, []); for (const k of adj.get(id)) if (!depth.has(k)) { depth.set(k, depth.get(id) + 1); kids.get(id).push(k); order.push(k); } }
       for (const n of N) if (!depth.has(n.id)) { depth.set(n.id, 1); kids.get(rootNode.id).push(n.id); kids.set(n.id, []); } // unconnected: around the root
+      const mark = (id, b) => { const n = byId.get(id); n.depth = depth.get(id); n.branch = b; kids.get(id).forEach((k, i) => mark(k, b < 0 ? i : b)); };
+      mark(rootNode.id, -1);
+      if (L === "htree") {
+        const colW = [];
+        for (const n of N) colW[n.depth] = Math.max(colW[n.depth] ?? 0, n.w);
+        const colX = [];
+        colW.reduce((x, w, d) => { colX[d] = x; return x + w + 34; }, 0);
+        let y = 0;
+        const put = (id) => {
+          const n = byId.get(id), ks = kids.get(id);
+          n.x = colX[n.depth] + n.w / 2;
+          if (!ks.length) { n.y = y + n.h / 2; y += n.h + 9; return; }
+          for (const k of ks) put(k);
+          n.y = (byId.get(ks[0]).y + byId.get(ks.at(-1)).y) / 2;
+          y = Math.max(y, n.y + n.h / 2 + 9) + (n.depth === 1 ? 9 : 0); // a little air between the main branches
+        };
+        put(rootNode.id);
+        return finish(N, L, () => {});
+      }
       const leaves = (id) => (kids.get(id).length ? kids.get(id).reduce((s, k) => s + leaves(k), 0) : 1);
       let R = 96;
       const place = () => {
@@ -540,7 +663,7 @@
       const roots = N.filter((n) => !parent.has(n.id));
       const width = new Map();
       const sw = (id) => { const ks = kids.get(id); const own = byId.get(id).w; const w = ks.length ? Math.max(own, ks.reduce((s, k) => s + sw(k), 0) + gapX * 0.5 * (ks.length - 1)) : own; width.set(id, w); return w; };
-      const rowH = Math.max(...N.map((n) => n.h)) + 54;
+      const rowH = Math.max(...N.map((n) => n.h)) + (E.some((e) => e.l) ? 50 : 38);
       const put = (id, x0) => { const n = byId.get(id), w = width.get(id); n.x = x0 + w / 2; n.y = rank.get(id) * rowH; let x = x0 + (w - (kids.get(id).reduce((s, k) => s + width.get(k), 0) + gapX * 0.5 * Math.max(0, kids.get(id).length - 1))) / 2; for (const k of kids.get(id)) { put(k, x); x += width.get(k) + gapX * 0.5; } };
       let x = 0;
       for (const r of roots) { sw(r.id); put(r.id, x); x += width.get(r.id) + gapX; }
@@ -561,7 +684,10 @@
         r.sort((a, b) => a._b - b._b);
       }
     }
-    // Place: ranks along the main axis, nodes stacked across it, each rank centred.
+    // Place: ranks along the main axis, nodes stacked across it, each rank centred. A gap that a
+    // labelled edge crosses is made wide enough for the label's pill.
+    const need = [];
+    for (const e of E) if (e.l && rank.get(e.a) !== rank.get(e.b)) { const r = Math.min(rank.get(e.a), rank.get(e.b)); need[r] = Math.max(need[r] ?? 0, horiz ? Math.min(150, textW(e.l, 11)) + 40 : 0); }
     let main = 0;
     const across = (n) => (horiz ? n.h : n.w), along = (n) => (horiz ? n.w : n.h);
     const span = ranks.map((r) => r.reduce((s, n) => s + across(n), 0) + (horiz ? gapY : gapX * 0.45) * Math.max(0, r.length - 1));
@@ -574,7 +700,7 @@
         if (horiz) { n.x = a; n.y = b; } else { n.x = b; n.y = a; }
         c += across(n) + (horiz ? gapY : gapX * 0.45);
       }
-      main += thick + (horiz ? gapX : gapY + 30);
+      main += thick + Math.max(horiz ? gapX : gapY + 30, need[i] ?? 0);
     });
     return finish(N, L);
   }
@@ -952,6 +1078,6 @@
 
   const TYPES = Object.keys(SPEC).filter((t) => t !== "scene" && t !== "say");
   G.GhostRenderCore = { SPEC, TYPES, ALIASES, COLORS, PRIMS, validate, createParser, parseAll, compileExpr, layoutGraph, nodeSize, overlaps, textW, molecule, moleculeLayout,
-    estimateTokens, sentences, toJsonl, describe, colour, paramName, punnett, ptreePaths, boxStats, fraction, formulaAtoms, parseEquation, equationCheck, balanceEquation,
+    estimateTokens, sentences, toJsonl, describe, colour, repairJson, edgeList, paramName, punnett, ptreePaths, boxStats, fraction, formulaAtoms, parseEquation, equationCheck, balanceEquation,
     matDet, matT, transformForm, transformFn, transformLabel, describeOp, summary };
 })(typeof globalThis !== "undefined" ? globalThis : window);

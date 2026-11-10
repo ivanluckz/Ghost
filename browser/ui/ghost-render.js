@@ -132,7 +132,19 @@
     for (let v = a; v <= b + step * 0.001; v += step) out.push(+v.toFixed(10));
     return { ticks: out, lo: a, hi: b };
   }
-  const fmt = (v, unit = "") => { const a = Math.abs(v); const s = a >= 1e6 ? `${+(v / 1e6).toFixed(1)}M` : a >= 1e4 ? `${+(v / 1e3).toFixed(1)}k` : `${+v.toFixed(a < 1 && a > 0 ? 2 : 1)}`; return unit ? `${s}${unit.length > 2 ? " " : ""}${unit}` : s; };
+  const supDigits = (n) => String(n).replace(/[-\d]/g, (d) => "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"["-0123456789".indexOf(d)]);
+  // Short numbers for axes and labels: 1.4B, 12.5k, 0.25, and powers of ten once a number is too long to read.
+  const fmt = (v, unit = "") => {
+    const a = Math.abs(v);
+    let s;
+    if (a >= 1e12 || (a > 0 && a < 1e-3)) { const ex = Math.floor(Math.log10(a)); s = `${+(v / 10 ** ex).toFixed(1)}×10${supDigits(ex)}`; }
+    else s = a >= 1e9 ? `${+(v / 1e9).toFixed(1)}B` : a >= 1e6 ? `${+(v / 1e6).toFixed(1)}M` : a >= 1e4 ? `${+(v / 1e3).toFixed(1)}k` : `${+v.toFixed(a < 1 && a > 0 ? (a < 0.1 ? 3 : 2) : 1)}`;
+    return unit ? `${s}${unit.length > 2 && !unit.startsWith(" ") ? " " : ""}${unit}` : s;
+  };
+  // Cuts a label to the room it has (SVG text can't wrap or clip itself).
+  const fitText = (text, room, px = 11) => { let t = String(text); if (C.textW(t, px) <= room) return t; while (t.length > 1 && C.textW(`${t}…`, px) > room) t = t.slice(0, -1); return `${t.trimEnd()}…`; };
+  // Expressions as a person would write them: x² − 2, 2·sin(x), √x, π.
+  const prettyFn = (f) => String(f).replace(/\*\*/g, "^").replace(/\^(-?\d+)/g, (_, n) => supDigits(n)).replace(/\s*\*\s*/g, "·").replace(/-/g, "−").replace(/\bpi\b/g, "π").replace(/sqrt/g, "√");
 
   // ======================================================================
   // Components: each takes the validated element and returns a DOM node.
@@ -161,8 +173,11 @@
   K.timeline = (e) => H("ol", "gr-tl", e.items.map(([w, x], i) => { const li = H("li", "gr-tl-item", T("span", "gr-tl-when", w), H("span", "gr-tl-what", rich(x))); li.style.setProperty("--i", i); li.dataset.part = w; li.dataset.label = `${w}: ${x}`; return li; }));
   K.table = (e) => {
     const t = H("table", "gr-table");
-    if (e.head?.length) t.append(H("thead", "", H("tr", "", e.head.map((h) => T("th", "", h)))));
-    t.append(H("tbody", "", e.rows.map((r, i) => { const tr = H("tr", "", r.map((c) => H("td", /^[-+]?[\d.,]+\s*%?$/.test(c) ? "is-num" : "", rich(c)))); tr.style.setProperty("--i", i); tr.dataset.part = r[0] ?? `row ${i + 1}`; tr.dataset.label = r.map((c, j) => (e.head?.[j] ? `${e.head[j]}: ${c}` : c)).join(", "); return tr; })));
+    // A column of numbers is set right, and so is its heading (an empty cell doesn't make it a text column).
+    const isNum = (c) => /^[-+−]?[\d.,]+\s*%?$/.test(c);
+    const numCol = (j) => e.rows.some((r) => r[j]) && e.rows.every((r) => !r[j] || isNum(r[j]));
+    if (e.head?.length) t.append(H("thead", "", H("tr", "", e.head.map((h, j) => T("th", numCol(j) ? "is-num" : "", h)))));
+    t.append(H("tbody", "", e.rows.map((r, i) => { const tr = H("tr", "", r.map((c) => H("td", isNum(c) ? "is-num" : "", rich(c)))); tr.style.setProperty("--i", i); tr.dataset.part = r[0] ?? `row ${i + 1}`; tr.dataset.label = r.map((c, j) => (e.head?.[j] ? `${e.head[j]}: ${c}` : c)).join(", "); return tr; })));
     return H("div", "gr-tablewrap", t);
   };
   K.quote = (e) => H("figure", "gr-quote", H("blockquote", "", rich(e.x)), e.by ? T("figcaption", "", `— ${e.by}`) : null);
@@ -177,9 +192,9 @@
   K.image = (e) => { const img = H("img", "gr-img"); img.alt = e.alt ?? ""; img.decoding = "async"; img.src = e.src; return H("figure", "gr-fig", img, e.cap ? T("figcaption", "gr-cap", e.cap) : null); };
 
   // ---------- Diagrams ----------
-  function wrap2(s, max = 20) {
+  function wrap2(s, max = 20, limit = 150) {
     const words = String(s).split(/\s+/);
-    if (C.textW(s) <= 150 || words.length < 2) return [s];
+    if (C.textW(s) <= limit || words.length < 2) return [s];
     let best = 1, diff = Infinity;
     for (let k = 1; k < words.length; k++) { const a = words.slice(0, k).join(" "), b = words.slice(k).join(" "); const d = Math.abs(C.textW(a) - C.textW(b)); if (d < diff) { diff = d; best = k; } }
     return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
@@ -211,79 +226,156 @@
     if (n.sub) g.append(ST({ x: n.x, y: y0 + lines.length * lh, class: "gr-node-sub", "text-anchor": "middle" }, n.sub));
     return g;
   }
+  // The width a drawing has to fit (the element's own box, measured in add() before it's built).
+  // Hidden hosts measure 0, so they get the usual card width.
+  let availW = 0;
+  const fitW = () => (availW > 160 ? availW : 370);
+  // When the asked-for layout would be shrunk until its labels are hard to read, the same graph is
+  // laid out the other way round: a long left-to-right chain becomes top-to-bottom, a wide tree or
+  // mind map becomes a sideways tree. The model can't know how wide the card is; the renderer does.
+  const LAYOUT_ALT = { lr: ["tb"], tb: ["lr"], layered: ["lr"], tree: ["htree"], mind: ["htree"], radial: ["htree"] };
+  function fitLayout(nodes, edges, layout, room) {
+    let best = C.layoutGraph(nodes, edges, { layout });
+    if (best.width <= room * 1.18) return best;
+    for (const alt of LAYOUT_ALT[layout] ?? []) {
+      const L = C.layoutGraph(nodes, edges, { layout: alt });
+      if (L.width < best.width * 0.85) best = L;
+    }
+    return best;
+  }
   function drawGraph(e, { state = false } = {}) {
+    const asked = e.layout ?? "lr", mind = asked === "mind";
     const nodes = e.n.map((n) => (state ? { ...n, s: n.s ?? "round" } : n));
-    const L = C.layoutGraph(nodes, e.e ?? [], { layout: e.layout ?? (state ? "lr" : "lr") });
+    const pad = 8, lead = state && e.start ? 24 : 0;
+    const L = fitLayout(nodes, e.e ?? [], asked, fitW() - pad * 2 - lead);
     const byId = new Map(L.nodes.map((n) => [n.id, n]));
-    const pad = state ? 22 : 6;
-    const s = svg(L.width + pad * 2, L.height + pad * 2, "gr-graph");
+    const horiz = L.layout === "lr" || L.layout === "htree", ranked = horiz || L.layout === "tb" || L.layout === "tree";
+    // A mind map: one colour for each main branch, a heavier centre, plain leaves.
+    const branchC = (n) => (mind && n.depth > 0 && !n.c ? SERIES[(n.branch + 1) % SERIES.length] : n.c);
+    const s = svg(10, 10, `gr-graph is-${L.layout}${mind ? " is-mind" : ""}`);
     const defs = S("defs");
     const mid = `gr-a${++uid}`;
     arrowMarker(defs, mid, "var(--gr-edge)");
     s.append(defs);
-    const g = S("g", { transform: `translate(${pad} ${pad})` });
+    const g = S("g");
     s.append(g);
-    const pairCount = new Map();
-    (e.e ?? []).forEach((ed, i) => {
+    // Everything drawn outside the nodes (labels, loops, edges that go round) widens the frame.
+    const box = { x0: 0, y0: 0, x1: L.width, y1: L.height };
+    const grow = (x, y) => { box.x0 = Math.min(box.x0, x); box.y0 = Math.min(box.y0, y); box.x1 = Math.max(box.x1, x); box.y1 = Math.max(box.y1, y); };
+    const cubic = (p0, c0, c1, p1) => ({ d: `M${r1(p0[0])} ${r1(p0[1])} C${r1(c0[0])} ${r1(c0[1])} ${r1(c1[0])} ${r1(c1[1])} ${r1(p1[0])} ${r1(p1[1])}`, at: [(p0[0] + 3 * c0[0] + 3 * c1[0] + p1[0]) / 8, (p0[1] + 3 * c0[1] + 3 * c1[1] + p1[1]) / 8] });
+    const pairCount = new Map(), loops = new Map(), arcs = new Map();
+    const all = e.e ?? [];
+    function route(ed, a, b) {
+      if (a === b) { // a loop: over the node's top edge, or out of its left side when the edges run down the page
+        const k = loops.get(a.id) ?? 0; loops.set(a.id, k + 1);
+        if (ranked && !horiz) { const left = a.x - a.w / 2 - 1, w = Math.min(9, a.h / 4), out = 40 + k * 16; return cubic([left, a.y + w], [left - out, a.y + w + 14], [left - out, a.y - w - 14], [left - 2, a.y - w]); }
+        const top = a.y - a.h / 2 - 1, w = Math.min(18, a.w / 4), rise = 32 + k * 16;
+        return cubic([a.x - w, top], [a.x - w - 16, top - rise], [a.x + w + 16, top - rise], [a.x + w, top - 2]);
+      }
+      const key = [ed.a, ed.b].sort().join("|"), nth = pairCount.get(key) ?? 0; pairCount.set(key, nth + 1);
+      if (ranked) {
+        const fwd = horiz ? b.x - b.w / 2 - (a.x + a.w / 2) : b.y - b.h / 2 - (a.y + a.h / 2);
+        if (fwd >= 14 && !nth) { // forwards: out of one side, into the facing side, on a smooth S
+          if (horiz) { const p0 = [a.x + a.w / 2 + 1, a.y], p1 = [b.x - b.w / 2 - 2, b.y], m = (p0[0] + p1[0]) / 2; return cubic(p0, [m, p0[1]], [m, p1[1]], p1); }
+          const p0 = [a.x, a.y + a.h / 2 + 1], p1 = [b.x, b.y - b.h / 2 - 2], m = (p0[1] + p1[1]) / 2;
+          return cubic(p0, [p0[0], m], [p1[0], m], p1);
+        }
+        // Backwards (a loop in a process, "resume" in a state machine): round the outside, clear of the
+        // forward edges, on whichever side has no node in the way.
+        const blocked = (sign) => L.nodes.filter((n) => n !== a && n !== b && [a, b].some((q) => (horiz
+          ? Math.abs(n.x - q.x) < n.w / 2 + 6 && (n.y - q.y) * sign > 0
+          : Math.abs(n.y - q.y) < n.h / 2 + 6 && (n.x - q.x) * sign > 0))).length;
+        const sign = blocked(1) > blocked(-1) ? -1 : 1; // 1: below (or to the right), -1: above (or to the left)
+        const lane = arcs.get(sign) ?? 0; arcs.set(sign, lane + 1);
+        // Far enough out to clear every node it passes (a cubic only gets 3/4 of the way to its control points).
+        const along = (n) => (horiz ? n.x : n.y), lo = Math.min(along(a), along(b)), hi = Math.max(along(a), along(b));
+        const rim = (n) => (horiz ? n.y + sign * n.h / 2 : n.x + sign * n.w / 2);
+        const clear = L.nodes.filter((n) => along(n) >= lo - 1 && along(n) <= hi + 1).reduce((m, n) => (sign > 0 ? Math.max(m, rim(n)) : Math.min(m, rim(n))), rim(a)) + sign * (18 + lane * 14);
+        if (horiz) { const p0 = [a.x, a.y + sign * (a.h / 2 + 1)], p1 = [b.x, b.y + sign * (b.h / 2 + 2)], base = (p0[1] + p1[1]) / 2, out = base + (clear - base) / 0.75; return cubic(p0, [p0[0], out], [p1[0], out], p1); }
+        const p0 = [a.x + sign * (a.w / 2 + 1), a.y], p1 = [b.x + sign * (b.w / 2 + 2), b.y], base = (p0[0] + p1[0]) / 2, out = base + (clear - base) / 0.75;
+        return { ...cubic(p0, [out, p0[1]], [out, p1[1]], p1), side: sign }; // its label hangs off the outside, not over the nodes it passes
+      }
+      // Rings and mind maps: centre to centre, clipped at the boxes, curved a little.
+      const rev = all.some((o) => o.a === ed.b && o.b === ed.a);
+      const [x1, y1] = clipToBox(a.x, a.y, b.x, b.y, a), [x2, y2] = clipToBox(b.x, b.y, a.x, a.y, b);
+      const dx = x2 - x1, dy = y2 - y1;
+      const bend = (L.layout === "cycle" ? 0.18 : 0.06) + (rev || nth ? 0.22 : 0);
+      const mx = (x1 + x2) / 2 - dy * bend, my = (y1 + y2) / 2 + dx * bend;
+      return { d: `M${r1(x1)} ${r1(y1)} Q${r1(mx)} ${r1(my)} ${r1(x2)} ${r1(y2)}`, at: [(x1 + 2 * mx + x2) / 4, (y1 + 2 * my + y2) / 4] };
+    }
+    const labels = [];
+    all.forEach((ed, i) => {
       const a = byId.get(ed.a), b = byId.get(ed.b);
       if (!a || !b) return;
-      const key = [ed.a, ed.b].sort().join("|");
-      const nth = pairCount.get(key) ?? 0; pairCount.set(key, nth + 1);
-      const rev = byId.get(ed.a) && (e.e ?? []).some((o) => o.a === ed.b && o.b === ed.a);
-      const [x1, y1] = clipToBox(a.x, a.y, b.x, b.y, a), [x2, y2] = clipToBox(b.x, b.y, a.x, a.y, b);
-      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
-      // Curved when the layout is round, or when two edges join the same pair.
-      const bend = (L.layout === "cycle" || L.layout === "radial" ? 0.18 : 0) + (rev || nth ? 0.22 : 0);
-      const mx = (x1 + x2) / 2 - (dy / len) * len * bend, my = (y1 + y2) / 2 + (dx / len) * len * bend;
-      const d = bend ? `M${r1(x1)} ${r1(y1)} Q${r1(mx)} ${r1(my)} ${r1(x2)} ${r1(y2)}` : `M${r1(x1)} ${r1(y1)} L${r1(x2)} ${r1(y2)}`;
-      const p = S("path", { d, class: `gr-edge${ed.dash ? " is-dash" : ""}`, "marker-end": ed.none ? null : `url(#${mid})`, "marker-start": ed.both ? `url(#${mid})` : null, pathLength: 1 });
+      const { d, at, side } = route(ed, a, b);
+      const child = mind ? (a.depth > b.depth ? a : b) : null, bc = child ? branchC(child) : null;
+      const p = S("path", { d, class: `gr-edge${ed.dash ? " is-dash" : ""}${bc ? " is-branch" : ""}`, "marker-end": ed.none || mind ? null : `url(#${mid})`, "marker-start": ed.both && !mind ? `url(#${mid})` : null, pathLength: ed.dash ? null : 1, style: bc ? `--c:${col(bc)}` : null });
       p.style.setProperty("--i", i);
       g.append(p);
+      grow(at[0] - 10, at[1] - 10); grow(at[0] + 10, at[1] + 10);
       if (e.flow) { const f = S("path", { d, class: "gr-edge-flow" }); f.style.setProperty("--i", i); g.append(f); }
       if (ed.l) {
-        const lx = bend ? (x1 + 2 * mx + x2) / 4 : (x1 + x2) / 2, ly = bend ? (y1 + 2 * my + y2) / 4 : (y1 + y2) / 2;
-        const w = C.textW(ed.l, 11) + 12;
-        g.append(S("g", { class: "gr-elabel", style: `--i:${i}` }, S("rect", { x: r1(lx - w / 2), y: r1(ly - 9), width: r1(w), height: 18, rx: 9 }), ST({ x: r1(lx), y: r1(ly + 3.8), "text-anchor": "middle" }, ed.l)));
+        const text = ed.l.length > 26 ? `${ed.l.slice(0, 25)}…` : ed.l, w = C.textW(text, 11) + 14;
+        // Two labels that would land on each other (edges out of the same node) are nudged apart.
+        let [lx, ly] = at;
+        if (side) lx += side * (w / 2 - 9);
+        for (let k = 0; k < 4 && labels.some((o) => Math.abs(o.x - lx) < (o.w + w) / 2 && Math.abs(o.y - ly) < 19); k++) ly += 19;
+        labels.push({ x: lx, y: ly, w });
+        grow(lx - w / 2, ly - 10); grow(lx + w / 2, ly + 10);
+        g.append(S("g", { class: "gr-elabel", style: `--i:${i}` }, S("rect", { x: r1(lx - w / 2), y: r1(ly - 9), width: r1(w), height: 18, rx: 9 }), ST({ x: r1(lx), y: r1(ly + 3.8), "text-anchor": "middle" }, text)));
       }
     });
     L.nodes.forEach((n, i) => {
-      const ng = nodeShape(n, { "data-part": n.id, "data-label": n.l });
+      const cls = mind ? (n.depth === 0 ? "gr-node is-root" : n.depth > 1 ? "gr-node is-leaf" : "gr-node") : "gr-node";
+      const ng = nodeShape({ ...n, c: branchC(n) }, { "data-part": n.id, "data-label": n.l, class: cls });
       ng.style.setProperty("--i", i);
       if (state && e.end?.includes(n.id)) ng.prepend(S("rect", { x: n.x - n.w / 2 - 4, y: n.y - n.h / 2 - 4, width: n.w + 8, height: n.h + 8, rx: (n.h + 8) / 2, class: "gr-node-ring" }));
       g.append(ng);
       if (state && e.start === n.id) {
         const sx = n.x - n.w / 2 - 20;
+        grow(sx - 6, n.y);
         g.append(S("circle", { cx: sx, cy: n.y, r: 5, class: "gr-start" }), S("path", { d: `M${sx + 5} ${n.y} H${n.x - n.w / 2 - 3}`, class: "gr-edge", "marker-end": `url(#${mid})` }));
       }
     });
+    const W = box.x1 - box.x0 + pad * 2, Hh = box.y1 - box.y0 + pad * 2;
+    s.setAttribute("viewBox", `${r1(box.x0 - pad)} ${r1(box.y0 - pad)} ${r1(W)} ${r1(Hh)}`);
+    s.setAttribute("width", r1(W)); s.setAttribute("height", r1(Hh));
     return H("div", "gr-diagram", e.h ? T("b", "gr-cap-h", e.h) : null, s);
   }
   K.graph = (e) => drawGraph(e);
   K.state = (e) => drawGraph({ ...e, layout: e.layout ?? "lr" }, { state: true });
 
   K.venn = (e) => {
-    const n = clamp(e.sets.length, 2, 3), W = 340, Hh = n === 3 ? 270 : 210, R = n === 3 ? 74 : 82;
-    const cs = n === 2 ? [[W / 2 - 52, 105], [W / 2 + 52, 105]] : [[W / 2 - 46, 98], [W / 2 + 46, 98], [W / 2, 176]];
+    // Three sets: circles big and close enough that every region has room for a short line of text.
+    const n = clamp(e.sets.length, 2, 3), W = 340, Hh = n === 3 ? 296 : 210, R = n === 3 ? 84 : 82;
+    const cs = n === 2 ? [[W / 2 - 52, 105], [W / 2 + 52, 105]] : [[W / 2 - 48, 106], [W / 2 + 48, 106], [W / 2, 189]];
     const s = svg(W, Hh, "gr-venn");
     const letters = "ABC";
     cs.forEach(([x, y], i) => { const c = S("circle", { cx: x, cy: y, r: R, class: "gr-venn-c", "data-part": e.sets[i], style: `--c:${col(null, i)};--i:${i}` }); s.append(c); });
     cs.forEach(([x, y], i) => {
-      const lx = n === 2 ? x + (i ? 40 : -40) : i === 2 ? x : x + (i ? 44 : -44), ly = n === 2 ? 22 : i === 2 ? y + R + 16 : y - R - 8;
-      s.append(ST({ x: lx, y: n === 2 ? 18 : ly, "text-anchor": "middle", class: "gr-venn-l", style: `fill:${col(null, i)}` }, e.sets[i]));
+      const lx = n === 2 ? x + (i ? 40 : -40) : i === 2 ? x : x + (i ? 40 : -40);
+      s.append(ST({ x: lx, y: n === 2 ? 18 : i === 2 ? y + R + 16 : 15, "text-anchor": "middle", class: "gr-venn-l", style: `fill:${col(null, i)}` }, fitText(e.sets[i], n === 2 ? 150 : i === 2 ? 300 : 150, 13)));
     });
-    const spots = n === 2 ? { A: [cs[0][0] - 36, 105], B: [cs[1][0] + 36, 105], AB: [W / 2, 105] }
-      : { A: [cs[0][0] - 34, 82], B: [cs[1][0] + 34, 82], C: [W / 2, 206], AB: [W / 2, 66], AC: [W / 2 - 50, 150], BC: [W / 2 + 50, 150], ABC: [W / 2, 124] };
-    for (const [k, [x, y]] of Object.entries(spots)) {
+    // Where each region's items go, and how wide a line fits there.
+    const spots = n === 2 ? { A: [cs[0][0] - 38, 105, 84], B: [cs[1][0] + 38, 105, 84], AB: [W / 2, 105, 54] }
+      : { A: [cs[0][0] - 40, 92, 78], B: [cs[1][0] + 40, 92, 78], C: [W / 2, 236, 96], AB: [W / 2, 80, 62], AC: [W / 2 - 51, 164, 52], BC: [W / 2 + 51, 164, 52], ABC: [W / 2, 134, 58] };
+    for (const [k, [x, y, room]] of Object.entries(spots)) {
       const its = e.items?.[k] ?? e.items?.[k.split("").map((ch) => e.sets[letters.indexOf(ch)]).join("&")];
       const list = Array.isArray(its) ? its : its ? [its] : [];
-      list.slice(0, 4).forEach((t, j) => s.append(ST({ x, y: y + (j - (list.length - 1) / 2) * 14 + 4, "text-anchor": "middle", class: "gr-venn-i" }, String(t).slice(0, 18))));
+      const max = k.length > 1 ? 3 : 5, shown = list.slice(0, max);
+      shown.forEach((t, j) => { const tx = ST({ x, y: y + (j - (shown.length - 1) / 2) * 13.5 + 4, "text-anchor": "middle", class: "gr-venn-i", "data-part": String(t), "data-label": `${String(t)} (${k.split("").map((ch) => e.sets[letters.indexOf(ch)]).join(" and ")})` }, fitText(t, room, 10.8)); s.append(tx); });
     }
     return H("div", "gr-diagram", s);
   };
 
   K.seq = (e) => {
-    const A = e.actors, n = A.length, colW = Math.max(88, Math.min(130, 340 / n)), W = colW * n, top = 40, rowH = 38;
+    const A = e.actors, n = A.length, top = 40, rowH = 38;
     const msgs = e.m.map((s) => { const m = s.match(/^\s*([^>:\-]+?)\s*(-->|->|>|<-|<)\s*([^:]+?)\s*:\s*(.*)$/) ?? s.match(/^\s*([^>]+?)\s*(>)\s*([^:]+)$/); return m ? { a: m[1].trim(), b: m[3].trim(), x: m[4] ?? "", dash: m[2] === "-->" } : null; }).filter(Boolean);
+    // Columns as wide as the messages between neighbours need (within reason); longer text is cut to fit.
+    const idx = (name) => A.findIndex((a) => a.toLowerCase() === name.toLowerCase());
+    const want = Math.max(0, ...msgs.map((m) => { const i = idx(m.a), j = idx(m.b); return i < 0 || j < 0 || i === j ? 0 : (C.textW(m.x, 11) + 18) / Math.abs(i - j); }));
+    // …but never so wide that the whole diagram is shrunk until nothing can be read.
+    const colW = Math.max(88, Math.min(150, Math.max(want, 340 / n), fitW() / 0.85 / n)), W = colW * n;
     const Hh = top + msgs.length * rowH + 30;
     const s = svg(W, Hh, "gr-seq");
     const defs = S("defs"), mid = `gr-a${++uid}`; arrowMarker(defs, mid, "var(--gr-accent)"); s.append(defs);
@@ -299,7 +391,9 @@
       const g = S("g", { class: "gr-msg", style: `--i:${i}` });
       if (x1 === x2) g.append(S("path", { d: `M${x1} ${y - 6} h26 v12 h-24`, class: "gr-msg-l", "marker-end": `url(#${mid})` }));
       else g.append(S("path", { d: `M${x1} ${y} H${x2 + (x2 > x1 ? -3 : 3)}`, class: `gr-msg-l${m.dash ? " is-dash" : ""}`, "marker-end": `url(#${mid})` }));
-      g.append(ST({ x: x1 === x2 ? x1 + 32 : (x1 + x2) / 2, y: y - 7, "text-anchor": x1 === x2 ? "start" : "middle", class: "gr-msg-t" }, m.x));
+      const room = x1 === x2 ? W - x1 - 36 : Math.abs(x2 - x1) - 10;
+      if (x1 === x2 && room < 60) g.append(ST({ x: x1 - 8, y: y - 7, "text-anchor": "end", class: "gr-msg-t" }, fitText(m.x, x1 - 12)));
+      else g.append(ST({ x: x1 === x2 ? x1 + 32 : (x1 + x2) / 2, y: y - 7, "text-anchor": x1 === x2 ? "start" : "middle", class: "gr-msg-t" }, fitText(m.x, room)));
       s.append(g);
     });
     return H("div", "gr-diagram", s);
@@ -307,41 +401,51 @@
 
   // ---------- Charts ----------
   K.chart = (e) => {
-    const kind = e.kind ?? (e.pts ? "scatter" : "bar");
+    let kind = e.kind ?? (e.pts ? "scatter" : "bar");
+    if (kind === "scatter" && !e.pts?.length) kind = "line"; // "scatter" with plain data: there are no x values to scatter by
     const series = e.series?.length ? e.series : e.data?.length ? [{ name: e.y ?? "", data: e.data }] : [];
     if (kind === "pie" || kind === "donut") return pie(e, series[0]?.data ?? [], kind === "donut");
-    const W = 360, Hh = 220, m = { l: 42, r: 14, t: 16, b: e.x ? 44 : 32 };
-    const s = svg(W, Hh, `gr-chart is-${kind}`);
-    const iw = W - m.l - m.r, ih = Hh - m.t - m.b;
-    const g = S("g", { transform: `translate(${m.l} ${m.t})` });
-    s.append(g);
-    let labels = e.labels ?? [], vals = [];
-    let data = series;
+    let labels = e.labels ?? [], data = series;
     if (kind === "hist") {
-      const raw = e.data ?? series[0]?.data ?? [];
+      const raw = (e.data ?? series[0]?.data ?? []).filter((v) => v != null);
       const lo = Math.min(...raw), hi = Math.max(...raw), k = e.bins ?? Math.min(12, Math.max(4, Math.round(Math.sqrt(raw.length)))), bw = (hi - lo) / k || 1;
       const counts = new Array(k).fill(0);
       for (const v of raw) counts[Math.min(k - 1, Math.floor((v - lo) / bw))]++;
       data = [{ name: "count", data: counts }];
       labels = counts.map((_, i) => fmt(lo + i * bw));
     }
-    if (kind === "scatter") {
-      const P = e.pts ?? [];
-      const xs = niceTicks(Math.min(...P.map((p) => p[0])), Math.max(...P.map((p) => p[0])));
-      const ys = niceTicks(Math.min(0, ...P.map((p) => p[1])), Math.max(...P.map((p) => p[1])));
-      axes(g, iw, ih, xs, ys, e);
-      P.forEach((p, i) => { const cx = ((p[0] - xs.lo) / (xs.hi - xs.lo)) * iw, cy = ih - ((p[1] - ys.lo) / (ys.hi - ys.lo)) * ih; g.append(S("circle", { cx: r1(cx), cy: r1(cy), r: 4.5, class: "gr-dot", "data-part": p[2] ?? `(${p[0]}, ${p[1]})`, "data-label": `${p[2] ? `${p[2]}: ` : ""}(${p[0]}, ${p[1]})`, style: `--i:${i % 30}` })); if (p[2]) g.append(ST({ x: cx + 7, y: cy - 6, class: "gr-ptl" }, p[2])); });
+    if (kind === "hbar") return hbar(e, data, labels);
+    // The scales come first: the margins depend on how wide the numbers and the category names are.
+    const P = kind === "scatter" ? e.pts : null;
+    const vals = data.flatMap((d) => d.data.filter((v) => v != null));
+    const xs = P ? niceTicks(Math.min(...P.map((p) => p[0])), Math.max(...P.map((p) => p[0]))) : null;
+    const ys = P ? niceTicks(Math.min(0, ...P.map((p) => p[1])), Math.max(...P.map((p) => p[1]))) : niceTicks(Math.min(0, ...vals), Math.max(...vals, 0) || 1);
+    const count = Math.max(labels.length, ...data.map((d) => d.data.length));
+    const W = 360, tickW = Math.max(...ys.ticks.map((v) => C.textW(fmt(v, e.unit), 10.5)));
+    const left = Math.round(clamp(tickW + 12 + (e.y ? 17 : 0), 34, 96)), band0 = (W - left - 14) / Math.max(1, count);
+    // Category names that don't fit under their bars are tilted instead of running into each other.
+    const names = P ? [] : labels.slice(0, count).map((l) => fitText(l, 84, 10.5)), nameW = Math.max(0, ...names.map((l) => C.textW(l, 10.5)));
+    const every = count <= 14 ? 1 : Math.ceil(count / 12), tilt = !P && nameW > band0 * every - 5;
+    const m = { l: left, r: 14, t: 16, b: (tilt ? 16 + nameW * 0.6 : 20) + (e.x ? 16 : 0) + 8 };
+    const Hh = 176 + m.t + m.b, iw = W - m.l - m.r, ih = Hh - m.t - m.b;
+    const s = svg(W, Hh, `gr-chart is-${kind}`);
+    const g = S("g", { transform: `translate(${m.l} ${m.t})` });
+    s.append(g);
+    axes(g, iw, ih, xs, ys, e, m);
+    if (P) {
+      P.forEach((p, i) => {
+        const cx = ((p[0] - xs.lo) / (xs.hi - xs.lo)) * iw, cy = ih - ((p[1] - ys.lo) / (ys.hi - ys.lo)) * ih, flip = p[2] && cx + 9 + C.textW(p[2], 11) > iw + m.r;
+        g.append(S("circle", { cx: r1(cx), cy: r1(cy), r: 4.5, class: "gr-dot", "data-part": p[2] ?? `(${p[0]}, ${p[1]})`, "data-label": `${p[2] ? `${p[2]}: ` : ""}(${p[0]}, ${p[1]})`, style: `--i:${i % 30}` }));
+        if (p[2]) g.append(ST({ x: r1(cx + (flip ? -7 : 7)), y: r1(Math.max(cy - 6, -4)), "text-anchor": flip ? "end" : "start", class: "gr-ptl is-halo" }, p[2]));
+      });
       return chartWrap(e, s, []);
     }
-    vals = data.flatMap((d) => d.data.filter((v) => v != null));
-    const ys = niceTicks(Math.min(0, ...vals), Math.max(...vals, 0) || 1);
     const yOf = (v) => ih - ((v - ys.lo) / (ys.hi - ys.lo)) * ih;
-    const count = Math.max(labels.length, ...data.map((d) => d.data.length));
-    if (kind === "hbar") return hbar(e, data, labels);
-    axes(g, iw, ih, null, ys, e);
     const band = iw / Math.max(1, count);
-    // x labels
-    for (let i = 0; i < count; i++) if (labels[i] != null && (count <= 12 || i % Math.ceil(count / 12) === 0)) g.append(ST({ x: r1(band * i + band / 2), y: ih + 15, "text-anchor": "middle", class: "gr-tick" }, String(labels[i]).slice(0, 10)));
+    for (let i = 0; i < count; i++) if (names[i] != null && i % every === 0) {
+      const x = r1(band * i + band / 2);
+      g.append(tilt ? ST({ x, y: ih + 12, "text-anchor": "end", transform: `rotate(-35 ${x} ${ih + 12})`, class: "gr-tick" }, names[i]) : ST({ x, y: ih + 15, "text-anchor": "middle", class: "gr-tick" }, names[i]));
+    }
     if (kind === "bar" || kind === "hist") {
       const k = data.length, bw = Math.min(42, (band * (kind === "hist" ? 0.96 : 0.7)) / k);
       data.forEach((d, si) => d.data.forEach((v, i) => {
@@ -367,12 +471,12 @@
     }
     return chartWrap(e, s, data.length > 1 ? data.map((d, i) => [d.name, col(d.c, i)]) : []);
   };
-  function axes(g, iw, ih, xs, ys, e) {
+  function axes(g, iw, ih, xs, ys, e, m = { l: 42, b: 44 }) {
     for (const v of ys.ticks) { const y = ih - ((v - ys.lo) / (ys.hi - ys.lo)) * ih; g.append(S("line", { x1: 0, x2: iw, y1: r1(y), y2: r1(y), class: v === 0 ? "gr-axis" : "gr-grid" })); g.append(ST({ x: -7, y: r1(y + 3.5), "text-anchor": "end", class: "gr-tick" }, fmt(v, e.unit))); }
     if (xs) for (const v of xs.ticks) { const x = ((v - xs.lo) / (xs.hi - xs.lo)) * iw; g.append(S("line", { x1: r1(x), x2: r1(x), y1: 0, y2: ih, class: "gr-grid" })); g.append(ST({ x: r1(x), y: ih + 15, "text-anchor": "middle", class: "gr-tick" }, fmt(v))); }
     g.append(S("line", { x1: 0, x2: iw, y1: ih, y2: ih, class: "gr-axis" }));
-    if (e.x) g.append(ST({ x: iw / 2, y: ih + 33, "text-anchor": "middle", class: "gr-axl" }, e.x));
-    if (e.y) g.append(ST({ x: -ih / 2, y: -32, transform: "rotate(-90)", "text-anchor": "middle", class: "gr-axl" }, e.y));
+    if (e.x) g.append(ST({ x: iw / 2, y: ih + m.b - 7, "text-anchor": "middle", class: "gr-axl" }, e.x));
+    if (e.y) g.append(ST({ x: -ih / 2, y: 11 - m.l, transform: "rotate(-90)", "text-anchor": "middle", class: "gr-axl" }, fitText(e.y, ih, 11)));
   }
   function chartWrap(e, s, legend) {
     return H("div", "gr-chartblk", e.h ? T("b", "gr-cap-h", e.h) : null, s, legend.length ? H("div", "gr-legend", legend.map(([n, c]) => H("span", "", Object.assign(H("i"), { style: `background:${c}` }), n))) : null);
@@ -388,8 +492,9 @@
   }
   function pie(e, d, donut) {
     const vals = d.map((v) => Math.max(0, v ?? 0)), tot = vals.reduce((a, b) => a + b, 0) || 1;
-    const W = 360, Hh = 200, cx = 100, cy = 100, R = 84, r0 = donut ? 50 : 0;
-    const s = svg(W, Hh, "gr-pie");
+    // The drawing is the pie alone (the legend is HTML beside it): a wider frame only shrank the pie and its numbers.
+    const cx = 100, cy = 100, R = 92, r0 = donut ? 54 : 0;
+    const s = svg(200, 200, "gr-pie");
     let a = -Math.PI / 2;
     const arc = (a0, a1, R1, R0) => {
       const la = a1 - a0 > Math.PI ? 1 : 0, p = (r, t) => `${r1(cx + Math.cos(t) * r)} ${r1(cy + Math.sin(t) * r)}`;
@@ -417,25 +522,30 @@
     const F = { "1": () => 1, "log n": (n) => Math.log2(n), n: (n) => n, "n log n": (n) => n * Math.log2(n), "n^2": (n) => n * n, "n^3": (n) => n ** 3, "2^n": (n) => 2 ** n, "n!": (n) => { let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; }, "sqrt n": (n) => Math.sqrt(n) };
     const norm = (s) => s.toLowerCase().replace(/^o\((.*)\)$/, "$1").replace(/\s+/g, " ").replace("²", "^2").replace("nlogn", "n log n").replace("logn", "log n").replace("√n", "sqrt n").trim();
     const fns = (e.fns?.length ? e.fns : ["1", "log n", "n", "n log n", "n^2", "2^n"]).map(norm).filter((f) => F[f]);
-    const N = e.n ?? 20, W = 360, Hh = 220, m = { l: 34, r: 66, t: 12, b: 30 }, iw = W - m.l - m.r, ih = Hh - m.t - m.b;
+    const N = e.n ?? 20, W = 360, Hh = 228, m = { l: 34, r: 76, t: 24, b: 30 }, iw = W - m.l - m.r, ih = Hh - m.t - m.b;
     const ymax = Math.max(N * 2, F.n(N) * 3);
     const s = svg(W, Hh, "gr-chart gr-bigo");
     const g = S("g", { transform: `translate(${m.l} ${m.t})` }); s.append(g);
     g.append(S("line", { x1: 0, x2: iw, y1: ih, y2: ih, class: "gr-axis" }), S("line", { x1: 0, x2: 0, y1: 0, y2: ih, class: "gr-axis" }));
     g.append(ST({ x: iw / 2, y: ih + 20, "text-anchor": "middle", class: "gr-axl" }, "input size n"), ST({ x: -ih / 2, y: -14, transform: "rotate(-90)", "text-anchor": "middle", class: "gr-axl" }, "steps"));
     const hl = e.hl ? norm(e.hl) : null;
-    const ends = [];
+    const name = (f) => `O(${f.replace("n^2", "n²").replace("n^3", "n³").replace("2^n", "2ⁿ").replace("sqrt n", "√n")})`;
+    const side = [], above = [];
     fns.forEach((f, i) => {
-      let d = "", lastY = 0;
-      for (let k = 0; k <= 80; k++) { const n = 1 + (k / 80) * (N - 1); const y = Math.min(ymax, F[f](n)); const py = ih - (y / ymax) * ih; d += `${k ? "L" : "M"}${r1((k / 80) * iw)} ${r1(py)}`; lastY = py; if (y >= ymax) break; }
+      let d = "", lastX = 0, lastY = 0, out = false;
+      for (let k = 0; k <= 80; k++) { const n = 1 + (k / 80) * (N - 1); const y = Math.min(ymax, F[f](n)); const py = ih - (y / ymax) * ih; lastX = (k / 80) * iw; d += `${k ? "L" : "M"}${r1(lastX)} ${r1(py)}`; lastY = py; if (y >= ymax) { out = true; break; } }
       const c = col(null, i);
-      g.append(S("path", { d, class: `gr-line${hl && hl !== f ? " is-dim" : ""}`, pathLength: 1, style: `--c:${c};--i:${i}` }));
-      ends.push({ y: clamp(lastY, 8, ih), c, f, i });
+      g.append(S("path", { d, class: `gr-line${hl && hl !== f ? " is-dim" : ""}`, pathLength: 1, "data-part": name(f), style: `--c:${c};--i:${i}` }));
+      (out ? above : side).push({ x: lastX, y: clamp(lastY, 8, ih), c, f, i });
     });
-    // End labels, nudged apart so they never overlap.
-    ends.sort((a, b) => a.y - b.y);
-    for (let k = 1; k < ends.length; k++) ends[k].y = Math.max(ends[k].y, ends[k - 1].y + 12);
-    for (const L of ends) g.append(ST({ x: iw + 5, y: r1(L.y + 3), class: "gr-bigo-l", style: `fill:${L.c};--i:${L.i}` }, `O(${L.f})`));
+    // A curve that reaches the right edge is named there; one that shoots out of the top is named
+    // above the point where it leaves. Either way the names are nudged apart so they never overlap.
+    side.sort((a, b) => a.y - b.y);
+    for (let k = side.length - 2; k >= 0; k--) side[k].y = Math.min(side[k].y, side[k + 1].y - 12);
+    for (const L of side) g.append(ST({ x: iw + 6, y: r1(L.y + 3.5), class: `gr-bigo-l${hl && hl !== L.f ? " is-dim" : ""}`, style: `fill:${L.c};--i:${L.i}` }, name(L.f)));
+    above.sort((a, b) => a.x - b.x);
+    let edge = -1e9;
+    for (const L of above) { const w = C.textW(name(L.f), 10.5) + 12, x = Math.max(L.x, edge + w / 2, w / 2 - m.l + 2); edge = x + w / 2; g.append(ST({ x: r1(x), y: -8, "text-anchor": "middle", class: `gr-bigo-l${hl && hl !== L.f ? " is-dim" : ""}`, style: `fill:${L.c};--i:${L.i}` }, name(L.f))); }
     return chartWrap(e, s, []);
   };
 
@@ -458,8 +568,12 @@
     const s = svg(W, Hh, "gr-plot");
     const X = (x) => P + ((x - x0) / (x1 - x0)) * (W - P * 2), Y = (y) => Hh - P - ((y - ylo) / (yhi - ylo)) * (Hh - P * 2);
     const xt = niceTicks(x0, x1, 8), yt = niceTicks(ylo, yhi, 6);
-    for (const v of xt.ticks) if (v >= x0 && v <= x1) { s.append(S("line", { x1: r1(X(v)), x2: r1(X(v)), y1: P, y2: Hh - P, class: "gr-grid" })); if (v !== 0) s.append(ST({ x: r1(X(v)), y: r1(clamp(Y(0) + 13, P + 10, Hh - 6)), "text-anchor": "middle", class: "gr-tick" }, fmt(v))); }
-    for (const v of yt.ticks) if (v >= ylo && v <= yhi) { s.append(S("line", { x1: P, x2: W - P, y1: r1(Y(v)), y2: r1(Y(v)), class: "gr-grid" })); if (v !== 0) s.append(ST({ x: r1(clamp(X(0) - 5, P + 14, W - 4)), y: r1(Y(v) + 3.5), "text-anchor": "end", class: "gr-tick" }, fmt(v))); }
+    // The numbers go on last, over the curves, each with a halo of the card's colour: a curve passing
+    // behind a number no longer strikes it out.
+    const nums = S("g", { class: "gr-plot-nums" });
+    for (const v of xt.ticks) if (v >= x0 && v <= x1) { s.append(S("line", { x1: r1(X(v)), x2: r1(X(v)), y1: P, y2: Hh - P, class: "gr-grid" })); if (v !== 0) nums.append(ST({ x: r1(X(v)), y: r1(clamp(Y(0) + 13, P + 10, Hh - 6)), "text-anchor": "middle", class: "gr-tick" }, fmt(v))); }
+    const yw = Math.max(0, ...yt.ticks.map((v) => C.textW(fmt(v), 10.5)));
+    for (const v of yt.ticks) if (v >= ylo && v <= yhi) { s.append(S("line", { x1: P, x2: W - P, y1: r1(Y(v)), y2: r1(Y(v)), class: "gr-grid" })); if (v !== 0) nums.append(ST({ x: r1(clamp(X(0) - 5, yw + 2, W - 4)), y: r1(Y(v) + 3.5), "text-anchor": "end", class: "gr-tick" }, fmt(v))); }
     if (ylo <= 0 && yhi >= 0) s.append(S("line", { x1: P - 6, x2: W - P + 6, y1: r1(Y(0)), y2: r1(Y(0)), class: "gr-axis" }));
     if (x0 <= 0 && x1 >= 0) s.append(S("line", { x1: r1(X(0)), x2: r1(X(0)), y1: P - 6, y2: Hh - P + 6, class: "gr-axis" }));
     if (e.xl) s.append(ST({ x: W - P + 4, y: r1(clamp(Y(0), P, Hh - P) - 6), "text-anchor": "end", class: "gr-axl" }, e.xl));
@@ -482,7 +596,8 @@
       s.append(p);
       return p;
     });
-    (e.pts ?? []).forEach((p, i) => { if (p[0] < x0 || p[0] > x1 || p[1] < ylo || p[1] > yhi) return; s.append(S("circle", { cx: r1(X(p[0])), cy: r1(Y(p[1])), r: 4.5, class: "gr-dot", "data-part": p[2] ?? `(${p[0]}, ${p[1]})`, style: `--i:${i}` })); if (p[2]) s.append(ST({ x: r1(X(p[0]) + 7), y: r1(Y(p[1]) - 7), class: "gr-ptl" }, p[2])); });
+    s.append(nums);
+    (e.pts ?? []).forEach((p, i) => { if (p[0] < x0 || p[0] > x1 || p[1] < ylo || p[1] > yhi) return; const right = X(p[0]) + 9 + C.textW(p[2] ?? "", 11) > W; s.append(S("circle", { cx: r1(X(p[0])), cy: r1(Y(p[1])), r: 4.5, class: "gr-dot", "data-part": p[2] ?? `(${p[0]}, ${p[1]})`, style: `--i:${i}` })); if (p[2]) s.append(ST({ x: r1(X(p[0]) + (right ? -7 : 7)), y: r1(Math.max(11, Y(p[1]) - 8)), "text-anchor": right ? "end" : "start", class: "gr-ptl is-halo" }, p[2])); });
     const set = (cs) => cs.forEach((c, i) => paths[i]?.setAttribute("d", pathD(sample(c.f))));
     return { s, set };
   }
@@ -494,7 +609,7 @@
     const vals = Object.fromEntries(names.map((k) => [k, e.params[k][2]]));
     const curves = () => fns.map((f, i) => ({ f: (x) => f.f(x, vals), c: col(null, i) }));
     const { s, set } = plotFrame(e, curves());
-    const blk = H("div", "gr-chartblk", s, legendOf(fns.map((f, i) => [e.labels?.[i] ?? `y = ${f.src}`, col(null, i)])));
+    const blk = H("div", "gr-chartblk", s, legendOf(fns.map((f, i) => [e.labels?.[i] ?? `y = ${prettyFn(f.src)}`, col(null, i)])));
     if (names.length) {
       // One labelled slider per param; the curves follow live.
       const box = H("div", "gr-sliders");
@@ -521,24 +636,35 @@
     const f = C.compileExpr(e.fn).f, g = C.transformFn(f, e.ops ?? []);
     const { s } = plotFrame(e, [{ f, c: "var(--gr-ink-3)", dash: true }, { f: g, c: col(null, 0) }]);
     const steps = (e.ops ?? []).map(C.describeOp);
-    return H("div", "gr-chartblk", s, legendOf([[`f(x) = ${e.fn}`, "var(--gr-ink-3)"], [C.transformLabel(e.ops), col(null, 0)]]),
+    return H("div", "gr-chartblk", s, legendOf([[`f(x) = ${prettyFn(e.fn)}`, "var(--gr-ink-3)"], [C.transformLabel(e.ops), col(null, 0)]]),
       steps.length ? H("ol", "gr-tf-steps", steps.map((x, i) => { const li = T("li", "", x); li.style.setProperty("--i", i); return li; })) : null);
   };
 
   K.numline = (e) => {
     const [a, b] = e.r[0] < e.r[1] ? e.r : [e.r[1], e.r[0]];
-    const W = 360, Hh = 92, P = 22, X = (v) => P + ((v - a) / (b - a || 1)) * (W - P * 2), y = 50;
+    const W = 360, Hh = 96, P = 22, X = (v) => P + ((v - a) / (b - a || 1)) * (W - P * 2), y = 54;
     const s = svg(W, Hh, "gr-numline");
     const defs = S("defs"), mid = `gr-a${++uid}`; arrowMarker(defs, mid, "var(--gr-ink-2)"); s.append(defs);
     s.append(S("path", { d: `M${P - 12} ${y} H${W - P + 12}`, class: "gr-axis", "marker-end": `url(#${mid})`, "marker-start": `url(#${mid})` }));
     const step = e.step ?? niceTicks(a, b, 10).ticks[1] - niceTicks(a, b, 10).ticks[0];
     for (let v = Math.ceil(a / step) * step, k = 0; v <= b + 1e-9 && k < 60; v += step, k++) { s.append(S("line", { x1: r1(X(v)), x2: r1(X(v)), y1: y - 5, y2: y + 5, class: "gr-axis" })); s.append(ST({ x: r1(X(v)), y: y + 20, "text-anchor": "middle", class: "gr-tick" }, fmt(+v.toFixed(6)))); }
-    (e.iv ?? []).forEach(([p, q, kind], i) => {
-      const cl = String(kind).toLowerCase();
-      s.append(S("line", { x1: r1(X(p)), x2: r1(X(q)), y1: y, y2: y, class: "gr-iv", style: `--c:${col(null, i)};--i:${i}` }));
-      for (const [v, open] of [[p, /^(open|\(|left-open|\(\])$/.test(cl) || cl === "open"], [q, cl === "open" || cl === "right-open" || cl === "[)"]]) s.append(S("circle", { cx: r1(X(v)), cy: y, r: 5, class: open ? "gr-iv-open" : "gr-iv-closed", style: `--c:${col(null, i)}` }));
+    (e.iv ?? []).forEach(([p0, q0, kind], i) => {
+      const cl = String(kind).toLowerCase(), [p, q] = p0 <= q0 ? [p0, q0] : [q0, p0];
+      if (q < a || p > b) return;
+      // An interval that runs past the end of the line is drawn to the end, without the end dot it doesn't have there.
+      s.append(S("line", { x1: r1(X(Math.max(p, a))), x2: r1(X(Math.min(q, b))), y1: y, y2: y, class: "gr-iv", style: `--c:${col(null, i)};--i:${i}` }));
+      for (const [v, open] of [[p, /^(open|\(|left-open|\(\])$/.test(cl) || cl === "open"], [q, cl === "open" || cl === "right-open" || cl === "[)"]]) if (v >= a && v <= b) s.append(S("circle", { cx: r1(X(v)), cy: y, r: 5, class: open ? "gr-iv-open" : "gr-iv-closed", style: `--c:${col(null, i)}` }));
     });
-    (e.marks ?? []).forEach(([v, l], i) => { s.append(S("circle", { cx: r1(X(v)), cy: y, r: 5.5, class: "gr-dot", style: `--i:${i}` })); if (l) s.append(ST({ x: r1(X(v)), y: y - 14, "text-anchor": "middle", class: "gr-ptl" }, l)); });
+    // Marks off the line are left out; labels that would run into each other step up a row.
+    const rows = [[], [], []];
+    (e.marks ?? []).filter(([v]) => v >= a && v <= b).sort((m1, m2) => m1[0] - m2[0]).forEach(([v, l], i) => {
+      s.append(S("circle", { cx: r1(X(v)), cy: y, r: 5.5, class: "gr-dot", "data-part": l || String(v), style: `--i:${i}` }));
+      if (!l) return;
+      const w = C.textW(l, 11) + 10, x = clamp(X(v), w / 2, W - w / 2), free = rows.findIndex((r) => !r.some((o) => Math.abs(o.x - x) < (o.w + w) / 2)), row = free < 0 ? rows.length - 1 : free;
+      rows[row].push({ x, w });
+      if (row) s.append(S("line", { x1: r1(X(v)), x2: r1(X(v)), y1: y - 9, y2: y - 10 - row * 15, class: "gr-leader" }));
+      s.append(ST({ x: r1(x), y: y - 14 - row * 15, "text-anchor": "middle", class: "gr-ptl" }, l));
+    });
     return H("div", "gr-diagram", s);
   };
 
@@ -571,34 +697,63 @@
       if (v.length === 2 && P[v[0]] && P[v[1]]) {
         const [ax, ay] = pt(v[0]), [bx, by] = pt(v[1]), mx = (ax + bx) / 2, my = (ay + by) / 2, len = Math.hypot(bx - ax, by - ay) || 1;
         const cx = W / 2, cy = Hh / 2, nx = -(by - ay) / len, ny = (bx - ax) / len, side = (mx + nx * 10 - cx) ** 2 + (my + ny * 10 - cy) ** 2 > (mx - cx) ** 2 + (my - cy) ** 2 ? 1 : -1;
-        s.append(ST({ x: r1(mx + nx * 14 * side), y: r1(my + ny * 14 * side + 4), "text-anchor": "middle", class: "gr-geo-l" }, l));
+        // Clear of the segment whichever way it runs: half the text's width sideways, half a line up or down.
+        const off = 8 + Math.abs(nx) * (String(l).length * 6.7) / 2 + Math.abs(ny) * 6;
+        s.append(ST({ x: r1(mx + nx * off * side), y: r1(my + ny * off * side + 4), "text-anchor": "middle", class: "gr-geo-l" }, l));
       }
     }
     ks.forEach((k, i) => {
       const [x, y] = pt(k);
-      const cx = W / 2, cy = Hh / 2, d = Math.hypot(x - cx, y - cy) || 1;
+      // The name goes on the far side from the middle of the drawing; a point in the very middle (a circle's centre) gets it up and to the left.
+      const cx = W / 2, cy = Hh / 2, d = Math.hypot(x - cx, y - cy), ux = d > 2 ? (x - cx) / d : -0.7, uy = d > 2 ? (y - cy) / d : -0.7;
       s.append(S("circle", { cx: r1(x), cy: r1(y), r: 3.6, class: "gr-geo-pt", style: `--i:${i}` }));
-      s.append(ST({ x: r1(x + ((x - cx) / d) * 13), y: r1(y + ((y - cy) / d) * 13 + 4), "text-anchor": "middle", class: "gr-geo-name" }, e.lbl?.[k] ? `${k} ${e.lbl[k]}` : k));
+      s.append(ST({ x: r1(x + ux * 13), y: r1(y + uy * 13 + 4), "text-anchor": "middle", class: "gr-geo-name" }, e.lbl?.[k] ? `${k} ${e.lbl[k]}` : k));
     });
     return H("div", "gr-diagram", s);
   };
 
   function arrowsSvg(W, Hh) { const s = svg(W, Hh); const defs = S("defs"); s.append(defs); return { s, defs }; }
   K.forces = (e) => {
-    const W = 340, Hh = 250, cx = W / 2, cy = e.ground ? 140 : 125;
-    const { s, defs } = arrowsSvg(W, Hh);
+    const W = 340, cx = W / 2, cy = 0, bw = 34, bh = 30;
+    const { s, defs } = arrowsSvg(W, 10);
     s.setAttribute("class", "gr-svg gr-forces");
     const max = Math.max(...e.f.map((f) => f[1]), 1);
-    if (e.ground) s.append(S("path", { d: `M20 ${cy + 30} H${W - 20}`, class: "gr-ground" }), ...Array.from({ length: 16 }, (_, i) => S("path", { d: `M${30 + i * 19} ${cy + 30} l-9 9`, class: "gr-ground-h" })));
-    s.append(S("rect", { x: cx - 34, y: cy - 30, width: 68, height: 60, rx: 9, class: "gr-body" }), ST({ x: cx, y: cy + 4.5, "text-anchor": "middle", class: "gr-body-t" }, e.body ?? ""));
+    // The frame is worked out from what was drawn (arrows and their labels), so nothing is cut off
+    // and nothing spills onto the next element.
+    const box = { x0: cx - bw - 6, y0: cy - bh - 6, x1: cx + bw + 6, y1: cy + bh + (e.ground ? 12 : 6) };
+    const grow = (x0, y0, x1, y1) => { box.x0 = Math.min(box.x0, x0); box.y0 = Math.min(box.y0, y0); box.x1 = Math.max(box.x1, x1); box.y1 = Math.max(box.y1, y1); };
+    const ground = e.ground ? S("g") : null;
+    if (ground) s.append(ground);
+    s.append(S("rect", { x: cx - bw, y: cy - bh, width: bw * 2, height: bh * 2, rx: 9, class: "gr-body" }), ST({ x: cx, y: cy + 4.5, "text-anchor": "middle", class: "gr-body-t" }, fitText(e.body ?? "", bw * 2 - 8, 12)));
+    const placed = [];
     e.f.forEach(([ang, mag, l], i) => {
       const id = `gr-f${++uid}`, c = col(null, i); arrowMarker(defs, id, c);
-      const t = (-ang * Math.PI) / 180, L = 34 + (mag / max) * 70;
-      const sx = cx + Math.cos(t) * (Math.abs(Math.cos(t)) > 0.5 ? 34 : 0) , sy = cy + Math.sin(t) * (Math.abs(Math.sin(t)) > 0.5 ? 30 : 0);
-      const ex = sx + Math.cos(t) * L, ey = sy + Math.sin(t) * L;
-      s.append(S("path", { d: `M${r1(sx)} ${r1(sy)} L${r1(ex)} ${r1(ey)}`, class: "gr-force", "marker-end": `url(#${id})`, pathLength: 1, style: `--c:${c};--i:${i}` }));
-      if (l) s.append(ST({ x: r1(ex + Math.cos(t) * 14), y: r1(ey + Math.sin(t) * 14 + 4), "text-anchor": Math.cos(t) > 0.3 ? "start" : Math.cos(t) < -0.3 ? "end" : "middle", class: "gr-force-t", style: `fill:${c};--i:${i}` }, l));
+      const t = (-ang * Math.PI) / 180, ux = Math.cos(t), uy = Math.sin(t), side = Math.abs(ux) > 0.5;
+      const L = 30 + (mag / max) * (side ? 62 : 54);
+      const sx = cx + ux * (side ? bw : 0), sy = cy + uy * (Math.abs(uy) > 0.5 ? bh : 0);
+      const ex = sx + ux * L, ey = sy + uy * L;
+      s.append(S("path", { d: `M${r1(sx)} ${r1(sy)} L${r1(ex)} ${r1(ey)}`, class: "gr-force", "marker-end": `url(#${id})`, pathLength: 1, "data-part": l || `${mag} at ${ang}°`, style: `--c:${c};--i:${i}` }));
+      grow(Math.min(sx, ex) - 5, Math.min(sy, ey) - 5, Math.max(sx, ex) + 5, Math.max(sy, ey) + 5);
+      if (!l) return;
+      // The label goes past the arrow's tip, on up to two lines, and never further than the card's edge.
+      // (Measured a size up: these labels are bold, and wider than the estimate for regular text.)
+      const lines = C.textW(l, 13) > 110 ? wrap2(l, 0, 104) : [l];
+      const w = Math.max(...lines.map((x) => C.textW(x, 13))), h = lines.length * 14;
+      let lx = ex + ux * 8 + (ux > 0.3 ? w / 2 : ux < -0.3 ? -w / 2 : 0), ly = ey + uy * (8 + h / 2);
+      lx = clamp(lx, w / 2 + 2, W - w / 2 - 2);
+      for (let k = 0; k < 6 && placed.some((o) => Math.abs(o.x - lx) < (o.w + w) / 2 + 4 && Math.abs(o.y - ly) < (o.h + h) / 2 + 2); k++) ly += (uy > 0 ? 1 : -1) * 15;
+      placed.push({ x: lx, y: ly, w, h });
+      grow(lx - w / 2, ly - h / 2 - 2, lx + w / 2, ly + h / 2 + 2);
+      lines.forEach((ln, j) => s.append(ST({ x: r1(lx), y: r1(ly - h / 2 + 11 + j * 14), "text-anchor": "middle", class: "gr-force-t", style: `fill:${c};--i:${i}` }, ln)));
     });
+    if (ground) {
+      const gy = cy + bh, gx0 = Math.min(box.x0, cx - 120), gx1 = Math.max(box.x1, cx + 120);
+      ground.append(S("path", { d: `M${r1(gx0)} ${gy} H${r1(gx1)}`, class: "gr-ground" }), ...Array.from({ length: Math.floor((gx1 - gx0 - 12) / 19) }, (_, i) => S("path", { d: `M${r1(gx0 + 16 + i * 19)} ${gy} l-9 9`, class: "gr-ground-h" })));
+      grow(gx0, gy, gx1, gy + 12);
+    }
+    const x0 = Math.min(0, box.x0 - 4), ww = Math.max(W, box.x1 + 4) - x0, hh = box.y1 - box.y0 + 12;
+    s.setAttribute("viewBox", `${r1(x0)} ${r1(box.y0 - 6)} ${r1(ww)} ${r1(hh)}`);
+    s.setAttribute("width", r1(ww)); s.setAttribute("height", r1(hh));
     return H("div", "gr-diagram", s);
   };
   K.vec = (e) => {
@@ -611,7 +766,7 @@
     for (let k = -Math.floor(m / step); k <= Math.floor(m / step); k++) { s.append(S("line", { x1: r1(cx + k * step * sc), x2: r1(cx + k * step * sc), y1: 8, y2: Hh - 8, class: k ? "gr-grid" : "gr-axis" }), S("line", { y1: r1(cy + k * step * sc), y2: r1(cy + k * step * sc), x1: 8, x2: W - 8, class: k ? "gr-grid" : "gr-axis" })); }
     all.forEach(([x, y, l], i) => {
       const sum = e.sum && i === all.length - 1, c = sum ? "var(--gr-ink)" : col(null, i), id = `gr-v${++uid}`; arrowMarker(defs, id, c);
-      s.append(S("path", { d: `M${cx} ${cy} L${r1(cx + x * sc)} ${r1(cy - y * sc)}`, class: `gr-force${sum ? " is-dash" : ""}`, "marker-end": `url(#${id})`, pathLength: 1, style: `--c:${c};--i:${i}` }));
+      s.append(S("path", { d: `M${cx} ${cy} L${r1(cx + x * sc)} ${r1(cy - y * sc)}`, class: `gr-force${sum ? " is-dash" : ""}`, "marker-end": `url(#${id})`, pathLength: sum ? null : 1, style: `--c:${c};--i:${i}` }));
       if (l) s.append(ST({ x: r1(cx + x * sc + (x >= 0 ? 8 : -8)), y: r1(cy - y * sc - 6), "text-anchor": x >= 0 ? "start" : "end", class: "gr-force-t", style: `fill:${c};--i:${i}` }, l));
     });
     return H("div", "gr-diagram", s);
@@ -643,16 +798,24 @@
       else { const letter = k === "ammeter" ? "A" : k === "voltmeter" ? "V" : k === "motor" ? "M" : k.slice(0, 1).toUpperCase(); g.append(S("path", { d: `M${-L / 2} 0 H-11 M11 0 H${L / 2}`, class: "gr-wire" }), S("circle", { r: 11, class: "gr-sym" }), ST({ y: 4.5, "text-anchor": "middle", class: "gr-sym-t", transform: `rotate(${-rot})` }, letter)); }
       s.append(g);
       const lbl = p.l && !/^(open|closed)$/i.test(p.l) ? `${p.l}` : k;
-      const off = rot === 0 ? [0, -22] : rot === 90 ? [26, 4] : rot === 180 ? [0, 30] : [-26, 4];
-      s.append(ST({ x: r1(x + off[0]), y: r1(y + off[1]), "text-anchor": rot === 90 ? "start" : rot === 270 ? "end" : "middle", class: "gr-comp-l" }, lbl));
+      // Labels on the two sides go inside the loop: outside, anything longer than a few letters left the drawing.
+      const off = rot === 0 ? [0, -22] : rot === 90 ? [-22, 4] : rot === 180 ? [0, 30] : [22, 4];
+      s.append(ST({ x: r1(x + off[0]), y: r1(y + off[1]), "text-anchor": rot === 90 ? "end" : rot === 270 ? "start" : "middle", class: "gr-comp-l" }, fitText(lbl, rot === 90 || rot === 270 ? 118 : 96)));
     });
     return H("div", "gr-diagram", s);
   };
 
   const ELEMENTS = "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og".split(" ");
   const NAMES = "Hydrogen Helium Lithium Beryllium Boron Carbon Nitrogen Oxygen Fluorine Neon Sodium Magnesium Aluminium Silicon Phosphorus Sulfur Chlorine Argon Potassium Calcium Scandium Titanium Vanadium Chromium Manganese Iron Cobalt Nickel Copper Zinc Gallium Germanium Arsenic Selenium Bromine Krypton".split(" ");
-  const MASS = [1.008, 4.003, 6.94, 9.012, 10.81, 12.01, 14.01, 16.00, 19.00, 20.18, 22.99, 24.31, 26.98, 28.09, 30.97, 32.06, 35.45, 39.95, 39.10, 40.08, 44.96, 47.87, 50.94, 52.00, 54.94, 55.85, 58.93, 58.69, 63.55, 65.38, 69.72, 72.63, 74.92, 78.97, 79.90, 83.80];
+  const MASS = [1.008, 4.003, 6.94, 9.012, 10.81, 12.01, 14.01, 16.00, 19.00, 20.18, 22.99, 24.31, 26.98, 28.09, 30.97, 32.06, 35.45, 39.95, 39.10, 40.08, 44.96, 47.87, 50.94, 52.00, 54.94, 55.85, 58.93, 58.69, 63.55, 65.38, 69.72, 72.63, 74.92, 78.97, 79.90, 83.80,
+    85.47, 87.62, 88.91, 91.22, 92.91, 95.95, 98, 101.1, 102.9, 106.4, 107.9, 112.4, 114.8, 118.7, 121.8, 127.6, 126.9, 131.3, 132.9, 137.3, 138.9, 140.1, 140.9, 144.2, 145, 150.4, 152.0, 157.3, 158.9, 162.5, 164.9, 167.3, 168.9, 173.0, 175.0,
+    178.5, 180.9, 183.8, 186.2, 190.2, 192.2, 195.1, 197.0, 200.6, 204.4, 207.2, 209.0, 209, 210, 222, 223, 226, 227, 232.0, 231.0, 238.0, 237, 244, 243, 247, 247, 251, 252, 257, 258, 259, 266, 267, 268, 269, 270, 277, 278, 281, 282, 285, 286, 289, 290, 293, 294, 294];
+  // Elements that don't fill in the textbook order (an electron moves to finish or half-finish a d or f subshell).
+  const SHELL_EXC = { 24: [2, 8, 13, 1], 29: [2, 8, 18, 1], 41: [2, 8, 18, 12, 1], 42: [2, 8, 18, 13, 1], 44: [2, 8, 18, 15, 1], 45: [2, 8, 18, 16, 1], 46: [2, 8, 18, 18], 47: [2, 8, 18, 18, 1],
+    57: [2, 8, 18, 18, 9, 2], 58: [2, 8, 18, 19, 9, 2], 64: [2, 8, 18, 25, 9, 2], 78: [2, 8, 18, 32, 17, 1], 79: [2, 8, 18, 32, 18, 1], 89: [2, 8, 18, 32, 18, 9, 2], 90: [2, 8, 18, 32, 18, 10, 2],
+    91: [2, 8, 18, 32, 20, 9, 2], 92: [2, 8, 18, 32, 21, 9, 2], 93: [2, 8, 18, 32, 22, 9, 2], 96: [2, 8, 18, 32, 25, 9, 2], 103: [2, 8, 18, 32, 32, 8, 3] };
   function shellsOf(z) {
+    if (SHELL_EXC[z]) return [...SHELL_EXC[z]];
     if (z <= 20) { const s = []; let left = z; for (const cap of [2, 8, 8, 2]) { if (left <= 0) break; s.push(Math.min(cap, left)); left -= cap; } return s; }
     const order = [[1, 2], [2, 2], [2, 6], [3, 2], [3, 6], [4, 2], [3, 10], [4, 6], [5, 2], [4, 10], [5, 6], [6, 2], [4, 14], [5, 10], [6, 6], [7, 2], [5, 14], [6, 10], [7, 6]];
     const sh = []; let left = z;
@@ -664,23 +827,28 @@
     const sh = e.shells?.length ? e.shells : z ? shellsOf(z) : [];
     if (!z) z = sh.reduce((a, b) => a + b, 0);
     const sym = e.el ?? ELEMENTS[z - 1] ?? "?";
-    const p = e.p ?? z, nn = e.n ?? Math.max(0, Math.round((MASS[z - 1] ?? z * 2.2) - z));
-    const R0 = 26, gap = Math.min(24, 104 / Math.max(1, sh.length)), W = 300, Hh = 2 * (R0 + gap * sh.length) + 30, cx = W / 2, cy = Hh / 2;
+    // The neutron count is the rounded atomic mass less the protons (gold: 197 − 79 = 118). Past the table, the line of stability gives a fair guess.
+    const p = e.p ?? z, nn = e.n ?? Math.max(0, Math.round((MASS[z - 1] ?? z * (1.98 + 0.0155 * (2.5 * z) ** (2 / 3))) - z));
+    const two = sh.length > 4; // a long configuration gets a caption line of its own
+    const R0 = 26, gap = Math.min(24, 104 / Math.max(1, sh.length)), W = 300, Hh = 2 * (R0 + gap * sh.length) + 30 + (two ? 16 : 0), cx = W / 2, cy = (Hh - (two ? 16 : 0)) / 2;
     const s = svg(W, Hh, "gr-atom");
+    const counts = []; // each shell's count, drawn last so the electrons of the next shell pass behind it
     sh.forEach((cnt, i) => {
       const r = R0 + gap * (i + 1);
       s.append(S("circle", { cx, cy, r, class: "gr-shell", style: `--i:${i}` }));
       const g = S("g", { class: "gr-orbit", style: `--i:${i};--dur:${8 + i * 5}s;transform-origin:${cx}px ${cy}px` });
       for (let k = 0; k < cnt; k++) { const a = (k / cnt) * Math.PI * 2 + i * 0.4; g.append(S("circle", { cx: r1(cx + Math.cos(a) * r), cy: r1(cy + Math.sin(a) * r), r: 4.2, class: "gr-electron" })); }
       s.append(g);
-      s.append(ST({ x: r1(cx + r * 0.71 + 4), y: r1(cy - r * 0.71 - 4), class: "gr-shell-n" }, String(cnt)));
+      counts.push(ST({ x: r1(cx + r * 0.71 + 4), y: r1(cy - r * 0.71 - 4), class: "gr-shell-n" }, String(cnt)));
     });
     // The nucleus: a little cluster of protons and neutrons.
     const nuc = S("g", { class: "gr-nucleus" });
     const balls = Math.min(18, p + nn);
     for (let k = 0; k < balls; k++) { const a = k * 2.4, r = Math.sqrt(k) * 4.4; nuc.append(S("circle", { cx: r1(cx + Math.cos(a) * r), cy: r1(cy + Math.sin(a) * r), r: 5, class: k % 2 && nn ? "gr-neutron" : "gr-proton" })); }
-    s.append(nuc);
-    s.append(ST({ x: cx, y: Hh - 6, "text-anchor": "middle", class: "gr-atom-t" }, `${sym} · ${p} p⁺ · ${nn} n · ${sh.reduce((a, b) => a + b, 0)} e⁻ (${sh.join(", ")})`));
+    s.append(nuc, ...counts);
+    const facts = `${sym} · ${p} p⁺ · ${nn} n · ${sh.reduce((a, b) => a + b, 0)} e⁻`;
+    if (two) s.append(ST({ x: cx, y: Hh - 22, "text-anchor": "middle", class: "gr-atom-t" }, facts), ST({ x: cx, y: Hh - 6, "text-anchor": "middle", class: "gr-atom-t" }, `shells ${sh.join(", ")}`));
+    else s.append(ST({ x: cx, y: Hh - 6, "text-anchor": "middle", class: "gr-atom-t" }, `${facts} (${sh.join(", ")})`));
     return H("div", "gr-diagram", s);
   };
 
@@ -722,7 +890,11 @@
   };
 
   K.cell = (e) => {
-    const kind = e.kind ?? "animal", W = 340, Hh = 236, s = svg(W, Hh, `gr-cellsvg is-${kind}`);
+    // The cell is drawn at 0.7 size in the middle, and the labels get a margin each side: at full size
+    // they had nowhere to go but over the organelles they name.
+    const kind = e.kind ?? "animal", W = 380, Hh = 184, K0 = 0.7, TX = (W - 340 * K0) / 2, TY = 9, s0 = svg(W, Hh, `gr-cellsvg is-${kind}`);
+    const s = S("g", { transform: `translate(${TX} ${TY}) scale(${K0})` });
+    s0.append(s);
     const hl = new Set((e.hl ?? []).map((x) => x.toLowerCase()));
     const parts = [];
     const add = (name, node, at) => { node.setAttribute("data-part", name); s.append(node); parts.push([name, at]); };
@@ -755,22 +927,32 @@
       parts.push(["ribosome", [123, 97]]);
     }
     // Labels: the highlighted parts, else all of them, with leader lines out to the sides.
-    const show = parts.filter(([n]) => !hl.size || [...hl].some((h) => n.includes(h) || h.includes(n.split(" ")[0])));
-    // Each side's labels in order of height, at least 15px apart.
+    // "ribosomes" names the ribosome and "golgi" the golgi body, but "cell wall" doesn't name the cell membrane.
+    const stem = (x) => x.replace(/\s*\(.*\)/, "").replace(/mitochondria$/, "mitochondrion").replace(/nuclei$/, "nucleus").replace(/(?<=[a-z]{3})e?s$/, (m0, i, all) => (/(us|ss)$/.test(all) ? m0 : "")).trim();
+    const named = (n) => [...hl].some((h) => { const a = stem(n), b = stem(h); return a === b || a.includes(b) || b.includes(a) || (a.split(" ")[0] !== "cell" && a.split(" ")[0] === b.split(" ")[0]); });
+    const show = parts.filter(([n]) => !hl.size || named(n));
+    // Each side's labels in order of height, far enough apart to read (two-line names take two rows).
+    const at = ([x, y]) => [TX + x * K0, TY + y * K0];
+    const lines = (n) => wrap2(n, 0, 92);
     const ys = new Map();
     for (const left of [true, false]) {
+      const col = show.filter(([, [x]]) => (x < 170) === left).sort((a, b) => a[1][1] - b[1][1]);
       let last = -1e9;
-      for (const p of show.filter(([, [x]]) => (x < W / 2) === left).sort((a, b) => a[1][1] - b[1][1])) { const y = Math.max(p[1][1], last + 15); ys.set(p, y); last = y; }
+      for (const p of col) { const h = lines(p[0]).length * 12, y = Math.max(at(p[1])[1], last + h / 2 + 8); ys.set(p, y); last = y + h / 2; }
+      // If the column ran off the bottom, slide it up as a block.
+      const over = last - (Hh - 4);
+      if (over > 0) for (const p of col) ys.set(p, ys.get(p) - Math.min(over, Math.max(0, ys.get(col[0]) - 10)));
     }
     show.forEach((p, i) => {
-      const [n, [x, y]] = p;
-      const left = x < W / 2, lx = left ? 6 : W - 6, ly = clamp(ys.get(p), 12, Hh - 6);
+      const [n] = p, [x, y] = at(p[1]);
+      const left = p[1][0] < 170, lx = left ? 4 : W - 4, ly = ys.get(p), ls = lines(n), tw = Math.max(...ls.map((t) => C.textW(t, 10.8)));
       const g = S("g", { class: `gr-cell-l${hl.size ? " is-hl" : ""}`, "data-part": n, style: `--i:${i}` });
-      g.append(S("path", { d: `M${x} ${y} L${left ? lx + C.textW(n, 11) + 6 : lx - C.textW(n, 11) - 6} ${ly}`, class: "gr-leader" }), S("circle", { cx: x, cy: y, r: 2.6, class: "gr-leader-dot" }), ST({ x: lx, y: ly + 4, "text-anchor": left ? "start" : "end" }, n));
-      s.append(g);
+      g.append(S("path", { d: `M${r1(x)} ${r1(y)} L${r1(left ? lx + tw + 5 : lx - tw - 5)} ${r1(ly)}`, class: "gr-leader" }), S("circle", { cx: r1(x), cy: r1(y), r: 2.2, class: "gr-leader-dot" }));
+      ls.forEach((t, j) => g.append(ST({ x: lx, y: r1(ly + 4 + (j - (ls.length - 1) / 2) * 12), "text-anchor": left ? "start" : "end" }, t)));
+      s0.append(g);
     });
-    for (const node of s.querySelectorAll("[data-part]")) if (hl.size && [...hl].some((h) => node.dataset.part.includes(h))) node.classList.add("is-hl");
-    return H("div", "gr-diagram", s);
+    for (const node of s0.querySelectorAll("[data-part]")) if (hl.size && named(node.dataset.part)) node.classList.add("is-hl");
+    return H("div", "gr-diagram", s0);
   };
 
   K.wave = (e) => {
@@ -872,7 +1054,8 @@
     const W = Math.max(220, order.length * 40 + 30), maxD = Math.max(0, ...order.map(depth)), Hh = (maxD + 1) * 58 + 20, s = svg(W, Hh, "gr-bst");
     const pos = new Map(order.map((i, k) => [i, [24 + k * ((W - 48) / Math.max(1, order.length - 1)), 26 + depth(i) * 58]]));
     if (order.length === 1) pos.set(order[0], [W / 2, 26]);
-    edges.forEach((ed, k) => { const a = pos.get(+ed.a), b = pos.get(+ed.b); if (a && b) s.append(S("line", { x1: r1(a[0]), y1: r1(a[1]), x2: r1(b[0]), y2: r1(b[1]), class: "gr-edge", pathLength: 1, style: `--i:${k}` })); });
+    // Edges stop at the rim of each node: the nodes are see-through, and a line under one looks like a strike-through.
+    edges.forEach((ed, k) => { const a = pos.get(+ed.a), b = pos.get(+ed.b); if (!a || !b) return; const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = ((b[0] - a[0]) / len) * 17, uy = ((b[1] - a[1]) / len) * 17; s.append(S("line", { x1: r1(a[0] + ux), y1: r1(a[1] + uy), x2: r1(b[0] - ux), y2: r1(b[1] - uy), class: "gr-edge", pathLength: 1, style: `--i:${k}` })); });
     const hl = new Set((e.hl ?? []).map(String));
     order.forEach((i, k) => { const [x, y] = pos.get(i); s.append(S("g", { class: `gr-tnode${hl.has(String(items[i])) ? " is-hl" : ""}`, "data-part": items[i], style: `--i:${depth(i)}` }, S("circle", { cx: r1(x), cy: r1(y), r: 16 }), ST({ x: r1(x), y: r1(y + 4.5), "text-anchor": "middle" }, items[i]))); });
     return H("div", "gr-diagram", s);
@@ -1083,8 +1266,30 @@
       if (m === "glass") Object.assign(o, { transparent: true, opacity: p.op ?? 0.35, metalness: 0 });
       else if (p.op != null && p.op < 1) Object.assign(o, { transparent: true, opacity: p.op });
       if (m === "glow") Object.assign(o, { emissive: c, emissiveIntensity: 1.2 });
+      // Shiny things mirror the studio fully; the rest only take a little light from it, so colours stay true.
+      o.envMapIntensity = m === "chrome" ? 1.25 : m === "metal" || m === "glass" ? 1 : 0.3;
       return new THREE.MeshStandardMaterial(o);
     };
+    // A small studio to reflect: a bright ceiling, grey walls with a window of light, a dark floor.
+    // Metal and chrome have no colour of their own, only reflections, so with nothing around them they
+    // rendered nearly black. Six tiny canvases are enough (three.js blurs them by roughness itself).
+    if (!scene.environment) {
+      try {
+        const face = (stops, lamp) => {
+          const c = document.createElement("canvas"); c.width = c.height = 64;
+          const x = c.getContext("2d"), gr = x.createLinearGradient(0, 0, 0, 64);
+          stops.forEach((col, i) => gr.addColorStop(i / (stops.length - 1), col));
+          x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+          if (lamp) { const r = x.createRadialGradient(lamp[0], lamp[1], 2, lamp[0], lamp[1], 26); r.addColorStop(0, "rgba(255,255,255,.95)"); r.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = r; x.fillRect(0, 0, 64, 64); }
+          return c;
+        };
+        const wall = ["#e9edf7", "#8d93a3", "#4a4753", "#1d1a22"];
+        const env = new THREE.CubeTexture([face(wall, [44, 18]), face(wall), face(["#ffffff", "#f1f3fb"], [32, 32]), face(["#1d1a22", "#15121a"]), face(wall, [20, 20]), face(wall)]);
+        env.colorSpace = THREE.SRGBColorSpace;
+        env.needsUpdate = true;
+        scene.environment = env;
+      } catch { /* no 2D canvas here: the lights alone still draw the scene */ }
+    }
     const S3 = (s, d) => (Array.isArray(s) ? s : [s ?? d, s ?? d, s ?? d]);
     const groups = new Map(), byId = new Map(), root = new THREE.Group();
     scene.add(root);
@@ -1296,6 +1501,7 @@
       if (!wrap.__build || wrap.classList.contains("is-wait") || wrap.classList.contains("is-offslide")) return;
       const make = wrap.__build; wrap.__build = null;
       opts3d = opts;
+      availW = wrap.clientWidth;
       let node;
       try { node = make(); } catch (err) { console.warn("[ghost-render] 3d", err); node = H("div", "gr-err", T("span", "", "Couldn't draw this 3D view.")); }
       if (node) wrap.replaceChildren(node);
@@ -1368,6 +1574,7 @@
         wrap.__build = () => make(e);
       } else {
         opts3d = opts;
+        availW = wrap.clientWidth;
         try { node = make(e); } catch (err) { console.warn("[ghost-render]", e.t, err); node = H("div", "gr-err", T("span", "", `Couldn't draw this ${e.t}.`)); }
       }
       if (!node) { wrap.remove(); if (deck) { for (const list of deck.slides) { const i = list.indexOf(wrap); if (i >= 0) list.splice(i, 1); } if (deck.slides.length > 1 && !deck.slides.at(-1).length) deck.slides.pop(); deck.sync(); } return null; }
