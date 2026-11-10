@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spectre as the Digital assistant app: the corner swipe summons Mochi's sheet. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="dev.blaise.leonis.mochi.assist.MochiSessionService"
+    android:recognitionService="dev.blaise.leonis.mochi.assist.MochiRecognitionService"
+    android:settingsActivity="dev.blaise.leonis.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false" />

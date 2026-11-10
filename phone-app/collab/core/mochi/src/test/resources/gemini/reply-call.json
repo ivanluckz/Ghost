@@ -1,0 +1,1 @@
+{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"flashlight","args":{"on":true}}}]},"finishReason":"STOP"}]}

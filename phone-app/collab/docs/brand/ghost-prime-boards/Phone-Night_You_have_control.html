@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime · Phone</title>
+<script src="./vendor/react.js"></script>
+<script src="./vendor/react-dom.js"></script>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./assets/80e11634b6bda93cad6e8880acf3f03d.css">
+<link rel="stylesheet" href="./assets/5fc91ec6c5c49ef104cae83a675f33ad.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootClass}}" style="width: 390px; height: 844px; font-family: var(--gp-ui); color: var(--gp-text-1)">
+
+  <sc-if value="{{isHome}}" hint-placeholder-val="{{ true }}">
+    <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+    <div class="gp-smoke" aria-hidden="true"></div>
+    <div class="ph-top"></div>
+    <header class="ph-head">
+      <svg class="gp-mark is-idle" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+      <span class="ph-name">Ghost-Prime</span>
+      <button class="ph-iconbtn" type="button" aria-label="History"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg></button>
+      <button class="ph-iconbtn" type="button" aria-label="Settings"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg></button>
+    </header>
+    <main class="ph-body">
+      <h1 class="ph-hello">What should I do <em>for you?</em></h1>
+      <p class="ph-sub">I tap, type and swipe through your apps while you watch. <b>I ask before I buy, send, post or delete.</b></p>
+      <div class="ph-grid">
+        <button class="ph-card" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16V11l2-5h10l2 5v5M5 16h14M5 16v2M19 16v2"></path><circle cx="8" cy="13.5" r=".9"></circle><circle cx="16" cy="13.5" r=".9"></circle></svg><span>Book a ride home<small>Lumo · asks before paying</small></span></button>
+        <button class="ph-card" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17H10l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z"></path></svg><span>Reply to Sam<small>Messages · shows you first</small></span></button>
+        <button class="ph-card" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"></path></svg><span>Pay the power bill<small>Bank app · needs approval</small></span></button>
+        <button class="ph-card" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"></rect><path d="M7 15l3.5-4 3 3 2-2 2.5 3"></path></svg><span>Clear duplicate photos<small>Gallery · asks before deleting</small></span></button>
+      </div>
+      <p class="ph-section">Recent</p>
+      <div class="ph-run">
+        <span class="ph-run-ic"><span class="fav" style="background: #14161a; color: #fff">L</span></span>
+        <span class="ph-run-txt"><b>Booked a ride home</b><span>Lumo · today, 18:42</span></span>
+        <span class="meta">$14.20</span>
+      </div>
+      <div class="ph-run">
+        <span class="ph-run-ic"><span class="fav fav-parcel">p</span></span>
+        <span class="ph-run-txt"><b>Ordered a USB-C hub</b><span>Parcel · yesterday</span></span>
+        <span class="meta">$24.99</span>
+      </div>
+    </main>
+    <div class="ph-composer">
+      <label class="gp-sr" for="ph-ask-{{theme}}">Ask Ghost-Prime</label>
+      <input id="ph-ask-{{theme}}" type="text" placeholder="Ask Ghost-Prime…">
+      <button class="ph-mic" type="button" aria-label="Speak"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"></rect><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"></path></svg></button>
+      <button class="gp-send" type="button" aria-label="Send" disabled="{{ true }}"><span class="gp-send-ring" aria-hidden="true"></span><svg class="gp-i i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg><svg class="gp-i i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg></button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isApp}}" hint-placeholder-val="{{ false }}">
+    <div class="ph-app">
+      <div class="ph-map">
+        <span class="ph-pin" style="left: 62px; top: 292px"></span>
+        <span class="ph-pin end" style="left: 232px; top: 160px"></span>
+      </div>
+      <div class="ph-ride">
+        <h3>Choose a ride</h3>
+        <div class="ph-where"><i></i>Home · 221 Ember Lane</div>
+        <div class="ph-opt"><span class="ph-car"></span><div><b>Lumo Go</b><span>4 min away</span></div><span class="price">$11.80</span></div>
+        <div class="ph-opt on" style="position: relative">
+          <span class="ph-car"></span><div><b>Lumo Comfort</b><span>3 min away · more legroom</span></div><span class="price">$14.20</span>
+          <sc-if value="{{showTouch}}" hint-placeholder-val="{{ false }}">
+            <span class="ph-touchbox" style="left: -6px; top: -6px; right: -6px; bottom: -6px"></span>
+            <span class="ph-touch" style="left: 72%; top: 52%"><span class="gpc-ripple"></span><span class="gpc-tag"><svg class="gp-mark" viewBox="0 0 32 32"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>Ghost-Prime</span></span>
+          </sc-if>
+        </div>
+        <div class="ph-opt"><span class="ph-car"></span><div><b>Lumo XL</b><span>6 min away · 6 seats</span></div><span class="price">$19.60</span></div>
+        <div class="ph-cta"><button type="button">Request Comfort</button></div>
+      </div>
+    </div>
+
+    <sc-if value="{{showEdge}}" hint-placeholder-val="{{ true }}">
+      <div class="gp-edgewrap" aria-hidden="true" style="z-index: 5"><i class="gp-edge-glow" style="border-radius: 48px"></i><i class="gp-edge" style="border-radius: 48px"></i></div>
+    </sc-if>
+    <sc-if value="{{showApproval}}" hint-placeholder-val="{{ false }}">
+      <div class="ph-scrim" aria-hidden="true"></div>
+    </sc-if>
+
+    <section class="ph-island" aria-label="Ghost-Prime">
+      <sc-if value="{{islWork}}" hint-placeholder-val="{{ true }}">
+        <div class="ph-island-row">
+          <span class="ph-island-mark"><span class="gp-orbit on" aria-hidden="true"></span><svg class="gp-mark is-working" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>
+          <span class="ph-island-txt"><b>{{workTitle}}</b><span>{{workSub}}</span></span>
+          <button class="gp-btn gp-btn-glass" type="button" onClick="{{togglePause}}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>Take over</button>
+        </div>
+        <sc-if value="{{showSteps}}" hint-placeholder-val="{{ true }}">
+          <ol class="gp-steps-list">
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Opening <b>Lumo</b></span></li>
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Typing <span class="gp-k">Home</span> into Where to?</span></li>
+            <li class="gp-step is-done"><span class="gp-st"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="gp-step-txt">Tapping <b>Lumo Comfort</b></span></li>
+            <li class="gp-step is-run"><span class="gp-st"><i class="gp-spin"></i></span><span class="gp-step-txt gp-shimmer">Checking pickup time</span></li>
+          </ol>
+        </sc-if>
+      </sc-if>
+      <sc-if value="{{islWait}}" hint-placeholder-val="{{ false }}">
+        <div class="ph-island-row">
+          <span class="ph-island-mark"><span class="gp-orbit on" aria-hidden="true"></span><svg class="gp-mark is-waiting" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>
+          <span class="ph-island-txt"><b>Waiting for you</b><span>Approve or deny the ride below</span></span>
+          <span class="gp-live wait" aria-hidden="true" style="margin-right: 14px"></span>
+        </div>
+      </sc-if>
+      <sc-if value="{{islPaused}}" hint-placeholder-val="{{ false }}">
+        <div class="ph-island-row">
+          <span class="ph-island-mark"><svg class="gp-mark is-paused" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>
+          <span class="ph-island-txt"><b>You have control.</b><span>Ghost-Prime is paused.</span></span>
+          <button class="gp-btn gp-btn-primary" type="button" onClick="{{togglePause}}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M8 5.8v12.4a.8.8 0 0 0 1.2.7l10-6.2a.8.8 0 0 0 0-1.4l-10-6.2A.8.8 0 0 0 8 5.8z"></path></svg>Resume</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{islStopped}}" hint-placeholder-val="{{ false }}">
+        <div class="ph-island-row">
+          <span class="ph-island-mark"><svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>
+          <span class="ph-island-txt"><b>Stopped. Nothing booked.</b><span>You denied the ride request</span></span>
+          <button class="gp-btn gp-btn-glass" type="button" aria-label="Close"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+        </div>
+      </sc-if>
+    </section>
+
+    <sc-if value="{{showApproval}}" hint-placeholder-val="{{ false }}">
+      <div class="ph-sheet">
+        <section class="gp-approve" aria-labelledby="ph-ap-title">
+          <span class="gp-approve-ring" aria-hidden="true"></span>
+          <div class="ph-grab" aria-hidden="true"></div>
+          <div class="gp-approve-head">
+            <span class="gp-approve-icon"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l7.5 2.9v5.6c0 4.4-3.1 8.2-7.5 9.4-4.4-1.2-7.5-5-7.5-9.4V6.1z"></path><path d="M12 8.2v4.6"></path><path d="M12 16.1v.01"></path></svg></span>
+            <div><p class="gp-kicker">Needs your approval</p><h2 class="gp-approve-title" id="ph-ap-title">Approve this action?</h2></div>
+          </div>
+          <div class="gp-approve-what">
+            <span class="gp-approve-verb">Request ride</span>
+            <span class="gp-approve-item">Lumo Comfort to Home</span>
+            <span class="gp-approve-amt">$14.20</span>
+          </div>
+          <dl class="gp-approve-dl">
+            <div><dt>App</dt><dd>Lumo</dd></div>
+            <div><dt>Pickup</dt><dd>In 3 min · where you are</dd></div>
+            <div><dt>Pay with</dt><dd>Visa •••• 4417</dd></div>
+          </dl>
+          <div class="gp-approve-actions">
+            <button class="gp-btn gp-btn-glass" type="button" onClick="{{deny}}">Deny</button>
+            <button class="gp-btn gp-btn-primary" type="button" onClick="{{approve}}"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Approve</button>
+          </div>
+          <p class="gp-approve-note">You'll confirm with your phone's lock. Nothing happens until you choose.</p>
+        </section>
+      </div>
+    </sc-if>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","day"],"default":"dark"},"scene":{"editor":"enum","options":["home","working","approval","paused"],"default":"home"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props || {};
+    const s = this.state || {};
+    const theme = p.theme === 'day' ? 'day' : 'dark';
+    const scenes = ['home', 'working', 'approval', 'paused'];
+    const scene = scenes.indexOf(p.scene) >= 0 ? p.scene : 'home';
+    const isHome = scene === 'home';
+    const paused = !isHome && (typeof s.paused === 'boolean' ? s.paused : scene === 'paused');
+    const ap = s.ap || 'pending';
+    const denied = scene === 'approval' && ap === 'denied';
+    const approved = scene === 'approval' && ap === 'approved';
+    const showApproval = scene === 'approval' && ap === 'pending' && !paused;
+    const islPaused = paused;
+    const islStopped = !paused && denied;
+    const islWait = !paused && showApproval;
+    const islWork = !paused && !islStopped && !islWait;
+    const cls = ['gp', 'ph', 'theme-' + theme];
+    if (paused) cls.push('is-paused');
+    return {
+      theme: theme,
+      rootClass: cls.join(' '),
+      isHome: isHome,
+      isApp: !isHome,
+      showEdge: !isHome && !denied,
+      showApproval: showApproval,
+      showTouch: scene !== 'approval' && !paused,
+      islWork: islWork,
+      islWait: islWait,
+      islPaused: islPaused,
+      islStopped: islStopped,
+      showSteps: !approved,
+      workTitle: approved ? 'Requesting your ride…' : 'Booking your ride',
+      workSub: approved ? 'Lumo Comfort · $14.20 · approved' : 'In Lumo · step 4',
+      approve: () => this.setState({ ap: 'approved' }),
+      deny: () => this.setState({ ap: 'denied' }),
+      togglePause: () => this.setState({ paused: !paused })
+    };
+  }
+}
+</script>
+</body>
+</html>

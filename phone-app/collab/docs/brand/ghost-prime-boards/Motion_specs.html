@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Prime · Motion specs</title>
+<script src="./vendor/react.js"></script>
+<script src="./vendor/react-dom.js"></script>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./assets/80e11634b6bda93cad6e8880acf3f03d.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="gp gs" style="width: 1440px; height: 1900px; font-family: var(--gp-ui); color: var(--gp-text-1)">
+  <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+  <div class="gp-smoke" aria-hidden="true" style="background: rgba(5,5,5,.68)"></div>
+
+  <div class="gs-inner" style="display: flex; flex-direction: column; gap: 40px">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end; gap: 48px">
+      <div>
+        <p class="gs-eyebrow">Motion</p>
+        <h1 class="gs-h1">Smooth, alive, <em>never in the way</em></h1>
+      </div>
+      <p class="gs-lede" style="max-width: 600px">Chrome moves on short, decisive ease-outs. Only the agent loops, and every loop says something: it is working, it needs you, or it is resting. Every demo below is live. With reduced motion on, loops stop and transitions become 120 ms fades.</p>
+    </header>
+
+    <section style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 280px; gap: 16px">
+      <div class="gs-card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+        <svg viewBox="0 -40 120 160" aria-hidden="true" style="width: 100%; height: 120px; overflow: visible"><rect x="10" y="10" width="100" height="100" style="fill: none; stroke: var(--gp-line-2)"></rect><path d="M10 110L32 10M110 10L46 10" style="fill: none; stroke: var(--gp-text-3); stroke-width: .8"></path><path d="M10 110C32 10 46 10 110 10" style="fill: none; stroke: var(--gp-accent); stroke-width: 2.4; stroke-linecap: round"></path></svg>
+        <p class="gs-h3" style="margin: 0">ease-out</p><span class="gs-label">.22, 1, .36, 1 · entrances, slides</span>
+      </div>
+      <div class="gs-card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+        <svg viewBox="0 -40 120 160" aria-hidden="true" style="width: 100%; height: 120px; overflow: visible"><rect x="10" y="10" width="100" height="100" style="fill: none; stroke: var(--gp-line-2)"></rect><path d="M10 110L50 110M110 10L110 10" style="fill: none; stroke: var(--gp-text-3); stroke-width: .8"></path><path d="M10 110C50 110 110 10 110 10" style="fill: none; stroke: var(--gp-accent); stroke-width: 2.4; stroke-linecap: round"></path></svg>
+        <p class="gs-h3" style="margin: 0">ease-in</p><span class="gs-label">.4, 0, 1, 1 · exits only</span>
+      </div>
+      <div class="gs-card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+        <svg viewBox="0 -40 120 160" aria-hidden="true" style="width: 100%; height: 120px; overflow: visible"><rect x="10" y="10" width="100" height="100" style="fill: none; stroke: var(--gp-line-2)"></rect><path d="M10 110L75 110M110 10L45 10" style="fill: none; stroke: var(--gp-text-3); stroke-width: .8"></path><path d="M10 110C75 110 45 10 110 10" style="fill: none; stroke: var(--gp-accent); stroke-width: 2.4; stroke-linecap: round"></path></svg>
+        <p class="gs-h3" style="margin: 0">ease-in-out</p><span class="gs-label">.65, 0, .35, 1 · morphs, loops, pause</span>
+      </div>
+      <div class="gs-card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+        <svg viewBox="0 -40 120 160" aria-hidden="true" style="width: 100%; height: 120px; overflow: visible"><rect x="10" y="10" width="100" height="100" style="fill: none; stroke: var(--gp-line-2)"></rect><path d="M10 110L44 -46M110 10L74 10" style="fill: none; stroke: var(--gp-text-3); stroke-width: .8"></path><path d="M10 110C44 -46 74 10 110 10" style="fill: none; stroke: var(--gp-accent); stroke-width: 2.4; stroke-linecap: round"></path></svg>
+        <p class="gs-h3" style="margin: 0">spring</p><span class="gs-label">.34, 1.56, .64, 1 · approval, checks</span>
+      </div>
+      <div class="gs-card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+        <svg viewBox="0 -40 120 160" aria-hidden="true" style="width: 100%; height: 120px; overflow: visible"><rect x="10" y="10" width="100" height="100" style="fill: none; stroke: var(--gp-line-2)"></rect><path d="M10 110L30 30M110 10L30 10" style="fill: none; stroke: var(--gp-text-3); stroke-width: .8"></path><path d="M10 110C30 30 30 10 110 10" style="fill: none; stroke: var(--gp-accent); stroke-width: 2.4; stroke-linecap: round"></path></svg>
+        <p class="gs-h3" style="margin: 0">glide</p><span class="gs-label">.2, .8, .2, 1 · agent cursor</span>
+      </div>
+      <div class="gs-card" style="padding: 18px; display: flex; flex-direction: column; gap: 9px">
+        <p class="gs-h3" style="margin: 0 0 4px">Durations</p>
+        <span class="gs-label"><b>120</b> press, menu hover</span>
+        <span class="gs-label"><b>180</b> hover, menu open</span>
+        <span class="gs-label"><b>240</b> messages, rows</span>
+        <span class="gs-label"><b>320</b> sidebar, badge</span>
+        <span class="gs-label"><b>480</b> approval, frame fade</span>
+        <span class="gs-label"><b>640</b> pause / resume</span>
+        <span class="gs-label"><b>1.2–6.4 s</b> agent loops only</span>
+      </div>
+    </section>
+
+    <section>
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; padding: 0 0 10px; border-bottom: 1px solid var(--gp-line-2)">
+        <span class="gs-label">live</span><span class="gs-label">motion</span><span class="gs-label">spec</span><span class="gs-label">reduced motion</span>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--gp-line-1)">
+        <div class="gs-stage" style="height: 96px; display: flex; align-items: center; gap: 4px; padding: 0 12px">
+          <div class="gp-tab is-active" style="flex: none; width: 96px; min-width: 0"><span class="gp-tab-hit"><span class="gp-fav"><span class="fav fav-guide">B</span></span><span class="gp-tab-title">Bench</span></span></div>
+          <div class="gp-tab md-tabopen" style="flex: none; width: 96px; min-width: 0; background: var(--gp-hover)"><span class="gp-tab-hit"><span class="gp-fav"><span class="fav fav-parcel">p</span></span><span class="gp-tab-title">Parcel</span></span></div>
+          <span class="gp-ibtn sm" aria-hidden="true"><svg class="gp-i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg></span>
+        </div>
+        <div><p class="gs-h3" style="margin: 0">Tab open / close</p><span class="gs-label">new tab, close, drag out</span></div>
+        <p class="gs-cap">Open: width 0 to 216 and scale .92 to 1, <b>220 ms ease-out</b>; title fades in 40 ms late. Neighbours slide with FLIP, 200 ms ease-out. Close: <b>160 ms ease-in</b> to width 0 and opacity 0, then the strip closes the gap.</p>
+        <p class="gs-cap">Insert and remove instantly; 120 ms opacity on the new tab only.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--gp-line-1)">
+        <div class="gs-stage" style="height: 96px; overflow: hidden">
+          <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+          <div style="position: absolute; left: 8px; top: 8px; bottom: 8px; width: 140px; border-radius: 6px; background: #f6f6f4"></div>
+          <div class="md-slide" style="position: absolute; right: 8px; top: 8px; bottom: 8px; width: 86px; border-radius: 8px; background: var(--gp-sheen), var(--gp-glass-2); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2); display: flex; flex-direction: column; gap: 5px; padding: 8px">
+            <i style="display: block; height: 6px; width: 60%; border-radius: 3px; background: var(--gp-accent)"></i>
+            <i style="display: block; height: 5px; width: 90%; border-radius: 3px; background: var(--gp-line-3)"></i>
+            <i style="display: block; height: 5px; width: 74%; border-radius: 3px; background: var(--gp-line-3)"></i>
+          </div>
+        </div>
+        <div><p class="gs-h3" style="margin: 0">Sidebar slide</p><span class="gs-label">Ctrl+E, collapse button</span></div>
+        <p class="gs-cap">Open: the page bounds snap to their final width first (one reflow), then the 380 px pane slides in from +396 px, <b>320 ms ease-out</b>, opacity over 240 ms. Close: <b>260 ms ease-in</b> out, then the page expands. Never animate WebContentsView bounds per frame.</p>
+        <p class="gs-cap">120 ms cross-fade, no translate.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--gp-line-1)">
+        <div class="gs-stage" style="height: 96px; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 0 16px">
+          <i class="md-msg" style="display: block; align-self: flex-end; width: 110px; height: 18px; border-radius: 9px 9px 3px 9px; background: color-mix(in srgb, var(--gp-accent) 30%, var(--gp-glass-3)); box-shadow: inset 0 0 0 1px var(--gp-line-accent)"></i>
+          <i class="md-msg d2" style="display: block; width: 170px; height: 8px; border-radius: 4px; background: var(--gp-line-3)"></i>
+          <i class="md-msg d3" style="display: block; width: 130px; height: 8px; border-radius: 4px; background: var(--gp-line-3)"></i>
+        </div>
+        <div><p class="gs-h3" style="margin: 0">Messages entering</p><span class="gs-label">user, agent, cards, notes</span></div>
+        <p class="gs-cap">Opacity 0 to 1, y 8 to 0 px, blur 3 to 0 px, <b>240 ms ease-out</b>. Consecutive blocks stagger 40–120 ms. The thread keeps its bottom anchored so new content never pushes the reader.</p>
+        <p class="gs-cap">Opacity only, 120 ms, no blur or stagger.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--gp-line-1)">
+        <div class="gs-stage" style="height: 96px; display: flex; align-items: center; padding: 0 14px">
+          <div class="gp-step is-done" style="width: 100%; background: var(--gp-hover)">
+            <span class="gp-st" style="position: relative; background: transparent; box-shadow: none">
+              <span class="md-run" style="position: absolute; inset: 1px; display: grid; place-items: center"><i class="gp-spin"></i></span>
+              <span class="md-done" style="position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: var(--gp-success-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-success) 30%, transparent)"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+            </span>
+            <span class="gp-step-txt">Clicking <span class="gp-code">e14</span> · Add to cart</span>
+          </div>
+        </div>
+        <div><p class="gs-h3" style="margin: 0">Step status</p><span class="gs-label">running, done, failed, collapse</span></div>
+        <p class="gs-cap">Running: conic spinner <b>800 ms linear</b>, label shimmer 1.8 s. Done: spinner swaps to a check that springs .5 to 1, <b>240 ms spring</b>; row tint fades out. Failed: 2 px shake twice, 240 ms, tint to danger. Finished group collapses into its summary, height <b>280 ms ease-in-out</b>.</p>
+        <p class="gs-cap">Static ring for running, instant swap to check or cross, no shimmer or shake.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--gp-line-1)">
+        <div class="gs-stage" style="height: 96px; display: grid; place-items: center">
+          <div class="md-approve" style="width: 190px">
+            <div class="gp-approve" style="padding: 10px 12px; border-radius: 12px">
+              <span class="gp-approve-ring" aria-hidden="true"></span>
+              <p class="gp-kicker" style="margin: 0 0 4px">Needs your approval</p>
+              <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 12px">Place order</span><span style="font: 600 18px/1 var(--gp-display)">$24.99</span></div>
+            </div>
+          </div>
+        </div>
+        <div><p class="gs-h3" style="margin: 0">Approval card</p><span class="gs-label">entrance + attention pulse</span></div>
+        <p class="gs-cap">Entrance: y 14 to 0, scale .97 to 1, <b>480 ms spring</b>. Border: conic crimson-ember ring turns every 3.2 s. Pulse: outer glow 0 to 34 px and back, <b>2.4 s ease-in-out</b>, starting 600 ms after entry. If the sidebar is closed it opens itself and the agent tab gets an amber dot.</p>
+        <p class="gs-cap">No ring motion or pulse; a static 1 px crimson outline carries the emphasis.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--gp-line-1)">
+        <div class="gs-stage" style="height: 96px; display: grid; place-items: center">
+          <span class="gp-send md-morph" aria-hidden="true"><svg class="gp-i i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"></path></svg><svg class="gp-i i-stop" viewBox="0 0 24 24"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"></rect></svg></span>
+        </div>
+        <div><p class="gs-h3" style="margin: 0">Send to stop</p><span class="gs-label">agent starts or ends a run</span></div>
+        <p class="gs-cap">Circle to 11 px squircle, <b>220 ms ease-in-out</b>. Arrow lifts out (−7 px, scale .6) while the square spins in from −90°. Fill drains from accent to tinted glass; a conic progress ring fades in over 300 ms and turns every 1.2 s.</p>
+        <p class="gs-cap">120 ms icon cross-fade; ring shown static.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--gp-line-1)">
+        <div class="gs-stage" style="height: 96px; display: grid; place-items: center">
+          <div class="gp-tab is-active is-agent" style="flex: none; width: 180px"><span class="gp-tab-hit"><span class="gp-fav"><span class="gp-orbit" aria-hidden="true"></span><span class="fav fav-parcel">p</span></span><span class="gp-tab-title">Checkout · Parcel</span></span></div>
+        </div>
+        <div><p class="gs-h3" style="margin: 0">Agent tab indicator</p><span class="gs-label">tab the agent is driving</span></div>
+        <p class="gs-cap">Comet arc orbits the favicon, <b>1.6 s linear</b>; soft crimson aura breathes .55 to 1 over <b>2.4 s ease-in-out</b>. Appears in 320 ms. On take-over the arc freezes where it is and the aura goes out.</p>
+        <p class="gs-cap">Static full ring at 60%.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--gp-line-1)">
+        <div class="gs-stage" style="height: 96px; background: var(--gp-void)">
+          <div style="position: absolute; left: 22px; top: 16px; right: 22px; bottom: 16px">
+            <div class="gp-energy on" aria-hidden="true"><i class="gp-frame-glow"></i><i class="gp-frame"></i></div>
+            <div style="position: absolute; inset: 0; z-index: 2; border-radius: 10px; background: #f6f6f4"></div>
+          </div>
+        </div>
+        <div><p class="gs-h3" style="margin: 0">Page energy frame</p><span class="gs-label">the only effect on the page</span></div>
+        <p class="gs-cap">3 px conic ring drawn in the chrome layer, just outside the page rect. Two comets on black travel the edge, one turn per <b>4.8 s linear</b>; a 14 px blurred copy breathes .5 to .95 over 2.4 s. Fades in <b>480 ms ease-out</b> when the agent takes the tab, out on pause or finish.</p>
+        <p class="gs-cap">Static gradient ring at full strength, no glow breathing.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--gp-line-1)">
+        <div class="gs-stage" style="height: 96px; display: flex; align-items: center; justify-content: center; gap: 44px">
+          <svg class="gp-mark is-idle" viewBox="0 0 32 32" aria-hidden="true" style="width: 40px; height: 40px"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+          <span style="position: relative; display: grid; place-items: center; width: 56px; height: 56px"><span class="gp-orbit on" aria-hidden="true" style="inset: 0"></span><svg class="gp-mark is-working" viewBox="0 0 32 32" aria-hidden="true" style="width: 40px; height: 40px"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg></span>
+        </div>
+        <div><p class="gs-h3" style="margin: 0">Logo: idle &amp; working</p><span class="gs-label">sidebar header, first run, badge</span></div>
+        <p class="gs-cap">Idle: floats 6% over <b>4.8 s ease-in-out</b>, blinks every 6.4 s (eyes scale to 12% for 160 ms). Working: hem shivers ±3° from the crown, 1.2 s; eyes glow .7 to 1 every 600 ms; orbit on. Thinking: eyes scan ±1.4 px, 1.8 s. Paused: eyes close to 18% and the mark goes grey.</p>
+        <p class="gs-cap">Static mark; only the eye state changes.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--gp-line-1)">
+        <div class="gs-stage md-pause" style="height: 96px; display: flex; align-items: center; justify-content: center; gap: 14px">
+          <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+          <svg class="gp-mark" viewBox="0 0 32 32" aria-hidden="true" style="width: 30px; height: 30px"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
+          <span class="gp-btn gp-btn-primary sm">Resume</span>
+        </div>
+        <div><p class="gs-h3" style="margin: 0">Paused transition</p><span class="gs-label">Take over / Resume</span></div>
+        <p class="gs-cap">Over <b>640 ms ease-in-out</b> the registered colour properties (<span class="gp-code">@property --gp-accent</span>) slide to dusty rose, the aurora drops to saturate .18 and stops drifting, the energy frame and cursor fade out (480 / 400 ms) and the mark closes its eyes. Resume reverses in 400 ms.</p>
+        <p class="gs-cap">Colours swap instantly; the "You have control" bar still appears.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 250px 200px minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding: 16px 0">
+        <div class="gs-stage" style="height: 96px; background: #f6f6f4">
+          <div class="gpc" aria-hidden="true">
+            <div class="gpc-box md-box" style="left: 14px; top: 16px; width: 90px; height: 28px"></div>
+            <div class="gpc-at md-glide" style="left: 74px; top: 34px">
+              <svg class="gpc-ptr" viewBox="0 0 26 26"><path class="base" d="M4 3L22 12.6L14.2 14.6L11 22.6Z"></path><path class="facet" d="M4 3L22 12.6L14.2 14.6Z"></path></svg>
+            </div>
+          </div>
+        </div>
+        <div><p class="gs-h3" style="margin: 0">Agent cursor</p><span class="gs-label">in-page overlay</span></div>
+        <p class="gs-cap">Box and pointer glide together, <b>420 ms glide</b>; the box morphs size and radius in flight. Click ripple: two rings, 600 ms ease-out, 90 ms apart. Idle 1.6 s: tag fades in 200 ms, the rest in 400 ms.</p>
+        <p class="gs-cap">Jump to target, no trail, one static ring on click.</p>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

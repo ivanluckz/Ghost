@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spectre: the dusk ground from the first frame, so the system splash hands over to Mochi's opening with no flash. -->
+    <color name="spectre_night">#FF1D1934</color>
+    <style name="Theme.Spectre" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/spectre_night</item>
+        <item name="android:windowSplashScreenBackground">@color/spectre_night</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
