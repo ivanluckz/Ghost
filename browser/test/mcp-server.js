@@ -23,7 +23,7 @@ const host = new McpHost({ appData, userData, getTools: async () => tools, isBus
 
 // Raw request with full control of the headers (fetch refuses to set Host).
 const raw = (port, { method = "POST", pathname = "/mcp", headers = {}, body } = {}) => new Promise((resolve, reject) => {
-  const req = http.request({ host: "127.0.0.1", port, method, path: pathname, headers }, (res) => {
+  const req = http.request({ host: "127.0.0.1", port, method, path: pathname, headers, agent: false }, (res) => {
     let data = ""; res.on("data", (c) => (data += c)); res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, data }));
   });
   req.on("error", reject);
@@ -121,7 +121,7 @@ try {
   await host.stop();
   assert.equal(host.listening, false);
   assert.equal(fs.existsSync(connectionFile(appData)), false, "the connection file is removed");
-  await assert.rejects(raw(port, { headers: auth, body: rpc }), /ECONNREFUSED/);
+  await assert.rejects(raw(port, { headers: auth, body: rpc }), /ECONNREFUSED|ECONNRESET|socket hang up/); // which one depends on the Node version
   assert.ok(seen.some((e) => e.type === "stopped"));
   console.log("ok   stop: closed, file removed");
   console.log("\nmcp-server: all checks passed");

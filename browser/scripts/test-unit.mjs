@@ -12,12 +12,12 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SUITES = ["epipe-guard", "mcp-server", "mcp-proxy", "appchat", "providers", "local-models", "extensions", "injection", "permissions", "typing-speed", "library", "triggers", "twin", "ghostmode", "habits", "project", "render-eval", "three-vendor", "knowledge", "tutor", "connectors", "market", "lock", "tricks", "together", "typing-interrupt", "connectors-oauth", "userscripts", "own-pages"];
 const only = process.argv[2] || "";
-let failed = 0;
+const failures = [];
 for (const name of SUITES.filter((n) => n.includes(only))) {
   const r = spawnSync("npm", ["run", "-s", `test:${name}`], { cwd: root, encoding: "utf8", timeout: 120000 });
   const ok = r.status === 0;
   console.log(`${ok ? "ok  " : "FAIL"} test:${name}`);
-  if (!ok) { failed++; console.log((r.stdout || "").split("\n").slice(-12).join("\n"), r.stderr || ""); break; }
+  if (!ok) { failures.push(name); console.log((r.stdout || "").split("\n").slice(-12).join("\n"), r.stderr || ""); } // keep going: one run shows every failing suite
 }
-console.log(failed ? "failed" : "all browser unit tests passed");
-process.exit(failed ? 1 : 0);
+console.log(failures.length ? `failed: ${failures.join(", ")}` : "all browser unit tests passed");
+process.exit(failures.length ? 1 : 0);
