@@ -27,6 +27,22 @@ The model sends JSON Lines: one JSON object per line, in drawing order. Keys are
 {"t":"callout","tone":"key","x":"Oxygen is a **by-product**."}
 ```
 
+### Forgiving input
+The shapes above and below are what the prompt asks for, and every scene written that way reads exactly as it always did. Models drift, though, so `validate()` and the parser also read the nearest things they send instead. None of this is in the prompt; it only stops a good answer being thrown away over its punctuation.
+
+| What arrives | How it's read |
+|---|---|
+| One object around everything: `{"title", "speech", "elements": [{"t": …}, …]}` (also `els`, `grs`, `lines`, `scene`, `children`, `body`) | unpacked; `title` and `speech` become the scene line. Only entries with a real `"t"` count, so the legacy `{speech, visuals: [{type}]}` answer is still not GRS and the fallback still runs |
+| A raw line break or tab inside a string (common in `code`), a comma before `}` or `]` | repaired (`repairJson`), only after `JSON.parse` has failed |
+| A line whose string or brace never closed | that line is dropped and counted; the next line that starts `{"t":` draws |
+| `kv` / `timeline` items as `{"key": "value"}`, `["key: value"]`, `["1919 – Treaty"]`, `[{k, v}]`, `[{when, what}]`, `[{year, event}]` | pairs. A row that isn't a pair is dropped, not the element |
+| `table` rows as objects | the keys become `head` (if none was given). Empty cells keep their column |
+| `bullets` / `steps` `items` as one string | split at line breaks (list markers removed) or sentences |
+| `chart` `data` as `{"A": 1}`, `[["A", 1]]`, `[{label, value}]` | `labels` + `data`. `data: [[x, y]]` becomes `pts`. `kind: "scatter"` with no points is drawn as a line |
+| `graph` / `state` with `e` only | the nodes are the edges' ends |
+| Edges written the Mermaid way: `a --> b`, `a -.-> b`, `a -- b`, `a <-> b`, `a <-- b`, `a → b`; as `{from, to, label}`; with node **labels** instead of ids (`"Sunlight>Leaf"`); ids with a hyphen (`"co2-in>leaf"`) | the same edges as `a>b`, `a~>b`, `a-b`, `a<>b`. When a string can be split more than one way, the split that names two real nodes wins |
+| `plot` / `transform` `x` or `y` written `[max, min]`, or empty (`[2, 2]`) | put in order; an empty range is dropped and the default used |
+
 ### The scene line (first)
 `{"t":"scene", "title", "speech", "layout", "theme", "mode", "anchor", "slides"}`
 - `speech` is 1–3 spoken sentences. Speaking starts with the first sentence as soon as this line arrives.
@@ -52,27 +68,27 @@ The model sends JSON Lines: one JSON object per line, in drawing order. Keys are
 | `steps` | `items`, `h` (numbered, shown one after another) |
 | `compare` | `a: {h, items}`, `b: {h, items}`, `vs` |
 | `timeline` | `items: [[when, what]]` |
-| `table` | `head`, `rows` |
+| `table` | `head`, `rows` (a column of numbers is set right, heading included; an empty cell `""` keeps its place) |
 | `quote` | `x`, `by` |
 | `code` | `x`, `lang`, `hl: [line numbers]`, `cap` (with syntax highlighting) |
 | `math` | `x` (LaTeX-ish, rendered locally as MathML: `\frac \sqrt ^ _ \sum \int`, Greek letters, `\pm \le \ne \to \vec`…), `cap` |
 | `image` | `src` (`data:image/png|jpeg|gif|webp` only), `alt`, `cap` |
 | `quiz` | `q` (the question), `opts` (2–6 options), `a` (the index of the right one, from 0), `why` (one sentence shown after answering). The user taps an option and gets instant right/wrong feedback. Use it to check understanding at the end of an explanation |
 
-**Diagrams.** The layout engine places every node, and boxes never overlap.
+**Diagrams.** The layout engine places every node, and boxes never overlap. Drawings are fitted to the card they are in (see *Fitting the card*).
 
 | t | fields |
 |---|---|
-| `graph` | `n`: `["id:Label"]`, `[id, label]` or `{id, l, c, s: box\|round\|pill\|circle\|diamond\|db, sub}`. `e`: `"a>b"`, `"a>b:label"`, `"a<>b"`, `"a-b"` (no arrow), `"a~>b"` (dashed). `layout`: `lr`, `tb`, `layered`, `tree`, `cycle`, `radial` or `mind`. `flow: true` animates the edges. Aliases: `flow`, `tree`, `hierarchy`, `mindmap`, `cycle` |
-| `venn` | `sets` (2–3), `items: {A, B, C, AB, AC, BC, ABC}` |
-| `seq` | `actors`, `m: ["A>B:msg", "B-->A:reply"]` |
-| `state` | `n`, `e`, `start`, `end: [ids]` |
+| `graph` | `n`: `["id:Label"]`, `[id, label]` or `{id, l, c, s: box\|round\|pill\|circle\|diamond\|db, sub}`. `e`: `"a>b"`, `"a>b:label"`, `"a<>b"`, `"a-b"` (no arrow), `"a~>b"` (dashed), `"a>a:label"` (a loop on the node). `layout`: `lr`, `tb`, `layered`, `tree`, `cycle`, `radial` or `mind`. `flow: true` animates the edges. In `lr`, `tb` and `tree` an edge leaves one side of a box and enters the facing side on a smooth curve; an edge that goes **back** (`"b>q"` in a loop) runs round the outside, on the side with no node in its way, and its label hangs outside too. A labelled edge gets a gap wide enough for its label, and two labels that would land on each other are moved apart. `mind` gives each main branch its own colour (unless a node has its own `c`), a heavier centre and lighter leaves, with no arrowheads. Aliases: `flow`, `tree`, `hierarchy`, `mindmap`, `cycle` |
+| `venn` | `sets` (2–3), `items: {A, B, C, AB, AC, BC, ABC}` (up to 5 short items in a set's own region, 3 in an overlap; each is cut to the room its region has) |
+| `seq` | `actors`, `m: ["A>B:msg", "B-->A:reply"]` (columns widen for long messages, up to what the card can show; anything longer is cut with `…`) |
+| `state` | `n`, `e` (as in `graph`, loops included: `"run>run:tick"`), `start`, `end: [ids]` |
 
 **Charts.** All are SVG and animate in.
 
 | t | fields |
 |---|---|
-| `chart` | `kind`: bar, hbar, line, area, pie, donut, scatter or hist. Data as `labels` plus `data`, or `series: [{name, data, c}]`. `pts: [[x, y, label]]` for scatter. `x` and `y` axis labels, `unit`, `bins` |
+| `chart` | `kind`: bar, hbar, line, area, pie, donut, scatter or hist. Data as `labels` plus `data`, or `series: [{name, data, c}]`. `pts: [[x, y, label]]` for scatter. `x` and `y` axis labels, `unit`, `bins`. Give the real numbers: the axis shortens them itself (`12.5k`, `1.4B`, `2.5×10⁻⁴`), and the left margin grows to fit them. Category names that don't fit under their bars are tilted (and cut at about 14 characters); past 14 points only every second or third is named |
 | `bigo` | `fns: ["O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n^2)", "O(2^n)", "O(n!)"]`, `hl` |
 | `boxplot` | `data: [numbers]` (the renderer works out the minimum, quartiles, median, maximum and the 1.5 × IQR outliers) or `five: [min, q1, median, q3, max]`; `label`, `unit` |
 
@@ -84,14 +100,14 @@ The model sends JSON Lines: one JSON object per line, in drawing order. Keys are
 | `transform` | `fn: "x^2"` (one expression), `ops`: applied in order, any of `["shift", h, k]` (right h, up k), `["stretch", sx, sy]` (horizontal ×sx, vertical ×sy), `["reflect", "x"]` (in the x-axis) or `["reflect", "y"]`. Draws the original (dashed) and the result, and writes the result as `y = A·f(px + q) + B`. `x`, `y` |
 | `fraction` | `parts: [[n, d, label?]]` (up to 6, d ≤ 24): fraction bars, with the simplified form, mixed number and decimal worked out. `h` |
 | `matrix` | `rows: [[…]]` (up to 6 × 6 numbers), `name` (default A), `hl: [[row, col]]` (from 0), `op`: `det` (the determinant, with the working for 2 × 2) or `T` (the transpose) |
-| `numline` | `r: [a, b]`, `marks: [[v, label]]`, `iv: [[a, b, "open"\|"closed"]]`, `step` |
+| `numline` | `r: [a, b]`, `marks: [[v, label]]`, `iv: [[a, b, "open"\|"closed"]]`, `step`. Marks outside `r` are left out; labels too close together step up a row (three rows), each with a leader line. An interval that runs past the end of the line is drawn to the end, without an end dot there |
 | `geo` | `p: {A: [x, y]}`, `s: ["AB"]`, `poly: ["ABC"]`, `circ: [["O", r]]`, `ang: ["ABC"]` (marks and measures the angle at B), `lbl: {AB: "5 cm"}` |
-| `forces` | `body`, `f: [[angle° (0 = right, 90 = up), size, label]]`, `ground` |
+| `forces` | `body`, `f: [[angle° (0 = right, 90 = up), size, label]]`, `ground`. Long labels wrap onto two lines and the frame grows to hold them |
 | `vec` | `v: [[x, y, label]]`, `sum` (the resultant, dashed) |
 | `circuit` | `parts: ["battery:9 V", "switch:open", "resistor:R1", "bulb", "led", "diode", "capacitor", "ammeter", "voltmeter", "motor"]` (a series loop), `flow` (animated current) |
-| `atom` | `el` or `z`, or `shells`; `p`, `n` (Bohr model with orbiting electrons) |
+| `atom` | `el` or `z`, or `shells`; `p`, `n` (Bohr model with orbiting electrons). Any of the 118 elements: the neutron count comes from the atomic mass, and the shells follow the real configuration, exceptions included (Cu 2, 8, 18, 1; Au 2, 8, 18, 32, 18, 1) |
 | `molecule` | `f` (a formula: H2O, CO2, CH4, NH3, C2H5OH, C6H6… or any formula, with bonds guessed from valence) or `atoms` with `b: ["0-1", "0=2", "1#2"]`; `name`; `3d: true` gives a ball-and-stick model in three.js |
-| `cell` | `kind`: animal, plant or bacteria; `hl: [organelles]` (labelled and highlighted) |
+| `cell` | `kind`: animal, plant or bacteria; `hl: [organelles]` (labelled and highlighted; plurals are fine, and `"cell wall"` means the wall only). The cell sits in the middle with its labels in the margins either side |
 | `wave` | `amp`, `cycles`, `kind`: transverse or longitudinal, `lbl`, `speed` |
 | `element` | `sym`, `name`, `z`, `mass`, `cat` (a periodic-table tile) |
 | `equation` | `x: "Fe + O2 -> Fe2O3"` (a chemical equation; `->`, `→` or `=`; brackets, hydrates `·5H2O` and state symbols are fine), `balance: true` (the renderer balances it itself, by exact linear algebra: here 4, 3, 2), `cap`. Digits become subscripts and an atom count shows each element on both sides. Never balance it yourself; if it can't be balanced it's shown as written, with a note |
@@ -112,7 +128,7 @@ The model sends JSON Lines: one JSON object per line, in drawing order. Keys are
 `{"t":"3d", "title", "parts": [...], "anim": [...], "labels": [[text, [x, y, z]]], "cam": [x, y, z], "model": "real object", "h": 180–520}`
 - A part is `{p, id, g, at: [x, y, z], r: [deg, deg, deg], s, c, m, op, n, l, path, ring}`.
 - `p` is one of: `box` (s: [w, h, d]), `sphere` (s: r), `cylinder` (s: [r, h]), `cone` (s: [r, h]), `torus` (s: [R, tube]), `capsule` (s: [r, length]), `gear` (s: [r, depth], n: teeth), `fan` (s: r, n: blades; spins), `planet` (s: r, ring: true), `arrow` (d: direction), `tube` (path: points, s: radius), `ring`, `plane`, `grid`, `axes`, `label` or `group` (other parts join it with `g: id`).
-- `m` is the material: `metal`, `matte`, `glass`, `glow`, `plastic` or `chrome`. `l` pins a label to the part.
+- `m` is the material: `metal`, `matte`, `glass`, `glow`, `plastic` or `chrome`. `l` pins a label to the part. The scene carries a small built-in studio (six generated gradients, no files) for `metal`, `chrome` and `glass` to reflect; without it they have nothing to show and render almost black.
 - `anim` presets: `rotate` (orbit camera auto-rotation), `explode` (parts move apart and back), `spin:id`, `glow:id`, `pulse:id`, `reveal` (parts appear in order) and `flow:id` (glowing particles along a tube's path).
 - `model: "F-35"` loads a real model through `electron/model-library.js` when one is found. The parts are then optional.
 
@@ -120,10 +136,18 @@ The model sends JSON Lines: one JSON object per line, in drawing order. Keys are
 
 `{"t":"mark", "ref": "s12" | "sel": "css" | "text": "visible text", "l": "label", "st": "box|arrow|highlight|number"}` draws on the real page, using Show me's annotation layer. In screen mode it takes `box: [x, y, w, h]` or `pt: [x, y]` in screenshot pixels, and `st` can also be `point`.
 
+## Fitting the card
+The model can't know how wide its card is (about 370 px of drawing room in the default card, half that in a `"w":"half"` column), so the renderer measures the element's box before drawing and makes these choices itself:
+- **Graphs.** If the layout asked for would have to be shrunk by more than about 15 % to fit, the same graph is laid out the other way and the narrower result is used: `lr` ↔ `tb`, `layered` → `lr`, and `tree`, `mind` and `radial` → a sideways tree (root at the left, one column per level, leaves stacked down the page; `layoutGraph(…, { layout: "htree" })`). The SVG's class says what was drawn (`is-lr`, `is-tb`, `is-htree`…). `htree` is the renderer's choice, not a GRS `layout` value.
+- **Frames follow the drawing.** A graph's or a force diagram's frame is worked out from what was actually drawn (loops, edge labels, the start dot, wrapped labels), so nothing is clipped and nothing spills onto the next element.
+- **Text in SVG can't wrap, so it is cut to its room** with `…`: sequence messages, Venn items and set names, circuit labels, axis titles and category names.
+- **Numbers on top.** Axis numbers in `plot` and `transform`, point labels and an atom's shell counts are drawn over the curves with an outline in the card's colour (`--gr-halo`), so a line passing behind a number doesn't strike it out.
+- **Pies** are drawn at full size beside their legend.
+
 ## Interaction (for hosts)
 
 The renderer dispatches DOM events; the host (`ui/showme.js`) decides what to do with them. All bubble.
-- **Click to ask.** A plain click (no modifier key) on any element, or on one of its parts, dispatches `new CustomEvent("gr-ask", { bubbles: true, detail: { id, t, part, label } })` from the clicked node. `id` is the element's `id` or a generated `grN`; `t` its type; `part` the clicked part's id or label (a graph node's id, a bar's or slice's label, a cell organelle, a table row's first cell, a list item, a Punnett cell, a tree path…) or `null` for the element as a whole; `label` is readable text for it. Clicks on the renderer's own controls (quiz options, sliders, slide buttons) and text selections don't ask. The hover hint (a dashed outline and a help cursor) only shows when an ancestor of the scene has `data-askable="1"`.
+- **Click to ask.** A plain click (no modifier key) on any element, or on one of its parts, dispatches `new CustomEvent("gr-ask", { bubbles: true, detail: { id, t, part, label } })` from the clicked node. `id` is the element's `id` or a generated `grN`; `t` its type; `part` the clicked part's id or label (a graph node's id, a bar's or slice's label, a cell organelle, a table row's first cell, a list item, a Punnett cell, a tree path, a Venn item, a Big-O curve, a force arrow…) or `null` for the element as a whole; `label` is readable text for it. Clicks on the renderer's own controls (quiz options, sliders, slide buttons) and text selections don't ask. The hover hint (a dashed outline and a help cursor) only shows when an ancestor of the scene has `data-askable="1"`.
 - **Quiz.** Answering dispatches `CustomEvent("gr-quiz", { bubbles: true, detail: { id, correct } })`. Each quiz is answered once.
 - **Slides.** Changing slide dispatches `CustomEvent("gr-slide", { bubbles: true, detail: { i, n } })` from the scene root (`i` counts from 0). `r.slides.go(i)`, `r.slides.i` and `r.slides.n` drive it from outside. The arrow keys work while the deck (or nothing) has focus.
 
@@ -161,7 +185,7 @@ If no line validates, Show me falls back:
 - Chemistry, genetics, statistics and matrix results are computed by the renderer (`balanceEquation`, `punnett`, `boxStats`, `matDet`… in `ghost-render-core.js`), with capped sizes, never taken from the model.
 - Images must be `data:` PNG, JPEG, GIF or WebP. The overlay session blocks the network anyway.
 - The 3D builder runs inside the same sandboxed frame as before (no same-origin, no network, strict CSP). Its code is Ghost Render's own `build3d`, and the model's spec is passed as JSON data.
-- `validate()` keeps only known keys, clamps numbers and lengths, and drops edges to unknown nodes.
+- `validate()` keeps only known keys, clamps numbers and lengths, and drops edges to unknown nodes. The forgiving shapes are rewritten into the documented ones first and then go through the same checks; `repairJson` only escapes line breaks and tabs inside strings and removes trailing commas before `JSON.parse` is tried again.
 
 ## Integration points
 - **Show me** (Alt+S) and **screen mode** (Ctrl+Shift+Space) use Ghost Render by default.
@@ -169,3 +193,8 @@ If no line validates, Show me falls back:
 - **Game sidekick** answers can carry a `visual` array of GRS elements, drawn with `showme.renderGrs()`.
 - **The agent's `show_visual` tool** takes `grs` (JSON Lines). `visuals[]` (legacy) still works.
 - `showme.renderGrs(textOrArray)` and `showme.renderStats` are there for other features, such as the ghost chat.
+
+## Tests
+- `npm run test:ghost-render`: the schema (documented and forgiving shapes), the streaming parser, the layout engine, the maths helpers, the prompt, and then the gallery in a hidden Electron window, Night and Day: every fixture must draw, and the page's own checks (`window.__galleryChecks` in `ui/ghost-render-gallery.js`) measure the real drawings (no edge through a node, frames that hold their content, tilted names, labels inside their frames…). The two full-page screenshots are taken through the DevTools protocol (`Page.captureScreenshot`), because `capturePage()` on a hidden window hangs under Wayland. `GP_SHOTS=<dir>` keeps them.
+- `npm run test:render-eval`: recorded model outputs (good and broken) through the parser, offline. `npm run eval:render` asks real models and costs money.
+- `npm run e2e:ghost-render`: the real app with a scripted fake model that streams GRS line by line.

@@ -168,6 +168,55 @@
       const bar = grid.querySelector(".gr-k-chart svg[aria-label]")?.getAttribute("aria-label") ?? "";
       ok("charts describe their data", /^Bar chart, Moons per planet: Earth 1, Mars 2, Jupiter 95/.test(bar), bar);
 
+      // Fitting the card: layouts turn, labels tilt or are cut, nothing is drawn over a node.
+      box.hidden = false; // these measure real boxes
+      const at = (width, lines) => { const host = document.createElement("div"); host.style.width = `${width}px`; box.append(host); const r = window.GhostRender.create(host, { instant: true }); for (const l of lines) { const v = window.GhostRenderCore.validate(l); if (v.el) r.add(v.el); } r.end(); return host; };
+      const long = fx("Long flow (turned to fit)");
+      ok("a left-to-right flow too long for the card runs top to bottom; in a wide one it stays as asked", at(400, long).querySelector("svg.gr-graph.is-tb") && at(1500, long).querySelector("svg.gr-graph.is-lr"));
+      const mm = fx("Mind map"), narrow = at(400, mm), wide = at(1100, mm);
+      ok("a mind map: sideways tree in a narrow card, rings in a wide one, one colour a branch, one root", narrow.querySelector("svg.is-htree.is-mind") && wide.querySelector("svg.is-radial.is-mind") && [narrow, wide].every((h) => h.querySelectorAll(".gr-node.is-root").length === 1 && h.querySelectorAll(".gr-edge.is-branch").length === 9 && new Set([...h.querySelectorAll(".gr-edge.is-branch")].map((x) => x.style.getPropertyValue("--c"))).size === 3 && !h.querySelector(".gr-edge[marker-end]")));
+      ok("no drawing is wider than 1.25× its card (so text stays readable)", [long, mm, fx("Tree / hierarchy"), fx("Sequence, long messages"), fx("State machine with loops")].every((f) => [...at(400, f).querySelectorAll("svg.gr-svg")].every((x) => x.viewBox.baseVal.width <= 400 * 1.25)));
+      // Edges: loops, edges that go back, dashes.
+      const sm = at(520, fx("State machine with loops")), smSvg = sm.querySelector("svg.gr-graph");
+      const hits = (svgEl) => { // edges whose path runs through a node that isn't one of its ends
+        const boxes = [...svgEl.querySelectorAll(".gr-node")].map((n) => ({ id: n.dataset.part, b: n.querySelector(".gr-node-shape").getBBox() }));
+        return [...svgEl.querySelectorAll("path.gr-edge")].filter((pth) => { const len = pth.getTotalLength(); for (let k = 1; k < 24; k++) { const q = pth.getPointAtLength((len * k) / 24); if (boxes.some(({ b }) => q.x > b.x + 3 && q.x < b.x + b.width - 3 && q.y > b.y + 3 && q.y < b.y + b.height - 3)) return true; } return false; }).length;
+      };
+      ok("state machine: every edge is drawn (two loops included) and none runs through a node", smSvg.querySelectorAll("path.gr-edge").length === 7 && smSvg.querySelectorAll(".gr-elabel").length === 6 && hits(smSvg) === 0, `${smSvg.querySelectorAll("path.gr-edge").length} edges, ${hits(smSvg)} through a node`);
+      ok("flows with an edge that goes back: none runs through a node", [fx("State machine"), fx("Flow (TB) with shapes"), long, fx("Loose input").slice(4)].every((f) => [400, 520].every((w) => hits(at(w, f).querySelector("svg.gr-graph")) === 0)));
+      const frameOk = (svgEl) => { const vb = svgEl.viewBox.baseVal, b = svgEl.querySelector("g").getBBox(); return b.x >= vb.x - 1 && b.y >= vb.y - 1 && b.x + b.width <= vb.x + vb.width + 1 && b.y + b.height <= vb.y + vb.height + 1; };
+      ok("a graph's frame holds everything drawn (loops, labels, the start dot)", frameOk(smSvg) && frameOk(at(400, fx("State machine")).querySelector("svg.gr-graph")));
+      const dashed = at(520, [{ t: "graph", n: ["a", "b"], e: ["a~>b", "b>a"] }]);
+      ok("a dashed edge is really dashed (no pathLength to stretch the dashes)", dashed.querySelector(".gr-edge.is-dash") && !dashed.querySelector(".gr-edge.is-dash").hasAttribute("pathLength") && getComputedStyle(dashed.querySelector(".gr-edge.is-dash")).strokeDasharray !== "none");
+      // Charts.
+      const big = at(400, fx("Long names & big numbers"));
+      const ticks = [...big.querySelector("svg.gr-chart").querySelectorAll(".gr-tick")];
+      ok("bar chart: long names are tilted, big numbers shortened (1.5B), nothing left of the frame", ticks.some((x) => /rotate/.test(x.getAttribute("transform") ?? "") && x.textContent === "United States") && ticks.some((x) => x.textContent === "1.5B") && ticks.every((x) => x.getBBox().x + 0 >= -big.querySelector("svg.gr-chart g").transform.baseVal[0].matrix.e - 1), ticks.map((x) => x.textContent).join(" "));
+      ok("bar chart: short names stay level", ![...at(400, fx("Bar chart")).querySelectorAll(".gr-tick")].some((x) => x.hasAttribute("transform")));
+      ok("line chart with 18 points: every other name, tiny values readable", (() => { const t2 = [...big.querySelectorAll("svg.gr-chart")[1].querySelectorAll(".gr-tick")].map((x) => x.textContent); return t2.includes("0.005 g") && t2.includes("0") && !t2.includes("1") && t2.includes("2"); })());
+      ok("\"scatter\" without points is drawn as a line, not an empty frame", at(400, [{ t: "chart", kind: "scatter", labels: ["a", "b", "c"], data: [1, 3, 2] }]).querySelector("svg.gr-chart.is-line .gr-line"));
+      ok("pie: the drawing is the pie alone, so its numbers are full size", at(400, fx("Pie & donut")).querySelector("svg.gr-pie").viewBox.baseVal.width === 200);
+      const pl = at(400, fx("Function plot"));
+      ok("plot: the axis numbers are drawn over the curves", (() => { const kids = [...pl.querySelector("svg.gr-plot").children]; const n = kids.findIndex((k) => k.classList.contains("gr-plot-nums")); return n > kids.findLastIndex((k) => k.classList.contains("gr-fn")) && getComputedStyle(pl.querySelector(".gr-plot-nums text")).paintOrder.includes("stroke"); })());
+      ok("plot legend: expressions as a person writes them", /x² − 2/.test(pl.querySelector(".gr-legend").textContent), pl.querySelector(".gr-legend").textContent);
+      // Diagrams.
+      const vn = at(400, fx("Venn, every region"));
+      ok("venn: all seven regions hold their items, each askable with its sets", vn.querySelectorAll(".gr-venn-i").length === 11 && vn.querySelector('.gr-venn-i[data-part="Frog"]')?.dataset.label === "Frog (Lives in water and Has legs and Breathes air)");
+      const nl = at(400, fx("Number line, crowded"));
+      ok("number line: marks off the line are left out, crowded labels take rows of their own", nl.querySelectorAll(".gr-dot").length === 4 && new Set([...nl.querySelectorAll(".gr-ptl")].slice(0, 3).map((x) => x.getAttribute("y"))).size === 3 && nl.querySelectorAll(".gr-iv-open, .gr-iv-closed").length === 1);
+      const sq = at(400, fx("Sequence, long messages")).querySelector("svg.gr-seq");
+      ok("sequence: long messages are cut to their arrow, the diagram stays readable", sq.viewBox.baseVal.width <= 400 / 0.85 + 1 && [...sq.querySelectorAll(".gr-msg-t")].some((x) => x.textContent.endsWith("…")) && [...sq.querySelectorAll(".gr-msg-t")].every((x) => { const b = x.getBBox(); return b.x >= -1 && b.x + b.width <= sq.viewBox.baseVal.width + 1; }));
+      const fo = at(400, [{ t: "forces", body: "Crate", ground: true, f: [[90, 80, "Normal reaction force 80 N"], [-90, 80, "Weight 80 N"], [0, 60, "Applied pushing force 60 N"], [180, 20, "Friction 20 N"], [45, 30, "Pull 30 N"]] }]).querySelector("svg.gr-forces");
+      ok("forces: every label inside the frame", [...fo.querySelectorAll(".gr-force-t")].length >= 5 && [...fo.querySelectorAll(".gr-force-t")].every((x) => { const b = x.getBBox(), vb = fo.viewBox.baseVal; return b.x >= vb.x - 3 && b.x + b.width <= vb.x + vb.width + 3 && b.y >= vb.y - 3 && b.y + b.height <= vb.y + vb.height + 3; }), `${fo.getAttribute("viewBox")} ${[...fo.querySelectorAll(".gr-force-t")].map((x) => { const b = x.getBBox(); return [b.x, b.y, b.x + b.width, b.y + b.height].map(Math.round).join(","); }).join(" ")}`);
+      const au = at(400, fx("Heavy atom")).querySelector("svg.gr-atom").textContent;
+      ok("atom: gold has 118 neutrons and its real shells", /79 p⁺ · 118 n · 79 e⁻/.test(au) && /shells 2, 8, 18, 32, 18, 1/.test(au), au.slice(-80));
+      const pc = at(400, [{ t: "cell", kind: "plant", hl: ["cell wall", "chloroplasts"] }]);
+      ok("cell: \"cell wall\" doesn't light up the cell membrane; a plural still finds its part", [...pc.querySelectorAll(".gr-cell-l")].map((x) => x.dataset.part).sort().join() === "cell wall,chloroplast", [...pc.querySelectorAll(".gr-cell-l")].map((x) => x.dataset.part).join());
+      ok("cell: labels stay inside the frame", [...at(400, fx("Cells")).querySelectorAll("svg.gr-cellsvg")].every((c0) => [...c0.querySelectorAll(".gr-cell-l text")].every((x) => { const b = x.getBBox(); return b.x >= -1 && b.x + b.width <= c0.viewBox.baseVal.width + 1 && b.y >= -1 && b.y + b.height <= c0.viewBox.baseVal.height + 1; })));
+      const tb = at(400, fx("Loose input").slice(2, 3));
+      ok("table: a column of numbers and its heading are set right; an empty cell keeps its place", tb.querySelectorAll("th")[1].classList.contains("is-num") && !tb.querySelectorAll("th")[0].classList.contains("is-num") && tb.querySelectorAll("tbody tr")[0].children.length === 3 && tb.querySelectorAll("tbody tr")[0].children[2].textContent === "");
+      box.hidden = true;
+
       // Askable hint: only with data-askable="1".
       const hintHost = draw(fx("Flow (LR)")).host;
       const el = hintHost.querySelector(".gr-el");

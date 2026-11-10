@@ -31,6 +31,27 @@ check("mark needs a target", !!v({ t: "mark", l: "x" }).error && !!v({ t: "mark"
 check("every fixture line is valid", FIX.every((f) => f.lines.every((l) => !v(l).error)), FIX.flatMap((f) => f.lines.map((l) => v(l).error).filter(Boolean)).join("; "));
 check("the fixtures cover every component", (() => { const used = new Set(FIX.flatMap((f) => f.lines.map((l) => v(l).el?.t))); return G.TYPES.every((t) => used.has(t)); })(), G.TYPES.filter((t) => !FIX.some((f) => f.lines.some((l) => v(l).el?.t === t))).join(", "));
 
+// ---------- Forgiving input: the shapes models send instead of the documented ones ----------
+{
+  const J = (x) => JSON.stringify(x);
+  check("old scenes read exactly as before (documented shapes are untouched)", J(v({ t: "kv", items: [["a", "b"]] }).el.items) === '[["a","b"]]' && J(v({ t: "table", head: ["h"], rows: [["1", "2"]] }).el.rows) === '[["1","2"]]' && J(v({ t: "graph", n: ["a:A", "b:B"], e: ["a>b:x", "b<a"] }).el.e) === '[{"a":"a","b":"b","l":"x"},{"a":"a","b":"b"}]' && J(v({ t: "chart", labels: ["a"], data: [1] }).el) === '{"t":"chart","labels":["a"],"data":[1]}' && J(v({ t: "plot", fn: ["x"], x: [-2, 2] }).el.x) === "[-2,2]");
+  check("kv / timeline: an object, \"key: value\" strings and {when, what} rows are read as pairs", J(v({ t: "kv", items: { Formula: "H2O", Density: 1 } }).el.items) === '[["Formula","H2O"],["Density","1"]]' && J(v({ t: "timeline", items: [{ when: "1914", what: "War" }, { year: 1918, event: "Armistice" }, "1919: Treaty", "1920 – League", "10:30 - Lunch"] }).el.items) === '[["1914","War"],["1918","Armistice"],["1919","Treaty"],["1920","League"],["10:30","Lunch"]]');
+  check("kv: rows that aren't pairs are dropped, not the whole element", J(v({ t: "kv", items: [["a", "b"], "no pair here", 7, ["only one"]] }).el.items) === '[["a","b"]]');
+  check("table: an empty cell keeps its column; rows as objects get their keys as the header", J(v({ t: "table", head: ["a", "b", "c"], rows: [["1", "", 3], [null, "x", "y"]] }).el.rows) === '[["1","","3"],["","x","y"]]' && J(v({ t: "table", rows: [{ name: "Earth", moons: 1 }, { name: "Mars", moons: 2, rings: "no" }] }).el) === '{"t":"table","head":["name","moons","rings"],"rows":[["Earth","1",""],["Mars","2","no"]]}');
+  const ge = (n, e) => v({ t: "graph", n, e }).el.e;
+  check("edges: Mermaid arrows (-->, -.->, --, <->, <--, →) read like the short ones", J(ge(["a", "b"], ["a --> b", "a -.-> b: maybe", "a -- b", "a <-> b", "a <-- b", "a → b", "a ==> b"])) === '[{"a":"a","b":"b"},{"a":"a","b":"b","l":"maybe","dash":true},{"a":"a","b":"b","none":true},{"a":"a","b":"b","both":true},{"a":"b","b":"a"},{"a":"a","b":"b"},{"a":"a","b":"b"}]');
+  check("edges: ids with a hyphen, node labels instead of ids, {from, to, label}, and loops all connect", J(ge(["co2-in:CO₂", "leaf:Leaf"], ["co2-in>leaf", "CO₂>Leaf:in", { from: "leaf", to: "co2-in", label: "out" }, "leaf>leaf:grows"])) === '[{"a":"co2-in","b":"leaf"},{"a":"co2-in","b":"leaf","l":"in"},{"a":"leaf","b":"co2-in","l":"out"},{"a":"leaf","b":"leaf","l":"grows"}]');
+  check("graph with edges only: the nodes are the edges' ends", J(v({ t: "graph", e: ["Seed --> Plant: grows", "Plant>Seed"] }).el.n.map((n) => n.id)) === '["Seed","Plant"]' && v({ t: "state", e: ["a>b"] }).el.n.length === 2 && !!v({ t: "graph", e: [] }).error);
+  check("bullets / steps: one string of lines becomes the items", J(v({ t: "bullets", items: "- one\n* two\n3. three" }).el.items) === '["one","two","three"]' && v({ t: "steps", items: "Heat the water. Add the salt. Stir." }).el.items.length === 3);
+  check("chart: {label: value}, [[label, value]] and [{label, value}] become labels + data; [[x, y]] becomes points", [{ A: 1, B: 2 }, [["A", 1], ["B", 2]], [{ label: "A", value: 1 }, { name: "B", y: 2 }]].every((data) => J(v({ t: "chart", data }).el) === '{"t":"chart","labels":["A","B"],"data":[1,2]}') && J(v({ t: "chart", kind: "scatter", data: [[1, 2], [3, 4]] }).el.pts) === "[[1,2],[3,4]]");
+  check("plot / transform: a range written backwards is put right, an empty one dropped", J(v({ t: "plot", fn: ["x"], x: [4, -4], y: [2, 2] }).el) === '{"t":"plot","fn":["x"],"x":[-4,4]}' && J(v({ t: "transform", fn: "x", y: [9, -9] }).el.y) === "[-9,9]");
+  const all = (text) => { const r = G.parseAll(text); return `${r.els.map((e) => e.t).join()} ${r.stats.valid}/${r.stats.invalid}`; };
+  check("parser: one object wrapping the whole scene is unpacked (its title becomes the scene)", all('{"title":"T","speech":"Hi.","elements":[{"t":"text","x":"a"},{"t":"bullets","items":["x"]}]}') === "scene,text,bullets 3/0" && G.parseAll('{"title":"T","elements":[{"t":"text","x":"a"}]}').els[0].title === "T");
+  check("parser: the legacy answer shape is still not GRS (so the fallback still runs)", all('{"speech":"x","visuals":[{"type":"card","html":"<b>"}]}') === " 0/1");
+  check("parser: a raw line break or tab inside a string, and trailing commas, are repaired", all('{"t":"code","x":"a\n\tb",}\n{"t":"bullets","items":["a","b",],}') === "code,bullets 2/0" && G.parseAll('{"t":"code","x":"a\n\tb"}').els[0].x === "a\n\tb" && G.repairJson('{"a":"x,}",}') === '{"a":"x,}"}');
+  check("parser: a line whose string never closed is dropped; the lines after it still draw", all('{"t":"text","x":"never closed\n{"t":"bullets","items":["x"]}\n  { "t": "text","x":"ok"}') === "bullets,text 2/1" && all('{"t":"text","x":"mentions {\\"t\\": in passing"}\n{"t":"text","x":"b"}') === "text,text 2/0");
+}
+
 // ---------- The streaming parser ----------
 const sample = [
   '{"t":"scene","title":"Water cycle","speech":"Water evaporates, condenses and falls again."}',
@@ -76,7 +97,7 @@ const nodes = (n) => Array.from({ length: n }, (_, i) => ({ id: `n${i}`, l: i % 
 const chain = (n) => Array.from({ length: n - 1 }, (_, i) => ({ a: `n${i}`, b: `n${i + 1}` }));
 const tree = (n) => Array.from({ length: n - 1 }, (_, i) => ({ a: `n${Math.floor(i / 2)}`, b: `n${i + 1}` }));
 const dense = (n) => [...tree(n), { a: `n${n - 1}`, b: "n0" }, { a: "n1", b: `n${n - 2}` }];
-for (const layout of ["lr", "tb", "layered", "tree", "cycle", "radial", "mind"]) {
+for (const layout of ["lr", "tb", "layered", "tree", "cycle", "radial", "mind", "htree"]) {
   let ok = true, why = "";
   for (const [name, n, edges] of [["chain", 6, chain(6)], ["tree", 12, tree(12)], ["dense", 15, dense(15)], ["single", 1, []], ["wide", 25, tree(25)]]) {
     const L = G.layoutGraph(nodes(n), edges, { layout });
@@ -90,6 +111,14 @@ for (const layout of ["lr", "tb", "layered", "tree", "cycle", "radial", "mind"])
   const T = G.layoutGraph(nodes(7), tree(7), { layout: "tree" });
   const kids = T.nodes.filter((n) => ["n1", "n2"].includes(n.id));
   check("tree: the parent is centred over its children and above them", Math.abs(T.nodes[0].x - (kids[0].x + kids[1].x) / 2) < 2 && kids.every((k) => k.y > T.nodes[0].y));
+  const mindN = ["c:Topic", "a:One", "b:Two", "a1:Leaf", "a2:Leaf 2", "b1:Leaf 3"].map((x) => ({ id: x.split(":")[0], l: x.split(":")[1] })), mindE = [["c", "a"], ["c", "b"], ["a", "a1"], ["a", "a2"], ["b1", "b"]].map(([a, b]) => ({ a, b }));
+  for (const layout of ["mind", "htree"]) {
+    const M = G.layoutGraph(mindN, mindE, { layout }), by = Object.fromEntries(M.nodes.map((n) => [n.id, n]));
+    check(`${layout}: nodes know their depth and main branch (edge direction doesn't matter)`, by.c.depth === 0 && by.a.depth === 1 && by.b1.depth === 2 && by.a1.branch === 0 && by.a2.branch === 0 && by.b1.branch === 1 && by.b.branch === 1, JSON.stringify(M.nodes.map((n) => [n.id, n.depth, n.branch])));
+    if (layout === "htree") check("htree: the root at the left, each level a column to the right, a parent beside the middle of its children", by.c.x < by.a.x && by.a.x < by.a1.x && Math.abs(by.a1.x - by.a1.w / 2 - (by.b1.x - by.b1.w / 2)) < 1 && Math.abs(by.a.y - (by.a1.y + by.a2.y) / 2) < 1 && M.height < M.width);
+  }
+  const gap = (l) => { const Lg = G.layoutGraph([{ id: "a", l: "A" }, { id: "b", l: "B" }], [{ a: "a", b: "b", ...(l ? { l } : {}) }], { layout: "lr" }); return Lg.nodes[1].x - Lg.nodes[1].w / 2 - (Lg.nodes[0].x + Lg.nodes[0].w / 2); };
+  check("a labelled edge gets a gap wide enough for its label", gap("a fairly long label") >= G.textW("a fairly long label", 11) + 20 && gap("") < gap("a fairly long label") && gap("") === gap());
 }
 
 // ---------- Safe expressions ----------
@@ -203,11 +232,14 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CL
 const bin = process.env.GP_ELECTRON || path.resolve(process.platform === "win32" ? "node_modules/electron/dist/electron.exe" : "node_modules/electron/dist/electron");
 for (const theme of ["night", "day"]) {
   const out = await new Promise((resolve) => {
-    const c = spawn(bin, [path.resolve("test/fixtures/ghost-render-main.mjs")], { env: { ...env, GP_TEST_OUT: shots, GP_GALLERY_THEME: theme } });
+    // The window's throwaway profile is made here and removed when the window has gone (~47 MB each;
+    // left behind in a /tmp that lives in memory, they add up fast).
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), "gp-render-ud-"));
+    const c = spawn(bin, [path.resolve("test/fixtures/ghost-render-main.mjs")], { env: { ...env, GP_TEST_OUT: shots, GP_GALLERY_THEME: theme, GP_TEST_PROFILE: profile } });
     let buf = "";
     c.stdout.on("data", (d) => { buf += d; });
     const t = setTimeout(() => c.kill(), 90_000);
-    c.on("exit", () => { clearTimeout(t); resolve(buf); });
+    c.on("exit", () => { clearTimeout(t); setTimeout(() => { fs.rmSync(profile, { recursive: true, force: true }); resolve(buf); }, 500); });
   });
   const m = out.match(/^RESULTS (.*)$/m);
   const r = m ? JSON.parse(m[1]) : null;
@@ -217,7 +249,7 @@ for (const theme of ["night", "day"]) {
     check(`every fixture draws without errors (${r?.results.length ?? 0} scenes)`, r && !bad.length, JSON.stringify(bad));
     check("no console errors", r && !r.errors.length, r?.errors.join("\n"));
     for (const c of r?.checks ?? []) check(`page: ${c.name}`, c.pass, c.info);
-    check("the page self-checks ran", (r?.checks?.length ?? 0) >= 20, JSON.stringify(r?.checks?.length));
+    check("the page self-checks ran", (r?.checks?.length ?? 0) >= 42, JSON.stringify(r?.checks?.length));
     check("the 3D parts scenes build (or report no WebGL)", r && r.frames.length >= 2 && r.frames.every((f) => f === "ok" || f === "nowebgl"), JSON.stringify(r?.frames));
   } else check("the Day theme gallery draws too", !!r && r.results.every((x) => x.ok), JSON.stringify(r?.results.filter((x) => !x.ok)));
   const shot = out.match(/^SHOT (.*)$/m)?.[1]?.trim();
