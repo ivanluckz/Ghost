@@ -21,11 +21,14 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci --legacy-peer-deps --ignore-scripts
-      - name: Playwright's Chromium (the browser-* suites drive it)
-        run: npx playwright install --with-deps chromium
+      - name: Electron's binary (tools/browser.js imports electron) and Playwright's Chromium (the browser-* suites drive it)
+        run: |
+          node node_modules/electron/install.js
+          npx playwright install --with-deps chromium
       - name: Offline suites (no model calls)
-        # terminal needs the native node-pty (not built with --ignore-scripts); the other three need a real Chrome.
-        env: { GHOST_TEST_SKIP: 'terminal browser-download browser-launch-error extension-e2e' }
+        # terminal needs the native node-pty (not built with --ignore-scripts); three need a real Chrome;
+        # default-browser needs a browser checkout with its Electron installed.
+        env: { GHOST_TEST_SKIP: 'terminal browser-download browser-launch-error extension-e2e default-browser' }
         run: bash scripts/run-offline-tests.sh
   browser-unit:
     runs-on: ubuntu-24.04  # Playwright has no Chromium build for ubuntu-latest (26.04) yet
@@ -35,9 +38,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci --ignore-scripts
-      - name: Electron's binary (appchat, injection and typing-interrupt launch the app)
+      - name: Electron's binary (appchat launches the app) and Playwright's Chromium
         run: |
           node node_modules/electron/install.js
+          npx playwright install --with-deps chromium  # injection and typing-interrupt drive it
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0  # Electron's sandbox on 24.04
       - name: Unit tests that need no model (the e2e:* ones are run by hand)
         run: xvfb-run -a node scripts/test-unit.mjs
