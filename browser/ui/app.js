@@ -717,6 +717,8 @@ function onAgentEvent(e) {
     closeStepGroup();
     add(el("div", { className: "gp-note-fallback", role: "status" }, icon("update"),
       el("p", {}, el("b", { textContent: `Continuing on ${e.to}` }), el("span", { textContent: `${e.from} stopped: ${e.reason}` }))));
+  } else if (e.type === "auto-approved") { // FULL mode said yes by itself (electron/agent-mode.js)
+    noteLine(`Full mode approved: ${clip(e.action, 90)}${e.details ? ` · ${clip(e.details, 50)}` : ""}`, "check");
   } else if (e.type === "provider-switched") {
     noteLine(`Now running on ${e.label}. This starts a new conversation.`, "check");
   } else if (e.type === "setup") {

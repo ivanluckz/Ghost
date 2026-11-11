@@ -750,7 +750,7 @@ export function createBrowserServer(browser, {
     t("request_approval",
       "Ask the user to approve an irreversible or sensitive action BEFORE doing it: purchases, payments, sending messages/emails, posting, deleting, account or security changes. Be specific about what will happen.",
       { action: z.string().describe("What you are about to do, e.g. 'Place order for USB-C hub'"), details: z.string().optional().describe("Price, recipient, message text, etc.") },
-      async ({ action, details }) => text((await approve({ action, details }))
+      async ({ action, details }) => text((await approve({ action, details, kind: "agent" })) // kind: FULL mode may answer it (electron/agent-mode.js)
         ? "Approved. Go ahead with exactly this action."
         : DECLINED.content[0].text)),
 

@@ -229,7 +229,8 @@ export function permissionGate(store, { source = "agent", tainted = null } = {})
       const ok = await ctx.approve({
         action: `${CATEGORIES[c.category].label}: ${c.what}`,
         details: `Site: ${where} · Rule: ${ruleText(d.rule)}${d.why === "irreversible" ? " · Always asks: can't be undone" : d.why === "tainted" ? " · Asking because this task read content from the web that could be trying to steer it" : ""}`,
-        perm: { site, category: c.category, label: CATEGORIES[c.category].label, rule: ruleText(d.rule), offerAlways: offerAlways && !!site },
+        perm: { site, category: c.category, label: CATEGORIES[c.category].label, rule: ruleText(d.rule), offerAlways: offerAlways && !!site,
+          siteRule: !!d.rule && d.rule.site !== "*" }, // a site's own rule: FULL mode still asks (electron/agent-mode.js)
       });
       spent = ctx.lastApproval?.() ?? 0; // this approval is used up by this action
       store.record({ ...entry, decision: ok ? "approved" : "declined" });

@@ -378,3 +378,7 @@ html:has(body.gp-window), body.gp-window { overflow: clip; }
   transition: transform var(--gp-d-2) var(--gp-ease-out), box-shadow var(--gp-d-2); }
 .gp-profile:hover { transform: scale(1.08); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tg, #ff3b5c) 40%, transparent), 0 2px 14px color-mix(in srgb, var(--tg, #ff3b5c) 55%, transparent); }
 .gp-profile:active { transform: scale(.94); }
+
+/* Agent mode (ui/fx-mode.js): the composer tag while it isn't Auto; Full is the one to notice. */
+.gp-mode-tag[data-mode="full"] { color: #fff; background: var(--gp-accent); box-shadow: none; }
+.gp-mode-row[data-mode="full"] .gp-mode-v { color: var(--gp-accent-ink); }
