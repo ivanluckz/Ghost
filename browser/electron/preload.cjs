@@ -63,6 +63,7 @@ SEND.add("companions:get"); SEND.add("companions:open"); RECEIVE.add("companions
 // "Save to library" on a reply (ui/fx-library.js, electron/library-ui.js).
 SEND.add("library:save"); RECEIVE.add("library:saved");
 // Plan preview & progress (ui/fx-plan.js, electron/plans.js).
+SEND.add("agent-mode:set"); INVOKE.add("agent-mode:get"); RECEIVE.add("agent:mode"); // PLAN / AUTO / FULL (electron/agent-mode.js)
 SEND.add("plan:run"); SEND.add("plan:menu"); INVOKE.add("plan:make"); INVOKE.add("plan:mode"); RECEIVE.add("plan:state"); RECEIVE.add("plan:mode");
 // Shadow agent's offer chip beside the island (ui/fx-shadow.js, electron/shadow.js).
 SEND.add("shadow:tap"); SEND.add("shadow:dismiss"); RECEIVE.add("shadow:chip");

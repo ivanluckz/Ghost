@@ -127,6 +127,7 @@ import { answerVault, offerSave, vaultChanged, vaultExport, vaultImport } from "
 import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, toggleReader, viewSource } from "./page-actions.js";
 import { modelItems, pageMenuItems, showAdblockMenu, showAppMenu, showExtensionsMenu, showGroupMenu, showProfileMenu, showTabMenu, typingSuggestions } from "./menus.js";
 import { sendLinkStatus, setAppLink, startAppChat } from "./app-link.js";
+import { setupAgentMode } from "./agent-mode.js"; // PLAN / AUTO / FULL for the sidebar agent
 import { mcpCommands, setMcp, setupMcp } from "./mcp-setup.js"; // Claude controls this browser over MCP
 import { answerPermission, setupPermissions, setupUiPermissions } from "./permissions-flow.js";
 import { omniClose, omniInput, preconnect } from "./omnibox.js";
@@ -1169,6 +1170,7 @@ function createWindow() {
   setupMediaExtras({ app, media: S.media, tabs: S.tabs, ipcMain });
   S.volume = setupTabVolume({ tabs: S.tabs, ipcMain, send });
   S.link = new GhostLink({ tabs: S.tabs, downloads: S.downloads });
+  S.agentMode = setupAgentMode({ win: () => S.win });
   setupMcp(); // starts the MCP server only if the user turned it on
   S.link.on("status", () => sendLinkStatus());
   S.link.on("activity", (id) => {

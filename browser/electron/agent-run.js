@@ -16,6 +16,7 @@ import fs from "node:fs";
 import { S } from "./state.js";
 import { AGENT_IDLE_MS, NEW_TAB_URL, agentMemory, agentTabs, aiLabel, archiveApi, claudeAuth, control, currentModel, envFor, modelInfo, pending, portFile, providerConvs, saveSettings, send, settings, status, tasksApi } from "./main.js";
 import { refreshIsland, stepText } from "./island.js";
+import { autoLine, modeApproval, modeGate, modeNote } from "./agent-mode.js";
 
 // The browser tools for one set of tabs: the sidebar's (agentTabs) or a background job's.
 export function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, job = null, gate = null, timeline = null, stopped = () => false }) { // stopped: the run was stopped (the type tool ends mid-text) // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a duel run's, electron/duels.js)
@@ -82,7 +83,9 @@ export async function ensureBrowser() {
     stopped: () => S.abortController?.signal.aborted ?? true, // no run means nothing should still be typing
     control, plan: S.plans?.sidebarHost,
     askUser: (question) => askUI("ask", { question }),
-    requestApproval: (req) => askUI("approval", req).then(Boolean),
+    // PLAN / AUTO / FULL (electron/agent-mode.js): FULL answers routine approvals itself and says so in the sidebar.
+    requestApproval: modeApproval((req) => askUI("approval", req).then(Boolean), (req) => agentEvent(autoLine(req))),
+    gate: modeGate(S.permissions?.gate({ source: "sidebar" })), // PLAN refuses anything that changes things
     onInjection: (i) => agentEvent({ type: "injection", ...i }), // the sidebar's "instructions aimed at AI" warning
     timeline: S.rewind?.sidebarTimeline ?? null, // each step into the current run's timeline (electron/rewind.js)
   });
@@ -185,7 +188,8 @@ export async function runTask(prompt, { plan = null, hint = "" } = {}) { // plan
   try {
     await ensureBrowser();
     const ask = run ? run.prompt(asked?.prompt ?? prompt) : asked?.prompt ?? prompt; // with the steps so far after "Redo from here"
-    const first = (hint ? `${hint}\n\n` : "") + (S.plans ? S.plans.start(ask, plan) : ask);
+    const note = modeNote(); // PLAN or FULL, told to the AI (electron/agent-mode.js)
+    const first = (note ? `${note}\n\n` : "") + (hint ? `${hint}\n\n` : "") + (S.plans ? S.plans.start(ask, plan) : ask);
     // The chosen AI first; if it fails and fallback is on (settings.fallback), the next connected
     // one picks the task up from where the browser is, told what was already done. A companion's
     // run (@name) keeps to its own AI. null = the AI picked as usual (runOnce).

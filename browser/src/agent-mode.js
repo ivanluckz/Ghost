@@ -1,0 +1,64 @@
+// The sidebar agent's mode, like the PC app's: PLAN, AUTO and FULL (Shift+Tab in the composer cycles them).
+//   PLAN  only looks: it may open and read pages, but nothing that clicks, types, sends or saves runs.
+//         It answers with a numbered plan; switching to AUTO or FULL and asking again does it.
+//   AUTO  the default and what the browser always did: risky steps (buy, send, post, delete) ask first.
+//   FULL  the agent goes ahead with those steps without the approval card. Still asks when a page in
+//         the task tried to instruct the AI, for saved logins (the Vault), for memory writes, for
+//         setup proposals and connector calls, and when a site has its own "ask" rule (ghost://permissions).
+//         Blocked rules stay blocked.
+// The rules, with no Electron in them (test/agent-mode.js); electron/agent-mode.js holds the setting.
+// Only the sidebar's runs use it: background tasks, mini apps, duels and Claude over MCP keep AUTO.
+export const MODES = ["plan", "auto", "full"];
+
+// What PLAN mode lets through: looking at pages and the agent's own read-only lookups.
+export const PLAN_TOOLS = new Set(["navigate", "history", "snapshot", "screenshot", "get_text", "read_article", "scroll", "hover", "wait",
+  "read_tabs", "tabs", "search_history", "search_archive", "search_notes", "list_tasks", "list_triggers", "list_connectors", "find_connector",
+  "get_skill", "room_read", "ask_user", "show_visual", "buddy_animate", "plan_progress"]);
+
+export const PLAN_REFUSAL = "PLAN mode is on (chosen by the user): Ghost-Prime only looks, so this action was NOT performed. Don't try it another way. Finish reading what you need, then answer with a short numbered plan of exactly what you would do, and tell the user to press Shift+Tab to AUTO (or FULL) and ask again if they want it done.";
+
+/** null to go ahead, or a refusal for a tool PLAN mode doesn't allow. */
+export function planBlock(tool, args = {}, mode = "auto") {
+  if (mode !== "plan") return null;
+  if (!PLAN_TOOLS.has(tool)) return PLAN_REFUSAL;
+  if (tool === "tabs" && !["list", "switch"].includes(args.action)) return PLAN_REFUSAL; // opening or closing tabs changes things
+  return null;
+}
+
+/** Wraps the sidebar's permission gate: PLAN refuses changes before the user's rules are even asked. */
+export function modeGate(inner, mode) { // mode: () → the current mode
+  return {
+    async gate(tool, args, ctx) {
+      const no = planBlock(tool, args, mode());
+      if (no) return { content: [{ type: "text", text: no }] };
+      return inner ? inner.gate(tool, args, ctx) : null;
+    },
+  };
+}
+
+/** Whether FULL mode may answer this approval request itself (see the top of this file). */
+export function autoApproves(req = {}) {
+  if (req.taint?.flagged || req.card || req.kind === "untrusted") return false;
+  if (req.kind === "agent") return true; // the agent's own request_approval ("Place order for…")
+  const p = req.perm;
+  return !!p && p.category !== "login" && !p.siteRule;
+}
+
+/** The sidebar's requestApproval: FULL answers the routine ones itself (shown as a line), the rest get the card. */
+export function modeApproval(ask, onAuto, mode) { // mode: () → the current mode
+  return async (req) => {
+    if (mode() === "plan") return false; // nothing should get this far in PLAN, but never say yes there
+    if (mode() === "full" && autoApproves(req)) { onAuto?.(req); return true; }
+    return ask(req);
+  };
+}
+
+/** Told to the AI at the start of a sidebar run when the mode isn't AUTO. */
+export function modeNote(mode) {
+  if (mode === "plan") return "PLAN mode is ON (read-only, chosen by the user). You can open and read pages, take snapshots and screenshots, and look things up, but clicking, typing, submitting, sending, saving and every other change is switched off. Don't try those tools. Answer with a short numbered plan of exactly what you would do, then tell the user to press Shift+Tab to AUTO or FULL if they want it done.";
+  if (mode === "full") return "FULL mode is ON (chosen by the user): routine risky steps (buying, sending, posting, deleting) are approved without a card, so be exact and do only what the user asked. Saved logins, memory writes and anything a web page asked for still go to the user.";
+  return "";
+}
+
+// The line the sidebar shows when FULL approved something by itself.
+export const autoLine = (req) => ({ type: "auto-approved", action: String(req.action ?? ""), details: String(req.details ?? "").split(" · ")[0] });

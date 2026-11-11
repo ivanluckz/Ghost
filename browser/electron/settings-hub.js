@@ -106,7 +106,7 @@ const ROWS = {
   ],
   ai: [
     { h: "Which AI" }, { p: "memory" }, { p: "local-ai" }, { c: "localSmall" },
-    { h: "How it works" }, { c: "planMode" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "voiceAutoSend" }, { c: "appLink" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
+    { h: "How it works" }, { c: "agentMode" }, { c: "planMode" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "voiceAutoSend" }, { c: "appLink" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
     { h: "Shadow agent" }, { c: "shadowOn" }, { c: "shadowWhere" }, { c: "shadowFreq" }, { c: "shadowSmart" }, { p: "shadow" },
     { h: "Ghost Mode (while you're away)" }, { c: "ghostOn" }, { c: "ghostIdle" }, { c: "ghostLock" }, { c: "ghostCap" }, { c: "ghostVoice" },
     { c: "ghostDiscord" }, { c: "ghostGmail" }, { c: "ghostInstagram" }, { p: "away" },
@@ -207,6 +207,10 @@ export function hubControls(d) {
     shadowSmart: { title: "Smart suggestions", desc: "The local model checks and words each offer, with some page text. Nothing goes to a cloud AI.", k: "shadow suggestions local model smart",
       get: () => !!s.shadow?.smart, set: (v) => { s.shadow = { ...(s.shadow ?? {}), smart: v }; save(); }, ready: () => !!d.localAi?.connected(), why: "Connect a local model first (Local AI)." },
     localSmall: { title: "Local model for small features", desc: "Summaries, link peeks, tab names and translations run on your local model.", k: "ollama local private offline", ...local("small") },
+    // PLAN / AUTO / FULL (electron/agent-mode.js); Shift+Tab in the composer cycles it.
+    agentMode: { title: "Agent mode", desc: "Plan only looks and answers with a plan. Auto asks before risky steps (buying, sending, posting, deleting). Full does those without asking, except saved logins, memory and anything a web page asked for. Shift+Tab in the sidebar switches.", k: "agent mode plan auto full approve ask risky autonomous yolo shift tab",
+      options: [["plan", "Plan (only looks)"], ["auto", "Auto (asks first)"], ["full", "Full (doesn't ask)"]],
+      get: () => (["plan", "auto", "full"].includes(s.agentMode) ? s.agentMode : "auto"), set: (v) => { s.agentMode = v; save(); d.send?.("agent:mode", v); } },
     planMode: { title: "Plan preview", desc: "Show Ghost-Prime's plan as an editable card before it runs a task.", k: "plan steps preview approve", options: [["always", "Always"], ["auto", "Long tasks only"], ["never", "Never"]],
       get: () => (["always", "auto", "never"].includes(s.planMode) ? s.planMode : "auto"), set: (v) => { s.planMode = v; save(); d.send?.("plan:mode", v); } },
     // The default for every site, then a picker that gives a site its own speed (a row per site below it).
