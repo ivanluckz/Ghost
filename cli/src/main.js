@@ -6,7 +6,7 @@ import { connectStudio, startStudio, studioPaths, waitForStudio } from './studio
 import { answerConfirm, listConfirms, pingPcApp, taskPcApp } from './pcapp.js'
 import { describeEvent } from './frames.js'
 
-const HELP = `ghost — the terminal companion for Spectre Studio, the Ghost-Prime Browser and the Ghost PC app.
+const HELP = `ghost — the terminal companion for Ghost Studio, the Ghost-Prime Browser and the Ghost PC app.
 
   ghost ask "<prompt>" [--cwd <dir>] [--yes]   run the Studio agent; approvals asked here (or in Studio)
   ghost attach                                  watch the current Studio run and answer approvals
@@ -15,13 +15,13 @@ const HELP = `ghost — the terminal companion for Spectre Studio, the Ghost-Pri
   ghost layout <code|research|preview|debug>    arrange Studio
   ghost stop                                    stop the Studio agent's current turn
   ghost status [--json]                         Studio + PC app status
-  ghost studio start                            launch Spectre Studio if it is not running
+  ghost studio start                            launch Ghost Studio if it is not running
 
   ghost pc "<prompt>"                           queue a task for the Ghost PC app's agent
   ghost pc confirms                             list the PC app's pending "Are you sure?" cards
   ghost pc confirm <id> [--no]                  answer one
 
-Env inside a Studio terminal: SPECTRE_SOCK, SPECTRE_TOKEN_FILE (set by Studio). Exit code 1 on failure.`
+Env inside a Studio terminal: GHOST_SOCK, GHOST_TOKEN_FILE (set by Studio). Exit code 1 on failure.`
 
 const flags = (args) => {
   const out = { _: [] }
@@ -72,11 +72,11 @@ export async function main(argv) {
   if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') { say(HELP); return 0 }
 
   if (cmd === 'studio' && rest[0] === 'start') {
-    try { const s = await connectStudio(); s.close(); say('Spectre Studio is already running.'); return 0 } catch {}
+    try { const s = await connectStudio(); s.close(); say('Ghost Studio is already running.'); return 0 } catch {}
     const bin = startStudio()
     say(`starting ${bin}…`)
     const s = await waitForStudio()
-    say(`Spectre Studio is up (project: ${s.ready.project ?? 'none'}).`); s.close(); return 0
+    say(`Ghost Studio is up (project: ${s.ready.project ?? 'none'}).`); s.close(); return 0
   }
 
   if (cmd === 'status') {
@@ -85,7 +85,7 @@ export async function main(argv) {
     out.pcApp = (await pingPcApp()) ?? { error: 'not running' }
     if (f.json) { say(JSON.stringify(out, null, 2)); return 0 }
     const st = out.studio
-    say(st.error ? `Spectre Studio: ${st.error}` : `Spectre Studio ${st.version}: project ${st.project ?? 'none'} · agent ${st.agent?.status ?? '?'} ($${Number(st.agent?.cost ?? 0).toFixed(3)}) · ${st.tabs} Ghost tab${st.tabs === 1 ? '' : 's'}`)
+    say(st.error ? `Ghost Studio: ${st.error}` : `Ghost Studio ${st.version}: project ${st.project ?? 'none'} · agent ${st.agent?.status ?? '?'} ($${Number(st.agent?.cost ?? 0).toFixed(3)}) · ${st.tabs} Ghost tab${st.tabs === 1 ? '' : 's'}`)
     const pc = out.pcApp
     say(pc.error ? `Ghost PC app: ${pc.error}` : `Ghost PC app: up · browser ${pc.browser ? 'connected' : 'not connected'} · phone ${pc.phone ? 'connected' : 'not connected'} · ${(pc.devices || []).length} device${(pc.devices || []).length === 1 ? '' : 's'}`)
     return 0
@@ -113,7 +113,7 @@ export async function main(argv) {
         return await streamRun(studio, runId, { autoYes: Boolean(f.yes || f.y) })
       }
       case 'attach': {
-        say('attached to Spectre Studio — answering approvals here; Ctrl+C to detach.')
+        say('attached to Ghost Studio — answering approvals here; Ctrl+C to detach.')
         return await new Promise((resolve) => {
           studio.on((fr) => {
             if (fr.type !== 'event') return

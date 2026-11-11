@@ -18,4 +18,4 @@ rootProject.name = "leonis"
 include(":app")
 include(":core:model")
 include(":core:remote")
-include(":core:mochi")
+include(":core:ghost")

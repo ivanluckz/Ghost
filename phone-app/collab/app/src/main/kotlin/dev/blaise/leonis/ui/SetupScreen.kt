@@ -40,12 +40,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.currentStateAsState
-import dev.blaise.leonis.mochi.MochiCanvas
-import dev.blaise.leonis.mochi.brain.BrainPrefs
-import dev.blaise.leonis.mochi.MochiFrame
-import dev.blaise.leonis.mochi.SkyState
-import dev.blaise.mochi.Mood
-import dev.blaise.mochi.MoodAnimator
+import dev.blaise.leonis.ghost.GhostCanvas
+import dev.blaise.leonis.ghost.brain.BrainPrefs
+import dev.blaise.leonis.ghost.GhostFrame
+import dev.blaise.leonis.ghost.SkyState
+import dev.blaise.ghost.Mood
+import dev.blaise.ghost.MoodAnimator
 
 /**
  * One permission at a time, each with a line of why and a Skip (design §8). Plans 2 and 3 add their
@@ -61,34 +61,34 @@ data class SetupStep(
 
 fun setupSteps(): List<SetupStep> = listOf(
     SetupStep(
-        "Let Mochi float over your apps", "Mochi is a small buddy that lives at the edge of your screen. Android asks you to allow it.", "Allow",
+        "Let Ghost float over your apps", "Ghost is a small buddy that lives at the edge of your screen. Android asks you to allow it.", "Allow",
         granted = { Settings.canDrawOverlays(it) },
         request = { c, _ -> runCatching { c.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${c.packageName}"))) } },
     ),
     SetupStep(
-        "Keep Mochi awake", "One UI closes background apps to save power. This keeps Mochi with you.", "Keep awake",
+        "Keep Ghost awake", "One UI closes background apps to save power. This keeps Ghost with you.", "Keep awake",
         granted = { it.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(it.packageName) },
         request = { c, _ -> runCatching { c.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${c.packageName}"))) }
             .recoverCatching { c.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } },
     ),
     SetupStep(
-        "Let Mochi speak", "Mochi says things in a quiet notification: a nudge, a reminder, or that it is resting.", "Allow",
+        "Let Ghost speak", "Ghost says things in a quiet notification: a nudge, a reminder, or that it is resting.", "Allow",
         granted = { it.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED && it.getSystemService(NotificationManager::class.java).areNotificationsEnabled() },
         request = { _, launch -> launch(Manifest.permission.POST_NOTIFICATIONS) },
     ),
     SetupStep(
-        "Give Mochi a mind", "Mochi thinks through a model service with your own free key. Get one at aistudio.google.com/apikey, then paste it in the Phone tab under Mochi's mind. You can skip this for now.", "Get a free key",
+        "Give Ghost a mind", "Ghost thinks through a model service with your own free key. Get one at aistudio.google.com/apikey, then paste it in the Phone tab under Ghost's mind. You can skip this for now.", "Get a free key",
         granted = { BrainPrefs(it).hasKey },
         request = { c, _ -> runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) } },
     ),
     SetupStep(
-        "Let the swipe summon Mochi", "Make Spectre your Digital assistant app and the corner swipe (or holding Home) opens Mochi instead of Gemini. \"Hand to Gemini\" in Mochi's sheet still gets you there.", "Choose Spectre",
+        "Let the swipe summon Ghost", "Make Ghost your Digital assistant app and the corner swipe (or holding Home) opens Ghost instead of Gemini. \"Hand to Gemini\" in Ghost's sheet still gets you there.", "Choose Ghost",
         granted = ::isAssistant,
         request = { c, _ -> runCatching { c.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }.recoverCatching { c.startActivity(Intent(Settings.ACTION_SETTINGS)) } },
     ),
 )
 
-/** Is Spectre the device's current assistant? (The secure setting holds the component's flattened name.) */
+/** Is Ghost the device's current assistant? (The secure setting holds the component's flattened name.) */
 fun isAssistant(context: Context): Boolean =
     Settings.Secure.getString(context.contentResolver, "assistant")?.startsWith(context.packageName + "/") == true
 
@@ -109,9 +109,9 @@ fun SetupScreen(onDone: () -> Unit) {
         if (steps[index].granted(context)) index = steps.drop(index + 1).indexOfFirst { !it.granted(context) }.let { if (it < 0) steps.size else index + 1 + it }
     }
     val step = steps.getOrNull(index) ?: return
-    val reduced = remember { dev.blaise.leonis.mochi.reducedMotion() }
+    val reduced = remember { dev.blaise.leonis.ghost.reducedMotion() }
     Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        dev.blaise.leonis.mochi.LiveMochi(look, dev.blaise.mochi.Mood.IDLE, Modifier.size(200.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(40.dp)), sky = true, description = "Mochi")
+        dev.blaise.leonis.ghost.LiveGhost(look, dev.blaise.ghost.Mood.IDLE, Modifier.size(200.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(40.dp)), sky = true, description = "Ghost")
         Spacer(Modifier.height(24.dp))
         // Progress: one dot per step, the current one long and gold.
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

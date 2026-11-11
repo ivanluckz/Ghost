@@ -1,4 +1,4 @@
-// Talking to Spectre Studio: a local socket, owner-only, with a token handshake. Studio writes the socket
+// Talking to Ghost Studio: a local socket, owner-only, with a token handshake. Studio writes the socket
 // path and token where the CLI reads them; inside a Studio terminal the env carries both.
 import { connect } from 'node:net'
 import { existsSync, readFileSync } from 'node:fs'
@@ -9,12 +9,12 @@ import { PROTOCOL, encode, framer, nextId } from './frames.js'
 
 export function studioPaths(env = process.env) {
   const runtime = env.XDG_RUNTIME_DIR && existsSync(env.XDG_RUNTIME_DIR) ? env.XDG_RUNTIME_DIR : null
-  // Electron names userData after productName ("Spectre Studio"); older builds used the package name. Take the
+  // Electron names userData after productName ("Ghost Studio"); older builds used the package name. Take the
   // first that holds a cli.token, else the productName one.
   const cfg = env.XDG_CONFIG_HOME || join(homedir(), '.config')
-  const userData = env.SPECTRE_STUDIO_USER_DATA || [join(cfg, 'Spectre Studio'), join(cfg, 'spectre-studio')].find((d) => existsSync(join(d, 'cli.token'))) || join(cfg, 'Spectre Studio')
-  const sock = env.SPECTRE_SOCK || (process.platform === 'win32' ? `\\\\.\\pipe\\spectre-studio-${env.USERNAME || 'user'}` : join(runtime || userData, 'spectre-studio', 'ghost.sock'))
-  const tokenFile = env.SPECTRE_TOKEN_FILE || join(userData, 'cli.token')
+  const userData = env.GHOST_STUDIO_USER_DATA || [join(cfg, 'Ghost Studio'), join(cfg, 'ghost-studio')].find((d) => existsSync(join(d, 'cli.token'))) || join(cfg, 'Ghost Studio')
+  const sock = env.GHOST_SOCK || (process.platform === 'win32' ? `\\\\.\\pipe\\ghost-studio-${env.USERNAME || 'user'}` : join(runtime || userData, 'ghost-studio', 'ghost.sock'))
+  const tokenFile = env.GHOST_TOKEN_FILE || join(userData, 'cli.token')
   return { sock, tokenFile, userData }
 }
 
@@ -27,12 +27,12 @@ export function connectStudio({ timeoutMs = 3000, env = process.env } = {}) {
   const paths = studioPaths(env)
   const token = readToken(paths)
   return new Promise((resolve, reject) => {
-    if (!token) return reject(new Error('Studio is not running (no cli.token). Start Spectre Studio, or run `ghost studio start`.'))
+    if (!token) return reject(new Error('Studio is not running (no cli.token). Start Ghost Studio, or run `ghost studio start`.'))
     const sock = connect(paths.sock)
     const listeners = new Set()
     let ready = null
     const timer = setTimeout(() => { sock.destroy(); reject(new Error(`Studio did not answer on ${paths.sock}`)) }, timeoutMs)
-    sock.on('error', (err) => { clearTimeout(timer); reject(new Error(err.code === 'ENOENT' || err.code === 'ECONNREFUSED' ? 'Studio is not running. Start Spectre Studio, or run `ghost studio start`.' : err.message)) })
+    sock.on('error', (err) => { clearTimeout(timer); reject(new Error(err.code === 'ENOENT' || err.code === 'ECONNREFUSED' ? 'Studio is not running. Start Ghost Studio, or run `ghost studio start`.' : err.message)) })
     sock.on('data', framer((f) => {
       if (!ready && f.type === 'ready') { ready = f; clearTimeout(timer); resolve(api); return }
       if (!ready && f.type === 'error') { clearTimeout(timer); sock.destroy(); reject(new Error(f.message)); return }
@@ -55,11 +55,11 @@ export function connectStudio({ timeoutMs = 3000, env = process.env } = {}) {
   })
 }
 
-/** Starts Spectre Studio when it is not running: the installed launcher, else the repo's. */
+/** Starts Ghost Studio when it is not running: the installed launcher, else the repo's. */
 export function startStudio(env = process.env) {
-  const candidates = [join(homedir(), '.local', 'bin', 'spectre-studio'), join(homedir(), 'spectre-studio', 'studio', 'bin', 'spectre-studio')]
+  const candidates = [join(homedir(), '.local', 'bin', 'ghost-studio'), join(homedir(), 'ghost-studio', 'studio', 'bin', 'ghost-studio')]
   const bin = candidates.find((p) => existsSync(p))
-  if (!bin) throw new Error('No spectre-studio launcher found (expected ~/.local/bin/spectre-studio).')
+  if (!bin) throw new Error('No ghost-studio launcher found (expected ~/.local/bin/ghost-studio).')
   const child = spawn(bin, [], { detached: true, stdio: 'ignore', env })
   child.unref()
   return bin

@@ -41,7 +41,7 @@ fun PhoneControlSection() {
             s.sessionActive -> "The laptop is controlling this phone"
             s.stoppedByUser -> "Stopped by you — turn it on again to allow control"
             !s.enabled -> "Off"
-            !s.serviceOn -> "Waiting for the accessibility service (Settings → Accessibility → Spectre: Mochi and phone control)"
+            !s.serviceOn -> "Waiting for the accessibility service (Settings → Accessibility → Ghost: Ghost and phone control)"
             else -> "Ready"
         }
         Text("Status: $status", color = if (s.sessionActive) Observatory.Gold else Observatory.Dim)

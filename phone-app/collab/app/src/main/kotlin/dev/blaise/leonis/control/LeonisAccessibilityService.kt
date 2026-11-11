@@ -54,7 +54,7 @@ class LeonisAccessibilityService : AccessibilityService(), PhoneActuator {
         super.onDestroy()
     }
 
-    /** Window changes feed ScreenWatch so Mochi can park; only window packages are read, no content. */
+    /** Window changes feed ScreenWatch so Ghost can park; only window packages are read, no content. */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
@@ -82,7 +82,7 @@ class LeonisAccessibilityService : AccessibilityService(), PhoneActuator {
     @Volatile var treeVersion = 0
         private set
 
-    // ── Mochi's relay (design §3b): read and fill another app's window by node actions only, so a
+    // ── Ghost's relay (design §3b): read and fill another app's window by node actions only, so a
     //    cover overlay on top does not get in the way (gestures would land on the cover).
 
     private fun rootsOf(pkgs: Set<String>): List<AccessibilityNodeInfo> =

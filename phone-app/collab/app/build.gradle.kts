@@ -38,7 +38,7 @@ android {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:remote"))
-    implementation(project(":core:mochi"))
+    implementation(project(":core:ghost"))
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
 

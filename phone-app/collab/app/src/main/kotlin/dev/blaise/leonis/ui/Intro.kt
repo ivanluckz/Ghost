@@ -32,12 +32,12 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import dev.blaise.leonis.mochi.MochiFrame
-import dev.blaise.leonis.mochi.MochiPainter
-import dev.blaise.leonis.mochi.SkyState
-import dev.blaise.leonis.mochi.reducedMotion
-import dev.blaise.mochi.Mood
-import dev.blaise.mochi.MoodAnimator
+import dev.blaise.leonis.ghost.GhostFrame
+import dev.blaise.leonis.ghost.GhostBuddyPainter
+import dev.blaise.leonis.ghost.SkyState
+import dev.blaise.leonis.ghost.reducedMotion
+import dev.blaise.ghost.Mood
+import dev.blaise.ghost.MoodAnimator
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -45,7 +45,7 @@ import kotlin.math.sin
 
 /**
  * When the opening plays: on a fresh open from the home-screen icon, at most once every
- * [GAP_MS] (Mochi's service keeps the app alive, so "once per process" meant almost never), plus
+ * [GAP_MS] (Ghost's service keeps the app alive, so "once per process" meant almost never), plus
  * on request from the Phone tab. Rotating or coming back from another app never replays it.
  */
 object IntroOnce {
@@ -59,15 +59,15 @@ object IntroOnce {
     }
     fun mark(context: android.content.Context) {
         played = true; forced = false
-        context.getSharedPreferences("mochi", android.content.Context.MODE_PRIVATE).edit().putLong("intro_at", System.currentTimeMillis()).apply()
+        context.getSharedPreferences("ghost", android.content.Context.MODE_PRIVATE).edit().putLong("intro_at", System.currentTimeMillis()).apply()
     }
-    private fun last(context: android.content.Context) = context.getSharedPreferences("mochi", android.content.Context.MODE_PRIVATE).getLong("intro_at", 0L)
+    private fun last(context: android.content.Context) = context.getSharedPreferences("ghost", android.content.Context.MODE_PRIVATE).getLong("intro_at", 0L)
 }
 
 /**
- * Mochi's opening (Plan 5, ~2 s, tap to skip): a shooting star streaks across the dusk sky and
- * bursts into motes that swirl in and gather into Mochi, who pops into being with a squash and a
- * blink; "Spectre" writes itself in the serif; then the whole sky lifts away into the app. Reduced
+ * Ghost's opening (Plan 5, ~2 s, tap to skip): a shooting star streaks across the dusk sky and
+ * bursts into motes that swirl in and gather into Ghost, who pops into being with a squash and a
+ * blink; "Ghost" writes itself in the serif; then the whole sky lifts away into the app. Reduced
  * motion: a short fade only.
  */
 @Composable
@@ -92,7 +92,7 @@ fun Intro(onDone: () -> Unit) {
         Modifier.fillMaxSize()
             .graphicsLayer { val out = outAt(t.value); alpha = 1f - out; scaleX = 1f + out * 0.06f; scaleY = scaleX; translationY = -out * 40.dp.toPx() }
             .pointerInput(Unit) { detectTapGestures { IntroOnce.mark(context); onDone() } }
-            .semantics { contentDescription = "Spectre opening. Tap to skip." },
+            .semantics { contentDescription = "Ghost opening. Tap to skip." },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val time = t.value
@@ -106,7 +106,7 @@ fun Intro(onDone: () -> Unit) {
                 val a = 0.25f + 0.35f * (0.5f + 0.5f * sin(time * 5f + i))
                 drawCircle(Color.White.copy(alpha = a), radius = 1.4.dp.toPx(), center = Offset(sx, sy))
             }
-            // 1. The shooting star: 0 → 0.45 s, top-left to Mochi's place, with a fading tail.
+            // 1. The shooting star: 0 → 0.45 s, top-left to Ghost's place, with a fading tail.
             val s = (time / 0.45f).coerceIn(0f, 1f)
             if (time < 0.55f) {
                 val e = 1f - (1f - s) * (1f - s)
@@ -115,7 +115,7 @@ fun Intro(onDone: () -> Unit) {
                 drawLine(Brush.linearGradient(tailColors, tail, head), tail, head, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
                 drawCircle(Brush.radialGradient(listOf(Color(0xFFFFF4D6), Color(0x00FFB547)), center = head, radius = 18.dp.toPx()), radius = 18.dp.toPx(), center = head)
             }
-            // 2. The burst: 0.45 → 1.15 s, motes fly out, then spiral in to Mochi's outline.
+            // 2. The burst: 0.45 → 1.15 s, motes fly out, then spiral in to Ghost's outline.
             if (time in 0.45f..1.25f) {
                 val k = ((time - 0.45f) / 0.7f).coerceIn(0f, 1f)
                 val outward = sin(k * PI.toFloat())          // out, then back in
@@ -132,7 +132,7 @@ fun Intro(onDone: () -> Unit) {
                     drawCircle(Color(0xFFFFF4D6), radius = rad, center = p, alpha = a)
                 }
             }
-            // 3. Mochi gathers: from 0.95 s, inflating with an overshoot and settling (a squash-pop).
+            // 3. Ghost gathers: from 0.95 s, inflating with an overshoot and settling (a squash-pop).
             val g = ((time - 0.85f) / 0.45f).coerceIn(0f, 1f)
             if (g > 0f) {
                 val pop = 1f + 0.18f * sin(g * PI.toFloat() * 1.6f) * exp(-3f * g)
@@ -146,7 +146,7 @@ fun Intro(onDone: () -> Unit) {
                     n.save(); n.translate(cx - side / 2f, cy - side / 2f)
                     val alpha = (g * 2.2f).coerceIn(0f, 1f)
                     n.saveLayerAlpha(0f, 0f, side, side, (alpha * 255).toInt())
-                    MochiPainter.draw(n, MochiFrame(look, pz, sky = false, t = time), side)
+                    GhostBuddyPainter.draw(n, GhostFrame(look, pz, sky = false, t = time), side)
                     n.restore(); n.restore()
                 }
             }
@@ -162,12 +162,12 @@ fun Intro(onDone: () -> Unit) {
                     )
                 }
             }
-            Text("with Mochi", style = Type.number.copy(fontSize = 20.sp, fontStyle = FontStyle.Italic), modifier = Modifier.offset(y = (-4).dp).graphicsLayer { alpha = ((t.value - 1.4f) / 0.3f).coerceIn(0f, 1f) })
+            Text("with Ghost", style = Type.number.copy(fontSize = 20.sp, fontStyle = FontStyle.Italic), modifier = Modifier.offset(y = (-4).dp).graphicsLayer { alpha = ((t.value - 1.4f) / 0.3f).coerceIn(0f, 1f) })
         }
     }
 }
 
 private const val END = 2.0f
-private const val WORD = "Spectre"
+private const val WORD = "Ghost"
 private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 private fun easeOut(t: Float) = 1f - (1f - t) * (1f - t) * (1f - t)

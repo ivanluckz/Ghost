@@ -238,8 +238,8 @@ class ControlGate(private val idleMs: Long = IDLE_MS) {
     @Synchronized fun admit(now: Long): String? {
         val why = when {
             stoppedByUser -> STOPPED
-            !enabled -> "phone control is off in the Spectre app"
-            !serviceOn -> "the Spectre accessibility service is off (Settings → Accessibility → Spectre)"
+            !enabled -> "phone control is off in the Ghost app"
+            !serviceOn -> "the Ghost accessibility service is off (Settings → Accessibility → Ghost)"
             else -> null
         }
         if (why != null) return why
@@ -298,7 +298,7 @@ class PhoneControlHandler(
         val wasActive = gate.sessionActive
         gate.admit(clock())?.let { return DeviceOutcome(false, error = it) }
         if (!wasActive) onSession(true)
-        val a = actuator() ?: return DeviceOutcome(false, error = "the Spectre accessibility service is off (Settings → Accessibility → Spectre)")
+        val a = actuator() ?: return DeviceOutcome(false, error = "the Ghost accessibility service is off (Settings → Accessibility → Ghost)")
         return run(a, command)
     }
 

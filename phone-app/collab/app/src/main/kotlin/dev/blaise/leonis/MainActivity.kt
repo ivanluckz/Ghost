@@ -38,26 +38,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.blaise.leonis.mochi.MochiPrefs
-import dev.blaise.leonis.mochi.MochiService
-import dev.blaise.leonis.mochi.MochiWidget
-import dev.blaise.leonis.mochi.SkyAlarm
+import dev.blaise.leonis.ghost.GhostPrefs
+import dev.blaise.leonis.ghost.GhostService
+import dev.blaise.leonis.ghost.GhostWidget
+import dev.blaise.leonis.ghost.SkyAlarm
 import dev.blaise.leonis.remote.Phase
 import dev.blaise.leonis.ui.AlertsScreen
 import dev.blaise.leonis.ui.ChatScreen
 import dev.blaise.leonis.ui.LeonisTheme
 import dev.blaise.leonis.ui.LinkScreen
-import dev.blaise.leonis.ui.MochiTab
+import dev.blaise.leonis.ui.GhostTab
 import dev.blaise.leonis.ui.Observatory
 import dev.blaise.leonis.ui.PairScreen
 import dev.blaise.leonis.ui.PhoneTab
 import dev.blaise.leonis.ui.SetupScreen
 import dev.blaise.leonis.ui.RemoteViewModel
 
-/** Spectre on the phone: Mochi first, the phone's own settings, and the laptop link (Chat / Alerts / Link) last. */
+/** Ghost on the phone: Ghost first, the phone's own settings, and the laptop link (Chat / Alerts / Link) last. */
 class MainActivity : ComponentActivity() {
     private lateinit var vm: RemoteViewModel
-    private val tab = mutableIntStateOf(TAB_MOCHI)
+    private val tab = mutableIntStateOf(TAB_GHOST)
     private val linkSub = mutableIntStateOf(0)
     private val setupDone = mutableStateOf(false)
 
@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         readTab(intent)
         addOnNewIntentListener { readTab(it) }
         SkyAlarm.schedule(this)
-        setupDone.value = MochiPrefs(this).setupDone
+        setupDone.value = GhostPrefs(this).setupDone
         setContent {
             LeonisTheme {
                 val showIntro = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(savedInstanceState == null && dev.blaise.leonis.ui.IntroOnce.due(this@MainActivity, fromLauncher = intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true)) }
@@ -76,11 +76,11 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.safeDrawingPadding()) {
                         val act = this@MainActivity
                         if (!setupDone.value) SetupScreen(onDone = {
-                            MochiPrefs(act).setupDone = true
+                            GhostPrefs(act).setupDone = true
                             setupDone.value = true
-                            if (MochiService.wanted(act)) MochiService.start(act)
+                            if (GhostService.wanted(act)) GhostService.start(act)
                             SkyAlarm.schedule(act)
-                        }) else Root(vm, tab, linkSub, onSetupAgain = { MochiPrefs(act).setupDone = false; setupDone.value = false })
+                        }) else Root(vm, tab, linkSub, onSetupAgain = { GhostPrefs(act).setupDone = false; setupDone.value = false })
                     }
                     // The opening plays over the app on a cold start, then lifts away (tap to skip).
                     if (showIntro.value) dev.blaise.leonis.ui.Intro { showIntro.value = false }
@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
             TAB_CHAT -> { tab.intValue = TAB_LINK; linkSub.intValue = 0 }
             TAB_ALERTS -> { tab.intValue = TAB_LINK; linkSub.intValue = 1 }
             TAB_LINK -> { tab.intValue = TAB_LINK; linkSub.intValue = 2 } // the phone-control notification
-            TAB_MOCHI, TAB_PHONE -> tab.intValue = t
+            TAB_GHOST, TAB_PHONE -> tab.intValue = t
         }
     }
 
@@ -103,18 +103,18 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         vm.hold()
         vm.syncIfStale()
-        if (MochiService.wanted(this)) MochiService.start(this)
+        if (GhostService.wanted(this)) GhostService.start(this)
     }
 
     override fun onStop() {
         vm.release()
-        MochiWidget.updateAll(this) // settings may have changed; the icon switches later, from SkyAlarm or screen-off
+        GhostWidget.updateAll(this) // settings may have changed; the icon switches later, from SkyAlarm or screen-off
         super.onStop()
     }
 
     companion object {
         const val EXTRA_TAB = "tab"
-        const val TAB_MOCHI = 0
+        const val TAB_GHOST = 0
         const val TAB_PHONE = 1
         const val TAB_LINK = 2
         const val TAB_CHAT = 3
@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity() {
 private fun Root(vm: RemoteViewModel, tab: MutableIntState, linkSub: MutableIntState, onSetupAgain: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val connected by vm.connected.collectAsStateWithLifecycle()
-    val reduced = androidx.compose.runtime.remember { dev.blaise.leonis.mochi.reducedMotion() }
+    val reduced = androidx.compose.runtime.remember { dev.blaise.leonis.ghost.reducedMotion() }
     Box(Modifier.fillMaxSize()) {
         // Tabs slide in the direction of travel (enter and exit on the same path); reduced motion cross-fades.
         androidx.compose.animation.AnimatedContent(
@@ -143,17 +143,17 @@ private fun Root(vm: RemoteViewModel, tab: MutableIntState, linkSub: MutableIntS
             modifier = Modifier.fillMaxSize(),
         ) { t ->
             when (t) {
-                MainActivity.TAB_PHONE -> { val ctx = androidx.compose.ui.platform.LocalContext.current; PhoneTab(onSetupAgain = onSetupAgain, onPrefsChanged = { MochiService.refresh(ctx) }) }
+                MainActivity.TAB_PHONE -> { val ctx = androidx.compose.ui.platform.LocalContext.current; PhoneTab(onSetupAgain = onSetupAgain, onPrefsChanged = { GhostService.refresh(ctx) }) }
                 MainActivity.TAB_LINK -> LinkTab(state, connected, vm, linkSub)
-                else -> MochiTab()
+                else -> GhostTab()
             }
         }
         // Out of the way while the keyboard is up (it would sit on the focused field).
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         val keyboard = WindowInsets.isImeVisible
         if (!keyboard) FloatingTabBar(
-            listOf("Mochi", "Phone", "Link" + if (state.alerts.isNotEmpty()) " · ${state.alerts.size}" else ""),
-            listOf(TabIcon.MOCHI, TabIcon.PHONE, TabIcon.LINK),
+            listOf("Ghost", "Phone", "Link" + if (state.alerts.isNotEmpty()) " · ${state.alerts.size}" else ""),
+            listOf(TabIcon.GHOST, TabIcon.PHONE, TabIcon.LINK),
             tab.intValue, { tab.intValue = it },
             Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 12.dp),
         )

@@ -19,11 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import dev.blaise.leonis.mochi.SkyAlarm
-import dev.blaise.leonis.mochi.care.CarePrefs
-import dev.blaise.mochi.care.NudgeKind
+import dev.blaise.leonis.ghost.SkyAlarm
+import dev.blaise.leonis.ghost.care.CarePrefs
+import dev.blaise.ghost.care.NudgeKind
 
-/** Phone tab: what Mochi speaks up about on its own (design §6), each one switchable, plus bedtime. */
+/** Phone tab: what Ghost speaks up about on its own (design §6), each one switchable, plus bedtime. */
 @Composable
 fun CareSection() {
     val context = LocalContext.current
@@ -45,7 +45,7 @@ fun CareSection() {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text("Bedtime", style = MaterialTheme.typography.bodyLarge)
-                Text("Goodnight, a sleepy Mochi and a night sky from here until 06:30.", color = Observatory.Dim, style = MaterialTheme.typography.bodySmall)
+                Text("Goodnight, a sleepy Ghost and a night sky from here until 06:30.", color = Observatory.Dim, style = MaterialTheme.typography.bodySmall)
             }
             TextButton(onClick = {
                 TimePickerDialog(context, { _, h, m ->

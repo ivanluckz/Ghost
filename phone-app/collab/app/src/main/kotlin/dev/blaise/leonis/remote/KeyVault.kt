@@ -60,7 +60,7 @@ class KeyVault(context: Context) {
         get() = prefs.getBoolean(KEY_STAY, false)
         set(v) { prefs.edit().putBoolean(KEY_STAY, v).apply() }
 
-    /** A named secret (Mochi's model key, for example), wrapped by the same keystore key. Null when unset or unreadable. */
+    /** A named secret (Ghost's model key, for example), wrapped by the same keystore key. Null when unset or unreadable. */
     fun secret(name: String): String? = prefs.getString("secret_$name", null)?.let { blob ->
         try { String(unwrap(blob), Charsets.UTF_8) } catch (e: Exception) { Log.w(TAG, "secret $name could not be unwrapped (${e.javaClass.simpleName})"); null }
     }
