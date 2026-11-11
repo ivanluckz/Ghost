@@ -117,7 +117,7 @@ try {
   const shown = await until(async () => await panel.evaluate(() => window.__ghostChat.open === true), 6000);
   await sleep(400);
   const g0 = await ghostAt();
-  const pb = await panel.evaluate(() => { const r = document.getElementById("panel").getBoundingClientRect(); return { x: screenX + r.left, y: screenY + r.top, w: r.width, h: r.height, side: window.__ghostChat.side }; });
+  const pb = await panel.evaluate(() => { const r = document.getElementById("panel").getBoundingClientRect(); const at = window.__ghostChat.at ?? { x: screenX, y: screenY }; return { x: at.x + r.left, y: at.y + r.top, w: r.width, h: r.height, side: window.__ghostChat.side }; });
   check("…next to the ghost, never over it", !!shown && rectDist(g0, pb) > 20 && rectDist(g0, pb) < 90 && pb.y < g0.y + 40 && pb.y + pb.h > g0.y - 40, JSON.stringify({ ghost: g0, panel: pb }));
   check("…its input has the focus", !!(await until(() => panel.evaluate(() => document.activeElement?.id === "input"), 3000)));
 

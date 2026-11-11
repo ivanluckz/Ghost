@@ -396,7 +396,7 @@ function createCrewView() {
     GC.report([...rigs.values()].map((r) => ({ id: r.id, name: r.name, status: r.status, base: r.anim.stats.base, played: [...r.anim.stats.played], history: [...r.history],
       entered: r.enter >= 1, leaving: r.leaving, gone: !!r.gone, items: [...(r.wd?.info().worn.map((w) => w.id) ?? []), ...r.acc.map((a) => a.id)], skin: r.colSig ? JSON.parse(r.colSig) : null,
       wardrobe: !!r.wd,
-      x: Math.round(screenX + r.x), y: Math.round(screenY + r.y), scale: +r.outer.scale.x.toFixed(2) })));
+      x: Math.round((window.__crewAt?.x ?? screenX) + r.x), y: Math.round((window.__crewAt?.y ?? screenY) + r.y), scale: +r.outer.scale.x.toFixed(2) })));
   }
   function kick() {
     if (document.hidden || !rigs.size) { if (raf) cancelAnimationFrame(raf); raf = 0; stats.mode = "paused"; report(); return; }

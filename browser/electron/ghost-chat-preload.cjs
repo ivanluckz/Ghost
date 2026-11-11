@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 const SEND = new Set(["gchat:ready", "gchat:send", "gchat:answer", "gchat:close", "gchat:sidebar", "gchat:menu", "gchat:voice", "gchat:mic", "gchat:speaking", "gchat:size"]);
 SEND.add("builds:choice"); // Edit / Never on the ghost's proposal cards (ui/gp-build-card.js, electron/ghost-builds.js)
-const RECEIVE = new Set(["gchat:state", "gchat:focus", "gchat:speak", "gchat:side", "gchat:closing"]);
+const RECEIVE = new Set(["gchat:state", "gchat:focus", "gchat:speak", "gchat:side", "gchat:closing", "gchat:at"]);
 const INVOKE = new Set(["slash:list"]); // the "/" commands (electron/slash.js)
 
 contextBridge.exposeInMainWorld("ghostChat", {

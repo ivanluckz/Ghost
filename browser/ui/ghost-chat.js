@@ -147,6 +147,7 @@
   });
 
   bridge.on("gchat:state", (s) => { st = { ...st, ...s }; test.state = { running: st.running, voice: st.voice, presenting: st.presenting }; test.open = !!st.open; render(); });
+  bridge.on("gchat:at", (at) => { test.at = at; });
   bridge.on("gchat:side", (side) => { panel.classList.toggle("side-left", side === "left"); panel.classList.toggle("side-right", side !== "left"); test.side = side; });
   bridge.on("gchat:focus", () => { input.focus(); test.focused = Date.now(); });
   bridge.on("gchat:closing", () => { slash?.close(); test.open = false; });

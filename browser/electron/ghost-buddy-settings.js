@@ -12,7 +12,7 @@ export const GHOST_SIZES = { s: 46, m: 62, l: 84 };
 
 export const ghostOptions = (settings) => {
   const o = { ...GHOST_DEFAULTS, ...(settings?.ghostBuddy ?? {}) };
-  if (!["window", "screen"].includes(o.scope)) o.scope = "window";
+  o.scope = "window"; // the ghost lives inside the browser window (electron/ghost-buddy.js)
   if (!(o.size in GHOST_SIZES)) o.size = "m";
   if (!["quiet", "normal", "chatty"].includes(o.personality)) o.personality = "normal";
   if (!GHOST_QUALITIES.includes(o.quality)) o.quality = "balanced";
@@ -35,8 +35,6 @@ export function ghostHubControls(d) {
   return {
     buddyOn: { title: "Ghost buddy", desc: "A little animated ghost that floats on screen, reacts to what the agent is doing and points at things for Show me.", k,
       get: () => ghostOptions(s).on, set: (v) => set({ on: !!v, hiddenUntil: 0 }) },
-    buddyScope: { title: "Where the ghost lives", desc: "Inside the browser window, or over your whole desktop.", k: `${k} desktop screen window`,
-      options: [["window", "Browser window"], ["screen", "Whole screen"]], get: () => ghostOptions(s).scope, set: (v) => set({ scope: v }) },
     buddySize: { title: "Ghost size", desc: "How big the ghost is.", k: `${k} size small large`,
       options: [["s", "Small"], ["m", "Medium"], ["l", "Large"]], get: () => ghostOptions(s).size, set: (v) => set({ size: v }) },
     buddyPersonality: { title: "Ghost personality", desc: "Quiet only speaks up when it needs you; chatty comments on what it's doing.", k: `${k} personality quiet chatty talk`,
@@ -45,9 +43,7 @@ export function ghostHubControls(d) {
       get: () => ghostOptions(s).nudges, set: (v) => set({ nudges: !!v }) },
     buddyQuality: { title: "Ghost quality", desc: "How the 3D ghost is drawn: High (sharpest, glow and sparkles), Balanced, or Low (lightest on the graphics card). Without 3D graphics it's always the flat ghost.", k: `${k} quality 3d graphics gpu performance bloom glow`,
       options: [["high", "High"], ["balanced", "Balanced"], ["low", "Low"]], get: () => ghostOptions(s).quality, set: (v) => set({ quality: v }) },
-    // The desktop pet (electron/ghost-pet.js) and the companion ghosts (electron/ghost-crew.js).
-    buddyPet: { title: "Desktop pet", desc: "Let the ghost out on the Windows desktop: it wanders the taskbar, sits on window title bars, dances to music and hides for fullscreen apps.", k: `${k} desktop pet wander taskbar title bar shimeji`,
-      get: () => s.ghostPet?.on === true, set: (v) => { if (ghostLive.pet) return ghostLive.pet.setOn(!!v); s.ghostPet = { ...(s.ghostPet ?? {}), on: !!v }; d.saveSettings(); } },
+    // The companion ghosts (electron/ghost-crew.js).
     buddyCrew: { title: "Companion ghosts", desc: "When a companion works (Study Sam, Deal Dan…), its own little ghost pops in next to yours with its name tag. Looks: ghost://companions → Edit.", k: `${k} companions crew name tag`,
       get: () => s.ghostCrew?.on !== false, set: (v) => { if (ghostLive.crew) return ghostLive.crew.setOn(!!v); s.ghostCrew = { ...(s.ghostCrew ?? {}), on: !!v }; d.saveSettings(); } },
   };

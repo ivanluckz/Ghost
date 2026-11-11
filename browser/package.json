@@ -76,7 +76,6 @@
     "e2e:ghost-buddy": "node test/e2e-ghost-buddy.js",
     "e2e:wardrobe": "node test/e2e-wardrobe.js",
     "e2e:companion-ghosts": "node test/e2e-companion-ghosts.js",
-    "e2e:desktop-pet": "node test/e2e-desktop-pet.js",
     "e2e:ghost-chat": "node test/e2e-ghost-chat.js",
     "e2e:ghost-drop": "node test/e2e-ghost-drop.js",
     "test:three-vendor": "node test/three-vendor-check.js",

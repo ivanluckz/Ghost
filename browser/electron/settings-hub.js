@@ -101,7 +101,7 @@ const ROWS = {
   general: [
     { h: "Appearance" }, { c: "theme" }, { c: "accent" }, { c: "reduceMotion" }, { c: "startupAnimation" }, { c: "sounds" },
     { p: "video-wallpaper" }, { c: "videoEffect" }, { c: "videoPickup" }, // electron/video-wallpaper.js
-    { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddyScope" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" }, { c: "buddyQuality" }, { c: "buddyPet" }, { c: "buddyCrew" }, { p: "wardrobe" },
+    { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" }, { c: "buddyQuality" }, { c: "buddyCrew" }, { p: "wardrobe" },
     { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "sidebarOpen" },{ c: "verticalTabs" }, { c: "tidyTabs" }, { c: "miniWindows" }, { p: "spaces" }, { p: "routing" },
     { h: "Address bar & files" }, { c: "searchSuggestions" }, { c: "downloadNames" }, { p: "downloads" },
   ],
@@ -174,7 +174,7 @@ export function hubControls(d) {
   const local = (key) => ({ get: () => !!s.localAi?.[key], ready: () => !!d.localAi?.connected(), why: "Connect a local model first (Local AI).",
     set: (v) => { const la = s.localAi ?? {}; d.localAi?.setPrivacy({ small: la.small, private: la.private, [key]: v }); } });
   return {
-    ...ghostHubControls(d), // buddyOn, buddyScope, buddySize, buddyPersonality, buddyNudges, buddyQuality (electron/ghost-buddy-settings.js)
+    ...ghostHubControls(d), // buddyOn, buddySize, buddyPersonality, buddyNudges, buddyQuality (electron/ghost-buddy-settings.js)
     ...(d.ghostMode?.()?.hubControls() ?? {}), // ghostOn, ghostIdle, ghostLock, ghostCap, ghostVoice, ghost<App> (electron/ghost-mode.js)
     ...(d.voice?.()?.hubControls() ?? {}), // voiceEngine, voiceName, voiceSpeed (electron/voice.js)
     ...(d.voiceInput?.()?.hubControls() ?? {}), // sttEngine, sttSize, sttLanguage, pttOn, pttKey, pttGaming, talkSpeak (electron/voice-input.js)

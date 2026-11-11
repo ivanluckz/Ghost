@@ -108,7 +108,6 @@ import { setupGhostSuggest } from "./ghost-suggest.js"; // Shadow's offers on th
 import { setupGhostChat } from "./ghost-chat.js"; // talk to the ghost: a chat beside it, the sidebar's conversation (electron/ghost-chat.js)
 import { setupSlash } from "./slash.js"; // "/" commands in the sidebar and the ghost chat (electron/slash.js)
 import { setupGhostCrew } from "./ghost-crew.js"; // companion ghosts: each companion's own little ghost beside the buddy while it works
-import { setupGhostPet } from "./ghost-pet.js"; // the ghost as a desktop pet (taskbar, title bars, music, games)
 import { setupLock } from "./lock.js"; // "Lock Ghost-Prime": Windows Hello or a password before any tab shows (electron/lock.js)
 import { setupEveryday } from "./everyday.js"; // ghost tricks, the "together" journal & moods, the daily check-in (electron/everyday.js)
 import { MiniWindows, claimInstance, mini } from "./mini-window.js";
@@ -1256,13 +1255,11 @@ function createWindow() {
       shadow: () => S.shadow, voiceInput: () => S.voiceInput, buddy: () => S.ghostBuddy, wardrobe: () => S.wardrobe, knowledge: () => S.knowledge, openInternal, theme: () => S.store.theme,
       focusMode: (on) => setFocusMode(on), win: () => S.win, aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID))) });
   } catch (err) { console.warn("[tutor] not available:", err?.message ?? err); }
-  // Companion ghosts beside the buddy while a companion works (electron/ghost-crew.js); the ghost as a desktop pet (electron/ghost-pet.js).
+  // Companion ghosts beside the buddy while a companion works (electron/ghost-crew.js).
   try {
     S.ghostCrew = setupGhostCrew({ win: S.win, root: ROOT, settings, saveSettings, look: overlayLook, jobs: S.jobs, companions: () => S.companions, buddy: () => S.ghostBuddy,
       actions: { openSidebar: () => send("fx:open-sidebar"), openTasks: () => send("tasks:open"), openInternal } });
   } catch (err) { console.warn("[crew] Companion ghosts aren't available:", err?.message ?? err); }
-  try { S.ghostPet = setupGhostPet({ win: S.win, root: ROOT, settings, saveSettings, media: S.media, gaming: S.gaming, buddy: () => S.ghostBuddy }); }
-  catch (err) { console.warn("[pet] The desktop pet isn't available:", err?.message ?? err); }
   // Talk to the ghost: a chat beside it with the sidebar's conversation; "show me" questions presented by the ghost (electron/ghost-chat.js).
   try {
     S.ghostChat = setupGhostChat({ win: S.win, root: ROOT, settings, saveSettings, look: overlayLook, tabs: S.tabs, showme: S.showme, buddy: () => S.ghostBuddy,

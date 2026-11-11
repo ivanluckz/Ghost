@@ -1,10 +1,11 @@
 // The ghost buddy: Ghost-Prime's logo as a small live character on screen (ui/ghost-buddy.*).
 //
-//   where      a small transparent, click-through window (only the ghost, its bubble and its menu take
-//              the mouse). "window" scope: owned by the browser window, so it moves, hides and stacks
-//              with it; "screen" scope: always on top over the desktop (and left out of screen captures,
-//              so Show me on the screen doesn't see it). The window is just big enough for the ghost and
-//              a bubble; it is the WINDOW that moves (drag, flights), so nothing large is ever repainted.
+//   where      part of the browser window: a transparent layer (a WebContentsView) above the tabs, so it
+//              can never wander outside the app (on Wayland a separate window can't be placed at all).
+//              The layer is just the ghost while nothing is open, so it never blocks clicks on the page,
+//              and grows to make room while its bubble or menu shows. It is the LAYER that moves (drag,
+//              flights), so nothing large is ever repainted. Positions are kept in screen DIP and turned
+//              into the window's own coordinates when the layer is placed (electron/in-app-layer.js).
 //   moods      idle (floats, blinks, eyes follow the pointer) · working (swirls) · waiting (waves; a
 //              click opens the approval) · doze (focus timer) · sleep (long inactivity) · minimal (gaming
 //              mode: tiny, quiet, parked in the toolbar strip, never over the page)
@@ -26,7 +27,8 @@
 // Settings: electron/ghost-buddy-settings.js. Test knobs: GP_GHOST_HOUR_MS (how long an "hour" is),
 // GP_GHOST_SLEEP_S (idle seconds before it sleeps), GP_GHOST_TICK_MS.
 
-import { app, BrowserWindow, ipcMain, screen, powerMonitor, shell, session as electronSession } from "electron";
+import { app, ipcMain, screen, powerMonitor, shell, session as electronSession } from "electron";
+import { InAppLayer } from "./in-app-layer.js";
 import fs from "node:fs";
 import path from "node:path";
 import { ghostOptions, ghostLive, GHOST_SIZES } from "./ghost-buddy-settings.js";
@@ -74,6 +76,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
 
   let gw = null, ready = null, scopeOf = null;
+  let wide = false; // the bubble or menu is open: the layer has room for it (otherwise it's just the ghost)
   const st = { agent: "idle", step: null, jobsWaiting: 0, gaming: false, focus: false, asleep: false };
   let lastEnd = null, lastUnread = null, gamingSince = 0, nudges = 0, lastChat = 0;
   let pos = null; // the ghost's centre, screen DIP
@@ -88,14 +91,11 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   const S = () => Math.round(size() * (st.gaming ? 0.5 : 1));
   const hidden = () => (settings.ghostBuddy?.hiddenUntil ?? 0) > Date.now();
   const alive = () => !closing && win && !win.isDestroyed();
-  // The desktop pet (electron/ghost-pet.js): while it's on, this window covers the display and the ghost lives on the desktop.
-  const petHost = () => (ghostLive.pet?.active ? ghostLive.pet : null);
-  let ignoring = true; // the window lets clicks through (all but the ghost itself)
-  const wanted = () => opts().on && !hidden() && alive() && !actions.locked?.() && !petHost()?.hiddenNow && (opts().scope === "screen" || !!petHost() || (win.isVisible() && !win.isMinimized()));
+  const wanted = () => opts().on && !hidden() && alive() && !actions.locked?.() && win.isVisible() && !win.isMinimized();
   const save = (patch) => { settings.ghostBuddy = { ...(settings.ghostBuddy ?? {}), ...patch }; saveSettings(); };
 
   // ---------- Geometry (all screen DIP) ----------
-  const base = () => (opts().scope === "screen" ? screen.getDisplayMatching(win.getBounds()).workArea : win.getContentBounds());
+  const base = () => win.getContentBounds(); // it lives inside the browser window
   function page() {
     const cb = win.getContentBounds();
     const tb = tabs.active?.view?.getBounds?.() ?? { x: 0, y: 0, width: cb.width, height: cb.height };
@@ -105,7 +105,6 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   /** Where the ghost rests now. */
   function home() {
     const s = S();
-    if (petHost()) return petHost().home(s); // on the desktop: wherever the pet is (it does its own gaming corner)
     if (st.gaming) {
       const p = page(), cb = win.getContentBounds();
       // Gaming: tiny, in the title bar to the right of the island (never over the page); with no chrome
@@ -113,9 +112,8 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
       if (p.top < 30 || win.isFullScreen()) return { x: p.x + p.w - 40, y: cb.y - s, off: true };
       return { x: Math.min(cb.x + cb.width / 2 + 230, cb.x + cb.width - 170), y: cb.y + Math.min(20, p.top / 4), off: false };
     }
-    const b = base(), saved = opts().pos?.[opts().scope];
+    const b = base(), saved = opts().pos?.window;
     if (saved && Number.isFinite(saved.fx) && Number.isFinite(saved.fy)) return clampTo({ x: b.x + saved.fx * b.width, y: b.y + saved.fy * b.height }, b, s / 2 + 4);
-    if (opts().scope === "screen") return { x: b.x + b.width - s - 24, y: b.y + b.height - s - 18 };
     const p = page();
     return { x: p.x + p.w - s * 0.95 - 18, y: p.y + p.h - s * 0.95 - 10 };
   }
@@ -126,21 +124,14 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
 
   // ---------- The window ----------
   function ensure() {
-    const scope = petHost() ? "pet" : opts().scope; // "pet": a click-through window over the whole display (electron/ghost-pet.js)
-    if (gw && !gw.isDestroyed() && scopeOf === scope) return gw;
-    if (gw && !gw.isDestroyed()) gw.destroy();
-    scopeOf = scope; ignoring = true; petBox = null;
-    const w = gw = new BrowserWindow({ show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false,
-      minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, thickFrame: false, roundedCorners: false, title: "Ghost buddy",
-      ...(scope !== "window" ? { alwaysOnTop: true } : { parent: win }),
-      webPreferences: { partition: PARTITION, preload: path.join(root, "electron/ghost-buddy-preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false } });
-    if (scope !== "window") { w.setAlwaysOnTop(true, "floating"); w.setContentProtection(true); }
-    w.setIgnoreMouseEvents(true, { forward: true });
+    if (gw && !gw.isDestroyed()) return gw;
+    scopeOf = "window"; wide = false;
+    const w = gw = new InAppLayer(win, { partition: PARTITION, preload: path.join(root, "electron/ghost-buddy-preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false });
     w.webContents.on("will-navigate", (e) => e.preventDefault());
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     ready = new Promise((r) => w.webContents.once("did-finish-load", r));
     // q: the 3D quality to start with; gl=0 (GP_GHOST_2D=1): the flat CSS ghost only.
-    w.loadFile(path.join(root, "ui/ghost-buddy.html"), { query: { q: opts().quality, ...(process.env.GP_GHOST_2D === "1" ? { gl: "0" } : {}) } });
+    w.webContents.loadFile(path.join(root, "ui/ghost-buddy.html"), { query: { q: opts().quality, ...(process.env.GP_GHOST_2D === "1" ? { gl: "0" } : {}) } });
     w.on("closed", () => { if (gw === w) { gw = null; stopAnim(); } });
     lastSig = "";
     return w;
@@ -159,31 +150,22 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   const toGhost = (ch, data) => { const w = gw; if (closing || !w || w.isDestroyed()) return; ready.then(() => sendNow(w, ch, data), () => {}); };
   const fromGhost = (e) => !!gw && !gw.isDestroyed() && e.sender === gw.webContents;
 
-  let petBox = null; // the pet's window: the display it's on (electron/ghost-pet.js)
   function moveTo(p) {
     pos = p;
     if (!gw || gw.isDestroyed()) return;
-    if (petHost() && scopeOf === "pet") { // the window stays put over the display; the page moves the ghost inside it
-      const b = petHost().bounds(p);
-      if (!petBox || b.x !== petBox.x || b.y !== petBox.y || b.width !== petBox.width || b.height !== petBox.height) { petBox = b; gw.setBounds(b); const got = gw.getBounds(); if (got.width !== b.width || got.x !== b.x) gw.setBounds(b); }
-      toGhost("ghost:place", { x: Math.round(p.x - b.x), y: Math.round(p.y - b.y) });
-      toGhost("ghost:at", { x: Math.round(p.x), y: Math.round(p.y) });
-      return;
-    }
-    const d = dockAt(p);
-    gw.setBounds({ x: d.x, y: d.y, width: d.width, height: d.height });
+    // Just the ghost (centred, as the page lays it out) unless its bubble or menu is open: the rest of the
+    // dock would sit over the page and swallow its clicks.
+    const d = dockAt(p), c = Math.round(S() * 1.9 + 24);
+    gw.setBounds(wide || mode === "fly" || mode === "point" ? { x: d.x, y: d.y, width: d.width, height: d.height } : { x: Math.round(p.x - c / 2), y: Math.round(p.y - c / 2), width: c, height: c });
     toGhost("ghost:at", { x: Math.round(p.x), y: Math.round(p.y) }); // where it is (the renderer's screenX can lag behind setBounds)
   }
 
   const mood = () => (st.agent === "waiting" || st.jobsWaiting ? "waiting" : st.agent === "working" ? "working" : st.focus ? "doze" : st.asleep ? "sleep" : "idle");
   function payload() {
-    const pet = petHost() && scopeOf === "pet" ? petHost() : null;
-    const o = opts(), d = pet ? petBox : pos ? dockAt(pos) : null, b = pet && pos ? pet.workArea(pos) : base();
+    const o = opts(), d = pos ? dockAt(pos) : null, b = base();
     return { size: S(), personality: o.personality, quality: o.quality, mood: mood(), gaming: st.gaming, off: !!(st.gaming && home().off), look: look(),
-      running: st.agent !== "idle", paused: !!actions.paused?.(), scope: o.scope, hidden: !wanted(), canLock: !!actions.canLock?.(),
+      running: st.agent !== "idle", paused: !!actions.paused?.(), scope: "window", hidden: !wanted(), canLock: !!actions.canLock?.(),
       chat: !!actions.chat, // a click opens the ghost chat (electron/ghost-chat.js); the menu is on right-click
-      // The desktop pet (electron/ghost-pet.js): whether it's out, its window (the display) and if clicks go through.
-      pet: pet ? { on: true, bounds: petBox, clickThrough: ignoring, ...pet.info() } : { on: false, available: !!ghostLive.pet },
       // The area the bubble/menu should stay inside, in the window's own px.
       room: d ? { x: b.x - d.x, y: b.y - d.y, w: b.width, h: b.height } : null };
   }
@@ -246,7 +228,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   /** Flies next to a rect (screen DIP) and points at it with the label, then home again. */
   /** Where the ghost goes to point at a rect (screen DIP): { to, left, s } (also used to anchor cards beside it: electron/ghost-chat.js). */
   function aim(rect) {
-    const s = S(), work = screen.getDisplayNearestPoint({ x: Math.round(rect.x + rect.w / 2), y: Math.round(rect.y + rect.h / 2) }).workArea;
+    const s = S(), work = win.getContentBounds(); // it stays inside the browser window, even to point
     const r = { x: rect.x, y: rect.y, w: Math.min(rect.w, 160), h: Math.min(rect.h, 60) }; // a big box: point at its start
     const left = r.x - s * 1.05 > work.x + 4;
     return { to: clampTo({ x: left ? r.x - s * 0.62 : r.x + r.w + s * 0.62, y: r.y + r.h / 2 + s * 0.1 }, work, s / 2 + 2), left, s };
@@ -259,8 +241,6 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
     target = { ...to, left }; // where it's headed (left: it points from the target's left side) (ghost-chat anchors Show me's card there)
     clearTimeout(pointHold);
     mode = "fly";
-    // Over other apps (a whole-screen Show me point) it needs to be on top while it's there.
-    if (scopeOf === "window" && !inside(to, win.getContentBounds())) gw?.setAlwaysOnTop(true, "floating");
     toGhost("ghost:react", { type: "launch" });
     fly(to, { onDone: () => {
       mode = "point";
@@ -276,7 +256,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
     if (mode !== "point" && mode !== "fly") return;
     toGhost("ghost:point", null);
     mode = "fly";
-    fly(home(), { onDone: () => { mode = "rest"; target = null; if (scopeOf === "window") gw?.setAlwaysOnTop(false); sync(); } });
+    fly(home(), { onDone: () => { mode = "rest"; target = null; sync(); } });
   }
 
   // Show me's annotations → the first one found (electron/showme.js onPoint).
@@ -421,24 +401,24 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   const on = {
     "ghost:ready": (e) => { if (!fromGhost(e)) return; push(true); toGhost("ghost:addons", readBuddyAddons(root)); if (feeling) toGhost("ghost:expr", { mood: feeling }); if (voice.state) toGhost("ghost:voice", voice); },
     "ghost:clips": (e, names) => { if (fromGhost(e) && Array.isArray(names)) clips = names.filter((n) => typeof n === "string" && n.length <= 32).slice(0, 80); },
-    "ghost:hit": (e, hit) => { if (fromGhost(e)) { ignoring = !hit; gw.setIgnoreMouseEvents(!hit, { forward: true }); if (scopeOf === "pet") push(); } },
+    "ghost:hit": () => {}, // a separate window had to let clicks through; the layer is only as big as what's showing
+    // The bubble or menu opened or closed: room for it, or back to just the ghost.
+    "ghost:wide": (e, on) => { if (!fromGhost(e) || !!on === wide) return; wide = !!on; if (pos) moveTo(pos); },
+    // Dragging: the page sends how far the pointer moved since the press (screen px), so it works where the
+    // OS can't report the cursor (Wayland).
     "ghost:drag": (e, phase) => {
       if (!fromGhost(e)) return;
       if (phase === "start" && pos && (mode === "rest" || mode === "point")) {
         clearTimeout(pointHold); stopAnim(); toGhost("ghost:point", null);
-        const c = screen.getCursorScreenPoint();
         mode = "drag";
-        drag = { ox: pos.x - c.x, oy: pos.y - c.y, t: setInterval(() => {
-          const k = screen.getCursorScreenPoint();
-          const b = petHost() ? screen.getDisplayNearestPoint(k).bounds : opts().scope === "screen" ? screen.getDisplayNearestPoint(k).workArea : win.getContentBounds();
-          moveTo(clampTo({ x: k.x + drag.ox, y: k.y + drag.oy }, b, S() / 2));
-        }, 16) };
+        drag = { from: { ...pos } };
+      } else if (phase && typeof phase === "object" && drag && Number.isFinite(phase.dx) && Number.isFinite(phase.dy)) {
+        moveTo(clampTo({ x: drag.from.x + phase.dx, y: drag.from.y + phase.dy }, win.getContentBounds(), S() / 2));
       } else if (phase === "end" && drag) {
-        clearInterval(drag.t); drag = null; mode = "rest";
-        if (petHost() && pos) petHost().dropped(pos); // picked up and dropped: the pet takes it from there (electron/ghost-pet.js)
-        else if (!st.gaming && pos) {
-          const b = opts().scope === "screen" ? screen.getDisplayNearestPoint({ x: Math.round(pos.x), y: Math.round(pos.y) }).workArea : base();
-          save({ pos: { ...(opts().pos ?? {}), [opts().scope]: { fx: (pos.x - b.x) / b.width, fy: (pos.y - b.y) / b.height } } });
+        drag = null; mode = "rest";
+        if (!st.gaming && pos) {
+          const b = base();
+          save({ pos: { ...(opts().pos ?? {}), window: { fx: (pos.x - b.x) / b.width, fy: (pos.y - b.y) / b.height } } });
         }
         sync();
       }
@@ -460,7 +440,6 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
       case "hide": return hideFor(3_600_000);
       case "lock": return actions.lock?.(); // Lock Ghost-Prime (electron/lock.js)
       case "home": return goHome();
-      case "pet": return ghostLive.pet?.toggle(); // "Live on the desktop" / "Back into the browser" (electron/ghost-pet.js)
       case "chat": return actions.chat?.(); // talk to the ghost (electron/ghost-chat.js)
     }
   }
@@ -480,7 +459,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
     if (closing) return;
     closing = true;
     clearInterval(tick); clearInterval(eyes); clearInterval(watch); clearTimeout(hideTimer); clearTimeout(pointHold); stopAnim();
-    if (drag) { clearInterval(drag.t); drag = null; }
+    drag = null;
     for (const [ch, fn] of Object.entries(on)) ipcMain.removeListener(ch, fn);
     for (const off of unhook.splice(0)) off();
     screen.removeListener("display-metrics-changed", syncSoon);
@@ -496,8 +475,8 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   function setOptions(patch) {
     const before = opts();
     save(patch);
-    // A new scope or quality: a fresh window (quality picks the WebGL context's anti-aliasing at creation).
-    if (((patch.scope && patch.scope !== before.scope) || (patch.quality && patch.quality !== before.quality)) && gw && !gw.isDestroyed()) { gw.destroy(); gw = null; }
+    // A new quality: a fresh layer (quality picks the WebGL context's anti-aliasing at creation).
+    if (patch.quality && patch.quality !== before.quality && gw && !gw.isDestroyed()) { gw.destroy(); gw = null; }
     mode = "rest"; stopAnim();
     sync();
     push(true);
@@ -510,8 +489,6 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
         ? { id: "ghost-hide", title: "Hide the ghost buddy for an hour", sub: "It comes back by itself", group: g, icon: "eye", run: () => hideFor(3_600_000), keywords: `${k} hide away later` }
         : { id: "ghost-show", title: "Show the ghost buddy", sub: "The little ghost on screen", group: g, icon: "eye", run: () => setOptions({ on: true, hiddenUntil: 0 }), keywords: `${k} show on enable` },
       ...(o.on ? [{ id: "ghost-off", title: "Turn off the ghost buddy", sub: "Settings → General brings it back", group: g, icon: "eye", run: () => setOptions({ on: false }), keywords: `${k} off disable` }] : []),
-      { id: "ghost-scope", title: o.scope === "screen" ? "Keep the ghost buddy inside the window" : "Let the ghost buddy roam the whole screen", sub: "Ghost buddy", group: g, icon: "eye",
-        run: () => setOptions({ scope: o.scope === "screen" ? "window" : "screen", on: true }), keywords: `${k} desktop screen window scope` },
       { id: "ghost-settings", title: "Open ghost buddy settings", sub: "Size, personality, nudges, quality", group: g, icon: "settings", run: () => actions.openSettings?.(), keywords: `${k} settings size personality quiet chatty nudges quality 3d` },
       // "Play buddy animation…": one row per clip (type "play buddy animation" to list them all).
       ...(o.on && !hidden() && !st.gaming ? ["point", ...clips].map((n) => ({ id: `ghost-anim-${n}`, title: `Play buddy animation: ${titleCase(n)}`, sub: "Ghost buddy", group: g, icon: "eye",
@@ -529,10 +506,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
     /** For tests: what the buddy thinks is going on. */
     get state() { return { ...st, mood: mood(), mode, pos, options: opts(), visible: !!gw && !gw.isDestroyed() && gw.isVisible() }; },
     react,
-    // For the desktop pet (electron/ghost-pet.js): glide (only while resting), fly there on a curve, a fresh window.
-    petMove: (p) => { if (mode === "rest" && p) moveTo(p); },
-    petFly: (to, done) => { if (mode !== "rest" || !wanted()) return false; mode = "fly"; fly(to, { onDone: () => { mode = "rest"; done?.(); } }); return true; },
-    reset: () => { if (gw && !gw.isDestroyed()) gw.destroy(); gw = null; petBox = null; mode = "rest"; stopAnim(); lastSig = ""; sync(); push(true); },
+    reset: () => { if (gw && !gw.isDestroyed()) gw.destroy(); gw = null; mode = "rest"; stopAnim(); lastSig = ""; sync(); push(true); },
   };
   ghostLive.buddy = api;
   return api;

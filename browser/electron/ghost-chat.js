@@ -26,7 +26,8 @@
 //   send("agent:event", e) → ghostChat.seen(e); the buddy's actions.chat → ghostChat.toggle().
 // Tests: test/e2e-ghost-chat.js reads the panel's window.__ghostChat (messages, what it spoke).
 
-import { BrowserWindow, ipcMain, screen, session as electronSession } from "electron";
+import { BrowserWindow, ipcMain, session as electronSession } from "electron";
+import { InAppLayer } from "./in-app-layer.js";
 import path from "node:path";
 import { GHOST_SIZES, ghostOptions } from "./ghost-buddy-settings.js";
 import { MODES } from "./voice-input.js"; // the conversation presets' hints, for spoken requests
@@ -65,16 +66,13 @@ export function setupGhostChat(ctx) {
     if (pw && !pw.isDestroyed() && scopeOf === sc) return pw;
     if (pw && !pw.isDestroyed()) pw.destroy();
     scopeOf = sc;
-    const w = pw = new BrowserWindow({ show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false,
-      minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, thickFrame: false, roundedCorners: false, title: "Ghost chat", width: W, height: H,
-      ...(sc === "screen" ? { alwaysOnTop: true } : { parent: win }),
-      webPreferences: { partition: PARTITION, preload: path.join(root, "electron/ghost-chat-preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true, backgroundThrottling: false } });
-    if (sc === "screen") w.setAlwaysOnTop(true, "floating");
+    // A layer inside the browser window, like the buddy it sits beside (electron/in-app-layer.js).
+    const w = pw = new InAppLayer(win, { partition: PARTITION, preload: path.join(root, "electron/ghost-chat-preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true, backgroundThrottling: false });
     w.webContents.on("will-navigate", (e) => e.preventDefault());
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     ready = new Promise((r) => w.webContents.once("did-finish-load", r));
     w.loadFile(path.join(root, "ui/ghost-chat.html"));
-    // A click back in the browser collapses it (not a click on another app: it waits there).
+    // A click elsewhere in the browser collapses it (not a click on another app: it waits there).
     w.on("blur", () => setTimeout(() => { if (open && pw === w && !w.isDestroyed() && !w.isFocused() && BrowserWindow.getFocusedWindow() === win) close("blur"); }, 160));
     w.on("closed", () => { if (pw === w) { pw = null; open = false; stopFollow(); } });
     return w;
@@ -97,21 +95,19 @@ export function setupGhostChat(ctx) {
   function place() {
     if (!pw || pw.isDestroyed()) return;
     const g = ghostAt();
-    const wa = screen.getDisplayNearestPoint({ x: Math.round(g.x), y: Math.round(g.y) }).workArea;
-    const room = scope() === "screen" ? wa : (() => { const cb = win.getContentBounds(); const x0 = Math.max(cb.x, wa.x), y0 = Math.max(cb.y, wa.y);
-      return { x: x0, y: y0, width: Math.min(cb.x + cb.width, wa.x + wa.width) - x0, height: Math.min(cb.y + cb.height, wa.y + wa.height) - y0 }; })();
+    const room = win.getContentBounds(); // a layer inside the browser window (electron/in-app-layer.js)
     const gap = g.s * 0.5 + 10;
     const fitsR = g.x + gap + W <= room.x + room.width - 6, fitsL = g.x - gap - W >= room.x + 6;
     // Keep the side it's on while it fits (no flapping while dragged), else whichever fits / has more room.
     side = side === "right" ? (fitsR || !fitsL ? (fitsR || (room.x + room.width - g.x) >= (g.x - room.x) ? "right" : "left") : "left")
       : (fitsL || !fitsR ? (fitsL || (g.x - room.x) > (room.x + room.width - g.x) ? "left" : "right") : "right");
-    const h = Math.min(H, Math.max(120, wa.height - 12));
+    const h = Math.min(H, Math.max(120, room.height - 12));
     let x = side === "right" ? g.x + gap : g.x - gap - W;
-    x = Math.min(Math.max(x, wa.x + 4), wa.x + wa.width - W - 4);
-    const y = Math.min(Math.max(g.y + g.s * 0.55 - h, wa.y + 6), wa.y + wa.height - h - 6); // bottoms line up
+    x = Math.min(Math.max(x, room.x + 4), room.x + room.width - W - 4);
+    const y = Math.min(Math.max(g.y + g.s * 0.55 - h, room.y + 6), room.y + room.height - h - 6); // bottoms line up
     const b = { x: Math.round(x), y: Math.round(y), width: W, height: Math.round(h) };
     const sig = JSON.stringify(b);
-    if (sig !== lastAt) { lastAt = sig; pw.setBounds(b); toPanel("gchat:side", side); }
+    if (sig !== lastAt) { lastAt = sig; pw.setBounds(b); toPanel("gchat:side", side); toPanel("gchat:at", { x: b.x, y: b.y }); } // at: the layer's screen spot (its screenX is the whole window's)
   }
   function startFollow() { stopFollow(); follow = setInterval(() => { if (open) place(); }, 50); }
   function stopFollow() { clearInterval(follow); follow = null; }
@@ -292,7 +288,7 @@ export function setupGhostChat(ctx) {
     if (!m || !b?.aim) return anchorRect(null);
     const rect = { x: origin.x + m.x, y: origin.y + m.y, w: m.w || 0, h: m.h || 0 };
     const { to, left, s } = b.aim(rect);
-    return anchorRect({ ...to, left, s }, screen.getDisplayNearestPoint({ x: Math.round(rect.x), y: Math.round(rect.y) }).workArea);
+    return anchorRect({ ...to, left, s }, win.getContentBounds());
   };
 
   /** electron/voice-input.js: where push-to-talk and conversation utterances go. → the answer to speak */

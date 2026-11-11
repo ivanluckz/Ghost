@@ -74,7 +74,7 @@
     dotsEl.style.top = `${Math.max(4, S.rowY - S.queue.length * 7)}px`;
     dotsEl.replaceChildren(...S.queue.map((q) => { const i = document.createElement("i"); i.style.setProperty("--cc", q.color); i.title = q.name; return i; }));
     test.queued = S.queue.map((q) => ({ id: q.id, name: q.name }));
-    test.slots = S.slots.map((s, i) => ({ id: s.id, name: s.name, tag: els.get(s.id)?.tag.textContent ?? "", status: s.status, leaving: s.leaving, x: Math.round(screenX + slotX(i)), y: Math.round(screenY + S.rowY) }));
+    test.slots = S.slots.map((s, i) => ({ id: s.id, name: s.name, tag: els.get(s.id)?.tag.textContent ?? "", status: s.status, leaving: s.leaving, x: Math.round((S.at?.x ?? screenX) + slotX(i)), y: Math.round((S.at?.y ?? screenY) + S.rowY) }));
     GC.engine?.sync(S.slots.map((s, i) => ({ ...s, x: slotX(i), y: S.rowY, gs: S.gs })), { W: S.W, H: S.H, side: S.side });
   }
 
@@ -87,6 +87,7 @@
 
   bridge.on("crew:state", (st) => {
     S = { ...S, ...st };
+    window.__crewAt = S.at; // the layer's screen origin, for the 3D rigs' reports (ui/ghost-crew-3d.js)
     if (st.look) window.applyLook?.(st.look);
     if (st.quality) GC.quality = st.quality;
     render();

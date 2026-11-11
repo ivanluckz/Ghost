@@ -371,7 +371,7 @@ export function setupSidekick(ctx) {
     const file = path.join(dir, `${game.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 40) || "Game"} ${stamp}.webm`);
     fs.writeFileSync(file, Buffer.from(d.bytes.buffer ? new Uint8Array(d.bytes.buffer, d.bytes.byteOffset, d.bytes.byteLength) : d.bytes));
     card$({ kind: "toast", title: `Clip saved · ${Math.round(d.seconds)} s`, text: `${path.basename(file)} in Downloads/Ghost-Prime clips · trim it on ghost://clips` });
-    import("./ghost-events.js").then(({ emit }) => emit("celebrate", { kind: "clip", title: "Clip saved" })).catch(() => {}); // the desktop pet cheers (electron/ghost-pet.js)
+    import("./ghost-events.js").then(({ emit }) => emit("celebrate", { kind: "clip", title: "Clip saved" })).catch(() => {}); // the ghost buddy cheers
     return file;
   }
   async function bufferStats() {
