@@ -378,15 +378,6 @@ Every companion has its own little ghost. When one is @mentioned or runs (the si
 - Turn them off in Settings → General → Ghost buddy → **Companion ghosts**, or with Ctrl+K → **Turn off companion ghosts**.
 - How it works: `electron/companions.js` emits start/text/done on `crewBus` (`electron/companion-looks.js`, which also has the looks store, the defaults and the form fields). `electron/ghost-crew.js` runs the window, the slots and the queue, follows background jobs and follows the buddy. The page is `ui/ghost-crew.html`/`.js`/`.css`, and `ui/ghost-crew-3d.js` draws the rigs with `ui/ghost-anim.js`, using wall-clock tweens so it stays right on a busy PC. `npm run e2e:companion-ghosts` tests it with a scripted AI. `GP_CREW_HOLD_MS` and `GP_CREW_IDLE_MS` are test knobs.
 
-### Desktop pet
-
-The ghost can leave the browser and live on the Windows desktop. Turn it on with Ctrl+K → **Let the ghost out on the desktop**, the buddy menu → **Live on the desktop**, or Settings → General → Ghost buddy → **Desktop pet**. It's off by default.
-
-- **What it does:** it wanders gently along the taskbar and the screen edges, and hops up to sit on other windows' title bars. It rides along when a window moves and drops down when the window closes or gets covered. It **dances** while a tab plays music. For headphones too, turn on the wardrobe's auto outfit "Headphones while music plays". In **gaming mode** it sits quietly in the corner and cheers when the game sidekick clips the last 30 s. It **sleeps** on the taskbar when you're idle. You can pick it up and drop it anywhere, and a click opens the ghost chat or its menu as usual.
-- **Never in the way:** its window covers the display under the cursor, but it's click-through except over the ghost itself, never takes focus and stays on top only at the "floating" level. Whenever the foreground window fills its monitor (a fullscreen game or video), the pet hides, and a hidden pet draws nothing.
-- **Where the windows are:** `electron/win-rects.cs` is a tiny helper compiled once with Windows' own `csc.exe` into `<userData>/bin` (Add-Type scripts get stopped by Windows' script scanning). It runs as a child process and prints the visible windows' rectangles and whether the foreground is fullscreen about every 1.5 s. It reads only rectangles, never titles or contents. It exits when Ghost-Prime does, and only that child is ever stopped. Without `csc.exe` the pet still wanders the taskbar.
-- How it works: `electron/ghost-pet.js` (wandering, perches, music, games, clips, drops, the helper, palette rows). The buddy's own window (`electron/ghost-buddy.js`, scope "pet") becomes display-sized, and the page moves the ghost inside it (`ghost:place`). `npm run e2e:desktop-pet` tests it with a fake window list (`GP_PET_FAKE_WINDOWS`) and a fast clock (`GP_PET_TICK_MS`).
-
 ### Everyday AI: tricks, together, the daily check-in
 
 **Ghost tricks** are routines with a trigger phrase. Say or type *grind mode* in the sidebar and Ghost-Prime opens ManageBac and Google Docs in a "Study" space, starts a 50-minute focus session, mutes Discord, and turns gaming mode off and the island's do-not-disturb on.

@@ -9,7 +9,6 @@ export const S = {
   ghostChat: null,
   slash: null,
   ghostCrew: null,
-  ghostPet: null,
   lock: null,
   videoWall: null, // video wallpapers (electron/video-wallpaper.js)
   everyday: null,

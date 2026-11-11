@@ -6,7 +6,7 @@
 //
 //   one window   all companion ghosts share ONE small transparent click-through window (ui/ghost-crew.html)
 //                with ONE WebGL renderer: several rigs in the same scene. It only exists while a companion
-//                is on screen, sits beside the buddy and follows it (drags, flights, the desktop pet).
+//                is on screen, sits beside the buddy and follows it (drags, flights).
 //   at most 3    three ghosts at a time; the rest wait as tiny coloured dots and step up as others leave.
 //   quiet        hidden with the buddy (off, hidden, locked, gaming mode, a fullscreen app under the pet).
 //
@@ -14,7 +14,8 @@
 //   companions: () => companions, buddy: () => ghostBuddy, actions: { openSidebar, openTasks, openInternal } })
 //   palette → ghostCrew.commands(). Test knobs: GP_CREW_HOLD_MS (how long a finished ghost stays).
 
-import { app, BrowserWindow, ipcMain, screen, session as electronSession } from "electron";
+import { app, ipcMain, session as electronSession } from "electron";
+import { InAppLayer } from "./in-app-layer.js";
 import path from "node:path";
 import { crewBus, companionLooks } from "./companion-looks.js";
 import { ghostLive } from "./ghost-buddy-settings.js";
@@ -61,18 +62,14 @@ export function setupGhostCrew({ win, root, settings, saveSettings, look = () =>
   };
 
   // ---------- The window ----------
-  // "child": owned by the browser window (the buddy lives inside it); "top": over the desktop (screen scope, the pet).
-  const kind = () => { const s = buddyState(); return s?.options?.scope === "screen" || ghostLive.pet?.active ? "top" : "child"; };
+  // A layer inside the browser window, like the buddy (electron/in-app-layer.js).
+  const kind = () => "child";
   function ensure() {
     const k = kind();
     if (cw && !cw.isDestroyed() && kindOf === k) return cw;
     if (cw && !cw.isDestroyed()) { if (process.env.GP_GHOST_DEBUG) console.log("[crew] new window kind", kindOf, "→", k); cw.destroy(); }
     kindOf = k;
-    const w = cw = new BrowserWindow({ show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false,
-      minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, thickFrame: false, roundedCorners: false, title: "Ghost crew",
-      width: W, height: H, ...(k === "top" ? { alwaysOnTop: true } : { parent: win }),
-      webPreferences: { partition: PARTITION, preload: path.join(root, "electron/ghost-crew-preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false } });
-    if (k === "top") { w.setAlwaysOnTop(true, "floating"); w.setContentProtection(true); }
+    const w = cw = new InAppLayer(win, { partition: PARTITION, preload: path.join(root, "electron/ghost-crew-preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false });
     w.setIgnoreMouseEvents(true, { forward: true }); hit = false;
     w.webContents.on("will-navigate", (e) => e.preventDefault());
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -93,7 +90,7 @@ export function setupGhostCrew({ win, root, settings, saveSettings, look = () =>
   function layout() {
     const s = buddyState(), p = s.pos, S = Math.round((s.options?.size === "s" ? 46 : s.options?.size === "l" ? 84 : 62));
     const gs = Math.max(30, Math.min(54, Math.round(S * 0.66)));
-    const area = kind() === "top" ? screen.getDisplayNearestPoint({ x: Math.round(p.x), y: Math.round(p.y) }).workArea : win.getContentBounds();
+    const area = win.getContentBounds();
     const side = p.x - S * 0.55 - W >= area.x ? "left" : "right";
     const rowY = H - 30 - gs * 0.6; // the ghosts' centre line in the window
     const x = side === "left" ? Math.round(p.x - S * 0.55 - W) : Math.round(p.x + S * 0.55);
@@ -112,7 +109,8 @@ export function setupGhostCrew({ win, root, settings, saveSettings, look = () =>
     };
     return { W, H, side: lay?.side ?? "left", gs: lay?.gs ?? 40, rowY: lay?.rowY ?? H - 60, slots: visibleIds().map(slot),
       queue: queuedIds().map((id) => { const c = findC(id) ?? entries.get(id).c; return { id, name: c?.name ?? "", emoji: c?.emoji ?? "", color: c?.color ?? "#888" }; }),
-      look: look(), quality: buddyState()?.options?.quality ?? "balanced" };
+      look: look(), quality: buddyState()?.options?.quality ?? "balanced",
+      at: lay?.bounds ? { x: lay.bounds.x, y: lay.bounds.y } : null }; // where the layer is on screen (inside a layer, screenX is the whole window's)
   }
 
   function sync() {

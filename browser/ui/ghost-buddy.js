@@ -96,12 +96,6 @@
     let lk = menu.querySelector('button[data-act="lock"]');
     if (s.canLock && !lk) { lk = document.createElement("button"); lk.dataset.act = "lock"; lk.setAttribute("role", "menuitem"); lk.innerHTML = "<b>Lock Ghost-Prime</b><kbd>Ctrl+Alt+L</kbd>"; menu.append(lk); }
     else if (!s.canLock && lk) lk.remove();
-    // The desktop pet (electron/ghost-pet.js): "Live on the desktop" / "Back into the browser".
-    test.pet = s.pet ?? null;
-    let pb = menu.querySelector('button[data-act="pet"]');
-    if (s.pet?.available || s.pet?.on) { if (!pb) { pb = document.createElement("button"); pb.dataset.act = "pet"; pb.setAttribute("role", "menuitem"); pb.innerHTML = "<b></b>"; menu.append(pb); } pb.firstChild.textContent = s.pet.on ? "Back into the browser" : "Live on the desktop"; }
-    else pb?.remove();
-    if (!s.pet?.on && test.place) { test.place = null; ghost.style.left = ghost.style.top = ""; }
     if (s.mood !== "waiting" && bubble.classList.contains("need")) hideBubble();
     gotState = true;
     test.quality = s.quality;
@@ -200,8 +194,17 @@
   });
 
   bridge.on("ghost:at", (at) => { test.at = at; GB.engine?.at(at); });
-  // The desktop pet: the window covers the display and the ghost moves inside it (its centre, in the window's px).
-  bridge.on("ghost:place", (p) => { if (!p) return; test.place = p; ghost.style.left = `${p.x}px`; ghost.style.top = `${p.y}px`; });
+  // The layer is only the ghost until the bubble, the menu or an add-on's card shows: then it needs room
+  // (electron/ghost-buddy.js "ghost:wide"). Sent before they appear is impossible, so they appear a frame later.
+  {
+    let wideNow = false;
+    const check = () => {
+      const on = !bubble.hidden || !menu.hidden || !!document.querySelector("[data-gp-hit]:not([hidden])");
+      if (on !== wideNow) { wideNow = on; test.wide = on; bridge.send("ghost:wide", on); }
+    };
+    new MutationObserver(check).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"], childList: true });
+    check();
+  }
 
   // ---------- The eyes follow the pointer ----------
   bridge.on("ghost:cursor", ({ dx, dy }) => {
@@ -235,7 +238,8 @@
     hitEl.setPointerCapture(e.pointerId);
   });
   hitEl.addEventListener("pointermove", (e) => {
-    if (!press || press.drag) return;
+    if (press?.drag) { bridge.send("ghost:drag", { dx: e.screenX - press.x, dy: e.screenY - press.y }); return; } // the browser moves the layer
+    if (!press) return;
     if (Math.hypot(e.screenX - press.x, e.screenY - press.y) > 5) { press.drag = true; closeMenu(); hideBubble(); bridge.send("ghost:drag", "start"); ghost.classList.add("dragging"); }
   });
   const release = (e) => {
