@@ -2,7 +2,7 @@
   "name": "ghost-cli",
   "version": "0.1.0",
   "private": true,
-  "description": "ghost — the terminal companion for Spectre Studio, the Ghost-Prime Browser and the Ghost PC app",
+  "description": "ghost — the terminal companion for Ghost Studio, the Ghost-Prime Browser and the Ghost PC app",
   "type": "module",
   "bin": { "ghost": "bin/ghost" },
   "engines": { "node": ">=20" },

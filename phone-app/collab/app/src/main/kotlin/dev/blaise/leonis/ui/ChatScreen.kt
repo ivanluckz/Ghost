@@ -88,7 +88,7 @@ fun ChatScreen(state: State, vm: RemoteViewModel) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (shown.isEmpty() && state.approvals.isEmpty()) {
-                item { Text("Ask Spectre something. Answers, approvals and alerts come here.", color = Observatory.Dim, modifier = Modifier.padding(top = 24.dp)) }
+                item { Text("Ask Ghost something. Answers, approvals and alerts come here.", color = Observatory.Dim, modifier = Modifier.padding(top = 24.dp)) }
             }
             items(shown, key = { it.requestId }) { ItemView(it, vm) }
             items(state.approvals, key = { it.tag }) { a: Approval ->
@@ -118,7 +118,7 @@ fun ChatScreen(state: State, vm: RemoteViewModel) {
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it.take(RemoteSession.MAX_TEXT) },
-                placeholder = { Text(if (newChatPending) "waiting for the first answer…" else "Message Spectre") },
+                placeholder = { Text(if (newChatPending) "waiting for the first answer…" else "Message Ghost") },
                 maxLines = 4,
                 modifier = Modifier.weight(1f),
             )

@@ -4,7 +4,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import dev.blaise.leonis.mochi.care.MochiNotificationListener
+import dev.blaise.leonis.ghost.care.GhostNotificationListener
 import android.Manifest
 import android.app.NotificationManager
 import android.app.AppOpsManager
@@ -46,22 +46,22 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import dev.blaise.leonis.mochi.brain.BrainPrefs
-import dev.blaise.leonis.mochi.brain.GeminiHttp
-import dev.blaise.leonis.mochi.brain.GeminiProvider
-import dev.blaise.leonis.mochi.brain.MochiGate
-import dev.blaise.mochi.brain.GeminiError
+import dev.blaise.leonis.ghost.brain.BrainPrefs
+import dev.blaise.leonis.ghost.brain.GeminiHttp
+import dev.blaise.leonis.ghost.brain.GeminiProvider
+import dev.blaise.leonis.ghost.brain.GhostGate
+import dev.blaise.ghost.brain.GeminiError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The Phone tab's Brain section: the key, the model, a test, Mochi's screen switch and the job permissions. */
+/** The Phone tab's Brain section: the key, the model, a test, Ghost's screen switch and the job permissions. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrainSection() {
     val context = LocalContext.current
     val prefs = remember { BrainPrefs(context) }
-    val gate = remember { MochiGate(context) }
+    val gate = remember { GhostGate(context) }
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf(prefs.key ?: "") }
     var showKey by remember { mutableStateOf(false) }
@@ -81,7 +81,7 @@ fun BrainSection() {
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
     GlassCard(number = "02", title = "Mind") {
-        Text("Mochi thinks with a model service through your own free key. Paste it once; it stays in the phone's keystore.", color = Observatory.Dim, style = MaterialTheme.typography.bodySmall)
+        Text("Ghost thinks with a model service through your own free key. Paste it once; it stays in the phone's keystore.", color = Observatory.Dim, style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             value = key, onValueChange = { v -> key = v.filter { it in '!'..'~' }; prefs.setKey(key); testResult = null },
             label = { Text("Key") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -98,7 +98,7 @@ fun BrainSection() {
                         try {
                             val p = GeminiProvider(prefs.model, GeminiHttp({ prefs.key }))
                             p.user("Say hello in five words.")
-                            "Mochi says: " + p.call("You are Mochi, a calm cloud spirit. Answer in British English, warmly and briefly.", emptyList()).text
+                            "Ghost says: " + p.call("You are Ghost, a calm cloud spirit. Answer in British English, warmly and briefly.", emptyList()).text
                         } catch (e: GeminiError) { GeminiProvider(prefs.model, GeminiHttp({ prefs.key })).errorText(e) } catch (e: Exception) { "Couldn't reach the service: ${e.message ?: e.javaClass.simpleName}" }
                     }
                     testing = false
@@ -118,14 +118,14 @@ fun BrainSection() {
         var voiceOut by remember { mutableStateOf(prefs.voiceOut) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Mochi speaks its answers", style = MaterialTheme.typography.titleSmall)
+                Text("Ghost speaks its answers", style = MaterialTheme.typography.titleSmall)
                 Text("Reads each answer aloud in the sheet.", color = Observatory.Dim, style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = voiceOut, onCheckedChange = { voiceOut = it; prefs.voiceOut = it })
         }
 
         key(tick) {
-            PermissionRow("Make Mochi your assistant", if (isAssistant(context)) "The swipe and a long Home press open Mochi." else "The corner swipe opens Mochi instead of Gemini.", isAssistant(context)) {
+            PermissionRow("Make Ghost your assistant", if (isAssistant(context)) "The swipe and a long Home press open Ghost." else "The corner swipe opens Ghost instead of Gemini.", isAssistant(context)) {
                 runCatching { context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
         }
@@ -133,8 +133,8 @@ fun BrainSection() {
         Text("Screen", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Let Mochi see and touch the screen", style = MaterialTheme.typography.titleSmall)
-                Text(if (gate.serviceOn) "Mochi can read what is on screen, tap, type and swipe when you ask, and keeps out of the way of games." else "Also needs the Spectre accessibility service, on in Settings → Accessibility.", color = Observatory.Dim, style = MaterialTheme.typography.bodySmall)
+                Text("Let Ghost see and touch the screen", style = MaterialTheme.typography.titleSmall)
+                Text(if (gate.serviceOn) "Ghost can read what is on screen, tap, type and swipe when you ask, and keeps out of the way of games." else "Also needs the Ghost accessibility service, on in Settings → Accessibility.", color = Observatory.Dim, style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = screenOn, onCheckedChange = {
                 screenOn = it; gate.enabled = it
@@ -144,7 +144,7 @@ fun BrainSection() {
 
     }
     GlassCard(number = "03", title = "Permissions") {
-        Text("Each one unlocks a job; Mochi asks for the missing one when a job needs it.", color = Observatory.Dim, style = MaterialTheme.typography.bodySmall)
+        Text("Each one unlocks a job; Ghost asks for the missing one when a job needs it.", color = Observatory.Dim, style = MaterialTheme.typography.bodySmall)
         key(tick) {
             PermissionRow("Do Not Disturb", "Quiet hours, silent ringer", context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted) {
                 context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -155,7 +155,7 @@ fun BrainSection() {
             PermissionRow("Screen time", "Usage access, for phone status", usageGranted(context)) {
                 context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            PermissionRow("Notifications", "Sorting the shade, the morning count", MochiNotificationListener.granted(context)) {
+            PermissionRow("Notifications", "Sorting the shade, the morning count", GhostNotificationListener.granted(context)) {
                 context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             PermissionRow("Calendar", "Your first event in the morning check-in", context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {

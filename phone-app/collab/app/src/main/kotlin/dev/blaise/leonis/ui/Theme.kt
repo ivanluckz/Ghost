@@ -7,8 +7,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.blaise.leonis.mochi.Identity
-import dev.blaise.leonis.mochi.IdentityState
+import dev.blaise.leonis.ghost.Identity
+import dev.blaise.leonis.ghost.IdentityState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -23,8 +23,8 @@ data class Skin(
 )
 
 object Skins {
-    /** Mochi's dusk: twilight blue to plum, amber, cream. */
-    val MOCHI = Skin(
+    /** Ghost's dusk: twilight blue to plum, amber, cream. */
+    val GHOST = Skin(
         night = Color(0xFF1D1934), deep = Color(0xFF110E22), gold = Color(0xFFFFB547), panel = Color(0xFF2E2E5C), panelHigh = Color(0xFF3A3A70),
         star = Color(0xFFFBF3EA), dim = Color(0xFFA08F92), safe = Color(0xFF7AD3A8), danger = Color(0xFFFF6B6B), cream = Color(0xFFFFE3A6), glow = Color(0xFFFF9A2E),
         onAccent = Color(0xFF1D1934), bar = Color(0xF7201C3A), light = false,
@@ -50,16 +50,16 @@ object Skins {
 
     fun of(identity: Identity, systemDark: Boolean): Skin = when (identity) {
         Identity.GHOST -> if (systemDark) GHOST_NIGHT else GHOST_DAY
-        Identity.MOCHI -> MOCHI
+        Identity.CLOUD -> GHOST
     }
 }
 
 /**
  * The app's colours, read everywhere by their old names. They now come from the active [Skin]
- * (Mochi's dusk, or Ghost-Prime night/day), held in snapshot state so every screen follows a switch.
+ * (Ghost's dusk, or Ghost-Prime night/day), held in snapshot state so every screen follows a switch.
  */
 object Observatory {
-    var skin by mutableStateOf(Skins.MOCHI)
+    var skin by mutableStateOf(Skins.GHOST)
         internal set
 
     val Night get() = skin.night
@@ -114,7 +114,7 @@ fun LeonisTheme(content: @Composable () -> Unit) {
     LaunchedEffect(target) {
         val from = Observatory.skin
         if (from == target) return@LaunchedEffect
-        if (dev.blaise.leonis.mochi.reducedMotion()) { Observatory.skin = target; return@LaunchedEffect }
+        if (dev.blaise.leonis.ghost.reducedMotion()) { Observatory.skin = target; return@LaunchedEffect }
         androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(420)) { v, _ -> Observatory.skin = Skins.lerp(from, target, v) }
         Observatory.skin = target
     }

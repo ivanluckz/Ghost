@@ -58,7 +58,7 @@ class RelayNotifications(private val context: Context) {
         val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return Notification.Builder(context, CONNECTION)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("Spectre phone relay")
+            .setContentTitle("Ghost phone relay")
             .setContentText("Connected to the desktop")
             .setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(context, 1, open, PendingIntent.FLAG_IMMUTABLE))

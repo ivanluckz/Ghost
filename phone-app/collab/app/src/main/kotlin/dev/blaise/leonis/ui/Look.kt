@@ -59,8 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.blaise.leonis.R
-import dev.blaise.leonis.mochi.SkyState
-import dev.blaise.leonis.mochi.reducedMotion
+import dev.blaise.leonis.ghost.SkyState
+import dev.blaise.leonis.ghost.reducedMotion
 
 /** Instrument Serif (OFL, assets/licences) for display; the system sans for everything you read. */
 val Serif = FontFamily(Font(R.font.instrument_serif), Font(R.font.instrument_serif_italic, style = FontStyle.Italic))
@@ -74,7 +74,7 @@ object Type {
 }
 
 /**
- * The ground every screen sits on: Mochi's sky for this season and hour, deepening to night at the
+ * The ground every screen sits on: Ghost's sky for this season and hour, deepening to night at the
  * bottom, with a soft glow and a few fixed stars. Drawn once per size (no animation, no sensor).
  */
 @Composable
@@ -83,7 +83,7 @@ fun SkyGround(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val look = remember { SkyState.look(context) }
     val top = Color(0xFF000000.toInt() or look.skyTop)
     val glow = Color(0xFF000000.toInt() or look.glow)
-    val ghost = dev.blaise.leonis.mochi.IdentityState.current == dev.blaise.leonis.mochi.Identity.GHOST
+    val ghost = dev.blaise.leonis.ghost.IdentityState.current == dev.blaise.leonis.ghost.Identity.GHOST
     Box(
         modifier.fillMaxSize().drawBehind {
             // The sky tints the top rather than filling it: cream headings stay readable on bright day skies.
@@ -152,7 +152,7 @@ fun GlassCard(modifier: Modifier = Modifier, number: String? = null, title: Stri
     }
 }
 
-enum class TabIcon { MOCHI, PHONE, LINK }
+enum class TabIcon { GHOST, PHONE, LINK }
 
 /**
  * The floating tab bar: a glass pill above the content; the selected highlight slides to the tab with
@@ -194,7 +194,7 @@ fun FloatingTabBar(labels: List<String>, icons: List<TabIcon>, selected: Int, on
 private fun DrawScope.drawTabIcon(icon: TabIcon, c: Color) {
     val w = size.width; val s = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
     when (icon) {
-        TabIcon.MOCHI -> {
+        TabIcon.GHOST -> {
             val p = Path().apply {
                 moveTo(w * 0.18f, w * 0.78f); lineTo(w * 0.82f, w * 0.78f)
                 cubicTo(w * 1.02f, w * 0.78f, w * 1.0f, w * 0.48f, w * 0.80f, w * 0.48f)

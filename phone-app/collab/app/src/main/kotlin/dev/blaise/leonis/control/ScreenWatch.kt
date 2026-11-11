@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * What is in front of the user, as the accessibility service sees it. Mochi parks over fullscreen
+ * What is in front of the user, as the accessibility service sees it. Ghost parks over fullscreen
  * apps and the user's quiet apps. Reading the foreground package for this is the one accessibility
  * use that needs no toggle (design §1, "Parks"); everything else goes through a gate.
  */

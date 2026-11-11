@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Spectre</string>
-    <string name="accessibility_label">Spectre: Mochi and phone control</string>
-    <string name="accessibility_description">Two uses, each behind its own switch in the Spectre app. Mochi, the phone buddy: reads what is on screen and taps, swipes and types for you when you ask, and knows which app is in front so it can keep out of the way (\"Let Mochi see and touch the screen\"). Your paired laptop: the same, over your home network (\"Phone control\"), with a Stop notification while it is in control. With both switches off the service does nothing.</string>
-    <string name="widget_description">Mochi on its sky, changing with the season and the time of day</string>
+    <string name="app_name">Ghost</string>
+    <string name="accessibility_label">Ghost: Ghost and phone control</string>
+    <string name="accessibility_description">Two uses, each behind its own switch in the Ghost app. Ghost, the phone buddy: reads what is on screen and taps, swipes and types for you when you ask, and knows which app is in front so it can keep out of the way (\"Let Ghost see and touch the screen\"). Your paired laptop: the same, over your home network (\"Phone control\"), with a Stop notification while it is in control. With both switches off the service does nothing.</string>
+    <string name="widget_description">Ghost on its sky, changing with the season and the time of day</string>
 </resources>

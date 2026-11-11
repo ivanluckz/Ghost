@@ -89,7 +89,7 @@ class PhoneControlTest {
     @Test
     fun `gate needs the toggle and the service, sessions idle out, stop answers stopped by user`() {
         val g = ControlGate()
-        assertTrue(g.admit(0)!!.contains("off in the Spectre app"))
+        assertTrue(g.admit(0)!!.contains("off in the Ghost app"))
         g.setEnabled(true)
         assertTrue(g.admit(0)!!.contains("accessibility service"))
         g.serviceOn = true
@@ -129,7 +129,7 @@ class PhoneControlTest {
         val gate = ControlGate()
         val act = FakeActuator()
         val h = PhoneControlHandler(gate, { act }, { now }, { sessions += it })
-        assertEquals("phone control is off in the Spectre app", h.handle("tree", JsonObject(emptyMap())).error)
+        assertEquals("phone control is off in the Ghost app", h.handle("tree", JsonObject(emptyMap())).error)
         gate.setEnabled(true); gate.serviceOn = true
         assertTrue(h.handle("tap", args { put("ref", 2) }).error!!.contains("run phone.tree"))
         val tree = h.handle("tree", JsonObject(emptyMap()))
