@@ -36,7 +36,7 @@ export function describeEvent(ev) {
     case 'tool_start': return { line: `  ▸ ${ev.name}${summarize(ev.input)}` }
     case 'tool_end': return ev.isError ? { line: `  ✗ ${ev.id} failed${ev.preview ? `: ${ev.preview.split('\n')[0]}` : ''}` } : null
     case 'approval': return { approval: ev }
-    case 'result': return { line: `\n— done · ${ev.turns} turn${ev.turns === 1 ? '' : 's'} · $${Number(ev.cost ?? 0).toFixed(3)}` }
+    case 'result': return { line: `\n— ${ev.stopped ? 'stopped' : 'done'} · ${ev.turns} turn${ev.turns === 1 ? '' : 's'}${ev.cost == null ? '' : ` · $${Number(ev.cost).toFixed(3)}`}` }
     case 'error': return { line: `\n⚠ ${ev.message}` }
     case 'injection': return { line: `  ⚠ a page (${ev.source}) tried to instruct the agent: ${(ev.kinds || []).join(', ')}` }
     default: return null

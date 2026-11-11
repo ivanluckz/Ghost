@@ -50,6 +50,7 @@
     "e2e:plan": "node test/e2e-plan.js",
     "e2e:agent-mode": "node test/e2e-agent-mode.js",
     "e2e:studio": "node test/e2e-studio.js",
+    "e2e:cli": "node test/e2e-cli.js",
     "test:triggers": "node test/triggers.js",
     "test:twin": "node test/twin.js",
     "e2e:twin": "node test/e2e-twin.js",

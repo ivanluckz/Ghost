@@ -335,5 +335,13 @@
 
   showProject();
   if (project.root) { loadTree(); refreshGit(); }
-  window.__studio = { openFile, save, api, get current() { return current; }, get open() { return [...open.keys()]; }, terms }; // tests
+  // The ghost CLI (electron/cli-setup.js): which files have unsaved changes, and "show this project and file".
+  const dirty = () => [...open].filter(([, f]) => f.model.getAlternativeVersionId() !== f.saved).map(([p]) => p);
+  async function sync({ file = null, line = null } = {}) {
+    const info = await api("info").catch(() => null);
+    if (info && info.root !== project.root) await afterOpen(info);
+    if (file) openFile(file, line || undefined);
+  }
+  { const q = new URLSearchParams(location.search); if (q.get("file") && project.root) openFile(q.get("file"), Number(q.get("line")) || undefined); }
+  window.__studio = { openFile, save, api, dirty, sync, get current() { return current; }, get open() { return [...open.keys()]; }, terms }; // tests, the CLI
 })();

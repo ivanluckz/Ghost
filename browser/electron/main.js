@@ -128,7 +128,8 @@ import { modelItems, pageMenuItems, showAdblockMenu, showAppMenu, showExtensions
 import { sendLinkStatus, setAppLink, startAppChat } from "./app-link.js";
 import { setupStudio } from "./studio.js"; // ghost://studio: a code editor, terminal and the agent on a project folder
 import { setupAgentMode } from "./agent-mode.js"; // PLAN / AUTO / FULL for the sidebar agent
-import { mcpCommands, setMcp, setupMcp } from "./mcp-setup.js"; // Claude controls this browser over MCP
+import { mcpCommands, setMcp, setupMcp } from "./mcp-setup.js";
+import { setCli, setupCli } from "./cli-setup.js"; // the ghost CLI drives Studio and the agent over a private socket // Claude controls this browser over MCP
 import { answerPermission, setupPermissions, setupUiPermissions } from "./permissions-flow.js";
 import { omniClose, omniInput, preconnect } from "./omnibox.js";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -970,7 +971,7 @@ function createWindow() {
     importSkillFile: pickSkillFile, exportSkillFile: saveSkillFile, highlightsChanged: () => S.pageTools?.highlightsChanged(),
     messages: () => S.messages,
     // ghost://settings: the hub's switches call the same functions as the palette and app menu (electron/settings-hub.js).
-    hub: () => ({ settings, saveSettings, send, typingSuggestions, setTheme, setAccent, setReduceMotion, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink, setMcp,
+    hub: () => ({ settings, saveSettings, send, typingSuggestions, setTheme, setAccent, setReduceMotion, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink, setMcp, setCli,
       tabNames: S.tabNames, gaming: S.gaming, messages: () => S.messages, limits: S.limits, showme: S.showme, localAi, habits: S.habits, modelLabel: () => modelInfo().label, ghostMode: () => S.ghostMode, twin: () => S.twin, voice: () => S.voice, voiceInput: () => S.voiceInput, lock: () => S.lock, everyday: () => S.everyday, videoWall: () => S.videoWall,
       counts: () => ({ boosts: S.boosts?.boosts?.list().length, userscripts: S.userscripts?.store.list().length, apps: S.miniApps?.apps?.list().length,spaces: S.spaces?.list?.length, routing: S.routing?.rules?.length,
         triggers: S.triggers?.triggers.list().length, companions: S.companions?.companions.list().length, library: S.library?.items?.length,
@@ -1178,6 +1179,7 @@ function createWindow() {
   S.link = new GhostLink({ tabs: S.tabs, downloads: S.downloads });
   S.agentMode = setupAgentMode({ win: () => S.win });
   setupMcp(); // starts the MCP server only if the user turned it on
+  setupCli(); // the ghost CLI's socket (electron/cli-server.js), on unless turned off
   S.link.on("status", () => sendLinkStatus());
   S.link.on("activity", (id) => {
     // Ring the tab while the app works in it, until it has been quiet for a few seconds.

@@ -31,6 +31,13 @@ cd cli && npm run install:local      # links bin/ghost into ~/.local/bin
   Studio's builds still use its old name (`SPECTRE_SOCK`, `SPECTRE_TOKEN_FILE`, `~/.config/Spectre Studio`,
   `spectre-studio/ghost.sock`, the `spectre-studio` launcher), so the CLI looks for the Ghost Studio names
   first and then those (`LEGACY` in `src/studio.js`); drop them once Studio is renamed.
+- **Ghost-Prime Browser** (its built-in Studio, `ghost://studio`): the same frames over the browser's own
+  socket (`$XDG_RUNTIME_DIR/ghost-browser/ghost.sock`, 0600), found through
+  `<appData>/Ghost-Prime Link/browser-cli.json`; the token is `<userData>/cli.token`, new on every start. The
+  Studio commands go to Ghost Studio when it's running, else to the browser; `--studio` / `--browser` (or
+  `GHOST_TARGET`) picks one. `ghost open <file>` opens the file's git root as the project, and refuses to switch
+  projects while Studio has unsaved files. Browser side: `browser/electron/cli-server.js`; off with Settings →
+  "Let the ghost CLI use this browser". Test: `cd browser && npm run e2e:cli`.
 - **Ghost PC app:** its existing bridge, `http://127.0.0.1:8731`, token read from
   `<appData>/Ghost-Prime Link/bridge.json` (written by the app, mode 0600). The CLI never prints the token.
 - **Ghost-Prime Browser:** reached through Studio (`browse`) today; the standalone browser answers the
