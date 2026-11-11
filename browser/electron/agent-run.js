@@ -318,6 +318,7 @@ export function agentEvent(e) {
   if (e.type === "tool_start") S.lastStep = stepText(e.name, e.input);
   S.ghostBuddy?.event(e);
   S.voiceInput?.agentEvent(e); // a spoken request's answer, to be read out (electron/voice-input.js)
+  S.cliServer?.agentEvent(e); // the ghost CLI that asked, or is attached (electron/cli-server.js)
   refreshIsland();
   S.chats.record(e);
   send("agent:event", e);

@@ -42,17 +42,24 @@ export function readToken(paths) {
   try { return readFileSync(paths.tokenFile, 'utf8').trim() } catch { return null }
 }
 
-/** Opens a connection and completes the hello. Resolves { send, on, close, ready } or rejects. */
-export function connectStudio({ timeoutMs = 3000, env = process.env } = {}) {
-  const paths = studioPaths(env)
+/** The Ghost-Prime Browser's CLI socket (its ghost://studio and agent): found through
+ *  <appData>/Ghost-Prime Link/browser-cli.json, which the browser writes while it runs. */
+export function browserPaths(env = process.env) {
+  const appData = process.platform === 'win32' ? (env.APPDATA || join(homedir(), 'AppData', 'Roaming')) : (env.XDG_CONFIG_HOME || join(homedir(), '.config'))
+  const file = join(appData, 'Ghost-Prime Link', 'browser-cli.json')
+  try { const j = JSON.parse(readFileSync(file, 'utf8')); return j?.sock && j?.tokenFile ? { sock: j.sock, tokenFile: j.tokenFile, file } : null } catch { return null }
+}
+
+/** Opens a connection and completes the hello. Resolves { send, on, call, close, ready, paths, target } or rejects. */
+function connectTo(paths, { timeoutMs, label, notRunning }) {
   const token = readToken(paths)
   return new Promise((resolve, reject) => {
-    if (!token) return reject(new Error('Studio is not running (no cli.token). Start Ghost Studio, or run `ghost studio start`.'))
+    if (!token) return reject(new Error(notRunning))
     const sock = connect(paths.sock)
     const listeners = new Set()
     let ready = null
-    const timer = setTimeout(() => { sock.destroy(); reject(new Error(`Studio did not answer on ${paths.sock}`)) }, timeoutMs)
-    sock.on('error', (err) => { clearTimeout(timer); reject(new Error(err.code === 'ENOENT' || err.code === 'ECONNREFUSED' ? 'Studio is not running. Start Ghost Studio, or run `ghost studio start`.' : err.message)) })
+    const timer = setTimeout(() => { sock.destroy(); reject(new Error(`${label} did not answer on ${paths.sock}`)) }, timeoutMs)
+    sock.on('error', (err) => { clearTimeout(timer); reject(new Error(err.code === 'ENOENT' || err.code === 'ECONNREFUSED' ? notRunning : err.message)) })
     sock.on('data', framer((f) => {
       if (!ready && f.type === 'ready') { ready = f; clearTimeout(timer); resolve(api); return }
       if (!ready && f.type === 'error') { clearTimeout(timer); sock.destroy(); reject(new Error(f.message)); return }
@@ -60,7 +67,7 @@ export function connectStudio({ timeoutMs = 3000, env = process.env } = {}) {
     }))
     sock.write(encode({ type: 'hello', token, protocol: PROTOCOL }))
     const api = {
-      paths,
+      paths, label,
       get ready() { return ready },
       send: (frame) => { const id = frame.id ?? nextId(); sock.write(encode({ ...frame, id })); return id },
       on: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
@@ -73,6 +80,28 @@ export function connectStudio({ timeoutMs = 3000, env = process.env } = {}) {
       close: () => sock.end()
     }
   })
+}
+
+export function connectStudio({ timeoutMs = 3000, env = process.env } = {}) {
+  return connectTo(studioPaths(env), { timeoutMs, label: 'Ghost Studio', notRunning: 'Ghost Studio is not running. Start it, or run `ghost studio start`.' })
+    .then((s) => Object.assign(s, { target: 'studio' }))
+}
+
+export function connectBrowser({ timeoutMs = 10000, env = process.env } = {}) { // the browser can be busy (a big page loading): give it longer than Studio
+  const paths = browserPaths(env)
+  const off = 'The Ghost-Prime Browser is not running (or its "Let the ghost CLI use this browser" setting is off).'
+  if (!paths) return Promise.reject(new Error(off))
+  return connectTo(paths, { timeoutMs, label: 'Ghost-Prime Browser', notRunning: off }).then((s) => Object.assign(s, { target: 'browser' }))
+}
+
+/** The app the Studio commands go to: --studio / --browser (or GHOST_TARGET), else Ghost Studio when it's
+ *  running, else the Ghost-Prime Browser's built-in Studio. */
+export async function connectAny({ target = process.env.GHOST_TARGET, env = process.env, timeoutMs = 3000 } = {}) {
+  if (target === 'browser') return connectBrowser({ env })
+  if (target === 'studio') return connectStudio({ env, timeoutMs })
+  try { return await connectStudio({ env, timeoutMs }) } catch (studioErr) {
+    try { return await connectBrowser({ env }) } catch { throw new Error('Neither Ghost Studio nor the Ghost-Prime Browser is running. Open the browser (its Studio is ghost://studio), or run `ghost studio start`.') }
+  }
 }
 
 /** Starts Ghost Studio when it is not running: the installed launcher, else the repo's. */
