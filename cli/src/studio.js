@@ -7,15 +7,35 @@ import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { PROTOCOL, encode, framer, nextId } from './frames.js'
 
+// Studio's own builds still use its old name, so the CLI looks for both: the Ghost Studio names first,
+// then the ones Studio uses today (LEGACY). Remove LEGACY once Studio is renamed too.
+const BRANDS = [
+  { product: 'Ghost Studio', pkg: 'ghost-studio', env: 'GHOST' },
+  { product: 'Spectre Studio', pkg: 'spectre-studio', env: 'SPECTRE' }, // LEGACY: what Studio's builds use today
+]
+const envOf = (env, b, name) => env[`${b.env}_${name}`]
+
 export function studioPaths(env = process.env) {
   const runtime = env.XDG_RUNTIME_DIR && existsSync(env.XDG_RUNTIME_DIR) ? env.XDG_RUNTIME_DIR : null
-  // Electron names userData after productName ("Ghost Studio"); older builds used the package name. Take the
-  // first that holds a cli.token, else the productName one.
   const cfg = env.XDG_CONFIG_HOME || join(homedir(), '.config')
-  const userData = env.GHOST_STUDIO_USER_DATA || [join(cfg, 'Ghost Studio'), join(cfg, 'ghost-studio')].find((d) => existsSync(join(d, 'cli.token'))) || join(cfg, 'Ghost Studio')
-  const sock = env.GHOST_SOCK || (process.platform === 'win32' ? `\\\\.\\pipe\\ghost-studio-${env.USERNAME || 'user'}` : join(runtime || userData, 'ghost-studio', 'ghost.sock'))
-  const tokenFile = env.GHOST_TOKEN_FILE || join(userData, 'cli.token')
-  return { sock, tokenFile, userData }
+  // Inside a Studio terminal, Studio sets the socket and token file (under whichever name it has).
+  for (const b of BRANDS) {
+    const sock = envOf(env, b, 'SOCK'), tokenFile = envOf(env, b, 'TOKEN_FILE')
+    if (sock || tokenFile) return { ...pathsFor(b, env, cfg, runtime), ...(sock ? { sock } : {}), ...(tokenFile ? { tokenFile } : {}) }
+  }
+  // Otherwise the first install that holds a cli.token (Electron names userData after productName;
+  // older builds used the package name), else the Ghost Studio defaults.
+  for (const b of BRANDS) {
+    const p = pathsFor(b, env, cfg, runtime)
+    if (existsSync(p.tokenFile)) return p
+  }
+  return pathsFor(BRANDS[0], env, cfg, runtime)
+}
+
+function pathsFor(b, env, cfg, runtime) {
+  const userData = envOf(env, b, 'STUDIO_USER_DATA') || [join(cfg, b.product), join(cfg, b.pkg)].find((d) => existsSync(join(d, 'cli.token'))) || join(cfg, b.product)
+  const sock = process.platform === 'win32' ? `\\\\.\\pipe\\${b.pkg}-${env.USERNAME || 'user'}` : join(runtime || userData, b.pkg, 'ghost.sock')
+  return { sock, tokenFile: join(userData, 'cli.token'), userData }
 }
 
 export function readToken(paths) {
@@ -57,7 +77,7 @@ export function connectStudio({ timeoutMs = 3000, env = process.env } = {}) {
 
 /** Starts Ghost Studio when it is not running: the installed launcher, else the repo's. */
 export function startStudio(env = process.env) {
-  const candidates = [join(homedir(), '.local', 'bin', 'ghost-studio'), join(homedir(), 'ghost-studio', 'studio', 'bin', 'ghost-studio')]
+  const candidates = BRANDS.flatMap((b) => [join(homedir(), '.local', 'bin', b.pkg), join(homedir(), b.pkg, 'studio', 'bin', b.pkg)])
   const bin = candidates.find((p) => existsSync(p))
   if (!bin) throw new Error('No ghost-studio launcher found (expected ~/.local/bin/ghost-studio).')
   const child = spawn(bin, [], { detached: true, stdio: 'ignore', env })
