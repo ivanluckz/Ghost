@@ -44,6 +44,7 @@ export const PAGES = {
   triggers: { group: "ai", title: "Triggers", desc: "When something happens, Ghost-Prime does something.", k: "automation when then rules schedule watch" },
   project: { group: "ai", title: "Process journal", desc: "MYP Personal Project: evidence of your own process on sites you choose (opt-in, this device), tags, citations, export.", k: "personal project pp myp process journal reflection criteria atl sources citation apa mla evidence" },
   habits: { group: "ai", title: "Habit autopilot", desc: "Routines Ghost-Prime noticed (on this device, off by default), offered once as a skill on a schedule.", k: "habits routine repeat autopilot suggest pattern allowlist privacy" },
+  studio: { group: "ai", title: "Studio", desc: "A code editor in the browser: open a folder, edit, run a terminal, ask Ghost-Prime about the code.", k: "ide code editor monaco terminal project folder files git programming developer" },
   library: { group: "ai", title: "Library", desc: "Everything the agents made: lists, notes, files and reports.", k: "outputs saved results" },
   // The study knowledge graph (electron/knowledge.js): off by default, its switch and study sites are on ghost://concepts.
   concepts: { group: "ai", title: "Concept map", desc: "Your study knowledge graph: concepts by MYP subject and unit, coloured by mastery. Off until you turn it on; stays on this PC.", k: "study knowledge graph concepts mind map mastery revise revision myp subjects units quiz flashcards private opt in" },
@@ -112,7 +113,7 @@ const ROWS = {
     { c: "ghostDiscord" }, { c: "ghostGmail" }, { c: "ghostInstagram" }, { p: "away" },
     { h: "Tricks, moods & check-in" }, { p: "tricks" }, { p: "together" }, { c: "ghostPersonality" }, { c: "checkinOn" }, { c: "checkinVoice" }, // electron/everyday.js
     { h: "Study" }, { p: "concepts" }, { p: "palace" }, // electron/knowledge.js
-    { h: "What it knows and makes" }, { p: "skills" }, { p: "companions" }, { p: "triggers" }, { p: "habits" }, { p: "project" }, { p: "library" }, { p: "research" }, { p: "duels" }, { p: "negotiations" }, { p: "runs" }, { c: "rewindShots" },
+    { h: "What it knows and makes" }, { p: "skills" }, { p: "companions" }, { p: "triggers" }, { p: "habits" }, { p: "project" }, { p: "studio" }, { p: "library" }, { p: "research" }, { p: "duels" }, { p: "negotiations" }, { p: "runs" }, { c: "rewindShots" },
   ],
   privacy: [
     { p: "permissions" }, { c: "localPrivate" }, { c: "adblock" }, { c: "habitsOn" }, { p: "project" },

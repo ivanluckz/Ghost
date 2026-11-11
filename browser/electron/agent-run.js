@@ -37,6 +37,7 @@ export function toolsFor(session, tabsAdapter, { askUser, requestApproval, contr
     notes: { search: (q) => S.highlights.search(q) },
     creations: { boost: (o) => S.boosts.fromAgent(o), app: (o) => S.miniApps.fromAgent(o), show: (o) => S.showme?.fromAgent(o) ?? "Show me isn't ready yet.",
       buddy: (o) => S.ghostBuddy?.fromAgent(o) ?? "The ghost buddy isn't available." }, // show_visual: electron/showme.js · buddy_animate: electron/ghost-buddy.js
+    studio: S.studio ?? null, // ghost://studio's open project: studio_* tools (electron/studio.js)
     library: S.library?.toolApi(job) ?? null, // save_to_library; job: the background task these tools are for (null: the sidebar)
     room: S.rooms?.toolApi(job) ?? null, // room_read, room_add_option, room_propose_payment: a room's run only (electron/rooms-ui.js)
     vault: {
