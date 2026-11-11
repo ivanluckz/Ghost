@@ -100,6 +100,8 @@ export function createBrowserServer(browser, {
   negotiation = null,
   //   plan:      { progress(step, note) → text }  (electron/plans.js: ticks off the approved plan's steps)
   plan = null,
+  //   studio:    the open Ghost Studio project (electron/studio.js): root, list, read, write, search, run
+  studio = null,
   //   library:   { save(item) → text }  (electron/library.js: tables, reports, lists, code, links kept on ghost://library)
   library = null,
   //   room:      { read() → text, addOption(o) → text, propose(p) → text }  (electron/rooms-ui.js: a shared room's board, for the room's run)
@@ -235,6 +237,65 @@ export function createBrowserServer(browser, {
     if (tabs) return tabs.list().map((tab, i) => `${tab.active ? "*" : " "} [${i}] ${tab.title} — ${tab.url}${tab.lastUsed && !tab.active ? ` (last viewed ${ago(tab.lastUsed)})` : ""}`);
     return Promise.all(browser.context.pages().map(async (p, i) =>
       `${p === browser.page ? "*" : " "} [${i}] ${await p.title().catch(() => "")} — ${p.url()}`));
+  }
+
+  // Ghost Studio (ghost://studio): the open project's files. Reading is free; writing a file or running a
+  // command always shows the exact change on an approval card first, in every mode (electron/agent-mode.js).
+  function studioTools() {
+    const need = () => { if (!studio.root) throw new Error("No Studio project is open. Ask the user to open a folder on ghost://studio."); };
+    const lineCount = (s) => (s ? String(s).split("\n").length : 0);
+    const preview = (s) => String(s).split("\n").slice(0, 12).map((l) => l.slice(0, 140)).join("\n");
+    const ask = async (action, details) => approve({ action, details, kind: "studio" });
+    return [
+      t("studio_list", "List a folder in the user's open Ghost Studio project (ghost://studio). Paths are relative to the project root; '' is the root.",
+        { path: z.string().optional().describe("Folder, relative to the project root") },
+        async ({ path: p = "" }) => { need(); const e = await studio.list(p); return text(`${studio.root}${p ? `/${p}` : ""}\n${e.map((x) => `${x.dir ? "📁" : "  "} ${x.path}${x.dir ? "/" : ""}`).join("\n") || "(empty)"}`); }),
+      t("studio_read", "Read a file from the open Ghost Studio project, with line numbers. Use from/to for part of a long file.",
+        { path: z.string(), from: z.number().optional().describe("First line (1-based)"), to: z.number().optional().describe("Last line") },
+        async ({ path: p, from = 1, to }) => {
+          need();
+          const f = await studio.read(p);
+          if (f.binary) return text(`${f.path} is a binary file (${f.size} bytes).`);
+          if (f.tooBig) return text(`${f.path} is too big to read here (${f.size} bytes); search it with studio_search.`);
+          const lines = f.text.split("\n"), a = Math.max(1, from | 0), b = Math.min(lines.length, to ? to | 0 : a + 1999);
+          return text(`${f.path} (lines ${a}-${b} of ${lines.length})\n${lines.slice(a - 1, b).map((l, i) => `${String(a + i).padStart(5)}  ${l}`).join("\n")}`);
+        }),
+      t("studio_search", "Search the open Ghost Studio project's files for text (or /regex/). Returns path:line: text.",
+        { query: z.string() },
+        async ({ query }) => { need(); const r = await studio.search(query); return text(r.hits.length ? `${r.hits.map((h) => `${h.path}:${h.line}: ${h.text.trim()}`).join("\n")}${r.truncated ? "\n(more results not shown; narrow the search)" : ""}` : `No matches in ${r.files} files.`); }),
+      t("studio_edit", "Change part of a file in the open Ghost Studio project: replace old_text (which must appear exactly once) with new_text. The user approves the change first. Read the file before editing it.",
+        { path: z.string(), old_text: z.string(), new_text: z.string() },
+        async ({ path: p, old_text, new_text }) => {
+          need();
+          const f = await studio.read(p);
+          if (f.text == null) return text(`Can't edit ${p}: it is binary or too big.`);
+          const n = f.text.split(old_text).length - 1;
+          if (n !== 1) return text(n ? `old_text appears ${n} times in ${p}; include more lines so it is unique.` : `old_text was not found in ${p}; read the file again and copy it exactly.`);
+          const ok = await ask(`Edit ${f.path}`, `Project: ${studio.root} · Replaces ${lineCount(old_text)} line(s) with ${lineCount(new_text)}\n${preview(new_text)}`);
+          if (!ok) return DECLINED;
+          await studio.write(p, f.text.replace(old_text, () => new_text));
+          return text(`Edited ${f.path}.`);
+        }),
+      t("studio_write", "Create or overwrite a whole file in the open Ghost Studio project. The user approves it first. For a small change to an existing file use studio_edit.",
+        { path: z.string(), content: z.string() },
+        async ({ path: p, content }) => {
+          need();
+          const old = await studio.read(p).catch(() => null);
+          const ok = await ask(`${old ? "Overwrite" : "Create"} ${p}`, `Project: ${studio.root} · ${old?.text != null ? `${lineCount(old.text)} → ${lineCount(content)} lines` : `New file, ${lineCount(content)} lines`}\n${preview(content)}`);
+          if (!ok) return DECLINED;
+          const w = await studio.write(p, content);
+          return text(`Wrote ${w.path} (${w.size} bytes).`);
+        }),
+      t("studio_run", "Run one shell command in the open Ghost Studio project's folder (tests, a build, git status…) and get its output. The user approves the exact command first. At most 2 minutes; no interactive programs.",
+        { command: z.string() },
+        async ({ command }) => {
+          need();
+          const ok = await ask(`Run in the terminal: ${command.slice(0, 200)}`, `Project: ${studio.root} · Runs in the project folder, up to 2 minutes`);
+          if (!ok) return DECLINED;
+          const r = await studio.run(command);
+          return text(`$ ${command}\n${r.output.trim() || "(no output)"}\n[exit code ${r.code}]`);
+        }),
+    ];
   }
 
   const tools = [
@@ -727,6 +788,7 @@ export function createBrowserServer(browser, {
         }),
     ] : []),
 
+    ...(studio ? studioTools() : []),
     ...(library ? [
       t("save_to_library",
         "Save something substantial you produced to the user's Library (ghost://library), where they can search, sort, export (CSV, Excel, Markdown) and come back to it: a table of data you pulled from pages (prices, listings, contacts…), a report or summary, a list, a code snippet, or a collection of links. Do it without being asked whenever the result is worth keeping (a comparison table, research findings, a shortlist); not for one-line answers. Pass the full content, not a description of it.",

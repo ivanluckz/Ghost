@@ -737,8 +737,9 @@ export function serveInternalPages(ses, ctx) {
     // ghost://meetings/m-… is a meeting's notes, a page to read; its actions carry the token (electron/meetings.js).
     const meetingView = url.host === "meetings" && /^m-[a-z0-9-]+$/.test(action) && !form;
     const runView = url.host === "runs" && /^r-[a-z0-9-]+$/.test(action) && !form; // ghost://runs/<id>, a run's timeline (electron/rewind.js)
+    const studioAsset = url.host === "studio" && ["ui", "vs", "xterm"].includes(action) && !form; // ghost://studio's own scripts and styles, read-only (electron/studio.js)
     const wardrobeModule = (url.host === "wardrobe" || url.host === "concepts" || url.host === "palace") && action === "m" && !form; // ghost://wardrobe/m/…, ghost://concepts/m/…, ghost://palace/m/…: read-only modules (electron/ghost-wardrobe.js, electron/knowledge.js)
-    if (action && url.host !== "assets" && url.host !== "research" && url.host !== "duels" /* ghost://duels/<id>: checks its own token (electron/duels.js) */ && !meetingView && !runView && !wardrobeModule && token !== TOKEN) return back(`ghost://${url.host}`);
+    if (action && url.host !== "assets" && url.host !== "research" && url.host !== "duels" /* ghost://duels/<id>: checks its own token (electron/duels.js) */ && !meetingView && !runView && !wardrobeModule && !studioAsset && token !== TOKEN) return back(`ghost://${url.host}`);
     // Pages served by other modules (ghost://boosts, ghost://apps and the apps themselves).
     const extra = await ctx.extraPage?.(url, { action, form, q, req });
     if (extra) return extra;

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" class="gp">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Studio</title>
+  <link rel="stylesheet" href="ghost://studio/ui/ghost-prime.css">
+  <link rel="stylesheet" href="ghost://studio/ui/studio.css">
+  <link rel="stylesheet" href="ghost://studio/xterm/xterm.css">
+  <link rel="stylesheet" data-name="vs/editor/editor.main" href="ghost://studio/vs/editor/editor.main.css">
+  <script>window.STUDIO = /*BOOT*/null;</script>
+</head>
+<body>
+  <!-- ghost://studio (electron/studio.js, ui/studio.js): files, editor, terminal, git, ask Ghost-Prime. -->
+  <header class="st-top">
+    <span class="st-mark" aria-hidden="true"></span>
+    <b class="st-title">Studio</b>
+    <button id="project" class="st-chip" type="button" title="Open a project folder (Ctrl+O)"><span id="project-name">Open a folder…</span></button>
+    <span class="st-flex"></span>
+    <button id="ask-btn" class="st-btn" type="button" title="Ask Ghost-Prime about this file (Ctrl+I)">Ask Ghost</button>
+    <button id="term-btn" class="st-btn" type="button" title="Show or hide the terminal (Ctrl+`)">Terminal</button>
+  </header>
+
+  <div class="st-main">
+    <nav class="st-side" aria-label="Project">
+      <div class="st-side-tabs" role="tablist">
+        <button role="tab" data-pane="files" aria-selected="true">Files</button>
+        <button role="tab" data-pane="search" aria-selected="false">Search</button>
+        <button role="tab" data-pane="git" aria-selected="false">Git</button>
+      </div>
+      <section id="pane-files" class="st-pane">
+        <div class="st-pane-bar">
+          <button id="new-file" class="st-ib" type="button" title="New file">+ File</button>
+          <button id="new-folder" class="st-ib" type="button" title="New folder">+ Folder</button>
+          <button id="refresh" class="st-ib" type="button" title="Refresh">↻</button>
+        </div>
+        <ul id="tree" class="st-tree" role="tree"></ul>
+      </section>
+      <section id="pane-search" class="st-pane" hidden>
+        <form id="search-form" class="st-search"><input id="search-q" type="search" placeholder="Search the project (or /regex/)" autocomplete="off" spellcheck="false"></form>
+        <p id="search-note" class="st-note"></p>
+        <ul id="search-hits" class="st-hits"></ul>
+      </section>
+      <section id="pane-git" class="st-pane" hidden>
+        <p id="git-branch" class="st-note"></p>
+        <ul id="git-files" class="st-hits"></ul>
+      </section>
+    </nav>
+
+    <div class="st-work">
+      <div id="tabs" class="st-tabs" role="tablist"></div>
+      <div id="editor" class="st-editor"></div>
+      <div id="welcome" class="st-welcome">
+        <h1>Studio<span>.</span></h1>
+        <p>Open a project folder to browse, edit and run it. Ghost-Prime can read the code; it shows you every change before it writes a file or runs a command.</p>
+        <button id="welcome-open" class="st-btn pri" type="button">Open a folder</button>
+        <ul id="recent" class="st-recent"></ul>
+      </div>
+      <section id="term" class="st-term" hidden aria-label="Terminal">
+        <div class="st-term-bar"><b>Terminal</b><span id="term-note" class="st-note"></span><span class="st-flex"></span>
+          <button id="term-new" class="st-ib" type="button" title="New terminal">+</button>
+          <button id="term-close" class="st-ib" type="button" title="Close">×</button></div>
+        <div id="term-box" class="st-term-box"></div>
+      </section>
+    </div>
+  </div>
+
+  <footer class="st-status"><span id="status-l"></span><span class="st-flex"></span><span id="status-r"></span></footer>
+
+  <dialog id="ask" class="st-dialog">
+    <form method="dialog" id="ask-form">
+      <h2>Ask Ghost-Prime</h2>
+      <p id="ask-ctx" class="st-note"></p>
+      <textarea id="ask-q" rows="4" placeholder="Explain this file, find the bug, add a test…"></textarea>
+      <div class="st-row"><span class="st-flex"></span><button value="cancel" class="st-btn" type="submit">Cancel</button><button id="ask-go" value="go" class="st-btn pri" type="submit">Ask</button></div>
+    </form>
+  </dialog>
+
+  <script src="ghost://studio/xterm/xterm.js"></script>
+  <script src="ghost://studio/xterm/addon-fit.js"></script>
+  <script src="ghost://studio/vs/loader.js"></script>
+  <script src="ghost://studio/ui/studio.js"></script>
+</body>
+</html>

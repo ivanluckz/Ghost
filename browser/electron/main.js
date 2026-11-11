@@ -127,6 +127,7 @@ import { answerVault, offerSave, vaultChanged, vaultExport, vaultImport } from "
 import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, toggleReader, viewSource } from "./page-actions.js";
 import { modelItems, pageMenuItems, showAdblockMenu, showAppMenu, showExtensionsMenu, showGroupMenu, showProfileMenu, showTabMenu, typingSuggestions } from "./menus.js";
 import { sendLinkStatus, setAppLink, startAppChat } from "./app-link.js";
+import { setupStudio } from "./studio.js"; // ghost://studio: a code editor, terminal and the agent on a project folder
 import { setupAgentMode } from "./agent-mode.js"; // PLAN / AUTO / FULL for the sidebar agent
 import { mcpCommands, setMcp, setupMcp } from "./mcp-setup.js"; // Claude controls this browser over MCP
 import { answerPermission, setupPermissions, setupUiPermissions } from "./permissions-flow.js";
@@ -668,7 +669,9 @@ function handleShortcuts(wc) {
     if (input.key === "Escape" && S.win.isFullScreen() && !S.tabs.fullscreenId) S.win.setFullScreen(false);
     // Esc typed into a page leaves focus mode (the UI handles its own Esc, see ui/fx-theme.js).
     if (input.key === "Escape" && S.focusMode && wc !== S.win.webContents && !S.tabs.fullscreenId) setFocusMode(false);
-    const action = matchShortcut(input);
+    let action = matchShortcut(input);
+    // ghost://studio keeps the editor's own keys: Ctrl+S saves the file, Ctrl+F finds in it (electron/studio.js).
+    if ((action === "savePage" || action === "find") && wc !== S.win.webContents && wc.getURL().startsWith("ghost://studio")) action = null;
     if (!action) { if (!S.lock?.locked && S.everyday?.hotkey(input)) event.preventDefault(); return; } // a trick's own hotkey; built-in shortcuts win (electron/tricks.js)
     event.preventDefault();
     if (S.lock?.locked && !["quit", "closeWindow"].includes(action)) return; // nothing behind the lock screen
@@ -958,6 +961,9 @@ function createWindow() {
   // ghost://local-ai: Ollama / LM Studio and the privacy options (electron/local-ai.js).
   const localAi = setupLocalAi({ kit: internalKit, store: S.store, settings, saveSettings, providers: () => S.aiProviders, getAuth: currentAuth, setAuth: setAgentAuth,
     onRouteChange: (agentChanged) => { if (agentChanged && !S.abortController) { S.sessionId = undefined; S.chats.startNew(); } send("agent:model", modelInfo()); } });
+  S.studio = setupStudio({ settings, saveSettings, kit: internalKit, uiDir: path.join(ROOT, "ui"), nodeModules: path.join(ROOT, "node_modules"),
+    win: () => S.win, theme: () => S.store.theme, ask: (text) => { S.win?.webContents.focus(); send("ui:ask", { text, run: true }); } });
+  app.on("will-quit", () => S.studio?.stop()); // its terminals end with the browser
   serveInternalPages(ses, { store: S.store, downloads: S.downloads, uiDir: path.join(ROOT, "ui"), clearData, memory: S.memory, account: S.account, onKeyChange,
     siteNotes: S.siteNotes, skills: S.skills, runSkill: (s) => runSkillFlow(s), startRecording, historyIndex: S.historyIndex, tabArchive: S.tabArchive, highlights: S.highlights,
     spaces: () => S.spaces, routing: () => S.routing, // ghost://spaces, ghost://routing
@@ -997,6 +1003,7 @@ function createWindow() {
         () => S.wardrobe?.page(url, o), // ghost://wardrobe (electron/ghost-wardrobe.js)
         () => S.knowledge?.page(url, o), // ghost://concepts, ghost://palace (electron/knowledge.js)
         () => S.tutor?.page(url, o), // ghost://exam, ghost://explain (electron/tutor.js)
+        () => S.studio?.page(url, o), // ghost://studio (electron/studio.js)
       ];
       for (const page of pages) {
         const out = await page();
