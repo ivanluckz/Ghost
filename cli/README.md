@@ -27,7 +27,10 @@ cd cli && npm run install:local      # links bin/ghost into ~/.local/bin
 - **Ghost Studio:** newline-delimited JSON over a local socket (`$XDG_RUNTIME_DIR/ghost-studio/ghost.sock`,
   mode 0600; a named pipe on Windows). The first frame is `hello{token}`; the token lives in
   `<userData>/cli.token` (0600), rotated on every Studio start. Never TCP. Studio's end is
-  `studio/src/main/services/cli-server.ts` in the ghost-studio repo.
+  `studio/src/main/services/cli-server.ts` in the spectre-studio repo.
+  Studio's builds still use its old name (`SPECTRE_SOCK`, `SPECTRE_TOKEN_FILE`, `~/.config/Spectre Studio`,
+  `spectre-studio/ghost.sock`, the `spectre-studio` launcher), so the CLI looks for the Ghost Studio names
+  first and then those (`LEGACY` in `src/studio.js`); drop them once Studio is renamed.
 - **Ghost PC app:** its existing bridge, `http://127.0.0.1:8731`, token read from
   `<appData>/Ghost-Prime Link/bridge.json` (written by the app, mode 0600). The CLI never prints the token.
 - **Ghost-Prime Browser:** reached through Studio (`browse`) today; the standalone browser answers the

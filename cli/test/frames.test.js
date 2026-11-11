@@ -4,6 +4,9 @@ import assert from 'node:assert/strict'
 import { CLIENT_FRAMES, SERVER_FRAMES, PROTOCOL, framer, encode, describeEvent } from '../src/frames.js'
 import { studioPaths } from '../src/studio.js'
 import { bridgeFile } from '../src/pcapp.js'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 test('protocol constants are what Studio implements', () => {
   assert.equal(PROTOCOL, 1)
@@ -35,4 +38,13 @@ test('paths: env overrides win, defaults are owner-local', () => {
   const d = studioPaths({ XDG_CONFIG_HOME: '/cfg' })
   assert.match(d.tokenFile, /^\/cfg\/Ghost Studio\/cli\.token$/)
   assert.match(bridgeFile({ XDG_CONFIG_HOME: '/cfg' }), /\/cfg\/Ghost-Prime Link\/bridge\.json$/)
+  // Studio's current builds still use the old names: their env and their install are found too.
+  const o = studioPaths({ SPECTRE_SOCK: '/tmp/o.sock', SPECTRE_TOKEN_FILE: '/tmp/o' })
+  assert.equal(o.sock, '/tmp/o.sock'); assert.equal(o.tokenFile, '/tmp/o')
+  const cfg = mkdtempSync(join(tmpdir(), 'ghost-cli-'))
+  mkdirSync(join(cfg, 'Spectre Studio')); writeFileSync(join(cfg, 'Spectre Studio', 'cli.token'), 'x')
+  assert.equal(studioPaths({ XDG_CONFIG_HOME: cfg }).tokenFile, join(cfg, 'Spectre Studio', 'cli.token'))
+  mkdirSync(join(cfg, 'Ghost Studio')); writeFileSync(join(cfg, 'Ghost Studio', 'cli.token'), 'y')
+  assert.equal(studioPaths({ XDG_CONFIG_HOME: cfg }).tokenFile, join(cfg, 'Ghost Studio', 'cli.token'), 'a renamed Studio wins')
+  rmSync(cfg, { recursive: true, force: true })
 })
