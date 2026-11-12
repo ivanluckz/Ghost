@@ -1241,7 +1241,7 @@ function createWindow() {
   } catch (err) { console.warn("[sidekick] not available:", err?.message ?? err); }
   // The ghost buddy: reacts to the agent, timers, gaming and messages; flies to what Show me points at (electron/ghost-buddy.js).
   try {
-    S.ghostBuddy = setupGhostBuddy({ win: S.win, tabs: S.tabs, root: ROOT, settings, saveSettings, look: overlayLook, timer, gaming: S.gaming, showme: S.showme,
+    S.ghostBuddy = setupGhostBuddy({ win: S.win, tabs: S.tabs, root: ROOT, settings, saveSettings, look: overlayLook, timer, gaming: S.gaming, showme: S.showme, downloads: S.downloads,
       actions: { openSidebar: () => send("fx:open-sidebar"), openTasks: () => send("tasks:open"), openSettings: () => openInternal("settings"), openWardrobe: () => openInternal("wardrobe"), paused: () => !!control.paused,
         chat: () => S.ghostChat?.toggle(), // a click on the ghost: the ghost chat (electron/ghost-chat.js)
         lock: () => S.lock?.lockNow("manual"), locked: () => !!S.lock?.locked, canLock: () => !!S.lock?.store.hasPassword, // "Lock Ghost-Prime" in its menu; hidden while locked (electron/lock.js)

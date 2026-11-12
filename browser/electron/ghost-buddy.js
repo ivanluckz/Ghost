@@ -70,7 +70,7 @@ export function readBuddyAddons(root) {
 const TEMP_STATES = ["wave", "think", "doze", "sleep"]; // moods a trick can ask for by name; held for ~3 s
 const titleCase = (n) => n.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
-export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look, timer, gaming, showme, actions = {} }) {
+export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look, timer, gaming, showme, downloads, actions = {} }) {
   const ses = electronSession.fromPartition(PARTITION);
   ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: /^(https?|wss?|ftp):/i.test(d.url) }));
   ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
@@ -337,6 +337,30 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   const unhook = [];
   const hook = (em, ev, fn) => { em.on(ev, fn); unhook.push(() => em.removeListener(ev, fn)); };
   const quietNow = () => st.gaming || !wanted();
+  // ---------- The browser's own state (not only the agent's) ----------
+  // A finished or failed download and a crashed tab: the ghost says so in a short bubble, at most one
+  // every 4 s, nothing while gaming or hidden. (A page that didn't load is Shadow's "retry?" card,
+  // electron/shadow-core.js, which can act on it.)
+  let lastBrowserBubble = 0;
+  const browserSay = (type, text, kind = "done") => {
+    if (quietNow() || Date.now() - lastBrowserBubble < 4000) return;
+    lastBrowserBubble = Date.now();
+    react(type, { text, kind, ms: 4200 });
+  };
+  const watchTab = (wc) => {
+    if (!wc || wc.isDestroyed?.()) return;
+    const onGone = (_e, d) => { if (d?.reason !== "clean-exit" && d?.reason !== "killed") browserSay("oops", "A tab crashed. Reload it to bring it back.", "need"); };
+    wc.on("render-process-gone", onGone);
+    unhook.push(() => { if (!wc.isDestroyed?.()) wc.removeListener("render-process-gone", onGone); });
+  };
+  for (const t of tabs?.tabs?.values?.() ?? []) watchTab(t.wc);
+  if (tabs?.on) hook(tabs, "created", watchTab);
+  if (downloads?.on) hook(downloads, "done", (d = {}) => {
+    const name = d.name || "your file";
+    if (d.state === "completed") browserSay("celebrate", `Downloaded ${name}`);
+    else if (d.state === "interrupted") browserSay("oops", `The download of ${name} failed`);
+  });
+
   import("./ghost-events.js").then(({ ghostEvents: ge }) => {
     if (closing || !ge) return;
     feeling = ge.current?.mood ?? null;
