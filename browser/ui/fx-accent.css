@@ -130,3 +130,58 @@
 /* The derived ink may be dark (light accents) in either theme. */
 .gp.accent-custom :is(.gp-send:not(.is-stop), .gp-approve-icon) { color: var(--gp-text-on-accent); }
 .gp.accent-custom .gp-btn-primary { text-shadow: none; }
+
+/* ---------- Sage Slate: a calm full theme (2026-11-12) ----------
+   Unlike the other accents it also re-points the neutrals: the kit's greys carry a
+   crimson tint, so surfaces, glass, lines and text move to cool graphite here.
+   Glows are kept low and the energy frame quiet, for a clean, still look. */
+.gp.accent-sage {
+  --gp-void: #0c0f0e; --gp-bg-0: #0e1211; --gp-bg-1: #111514; --gp-bg-2: #141918; --gp-bg-3: #1a201e;
+  --gp-glass-1: rgba(26, 32, 30, .55); --gp-glass-2: rgba(24, 30, 28, .70); --gp-glass-3: rgba(30, 37, 35, .78);
+  --gp-glass-4: rgba(24, 30, 28, .94); --gp-glass-solid: #171c1b;
+  --gp-hover: rgba(214, 236, 226, .06); --gp-press: rgba(214, 236, 226, .10);
+  --gp-sheen: linear-gradient(180deg, rgba(230,240,235,.05) 0%, rgba(230,240,235,.015) 40%, rgba(230,240,235,0) 64%);
+  --gp-spec: rgba(220, 236, 228, .12); --gp-spec-hot: rgba(236, 244, 240, .40);
+  --gp-rim: linear-gradient(145deg, rgba(160,210,186,.22) 0%, rgba(255,255,255,.05) 30%, rgba(255,255,255,0) 55%, rgba(255,255,255,.04) 100%);
+  --gp-inner-glow: inset 0 -16px 28px -22px color-mix(in srgb, var(--gp-accent) 18%, transparent);
+  --gp-text-1: #e6ece8; --gp-text-2: #b7c2bc; --gp-text-3: #8c9993; --gp-text-on-accent: #0d1512;
+  --gp-accent: #86c5a4; --gp-accent-2: #4f8f70; --gp-ember: #a9d8bf; --gp-accent-ink: #9fd3b7;
+  --gp-focus: #a9d8bf; --gp-fr-dim: #0f1614; --gp-hot: #dff2e7;
+  --gp-danger: #e8837f; --gp-danger-tint: rgba(232, 131, 127, .10); --gp-warn: #e0bc7a; --gp-success: #86c5a4; --gp-success-tint: rgba(134, 197, 164, .10);
+  --gp-line-1: rgba(214, 236, 226, .07); --gp-line-2: rgba(214, 236, 226, .12); --gp-line-3: rgba(214, 236, 226, .20);
+  --gp-glow-1: 0 0 10px color-mix(in srgb, var(--gp-accent) 18%, transparent);
+  --gp-glow-2: 0 0 16px color-mix(in srgb, var(--gp-accent) 20%, transparent);
+  --gp-glow-3: 0 0 30px color-mix(in srgb, var(--gp-accent) 18%, transparent);
+  --gp-au-base: #0e1211; --gp-au-1: #1f3a2e; --gp-au-2: #2c5241; --gp-au-3: #3d6b57; --gp-au-4: #121c19;
+  --gp-au-blend: normal; --gp-au-op: .55;
+  --gp-smoke: linear-gradient(180deg, rgba(14,18,17,.35) 0%, rgba(14,18,17,.60) 55%, rgba(14,18,17,.75) 100%);
+  --gp-mk-1: #cfeadb; --gp-mk-2: #86c5a4; --gp-mk-3: #3f7a5e; --gp-mk-4: #10201a; --gp-mk-eye: #0d1512; --gp-mk-eye-hot: #f1faf5;
+}
+.gp.theme-day.accent-sage {
+  --gp-void: #e8ece9; --gp-bg-0: #eef1ee; --gp-bg-1: #f4f6f4; --gp-bg-2: #ffffff; --gp-bg-3: #e2e8e4;
+  --gp-glass-1: rgba(255, 255, 255, .62); --gp-glass-2: rgba(250, 252, 250, .74); --gp-glass-3: rgba(255, 255, 255, .84);
+  --gp-glass-4: rgba(255, 255, 255, .96); --gp-glass-solid: #f8faf8;
+  --gp-hover: rgba(20, 50, 38, .05); --gp-press: rgba(20, 50, 38, .09);
+  --gp-sheen: linear-gradient(180deg, rgba(255,255,255,.6) 0%, rgba(255,255,255,.15) 40%, rgba(255,255,255,0) 66%);
+  --gp-spec: rgba(255, 255, 255, .9); --gp-spec-hot: #ffffff;
+  --gp-rim: linear-gradient(145deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.3) 30%, rgba(255,255,255,0) 55%, rgba(47,125,93,.10) 100%);
+  --gp-inner-glow: inset 0 -16px 28px -22px color-mix(in srgb, var(--gp-accent) 10%, transparent);
+  --gp-text-1: #1b2220; --gp-text-2: #3e4a45; --gp-text-3: #5f6b66; --gp-text-on-accent: #ffffff;
+  --gp-accent: #2f7d5d; --gp-accent-2: #1f5c43; --gp-ember: #4a9a77; --gp-accent-ink: #256b4f;
+  --gp-focus: #256b4f; --gp-fr-dim: #dce6e0; --gp-hot: #cfe8db;
+  --gp-danger: #b8403a; --gp-danger-tint: rgba(184, 64, 58, .07); --gp-warn: #8a5f12; --gp-success: #2f7d5d; --gp-success-tint: rgba(47, 125, 93, .08);
+  --gp-line-1: rgba(20, 50, 38, .08); --gp-line-2: rgba(20, 50, 38, .13); --gp-line-3: rgba(20, 50, 38, .22);
+  --gp-glow-1: 0 0 10px color-mix(in srgb, var(--gp-accent) 12%, transparent);
+  --gp-shadow-1: 0 1px 2px rgba(20,40,32,.07), 0 6px 14px -6px rgba(20,40,32,.12);
+  --gp-shadow-2: 0 2px 6px rgba(20,40,32,.06), 0 16px 36px -14px rgba(20,40,32,.18);
+  --gp-shadow-3: 0 4px 14px rgba(20,40,32,.07), 0 32px 70px -20px rgba(20,40,32,.24);
+  --gp-au-base: #eef1ee; --gp-au-1: #d3e4da; --gp-au-2: #c3d8cb; --gp-au-3: #dde9e1; --gp-au-4: #e6ede8;
+  --gp-au-blend: normal; --gp-au-op: .7;
+  --gp-smoke: linear-gradient(180deg, rgba(238,241,238,.30) 0%, rgba(238,241,238,.50) 60%, rgba(238,241,238,.60) 100%);
+  --gp-mk-4: #1f5c43; --gp-mk-eye: #ffffff;
+}
+.gp.accent-sage:not(.theme-day) :is(.gp-send:not(.is-stop), .gp-approve-icon) { color: var(--gp-text-on-accent); }
+.gp.accent-sage .gp-btn-primary { text-shadow: none; }
+.gp.accent-sage .gp-tab.is-active::after { box-shadow: none; }
+.gp.accent-sage .gp-tab.is-active { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-1); }
+.gp.accent-sage .gp-pagewrap::before { filter: none; }

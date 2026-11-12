@@ -252,9 +252,10 @@ export const hostOf = (url) => { try { return new URL(url).hostname; } catch { r
 
 
 
-export const ACCENTS = [["crimson", "Crimson"], ["violet", "Violet"], ["cyan", "Cyan"], ["mint", "Mint"], ["amber", "Amber"], ["rose", "Rose"]];
+export const ACCENTS = [["sage", "Sage Slate"], ["crimson", "Crimson"], ["violet", "Violet"], ["cyan", "Cyan"], ["mint", "Mint"], ["amber", "Amber"], ["rose", "Rose"]];
 // Hex values the in-page agent cursor uses (src/overlay.js), per accent.
 export const ACCENT_POINTER = {
+  sage: { a: "#86c5a4", b: "#4f8f70", e: "#a9d8bf", ink: "#9fd3b7" },
   crimson: { a: "#ff1a3c", b: "#d0001f", e: "#ff4d2e", ink: "#ff8a9a" },
   violet: { a: "#9b5cff", b: "#6a2ae0", e: "#c86bff", ink: "#c9a8ff" },
   cyan: { a: "#18c8ff", b: "#0083c4", e: "#3df0ff", ink: "#8fe4ff" },

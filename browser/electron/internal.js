@@ -566,7 +566,7 @@ function extensionsPage(store, ext, n) {
     </div>` });
 }
 
-const PROFILE_HEX = { crimson: "#ff3b5c", cyan: "#22c3ee", mint: "#2bd6a0", amber: "#f5a524", violet: "#9b6bff", rose: "#ff5fa8" };
+const PROFILE_HEX = { sage: "#86c5a4", crimson: "#ff3b5c", cyan: "#22c3ee", mint: "#2bd6a0", amber: "#f5a524", violet: "#9b6bff", rose: "#ff5fa8" };
 const PROFILE_STYLE = `
   .pf { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
   .pf + .pf { box-shadow: inset 0 1px 0 var(--gp-line-2); }
