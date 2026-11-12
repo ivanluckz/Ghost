@@ -28,7 +28,7 @@ Ghost-Prime is a real web browser with an AI agent built in. The agent can click
 | Feature | What it does | How to use it |
 |---|---|---|
 | The agent | Does real tasks in your tabs | `Ctrl+E`, then type |
-| Background tasks, schedules, watchers | Run several tasks at once; "every Monday…"; "tell me when the price drops" | Ctrl+K → **Run a task in the background…** / **Schedule a task…** / **Watch this page for changes…** |
+| Background tasks, schedules, watchers | Run several tasks at once; "every Monday…"; "tell me when the price drops". Each task has a small chat: what it said and did, its questions and approvals in context, and a box to answer, redirect it, send a note mid-run or ask a follow-up | Ctrl+K → **Run a task in the background…** / **Schedule a task…** / **Watch this page for changes…**; **Chat** on a task's card |
 | Triggers | "When Gmail gets an invoice, save the PDF" | Ctrl+K → **Manage triggers** |
 | Teach a skill | Do a task once and it learns to repeat it | Ctrl+K → **Teach Ghost-Prime a skill** |
 | Ghost tricks | Say a phrase and a routine runs: *grind mode* opens your study tabs, starts a 50-minute focus session, mutes Discord and turns on do-not-disturb. Comes with grind mode, game time, wind down and code mode | Type the phrase in the sidebar; *teach a trick: when I say … : …*; Ctrl+K → **Run trick…** (`ghost://tricks`) |

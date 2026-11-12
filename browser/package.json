@@ -43,6 +43,8 @@
     "test:agent-mode": "node test/agent-mode.js",
     "test:typing-speed": "node test/typing-speed.js",
     "e2e:permissions": "node test/e2e-permissions.js",
+    "test:jobs-chat": "node test/jobs-chat.js",
+    "e2e:job-chat": "node test/e2e-job-chat.js",
     "test:library": "node test/library.js",
     "e2e:library": "node test/e2e-library.js",
     "e2e:meetings": "node test/e2e-meetings.js",

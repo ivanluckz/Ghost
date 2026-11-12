@@ -67,7 +67,7 @@
   // For job cards (ui/app.js jobCard): a Timeline button once the job has done something.
   window.gpRewind = {
     jobButton: (j) => (j.kind !== "research" && j.status !== "queued" && (j.steps ?? []).some((s) => s.kind === "tool")
-      ? Object.assign(el("button", { className: "gp-btn gp-btn-glass sm gp-task-timeline", type: "button", textContent: "Timeline" }), { onclick: () => open(`r-${j.id}`) })
+      ? Object.assign(el("button", { className: "gp-btn gp-btn-glass sm gp-task-timeline", type: "button", textContent: "Timeline" }), { onclick: () => open(j.runId ?? `r-${j.id}`) }) // the latest turn of its chat (electron/agent-run.js runJob)
       : null),
   };
 })();
