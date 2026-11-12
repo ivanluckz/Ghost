@@ -382,11 +382,31 @@ export function createView(host) { // (exported for ghost://wardrobe's live prev
     eyeMat.color.copy(colors.eye).multiplyScalar(Q.bloom ? 1.35 : 1.05);
     darkMat.color.copy(colors.deep).multiplyScalar(0.5);
     back.color.copy(colors.accent).lerp(new THREE.Color(1, 1, 1), 0.3);
+    // The fill light's ground tone follows the theme too: a fixed crimson showed as a red fringe on
+    // the soft edges once the glow pass unpremultiplies them (any accent other than crimson).
+    fill.color.copy(colors.accent).lerp(new THREE.Color(1, 1, 1), 0.9);
+    fill.groundColor.copy(colors.deep);
     palette = [colors.accent, colors.ember, colors.top, new THREE.Color(1, 1, 1), new THREE.Color(1, 0.83, 0.42)];
     tintBloom();
     paintSparkles();
   }
   applyColors();
+  // The accent and Night/Day arrive as classes on <body> (ui/overlay-look.js), sometimes after the
+  // ghost is built: re-read the colours whenever they change, or it keeps the start-up crimson.
+  const lookOf = () => document.body.className.split(/\s+/).filter((c) => c.startsWith("accent-") || c === "theme-day").join(" ");
+  let lookKey = lookOf();
+  new MutationObserver(() => {
+    const k = lookOf();
+    if (k === lookKey) return;
+    lookKey = k; applyColors(); kick();
+  }).observe(document.body, { attributes: true, attributeFilter: ["class", "style"] });
+  // The tokens are registered properties that fade (ghost-prime.css): read them again once the fade ends.
+  let fadeT = 0;
+  document.body.addEventListener("transitionend", (e) => {
+    if (e.target !== document.body || !/^--gp-(accent|ember|mk-)/.test(e.propertyName)) return;
+    clearTimeout(fadeT); fadeT = setTimeout(() => { applyColors(); kick(); }, 30);
+  });
+  setTimeout(() => { applyColors(); kick(); }, 1500); // and once after start-up, whatever arrived meanwhile
   buildSparkles(Q.sparkles);
   setSize(T.size || 62);
 
@@ -520,11 +540,27 @@ export function createView(host) { // (exported for ghost://wardrobe's live prev
     stats.mode = idle ? "idle" : "active";
     const pose = anim.update(dt);
     apply(pose, dt, (now - t0) / 1000);
+    const r0 = performance.now();
     render();
+    guard(performance.now() - r0, idle);
     stats.frames++; fpsCount++;
     if (now - fpsAt > 1000) { stats.fps = Math.round((fpsCount * 1000) / (now - fpsAt)); fpsCount = 0; fpsAt = now; }
     if (T.gaming && anim.settled) stillDrawn = true;
     host.test.anim = { ...anim.stats, look: anim.stats.look, clips: anim.playable().map((c) => c.name) };
+  }
+  // Never lag: when drawing the ghost costs too much on this machine (slow GPU, busy page), step the
+  // quality down one level, at most once every 10 s, never back up by itself. Judged on active frames:
+  // an average over ~2 s of more than 6 ms of main-thread render time means it eats a 60 fps budget.
+  const STEP_DOWN = { high: "balanced", balanced: "low" };
+  let costSum = 0, costN = 0, lastStep = 0;
+  function guard(ms, idle) {
+    if (idle || !STEP_DOWN[quality]) return;
+    costSum += ms; costN++;
+    if (costN < 120) return;
+    const avg = costSum / costN; costSum = 0; costN = 0;
+    stats.cost = Math.round(avg * 10) / 10;
+    const now = performance.now();
+    if (avg > 6 && now - lastStep > 10000) { lastStep = now; stats.autoLowered = (stats.autoLowered || 0) + 1; setQuality(STEP_DOWN[quality]); }
   }
   function kick() {
     const why = pausedWhy();
