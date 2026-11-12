@@ -6,11 +6,12 @@ export const DEFAULT_MODEL = process.env.BROWSER_AGENT_MODEL || "claude-opus-5-5
 // Opus 5.5 is the default. Left out: retired models (Claude 2 and 3.x, Opus 4/4.1, Sonnet 4),
 // which the API rejects, and Mythos 5/5.1, which only Project Glasswing members can use.
 export const MODELS = [
-  { id: "claude-fable-5-1", label: "Fable 5.1", note: "Most capable, slowest and priciest", group: "latest" },
+  { id: "claude-fable-5-2", label: "Fable 5.2", note: "Most capable, slowest and priciest", group: "latest" },
   { id: "claude-opus-5-5", label: "Opus 5.5", note: "Best balance (default)", group: "latest" },
   { id: "claude-sonnet-5-5", label: "Sonnet 5.5", note: "Faster, about half the cost", group: "latest" },
   { id: "claude-haiku-5-5", label: "Haiku 5.5", note: "Fastest and cheapest, for simple tasks", group: "latest" },
-  { id: "claude-fable-5", label: "Fable 5", note: "Previous Fable", group: "older" },
+  { id: "claude-fable-5-1", label: "Fable 5.1", note: "Previous Fable", group: "older" },
+  { id: "claude-fable-5", label: "Fable 5", note: "", group: "older" },
   { id: "claude-opus-5", label: "Opus 5", note: "Previous Opus", group: "older" },
   { id: "claude-opus-4-8", label: "Opus 4.8", note: "", group: "older" },
   { id: "claude-opus-4-7", label: "Opus 4.7", note: "", group: "older" },
