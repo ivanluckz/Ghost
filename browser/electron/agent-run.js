@@ -19,9 +19,9 @@ import { refreshIsland, stepText } from "./island.js";
 import { autoLine, modeApproval, modeGate, modeNote } from "./agent-mode.js";
 
 // The browser tools for one set of tabs: the sidebar's (agentTabs) or a background job's.
-export function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, job = null, gate = null, timeline = null, stopped = () => false }) { // stopped: the run was stopped (the type tool ends mid-text) // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a duel run's, electron/duels.js)
+export function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, inbox = null, job = null, gate = null, timeline = null, stopped = () => false }) { // stopped: the run was stopped (the type tool ends mid-text) // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a duel run's, electron/duels.js) // inbox: a background task's chat messages (electron/jobs.js)
   return Object.assign(createBrowserServer(session, {
-    tabs: tabsAdapter, control: ctl, askUser, requestApproval, onInjection, // onInjection: a page tried to instruct the AI (src/untrusted.js)
+    tabs: tabsAdapter, control: ctl, askUser, requestApproval, onInjection, inbox, // onInjection: a page tried to instruct the AI (src/untrusted.js)
     memory: S.memory, siteNotes: S.siteNotes, skills: S.skills, plan, timeline,
     typingDelay: (url) => typingDelay(settings.typing, url), stopped,
     permissions: gate ?? S.permissions?.gate({ source: tabsAdapter === agentTabs ? "sidebar" : "background task" }),
@@ -250,11 +250,15 @@ export function continuePrompt(prompt, steps) {
   return `${prompt}\n\n(Another AI started this request and stopped because of an error. ${done}\nThe browser is as it left it: take a snapshot to see where things stand, don't repeat steps that are already done, and finish the request. Anything that needed approval still needs it.)`;
 }
 
-// A background job (electron/jobs.js): its own tab and tools, a fresh conversation.
-export async function runJob(job, { tabs: jobTabs, abortController: ac, askUser, requestApproval, onEvent }) {
+// A background job (electron/jobs.js): its own tab and tools, a fresh conversation. A follow-up from the
+// job's chat (job.followUp) continues that conversation when it still can, else starts one that's told
+// what the task was and what it last said. inbox: the user's notes from the chat, handed over with the
+// next tool result. → the conversation's session id.
+export async function runJob(job, { tabs: jobTabs, abortController: ac, askUser, requestApproval, onEvent, inbox = null }) {
   if (!authReady(currentAuth())) throw new Error("Ghost-Prime isn't connected to an AI yet: set it up under Memory & account (app menu).");
   if (job.kind === "research") return S.research.run(job, { tabs: jobTabs, abortController: ac, onEvent }); // no agent loop: electron/research.js
-  job.prompt = S.companions?.jobPrompt(job) ?? job.prompt; // a companion's schedule: its brief, as it is now (electron/companions.js)
+  const follow = job.followUp ? String(job.followUp) : null;
+  if (!follow) job.prompt = S.companions?.jobPrompt(job) ?? job.prompt; // a companion's schedule: its brief, as it is now (electron/companions.js)
   // A duel run (electron/duels.js): irreversible steps blocked, approvals declined, no questions; maybe its own AI.
   const duel = job.meta?.duel ? S.duels?.guard(job, { askUser, requestApproval, onEvent }) : null;
   if (job.meta?.duel && !duel) throw new Error("Agent duels aren't available.");
@@ -265,12 +269,30 @@ export async function runJob(job, { tabs: jobTabs, abortController: ac, askUser,
   if (fromApp) ({ requestApproval, onEvent } = fromApp);
   await ensureBrowser();
   const session = S.browser.withTabs(jobTabs);
-  const run = S.rewind?.begin({ id: `r-${job.id}`, source: "background", prompt: job.prompt, title: job.title, jobId: job.id, wc: () => S.tabs.tabs.get(job.tabId)?.wc }) ?? null; // electron/rewind.js
+  // Each turn of the job's chat has its own timeline; the card's Timeline button opens the latest (job.runId).
+  job.runId = (job.turns ?? 1) > 1 ? `r-${job.id}-${job.turns}` : `r-${job.id}`;
+  const run = S.rewind?.begin({ id: job.runId, source: "background", prompt: follow ?? job.prompt, title: job.title, jobId: job.id, wc: () => S.tabs.tabs.get(job.tabId)?.wc }) ?? null; // electron/rewind.js
   if (run) onEvent = run.tap(onEvent);
+  const sid = follow && canContinue(job.sid) ? job.sid : undefined;
+  const prompt = follow ? (sid ? follow : followUpPrompt(job, follow))
+    : fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt;
   try {
-  await runOnce({ prompt: fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt, sid: undefined, auth: duel?.auth, model: duel?.model,
-    tools: toolsFor(session, jobTabs, { askUser, requestApproval, job, stopped: () => ac.signal.aborted, gate: duel?.gate ?? fromApp?.gate, timeline: run?.timeline, plan: job.plan?.length ? S.plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
+    return await runOnce({ prompt, sid, auth: duel?.auth, model: duel?.model,
+      tools: toolsFor(session, jobTabs, { askUser, requestApproval, inbox, job, stopped: () => ac.signal.aborted, gate: duel?.gate ?? fromApp?.gate, timeline: run?.timeline, plan: job.plan?.length ? S.plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
   } finally { run?.end(); }
+}
+
+// Whether a job's earlier conversation can go on with the AI that's set up now: a provider's lives in
+// memory until the app closes; Claude's is resumed by its session id.
+function canContinue(sid) {
+  if (!sid) return false;
+  return isProvider(currentAuth()) ? providerConvs.has(sid) : !sid.startsWith("mem:");
+}
+
+// A follow-up that can't continue the conversation (the app was restarted, or the AI changed).
+export function followUpPrompt(job, message) {
+  const said = String(job.text ?? "").trim();
+  return `This continues a background task you worked on earlier. The task was:\n${job.prompt.slice(0, 3000)}\n\n${said ? `Your last reply was:\n${said.slice(0, 3000)}\n\n` : ""}The user now says:\n${message}\n\n(The task's tab is as you left it: take a snapshot to see where things stand. Anything that needed approval still needs it.)`;
 }
 
 // One-shot completions for small jobs (translation, a skill's inputs), on the AI that's set up.

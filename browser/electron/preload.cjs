@@ -38,6 +38,7 @@ SEND.add("ext:menu");
 for (const c of ["tasks:get", "jobs:start", "jobs:stop", "jobs:remove", "jobs:answer", "jobs:open", "schedules:toggle", "schedules:run", "schedules:remove",
   "watchers:remove", "watchers:check", "watchers:open", "archive:undo", "translate:accept", "translate:never"]) SEND.add(c);
 for (const c of ["tasks:state", "tasks:open", "tasks:attention", "skill:form", "recorder:inputs", "archive:done", "translate:offer"]) RECEIVE.add(c);
+SEND.add("jobs:watch"); SEND.add("jobs:message"); RECEIVE.add("jobs:chat"); // a background task's chat in its card (electron/jobs.js)
 // The media island in the middle of the title bar, and its expanded panel (ui/fx-island.js, electron/island-panel.js).
 RECEIVE.add("ui:asleep");
 RECEIVE.add("gaming:state"); RECEIVE.add("gaming:offer"); SEND.add("gaming:set"); // gaming mode (electron/gaming.js) // the window is in the background (main.js setAsleep)

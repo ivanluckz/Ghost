@@ -112,6 +112,9 @@ export function createBrowserServer(browser, {
   onInjection = null,
   // The run's timeline (electron/rewind.js): start(name, args, { page }) → finish(result) | null, around every step.
   timeline = null,
+  // () → text | null: what the user sent from a background task's chat while it works (electron/jobs.js),
+  // handed over once, with the next tool result (after the page's text, so it isn't marked as page content).
+  inbox = null,
 } = {}) {
   let lastApproval = 0;
   const shownSites = new Set(); // sites whose notes this task has already been given
@@ -196,6 +199,8 @@ export function createBrowserServer(browser, {
       if (events.length) result.content.push({ type: "text", text: guard.events(events, browser.page) });
       const notes = arrivalNotes();
       if (notes) result.content.push({ type: "text", text: notes });
+      const said = inbox?.();
+      if (said) result.content.push({ type: "text", text: said });
       if (step) await Promise.resolve(step(result)).catch(() => {}); // electron/rewind.js: the step, its page and a screenshot
       return result;
     };

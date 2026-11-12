@@ -67,6 +67,19 @@ export function setupTasks() {
   ipcMain.on("jobs:remove", (e, id) => { if (own(e)) S.jobs.remove(id); });
   ipcMain.on("jobs:answer", (e, { id, value } = {}) => { if (own(e)) S.jobs.answer(id, value); });
   ipcMain.on("jobs:open", (e, id) => { const j = S.jobs.jobs.find((x) => x.id === id); if (own(e) && j?.tabId) S.tabs.activate(j.tabId); });
+  // A task's chat in its card (ui/app.js): the drawer watches the chats it has open and gets each one
+  // as it changes (at most every 120 ms); the message box goes to jobs.message (answer, instead, note, follow-up).
+  const watched = new Set(), chatTimers = new Map();
+  const sendChat = (id) => { const chat = S.jobs.chat(id); if (chat) send("jobs:chat", { id, chat }); };
+  S.jobs.on("chat", (job) => {
+    if (!watched.has(job.id) || chatTimers.has(job.id)) return;
+    chatTimers.set(job.id, setTimeout(() => { chatTimers.delete(job.id); sendChat(job.id); }, 120));
+  });
+  ipcMain.on("jobs:watch", (e, { id, on } = {}) => {
+    if (!own(e) || typeof id !== "string") return;
+    if (on) { watched.add(id); sendChat(id); } else watched.delete(id);
+  });
+  ipcMain.on("jobs:message", (e, { id, text } = {}) => { if (own(e)) S.jobs.message(id, text); });
   ipcMain.on("schedules:toggle", (e, { id, on } = {}) => { if (own(e)) S.schedules.setEnabled(id, on); });
   ipcMain.on("schedules:run", (e, id) => { if (own(e)) S.schedules.runNow(id); });
   ipcMain.on("schedules:remove", (e, id) => { if (own(e)) S.schedules.remove(id); });
