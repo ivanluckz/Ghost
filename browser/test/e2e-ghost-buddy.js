@@ -287,7 +287,7 @@ try {
   await sleep(700);
 
   // ---------- The quick menu, double-click, hide ----------
-  // (a click opens the ghost chat now, electron/ghost-chat.js and test/e2e-ghost-chat.js; the menu is on right-click)
+  // (a click opens the sidebar now; the menu is on right-click)
   await ghost.click("#ghost .hit", { button: "right" });
   const menu =await until(() => ghost.evaluate(() => window.__ghost.menu && !document.getElementById("menu").hidden), 3000);
   const items = (await ghost.locator("#menu button b").allTextContents()).join("|");

@@ -82,14 +82,14 @@ try {
   const text = () => work.locator("body").innerText();
 
   // ---------- Four starter companions ----------
-  for (const key of ["study-sam", "deal-dan", "inbox-iris", "haggle-hal"]) {
+  for (const key of ["study-sam", "deal-dan", "inbox-iris", "research-remy"]) {
     await go("ghost://companions");
     await work.click(`a[data-key=${key}]`);
     await until(async () => /Edit /.test(await text()));
   }
   await go("ghost://companions");
   const ids = await work.locator(".cp-card").evaluateAll((els) => Object.fromEntries(els.map((e) => [e.querySelector(".cp-head b").textContent, e.dataset.id])));
-  check("four companions added", ["Study Sam", "Deal Dan", "Inbox Iris", "Haggle Hal"].every((n) => ids[n]), JSON.stringify(ids));
+  check("four companions added", ["Study Sam", "Deal Dan", "Inbox Iris", "Research Remy"].every((n) => ids[n]), JSON.stringify(ids));
 
   // ---------- Its ghost's look, edited on ghost://companions ----------
   await go(`ghost://companions?edit=${ids["Study Sam"]}`);
@@ -136,7 +136,7 @@ try {
 
   // ---------- Four at once in the background: three on screen, one waiting ----------
   await go("ghost://companions");
-  for (const name of ["Study Sam", "Deal Dan", "Inbox Iris", "Haggle Hal"]) {
+  for (const name of ["Study Sam", "Deal Dan", "Inbox Iris", "Research Remy"]) {
     const card = work.locator(".cp-card", { hasText: name });
     await card.locator("input[name=task]").fill("SLOW bg check things");
     await card.locator("button:has-text('In background')").click();
@@ -144,7 +144,7 @@ try {
   }
   const crew2 = (await pageWhere((href) => /ui\/ghost-crew\.html(\?|$)/.test(href), 8000)) ?? crew;
   const three = await until(() => crew2.evaluate(() => (window.__ghost.slots?.length === 3 && window.__ghost.queued?.length === 1 ? { slots: window.__ghost.slots.map((s) => s.name), queued: window.__ghost.queued } : null)), 10000);
-  check("four companions working → max 3 ghosts visible, the fourth waits as a dot", !!three && three.queued[0].name === "Haggle Hal", JSON.stringify(three ?? await crew2.evaluate(() => ({ s: window.__ghost.slots, q: window.__ghost.queued }))));
+  check("four companions working → max 3 ghosts visible, the fourth waits as a dot", !!three && three.queued[0].name === "Research Remy", JSON.stringify(three ?? await crew2.evaluate(() => ({ s: window.__ghost.slots, q: window.__ghost.queued }))));
   const rigs3 = await until(() => crew2.evaluate(() => { const live = (window.__ghost.rigs ?? []).filter((r) => !r.gone && !r.leaving); return live.length === 3 ? live : null; }), 6000);
   check("…three rigs in the one scene", !!rigs3 || (await crew2.evaluate(() => window.__ghost.renderer)) === "css", JSON.stringify(await crew2.evaluate(() => window.__ghost.rigs)));
   if (process.env.GP_SHOTS) { fs.mkdirSync(process.env.GP_SHOTS, { recursive: true }); await sleep(900); await crew2.screenshot({ path: path.join(process.env.GP_SHOTS, "crew-three.png"), omitBackground: true }).catch(() => {}); }
@@ -152,7 +152,7 @@ try {
   check("…Inbox Iris wears the look you picked (neon green" + (hasHat ? " + crown)" : ")"), !rigs3 || (iris?.skin?.mid?.toLowerCase() === "#22e07a" && (!hasHat || iris.items.includes("crown"))), JSON.stringify(iris));
   const one = await crew2.evaluate(() => ({ canvases: document.querySelectorAll("canvas").length, contexts: window.__ghost.gl?.contexts ?? 0 }));
   check("…all in ONE window with ONE WebGL canvas", one.canvases <= 1 && allPages().filter((p) => /ghost-crew\.html/.test(p.url())).length === 1, JSON.stringify(one));
-  const stepped = await until(() => crew2.evaluate(() => (window.__ghost.slots?.some((s) => s.name === "Haggle Hal") ? window.__ghost.slots.map((s) => s.name) : null)), 40000, 300);
+  const stepped = await until(() => crew2.evaluate(() => (window.__ghost.slots?.some((s) => s.name === "Research Remy") ? window.__ghost.slots.map((s) => s.name) : null)), 40000, 300);
   check("…and the waiting one steps up when another leaves", !!stepped, JSON.stringify(await crew2.evaluate(() => ({ s: window.__ghost.slots, q: window.__ghost.queued }))));
   const allGone = await until(() => crew2.evaluate(() => (!window.__ghost.slots?.length && !window.__ghost.queued?.length ? true : null)).catch(() => true), 40000, 400);
   check("…until they've all floated away", !!allGone);

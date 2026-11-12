@@ -15,7 +15,7 @@ import { Journal, KINDS, WIN_KINDS, taskKind, streaks, computeMood, weeklyRecap,
 //  - ghost://together: the journal, streaks, mood, the weekly recap, personality, the daily
 //    check-in's settings (electron/checkin.js), and "Forget everything".
 //
-// ctx: { dir, settings, saveSettings, llm, aiReady(), jobs, timer, library(), gaming(), skills, sidekick(), openInternal, theme() }
+// ctx: { dir, settings, saveSettings, llm, aiReady(), jobs, timer, library(), gaming(), skills, openInternal, theme() }
 // → { journal, record(kind, data, o), line(kind, facts), mood(), weekly(now), page(url, o), commands(), hubControls(), attachCheckin(c) }
 
 const LINE_GAP_MS = 20_000; // at most one AI line every 20 s; others use the template
@@ -74,7 +74,7 @@ export function setupTogether(ctx) {
 
   // ---------- Where the events come from ----------
   ctx.jobs?.on("attention", (job, kind) => {
-    if (kind !== "done" || job.source === "checkin" || job.meta?.duel) return;
+    if (kind !== "done" || job.source === "checkin") return;
     record(job.kind === "research" ? "research" : taskKind(job.title), { title: job.title }, { key: `job:${job.id}` });
   });
   let focusTotal = 0;
@@ -107,7 +107,6 @@ export function setupTogether(ctx) {
     if (fresh.length) { journal.setMeta({ skillIds: ids }); for (const s of fresh) record("skill", { title: s.name }, { key: `skill:${s.id}` }); }
   }
   const tick = setInterval(() => {
-    try { if (gaming?.isOn) gameName = ctx.sidekick?.()?.islandState?.()?.game ?? gameName; } catch {}
     try { checkSkills(); } catch {}
     updateMood();
   }, Number(process.env.GP_TEST_TOGETHER_TICK) || 60_000);

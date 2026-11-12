@@ -2,7 +2,7 @@
 // the sources each came from, MYP subjects/units, and a mastery score that rises with good answers and
 // decays slowly over time (spaced-repetition style). Plain Node, no Electron and no AI: electron/knowledge.js
 // does the watching (pages you study, highlights, Library saves, Watch-along) and the concept extraction,
-// and serves ghost://concepts and ghost://palace. Kept only on this PC, in knowledge.json.
+// and serves ghost://concepts. Kept only on this PC, in knowledge.json.
 //
 //   const kg = new KnowledgeStore({ file, now })
 //   kg.enabled / kg.setOptions({ enabled, allow, dwellS })       opt-in, off by default

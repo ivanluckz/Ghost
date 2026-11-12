@@ -13,7 +13,7 @@ const check = (label, cond, extra = "") => {
 check("three modes, Auto in the middle", MODES.join() === "plan,auto,full");
 check("PLAN lets looking through", ["navigate", "snapshot", "screenshot", "get_text", "read_article", "read_tabs", "scroll", "search_history", "ask_user"].every((t) => planBlock(t, {}, "plan") === null));
 check("PLAN refuses clicking, typing and keys", ["click", "type", "press_key", "select_option", "drag", "upload_file", "evaluate"].every((t) => planBlock(t, {}, "plan")));
-check("PLAN refuses the agent's own changes", ["remember", "save_skill", "schedule_task", "run_in_background", "create_trigger", "boost_site", "make_app", "archive_tabs", "use_saved_login", "request_approval", "start_negotiation", "save_to_library"].every((t) => planBlock(t, {}, "plan")));
+check("PLAN refuses the agent's own changes", ["remember", "save_skill", "schedule_task", "run_in_background", "create_trigger", "boost_site", "make_app", "archive_tabs", "use_saved_login", "request_approval", "save_to_library"].every((t) => planBlock(t, {}, "plan")));
 check("PLAN: listing and switching tabs is fine, opening and closing isn't",
   !planBlock("tabs", { action: "list" }, "plan") && !planBlock("tabs", { action: "switch", index: 1 }, "plan") && planBlock("tabs", { action: "new" }, "plan") && planBlock("tabs", { action: "close", index: 0 }, "plan"));
 check("the refusal tells the AI to answer with a plan and how to switch", /NOT performed/.test(planBlock("click", {}, "plan")) && /Shift\+Tab/.test(planBlock("click", {}, "plan")));

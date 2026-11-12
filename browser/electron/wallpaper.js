@@ -21,8 +21,7 @@ export const LIVE = [
   { id: "live-embers", label: "Embers (live)" },
   { id: "live-rain", label: "Rain on Glass (live)" },
 ];
-// "video": the chosen video wallpaper (electron/video-wallpaper.js, settings.videoWall.id).
-const IDS = new Set(["ghost", "daily", "image", "video", ...GRADIENTS.map((g) => g.id), ...LIVE.map((g) => g.id)]);
+const IDS = new Set(["ghost", "daily", "image", ...GRADIENTS.map((g) => g.id), ...LIVE.map((g) => g.id)]);
 
 // Gradients the user designs (new-tab page → Customize → New gradient), kept in
 // settings.customGradients and drawn by ui/fx-gradient.js.

@@ -7,13 +7,13 @@
 //         setup proposals and connector calls, and when a site has its own "ask" rule (ghost://permissions).
 //         Blocked rules stay blocked.
 // The rules, with no Electron in them (test/agent-mode.js); electron/agent-mode.js holds the setting.
-// Only the sidebar's runs use it: background tasks, mini apps, duels and Claude over MCP keep AUTO.
+// Only the sidebar's runs use it: background tasks, mini apps and Claude over MCP keep AUTO.
 export const MODES = ["plan", "auto", "full"];
 
 // What PLAN mode lets through: looking at pages and the agent's own read-only lookups.
 export const PLAN_TOOLS = new Set(["navigate", "history", "snapshot", "screenshot", "get_text", "read_article", "scroll", "hover", "wait",
   "read_tabs", "tabs", "search_history", "search_archive", "search_notes", "list_tasks", "list_triggers", "list_connectors", "find_connector",
-  "get_skill", "room_read", "ask_user", "show_visual", "buddy_animate", "plan_progress", "studio_list", "studio_read", "studio_search"]);
+  "get_skill", "ask_user", "show_visual", "buddy_animate", "plan_progress", "studio_list", "studio_read", "studio_search"]);
 
 export const PLAN_REFUSAL = "PLAN mode is on (chosen by the user): Ghost-Prime only looks, so this action was NOT performed. Don't try it another way. Finish reading what you need, then answer with a short numbered plan of exactly what you would do, and tell the user to press Shift+Tab to AUTO (or FULL) and ask again if they want it done.";
 

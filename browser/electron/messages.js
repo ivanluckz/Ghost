@@ -18,7 +18,6 @@ const KEEP = 60;
 const ORIGIN = { discord: "https://discord.com", gmail: "https://mail.google.com", instagram: "https://www.instagram.com" };
 
 // Each site's message box and how to send, run in the page's own world. Returns what happened.
-// Exported for the Negotiator's chat hands (electron/negotiator-chat.js).
 export const ADAPTERS = {
   // Discord and Instagram: a rich text box; Enter sends.
   discord: { box: ['div[role="textbox"][data-slate-editor="true"]', 'div[role="textbox"][contenteditable="true"]'], send: "enter" },

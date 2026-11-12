@@ -66,7 +66,6 @@ function bar() {
     <span class="km-status">${ST.enabled ? `Learning from study pages, highlights and Library saves · ${ST.concepts.length} concepts` : "The study graph is off"}</span>
     <button class="gp-btn gp-btn-glass sm" id="km-md">Export Markdown</button>
     <button class="gp-btn gp-btn-glass sm" id="km-png">Export image</button>
-    <a class="gp-btn gp-btn-glass sm" href="ghost://palace">Memory palace</a>
     ${ST.enabled ? '<button class="gp-btn gp-btn-ghost sm" id="km-off">Turn off</button>' : ""}
     <div class="km-tabs" role="tablist" aria-label="Units">
       <button class="km-tab" role="tab" data-unit="all" aria-selected="${view.unit === "all"}">${view.subject ? esc(ST.subjects.find((s) => s.id === view.subject)?.name ?? "Subject") : "All subjects"}</button>

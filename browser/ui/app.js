@@ -1657,11 +1657,9 @@ function renderTasks() {
   for (const id of chatViews.keys()) if (!tasks.jobs.some((j) => j.id === id)) { chatViews.delete(id); jobChats.delete(id); if (chatOpen.has(id)) setChat(id, false); }
   if (tasksPanel.hidden) return;
   const section = (title, nodes) => (nodes.length ? [el("p", { className: "gp-chat-day", textContent: title }), ...nodes] : []);
-  const solo = (j) => !j.meta?.duel; // a duel's two runs show in its split card (ui/fx-duels.js)
-  const recent = tasks.jobs.filter((j) => !busy.includes(j) && solo(j)).slice(0, 12);
+  const recent = tasks.jobs.filter((j) => !busy.includes(j)).slice(0, 12);
   const nodes = [
-    ...section("Duels", window.gpDuels?.cards() ?? []),
-    ...section("Now", busy.filter(solo).map(jobCard)),
+    ...section("Now", busy.map(jobCard)),
     ...section("Scheduled", tasks.schedules.map(scheduleCard)),
     ...section("Watching", tasks.watchers.map(watcherCard)),
     ...section("Recent", recent.map(jobCard)),

@@ -13,7 +13,7 @@
 //                saves, confirms the command (the page's own "Run this command?") and Tests. Refused when the call
 //                carries a secret-looking value, or when the run read web content (src/untrusted.js taint).
 //                list_connectors: names, status and tool names, never secrets.
-//   suggestions  after each sidebar/ghost-chat request, a light llm() call sorts it into a category; after 3 in a
+//   suggestions  after each sidebar request, a light llm() call sorts it into a category; after 3 in a
 //                week the ghost offers once: "You often ask me to … — want a companion for that?" (one per
 //                category, at most one a day, not while Shadow is off or in gaming mode, "Never suggest this").
 //

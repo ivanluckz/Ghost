@@ -53,8 +53,6 @@ const walk = (file) => {
   for (const s of new Set(specs)) { const r = resolve(s, file); if (r) walk(r); else unknown.push(`${s} (in ${path.relative(pkg, file)})`); }
 };
 walk(path.join(pageDir, "ghost-buddy-3d.js"));
-// The memory palace (ghost://palace, electron/knowledge.js) serves the same three/examples files from THREE_EXAMPLES.
-walk(path.join(pageDir, "palace-page.js"));
 const examples = [...seen].filter((f) => f.includes(`${path.sep}examples${path.sep}`)).map((f) => path.relative(vendor, f).split(path.sep).join("/"));
 check(`every module the 3D ghost imports resolves in the packaged layout (${seen.size} files, ${examples.length} from three/examples)`, !missing.length && !unknown.length,
   [...missing.map((m) => `missing: ${m}`), ...unknown.map((u) => `unresolved: ${u}`)].join("\n   "));

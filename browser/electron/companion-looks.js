@@ -50,14 +50,13 @@ const DEFAULTS = {
   "deal-dan": { skin: "gold", held: "price-tag" },
   "free-games-finn": { skin: "neon", hat: "headphones" },
   "inbox-iris": { skin: "own", face: "headset-mic" },
-  "haggle-hal": { skin: "own", neck: "bow-tie" },
   "research-remy": { skin: "galaxy", face: "monocle" },
   "social-sol": { skin: "pastel", face: "sunglasses" },
   "discord-dex": { skin: "own", hat: "headphones" },
   "job-jo": { skin: "own", held: "laptop" },
   "patch-pat": { skin: "own", held: "controller" },
 };
-const BY_NAME = { "study sam": "study-sam", "debug dex": "debug-dex", "deal dan": "deal-dan", "freebie finn": "free-games-finn", "inbox iris": "inbox-iris", "haggle hal": "haggle-hal",
+const BY_NAME = { "study sam": "study-sam", "debug dex": "debug-dex", "deal dan": "deal-dan", "freebie finn": "free-games-finn", "inbox iris": "inbox-iris",
   "research remy": "research-remy", "social sol": "social-sol", "discord dex": "discord-dex", "job jo": "job-jo", "patch pat": "patch-pat" };
 const keyOf = (c) => (c?.key && DEFAULTS[c.key] ? c.key : BY_NAME[String(c?.name ?? "").toLowerCase().replace(/\s+\d+$/, "").trim()] ?? null);
 

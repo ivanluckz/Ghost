@@ -500,7 +500,7 @@ export function setupLock(ctx) {
     /** The greeting's words as set on ghost://lock (the new-tab page greets with them too). */
     greetingWords: () => String(store.config.greeting?.text ?? "").trim(),
     isPaused: held,
-    /** Re-sends the look while the lock screen shows (a new colour or state of the video wallpaper, electron/video-wallpaper.js). */
+    /** Re-sends the look while the lock screen shows (a new colour). */
     relook: () => { if (cover) toView("lock:look", ctx.look?.()); },
     on: (ev, fn) => events.on(ev, fn),
     get store() { return store; },

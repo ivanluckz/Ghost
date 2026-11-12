@@ -3,8 +3,6 @@
 import { Notification, dialog, ipcMain } from "electron";
 import { Jobs } from "./jobs.js";
 import { Research } from "./research.js";
-import { Duels } from "./duels.js";
-import { MODELS } from "../src/runner.js";
 import { Schedules } from "./schedules.js";
 import { Watchers, describeCondition } from "./watchers.js";
 import { parseJson } from "../src/llm.js";
@@ -33,11 +31,6 @@ export function notify(title, body, onClick) {
 export function setupTasks() {
   S.jobs = new Jobs({ dir: S.account.dir, tabs: S.tabs, run: runJob });
   S.research = new Research({ dir: S.account.dir, jobs: S.jobs, tabs: S.tabs, llm, store: S.store, send, partition: PARTITION, win: () => S.win, spaces: () => S.spaces, library: () => S.library });
-  try { // agent duels (electron/duels.js); models: the AIs a side can be pinned to
-    S.duels = new Duels({ dir: S.account.dir, jobs: S.jobs, tabs: S.tabs, llm, store: S.store, send, notify, win: () => S.win, library: () => S.library, permissions: () => S.permissions, openTab: (url) => S.tabs.create(url),
-      models: () => [...(S.account.hasKey() || S.account.hasToken() ? MODELS.filter((m) => m.group === "latest").map((m) => ({ id: `claude:${m.id}`, label: `Claude ${m.label}`, auth: S.account.hasKey() ? "key" : "token", model: m.id })) : []),
-        ...S.aiProviders.list().filter((p) => p.connected).map((p) => ({ id: p.id, label: `${p.short ?? p.label} · ${p.model}`, auth: p.id, model: p.model }))] });
-  } catch (err) { console.warn("[duels] not available:", err?.message ?? err); }
   S.schedules = new Schedules({ dir: S.account.dir, jobs: S.jobs });
   S.watchers = new Watchers({ dir: S.account.dir, partition: PARTITION });
   S.jobs.on("change", sendTasks);

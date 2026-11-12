@@ -16,7 +16,7 @@ import { internalKit as K } from "./internal.js";
 // citations, progress against milestones (drawn with Ghost Render), and a Markdown / PDF export
 // that keeps "logged evidence" and "student's writing" apart.
 //
-// Privacy model (mirrors electron/habits.js): off until a project exists AND the student turns
+// Privacy model: off until a project exists AND the student turns
 // logging on; only allow-listed domains (and what they log by hand); nothing while the agent works
 // in a tab; on this computer only (pp-journal.json in Ghost-Prime's private folder); pause, per-item
 // and per-day delete, a retention limit for logged evidence, and Forget everything.
