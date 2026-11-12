@@ -154,6 +154,9 @@ app.commandLine.appendSwitch("remote-debugging-port", "0");
 // In the ChromeOS Linux container the GPU process occasionally fails to start;
 // keep retrying (falling back to software rendering) instead of quitting.
 app.commandLine.appendSwitch("disable-gpu-process-crash-limit");
+// GP_SOFTWARE_GL=1 (tests on a virtual display, scripts/run-e2e.sh): WebGL through Chromium's own software
+// renderer, so the 3D ghost and Show me's 3D scenes draw without a graphics card.
+if (process.env.GP_SOFTWARE_GL === "1") { app.commandLine.appendSwitch("use-gl", "angle"); app.commandLine.appendSwitch("use-angle", "swiftshader"); app.commandLine.appendSwitch("enable-unsafe-swiftshader"); app.commandLine.appendSwitch("ignore-gpu-blocklist"); }
 setupIdentity(); // present as standard Chrome, so sites like Google let you sign in
 registerInternalScheme(); // ghost://history, ghost://bookmarks, ghost://downloads
 
