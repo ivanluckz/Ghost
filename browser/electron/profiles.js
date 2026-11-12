@@ -11,7 +11,7 @@ import crypto from "node:crypto";
  * The first profile is the base folder itself ("default"), so existing data stays where it was;
  * others live in <base>/Profiles/<id>. The list is <base>/profiles.json.
  */
-export const PROFILE_COLORS = ["crimson", "cyan", "mint", "amber", "violet", "rose"];
+export const PROFILE_COLORS = ["sage", "crimson", "cyan", "mint", "amber", "violet", "rose"];
 
 export class Profiles {
   constructor(base) {

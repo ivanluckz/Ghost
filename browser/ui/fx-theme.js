@@ -5,7 +5,7 @@
   const ipc = window.api;
   const body = document.body;
   const root = document.documentElement;
-  const ACCENTS = ["crimson", "violet", "cyan", "mint", "amber", "rose", "custom"];
+  const ACCENTS = ["sage", "crimson", "violet", "cyan", "mint", "amber", "rose", "custom"];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const still = () => reduced.matches || body.classList.contains("gp-rm");
 
