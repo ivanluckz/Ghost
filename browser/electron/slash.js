@@ -1,9 +1,9 @@
 // Slash commands: "/research black holes", "/flash", "/@Sam make a quiz"… typed in the sidebar's
-// composer or the ghost chat (electron/ghost-chat.js). Each one is a shortcut into a feature that
+// composer. Each one is a shortcut into a feature that
 // already exists; nothing here has logic of its own:
 //
 //   rewrite   the command becomes the words that feature already understands, and the request goes on
-//             through runTask as usual ("/research x" → "Research: x", "/duel x" → "Duel: x",
+//             through runTask as usual ("/research x" → "Research: x",
 //             "/@sam x" → "@sam x", "/flash" → an agent request) — so the AI setup check, plans,
 //             permission rules and approval cards all apply as they do for typed requests
 //   run       a palette command or a module's own entry point (/watch → Watch along, /phone → Send this tab
@@ -24,14 +24,14 @@ const slug = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[̀
 
 /**
  * ctx: { tabs, skills(), runSkill(skill), companions(), tricks() (electron/tricks.js), palette() (all palette commands),
- *        translate(wc, lang?), showMe(question) (the ghost presents Show me: electron/ghost-chat.js), openInternal(page),
+ *        translate(wc, lang?), openInternal(page),
  *        highlights, say(text) (a line in the conversation), openSidebar() }
  */
 export function setupSlash(ctx) {
   const web = () => /^(https?|file):/i.test(ctx.tabs?.active?.wc?.getURL?.() ?? "");
   const pal = (id) => { const c = (ctx.palette?.() ?? []).find((x) => x.id === id); if (!c?.run) return false; c.run(); return true; };
   const say = (text) => { try { ctx.say?.(text); } catch {} return true; };
-  const need = (arg, what) => (arg ? null : say(`Type what to ${what} after the command, e.g. ${what === "research" ? "*/research how black holes form*" : what === "duel" ? "*/duel the cheapest 1TB SSD*" : "…"}.`));
+  const need = (arg, what) => (arg ? null : say(`Type what to ${what} after the command, e.g. ${what === "research" ? "*/research how black holes form*" : "…"}.`));
 
   // name, group, desc, args (a hint; "" = none), run(arg) → true | "rewritten request" | false
   const BUILTIN = [
@@ -68,8 +68,6 @@ export function setupSlash(ctx) {
       run: () => pal("drop-tab") || pal("drop") || say("Open a web page first, then send it with */phone*.") },
     { name: "research", group: "Agent", desc: "Deep research: many sources, a cited report", args: "<question>",
       run: (a) => need(a, "research") ?? `Research: ${a}` },
-    { name: "duel", group: "Agent", desc: "Two agents race on a task, a judge picks", args: "<task>",
-      run: (a) => need(a, "duel") ?? `Duel: ${a}` },
     // The ghost builds with you (electron/ghost-builds.js): it proposes, a card shows it, you finish it.
     { name: "connect", group: "Agent", desc: "Ask the ghost to connect an app (an MCP connector you finish on ghost://connectors)", args: "<app>",
       run: (a) => (a ? `Connect an app for me: ${a}. Use find_connector, then propose_connector so I can finish it on ghost://connectors. Never ask me for tokens or keys here.` : say("Say which app, e.g. */connect Notion* or */connect my Google Calendar*.")) },

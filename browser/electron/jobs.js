@@ -36,9 +36,9 @@ const prim = (v) => ["string", "number", "boolean"].includes(typeof v);
 const slim = (input) => Object.fromEntries(Object.entries(input && typeof input === "object" ? input : {})
   .filter(([, v]) => prim(v) || (Array.isArray(v) && v.every(prim))).slice(0, 8)
   .map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, 5).map((x) => (typeof x === "string" ? clip(x, 120) : x)) : typeof v === "string" ? clip(v, 200) : v]));
-// Which jobs can be messaged and followed up: ordinary agent tasks. Research reports, duel sides, mini
-// apps' tasks, the check-in's calendar read and shared rooms run on their own rules and prompts.
-export const canChat = (j) => !j.kind && !j.meta?.duel && !j.meta?.app && !j.meta?.checkin && !j.meta?.roomId;
+// Which jobs can be messaged and followed up: ordinary agent tasks. Research reports, mini apps'
+// tasks and the check-in's calendar read run on their own rules and prompts.
+export const canChat = (j) => !j.kind && !j.meta?.app && !j.meta?.checkin;
 
 export class Jobs extends EventEmitter {
   jobs = []; // newest first

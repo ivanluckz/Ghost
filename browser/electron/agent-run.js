@@ -19,18 +19,16 @@ import { refreshIsland, stepText } from "./island.js";
 import { autoLine, modeApproval, modeGate, modeNote } from "./agent-mode.js";
 
 // The browser tools for one set of tabs: the sidebar's (agentTabs) or a background job's.
-export function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, inbox = null, job = null, gate = null, timeline = null, stopped = () => false }) { // stopped: the run was stopped (the type tool ends mid-text) // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a duel run's, electron/duels.js) // inbox: a background task's chat messages (electron/jobs.js)
+export function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, inbox = null, job = null, gate = null, timeline = null, stopped = () => false }) { // stopped: the run was stopped (the type tool ends mid-text) // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a mini app's, electron/app-agent.js) // inbox: a background task's chat messages (electron/jobs.js)
   return Object.assign(createBrowserServer(session, {
     tabs: tabsAdapter, control: ctl, askUser, requestApproval, onInjection, inbox, // onInjection: a page tried to instruct the AI (src/untrusted.js)
     memory: S.memory, siteNotes: S.siteNotes, skills: S.skills, plan, timeline,
     typingDelay: (url) => typingDelay(settings.typing, url), stopped,
     permissions: gate ?? S.permissions?.gate({ source: tabsAdapter === agentTabs ? "sidebar" : "background task" }),
-    duels: S.duels?.toolApi ?? null, // start_duel (electron/duels.js)
     tasks: tasksApi,
     triggers: S.triggers?.agentApi ?? null, // create_trigger, list_triggers, delete_trigger
     companions: S.builds?.companionTools ?? S.companions?.toolsApi ?? null, // ask_companion, create/update/delete_companion with a preview card (electron/ghost-builds.js, companions.js)
     connectorTools: S.builds?.connectorTools ?? null, // find_connector, propose_connector, list_connectors (electron/ghost-builds.js)
-    negotiation: { start: (o) => S.negotiator?.toolsApi.start({ ...o, tabId: tabsAdapter.activeId() }) ?? "The Negotiator isn't ready yet." }, // start_negotiation (electron/negotiator.js)
     research: { start: ({ question }) => S.research?.startText(question, "agent") ?? "Research isn't available yet." }, // start_research
     history: { search: (q, o) => S.historyIndex.search(q, o) },
     archive: archiveApi,
@@ -39,7 +37,6 @@ export function toolsFor(session, tabsAdapter, { askUser, requestApproval, contr
       buddy: (o) => S.ghostBuddy?.fromAgent(o) ?? "The ghost buddy isn't available." }, // show_visual: electron/showme.js · buddy_animate: electron/ghost-buddy.js
     studio: S.studio ?? null, // ghost://studio's open project: studio_* tools (electron/studio.js)
     library: S.library?.toolApi(job) ?? null, // save_to_library; job: the background task these tools are for (null: the sidebar)
-    room: S.rooms?.toolApi(job) ?? null, // room_read, room_add_option, room_propose_payment: a room's run only (electron/rooms-ui.js)
     vault: {
       logins: (url) => (S.vault.locked ? null : S.vault.forUrl(url).map(({ id, username, origin, exact }) => ({ id, username, origin, exact }))),
       // Only into this run's tab, and only while it is still on a site this login belongs to.
@@ -118,7 +115,7 @@ export async function mcpTools() {
   return mcpSet.tools;
 }
 
-export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null, model: pinnedModel = null }) { // pinned: a duel side's own AI (electron/duels.js)
+export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null, model: pinnedModel = null }) { // pinned: a run's own AI and model
   const own = !!pinned && !privateAuth(settings) && authReady(pinned); // private mode always wins
   const auth = own ? pinned : currentAuth();
   const ownModel = own ? pinnedModel : null;
@@ -175,8 +172,6 @@ export async function runTask(prompt, { plan = null, hint = "" } = {}) { // plan
     return;
   }
   if (S.research?.fromPrompt(prompt)) return; // "Research <question>" starts a report (electron/research.js)
-  if (S.negotiator?.fromPrompt(prompt)) return; // "Negotiate <goal>": a setup card in the sidebar (electron/negotiator.js)
-  if (S.duels?.fromPrompt(prompt)) return; // "Duel: <task>" races two agents (electron/duels.js)
   const asked = S.companions?.route(prompt); // "@Iris …": runs as that companion, a fresh conversation (electron/companions.js)
   // The run's timeline (electron/rewind.js): its steps, pages and screenshots, for ghost://runs.
   const run = S.rewind?.begin({ source: "sidebar", prompt, wc: () => S.tabs.tabs.get(agentTabs.activeId())?.wc }) ?? null;
@@ -259,10 +254,6 @@ export async function runJob(job, { tabs: jobTabs, abortController: ac, askUser,
   if (job.kind === "research") return S.research.run(job, { tabs: jobTabs, abortController: ac, onEvent }); // no agent loop: electron/research.js
   const follow = job.followUp ? String(job.followUp) : null;
   if (!follow) job.prompt = S.companions?.jobPrompt(job) ?? job.prompt; // a companion's schedule: its brief, as it is now (electron/companions.js)
-  // A duel run (electron/duels.js): irreversible steps blocked, approvals declined, no questions; maybe its own AI.
-  const duel = job.meta?.duel ? S.duels?.guard(job, { askUser, requestApproval, onEvent }) : null;
-  if (job.meta?.duel && !duel) throw new Error("Agent duels aren't available.");
-  if (duel) ({ askUser, requestApproval, onEvent } = duel);
   // A mini app's task (electron/app-agent.js): approvals name the app, irreversible steps always ask, only its declared sites.
   const fromApp = job.meta?.app ? S.miniApps?.agent?.guard(job, { requestApproval, onEvent, abortController: ac }) : null;
   if (job.meta?.app && !fromApp) throw new Error("Apps can't run the agent right now.");
@@ -277,8 +268,8 @@ export async function runJob(job, { tabs: jobTabs, abortController: ac, askUser,
   const prompt = follow ? (sid ? follow : followUpPrompt(job, follow))
     : fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt;
   try {
-    return await runOnce({ prompt, sid, auth: duel?.auth, model: duel?.model,
-      tools: toolsFor(session, jobTabs, { askUser, requestApproval, inbox, job, stopped: () => ac.signal.aborted, gate: duel?.gate ?? fromApp?.gate, timeline: run?.timeline, plan: job.plan?.length ? S.plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
+    return await runOnce({ prompt, sid,
+      tools: toolsFor(session, jobTabs, { askUser, requestApproval, inbox, job, stopped: () => ac.signal.aborted, gate: fromApp?.gate, timeline: run?.timeline, plan: job.plan?.length ? S.plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
   } finally { run?.end(); }
 }
 

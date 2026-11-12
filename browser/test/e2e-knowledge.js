@@ -1,12 +1,11 @@
-// End-to-end test of the study knowledge graph (electron/knowledge.js, src/knowledge.js, ui/concepts-page.js,
-// ui/palace-page.js) in the real app, with a scripted stand-in for the AI (an OpenAI-compatible server set up
+// End-to-end test of the study knowledge graph (electron/knowledge.js, src/knowledge.js, ui/concepts-page.js)
+// in the real app, with a scripted stand-in for the AI (an OpenAI-compatible server set up
 // as "Ollama", as in test/e2e-features.js):
 //   ghost://concepts starts with the opt-in explainer and nothing recorded · turning it on and allowing the
 //   test site · studying 3 local pages (kept open past the dwell time) and one Library save makes concepts,
 //   merged across pages, each with its sources · the mind map draws every concept with mastery colours, the
 //   side panel opens with its sources · a quiz in the panel (recordResult) turns its node from red to green ·
-//   ghost://palace draws a WebGL canvas with an orb per concept (or the list fallback), clicking an orb (test
-//   hook: the real pick path) opens its glass card · the list view · forget removes a concept everywhere ·
+//   forget removes a concept everywhere ·
 //   the palette commands and the settings hub rows.
 //   node test/e2e-knowledge.js        (GP_SHOTS=<dir> keeps the screenshots there)
 import { chromium } from "playwright";
@@ -202,52 +201,6 @@ try {
   const md = await km.evaluate(async () => { const t = JSON.parse(document.querySelector("#km-boot").textContent).token; return (await (await fetch("ghost://concepts/api", { method: "POST", body: new URLSearchParams({ t, data: JSON.stringify({ op: "markdown" }) }) })).json()).markdown; });
   check("Export Markdown lists units, concepts, mastery and sources", /## Sciences – Electricity/.test(md) && /### Ohm's law — \d+%/.test(md) && md.includes(`${web}/ohm`), md.slice(0, 300));
 
-  // ---------- The memory palace ----------
-  await go(ui, "ghost://palace");
-  const pl = await pageWhere((h) => h.startsWith("ghost://palace"), 12000);
-  await until(() => pl.evaluate(() => window.__palace?.ready), 15000);
-  const info = await pl.evaluate(() => ({ gl: window.__palace.gl, orbs: window.__palace.orbs.length, wings: window.__palace.wings, err: window.__palace.error, list: window.__palace.list, canvas: !!document.querySelector("#pl-canvas:not([hidden])") }));
-  if (info.gl) {
-    check(`ghost://palace renders a WebGL canvas with an orb per concept (${info.orbs} orbs, wings: ${info.wings?.join(", ")})`, info.canvas && info.orbs === 8 && info.wings.length === 2, JSON.stringify(info));
-    const frames = await until(async () => (await pl.evaluate(() => window.__palace.frames)) > 5, 6000);
-    check("…and it's drawing frames", !!frames);
-    const orbColor = await pl.evaluate((id) => window.__palace.colorOf(id), ohm.id);
-    const weakColor = await pl.evaluate((id) => window.__palace.colorOf(id), by("Voltage").id);
-    check(`…orbs coloured by mastery (Ohm's law ${orbColor} vs weak Voltage ${weakColor})`, orbColor !== weakColor && /^#ff/.test(weakColor));
-    const ghostOn = await until(() => pl.evaluate(() => window.__palace.ghost), 8000);
-    check(`…the 3D ghost buddy floats alongside, in the current outfit (${await pl.evaluate(() => JSON.stringify(window.__palace.outfit ?? window.__palace.ghostError))})`, !!ghostOn && (await pl.evaluate(() => (window.__palace.outfit ?? []).includes("grad-cap"))));
-    check(`…and offers to review the red ones ("${await pl.evaluate(() => window.__palace.bubble)}")`, /review the red ones/i.test(await pl.evaluate(() => window.__palace.bubble ?? "")));
-    // Screenshots: overview (orbit), then walking up to the Electricity pedestal.
-    await pl.evaluate(() => window.__palace.view({ mode: "orbit", orbit: { yaw: 0.35, pitch: 0.42, dist: 21 } }));
-    await sleep(1500);
-    await pl.screenshot({ path: path.join(shots, "05-palace-overview.png") });
-    await pl.evaluate((id) => window.__palace.lookAt(id), by("Resistance").id);
-    await sleep(1500);
-    await pl.screenshot({ path: path.join(shots, "06-palace-walk.png") });
-    const clicked = await pl.evaluate((id) => window.__palace.clickOrb(id), by("Resistance").id);
-    check("clicking an orb (test hook through the real pick path) opens its glass card", clicked === true && await until(async () => (await pl.locator("#pl-card").isVisible()) && /Resistance/.test(await pl.locator("#pl-card").innerText()), 4000), JSON.stringify(clicked));
-    check("…with notes, sources and Quiz me", /notes/i.test(await pl.locator("#pl-card").innerText()) && (await pl.locator("#pl-card .pl-src").count()) === 2 && await pl.locator("#pl-quiz").isVisible());
-    await sleep(900);
-    await pl.screenshot({ path: path.join(shots, "07-palace-card.png") });
-    await pl.evaluate((id) => window.__palace.openCard(id), ohm.id);
-    await pl.locator(".pl-flip").first().click();
-    await sleep(900);
-    check("…flashcards flip on the card", await pl.locator(".pl-flip.on").count() === 1);
-    await pl.screenshot({ path: path.join(shots, "08-palace-flashcard.png") });
-    await pl.keyboard.press("Escape");
-    const idle = await pl.evaluate(() => window.__palace.fps);
-    check(`…frame rate stays capped (${idle} fps measured)`, idle <= 66);
-    await pl.locator("#pl-listbtn").click();
-  } else {
-    check(`no WebGL here: the list fallback shows instead (${info.err})`, info.list === true);
-  }
-  await until(() => pl.evaluate(() => window.__palace.listItems === 8), 4000);
-  check("the list view lists every concept", (await pl.locator("#pl-list [data-id]").count()) === 8);
-  await pl.locator(`#pl-list [data-id="${by("Voltage").id}"]`).click();
-  check("…and opens the card from the list", /Voltage/.test(await pl.locator("#pl-card").innerText()));
-  await pl.screenshot({ path: path.join(shots, "09-palace-list.png") });
-  await pl.locator("#pl-listbtn").click();
-
   // ---------- Forget ----------
   await go(ui, "ghost://concepts");
   km = await pageWhere((h) => h.startsWith("ghost://concepts"), 12000);
@@ -260,27 +213,23 @@ try {
   check("Forget this concept removes it", !!gone);
   check("…from the map", !!(await until(async () => (await km.locator(`.km-node[data-id="${volt.id}"]`).count()) === 0, 4000)));
   check("…and its links", !(await kstate(km)).links.some((l) => l.a === volt.id || l.b === volt.id));
-  await go(ui, "ghost://palace");
-  const pl2 = await pageWhere((h) => h.startsWith("ghost://palace"), 12000);
-  await until(() => pl2.evaluate(() => window.__palace?.ready), 10000);
-  check("…and from the palace", !(await pl2.evaluate(() => window.__palace.orbs.map((o) => o.id))).includes(volt.id) && (await pl2.evaluate(() => window.__palace.orbs.length || window.__palace.listItems)) === 7);
 
   // ---------- Hub, palette ----------
   await go(ui, "ghost://settings?g=ai");
   const hub = await pageWhere((h) => h.startsWith("ghost://settings"), 10000);
   await sleep(600);
   const hubText = await hub.evaluate(() => document.body.innerText);
-  check("the settings hub lists Concept map and Memory palace", /Concept map/.test(hubText) && /Memory palace/.test(hubText));
+  check("the settings hub lists Concept map (and no Memory palace)", /Concept map/.test(hubText) && !/Memory palace/.test(hubText));
   await ui.click("#address"); await ui.keyboard.press("Escape"); await ui.keyboard.press("Control+k");
   const pal = await pageWhere((h) => h.endsWith("ui/palette.html"), 8000);
   if (pal) {
     const found = await until(async () => {
-      if ((await pal.inputValue("#q")) !== "memory palace") await pal.fill("#q", "memory palace");
+      if ((await pal.inputValue("#q")) !== "concept map") await pal.fill("#q", "concept map");
       const t = await pal.evaluate(() => [...document.querySelectorAll("#list [role=option] .pal-title")].map((e) => e.textContent).join("|"));
-      return /Walk through your study palace/.test(t) ? t : null;
+      return /Open concept map/.test(t) ? t : null;
     }, 6000);
-    check("the palette finds \"Walk through your study palace\" for \"memory palace\"", !!found);
-    const tag = await pal.evaluate(() => [...document.querySelectorAll("#list [role=option]")].find((e) => /memory palace/.test(e.textContent))?.querySelector(".pal-tag")?.textContent);
+    check("the palette finds \"Open concept map\" for \"concept map\"", !!found);
+    const tag = await pal.evaluate(() => [...document.querySelectorAll("#list [role=option]")].find((e) => /Open concept map/.test(e.textContent))?.querySelector(".pal-tag")?.textContent);
     check(`…in its group (${tag})`, tag === "Create");
     await pal.keyboard.press("Escape");
   } else check("the palette opens", false);
@@ -293,12 +242,6 @@ try {
   await km.click("#km-forget-all"); await km.click("#km-forget-all");
   const empty = await until(async () => { const s = await kstate(km); return s.concepts.length === 0 && s.units.length === 0 ? s : null; }, 5000);
   check("Forget everything empties it (the switch stays on)", !!empty && empty.enabled === true);
-  await go(ui, "ghost://palace");
-  const pl3 = await pageWhere((h) => h.startsWith("ghost://palace"), 12000);
-  await until(() => pl3.evaluate(() => window.__palace?.ready), 10000);
-  await sleep(1500);
-  check("an empty palace shows the hall with an onboarding hint", await pl3.locator("#pl-onboard").isVisible() && /Your palace is empty/.test(await pl3.locator("#pl-onboard").innerText()));
-  await pl3.screenshot({ path: path.join(shots, "10-palace-empty.png") });
 } catch (err) {
   failures++;
   console.log("FAIL (error)", err?.stack ?? err);

@@ -174,9 +174,8 @@ export class NewTabData {
   }
 
   wallpaper() {
-    const { id, gradient, video = null } = this.wallpaperApi.current();
+    const { id, gradient } = this.wallpaperApi.current();
     return { id, gradient, chosen: this.settings.wallpaper ?? "ghost",
-      video, // the video wallpaper's source and effect (electron/video-wallpaper.js), or null
       image: id === "image" ? `ghost://newtab/wallpaper?k=${NEWTAB_KEY}&v=${this.wallpapers.version()}` : null,
       // With "Match wallpaper" on, the accent that goes with it (main.js accentLook).
       accent: this.wallpaperApi.accent?.() ?? null };
@@ -244,9 +243,6 @@ export class NewTabData {
         const id = this.wallpaperApi.save(spec);
         return json({ id, wallpaper: this.wallpaper(), wallpapers: this.wallpaperApi.choices() });
       }
-      case "choose-video": // Customize → Choose video… (the file dialog opens in the app)
-        await this.wallpaperApi.chooseVideo?.();
-        return json({ wallpaper: this.wallpaper(), wallpapers: this.wallpaperApi.choices() });
       case "delete-gradient":
         this.wallpaperApi.remove(url.searchParams.get("id") ?? "");
         return json({ wallpaper: this.wallpaper(), wallpapers: this.wallpaperApi.choices() });

@@ -7,7 +7,6 @@ import { dialog, screen } from "electron";
 import { CUSTOM_RE, GRADIENTS, LIVE, MAX_CUSTOM, cleanGradient, isWallpaperId, resolveWallpaper } from "./wallpaper.js";
 import { S } from "./state.js";
 import { ACCENT_POINTER, NEW_TAB_URL, customGradient, fxSettings, hostOf, newTabUrl, saveSettings, send, settings, wallpapers } from "./main.js";
-import { refreshIsland } from "./island.js";
 
 export function setTheme(theme, origin = null) {
   settings.theme = theme;
@@ -24,7 +23,6 @@ export function setAccent(accent) {
   settings.accent = accent;
   saveSettings();
   applyAccent();
-  S.videoWall?.refresh(); // colour pickup runs only with "Match wallpaper"
 }
 
 // The accent in effect: { name } for a named one, or { name: "custom", hex, vars, pointer }
@@ -33,7 +31,6 @@ export function setAccent(accent) {
 export function accentLook() {
   if (settings.accent !== "auto") return { name: ACCENT_POINTER[settings.accent] ? settings.accent : "crimson", vars: null };
   const wp = currentWallpaper();
-  if (wp.id === "video" && S.videoWall) return S.videoWall.accentLook(); // the colour picked from the playing video
   const key = `${wp.id}|${wp.id === "image" ? wallpapers.version() : JSON.stringify(wp.gradient ?? null)}`;
   if (S.wallpaperAccent?.key !== key) S.wallpaperAccent = { key, ...accentForWallpaper(wp, { imageFile: wallpapers.file }) };
   return S.wallpaperAccent;
@@ -50,17 +47,6 @@ export function applyAccent({ newTabs = true } = {}) {
   if (S.store) { S.store.accent = look.name; S.store.accentVars = look.vars ?? null; }
   setPointerAccent(look.pointer ?? ACCENT_POINTER[look.name] ?? ACCENT_POINTER.crimson);
   reskinPages({ newTabs });
-}
-
-// A new colour from the playing video wallpaper: the same as applyAccent, but nothing is reloaded
-// (electron/video-wallpaper.js updates open new-tab and ghost:// pages in place, and the lock screen).
-export function liveAccent() {
-  const look = accentLook();
-  send("ui:accent", accentPayload());
-  if (S.store) { S.store.accent = look.name; S.store.accentVars = look.vars ?? null; }
-  setPointerAccent(look.pointer ?? ACCENT_POINTER[look.name] ?? ACCENT_POINTER.crimson);
-  if (S.tabs) S.tabs.newTabUrl = newTabUrl();
-  refreshIsland(); // the ghost buddy and island panel pick up the look with their state
 }
 
 // Re-skin open new-tab and internal pages after a theme or accent change.
@@ -136,16 +122,14 @@ export function currentWallpaper() {
   let id = resolveWallpaper(settings.wallpaper);
   if (id === "image" && !wallpapers.hasImage()) id = "ghost";
   if (CUSTOM_RE.test(id) && !customGradient(id)) id = "ghost"; // deleted
-  const video = id === "video" ? S.videoWall?.payload("chrome") ?? null : null; // electron/video-wallpaper.js
-  if (id === "video" && !video) id = "ghost"; // none chosen, or its file is gone
-  return { id, thumb: id === "image" ? wallpapers.thumbDataUrl() : null, gradient: customGradient(id), video };
+  if (id === "video") id = "ghost"; // video wallpapers were removed: a saved one falls back
+  return { id, thumb: id === "image" ? wallpapers.thumbDataUrl() : null, gradient: customGradient(id) };
 }
 
 export function wallpaperChoices() {
   return [{ id: "ghost", label: "Ghost" }, ...GRADIENTS, { id: "daily", label: "Daily (a new one each day)", preview: resolveWallpaper("daily") },
     ...(wallpapers.hasImage() ? [{ id: "image", label: "My image" }] : []),
-    ...LIVE, ...settings.customGradients.map((g) => ({ id: g.id, label: g.name, gradient: g })),
-    ...(S.videoWall?.choices() ?? [])]; // saved video wallpapers, "video:<id>" (electron/video-wallpaper.js)
+    ...LIVE, ...settings.customGradients.map((g) => ({ id: g.id, label: g.name, gradient: g }))];
 }
 
 // Saves a new or edited gradient and shows it. Returns its id.
@@ -179,7 +163,6 @@ export function setWallpaper(id, { fromNewTab = false } = {}) {
   // so they don't need the plain reload below.
   if (settings.accent === "auto") applyAccent({ newTabs: !fromNewTab });
   else if (!fromNewTab) for (const t of S.tabs?.tabs.values() ?? []) if (t.wc.getURL().startsWith(NEW_TAB_URL)) t.wc.reload();
-  S.videoWall?.refresh(); // ghost:// pages and the lock screen start or stop the video
 }
 
 // "Create gradient…" in the menu: a new tab with the editor open.
@@ -213,6 +196,5 @@ export function setReduceMotion(on) {
   setPointerMotion({ reduced: !!on });
   if (S.store) S.store.reduceMotion = !!on;
   reskinPages();
-  S.videoWall?.refresh(); // a still frame instead of the playing video
 }
 

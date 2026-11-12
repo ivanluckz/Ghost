@@ -14,7 +14,6 @@
 //
 //   Pages:  ghost://concepts  a live mind map per unit (+ an "All subjects" overview), drawn with Ghost
 //                             Render's layout engine (ui/ghost-render-core.js): ui/concepts-page.js
-//           ghost://palace    the memory palace, a walkable 3D hall (three.js): ui/palace-page.js
 //   Their modules are served read-only from ghost://<host>/m/; data and actions go through
 //   ghost://<host>/api (POST, token-checked) and ghost://<host>/state?t=… (GET).
 //
@@ -36,7 +35,7 @@
 //   k.forget({ conceptId | unitId | all })
 //
 // INTEGRATION (main.js): knowledge = setupKnowledge({ dir: account.dir, llm, settings, kit: internalKit, root: ROOT,
-//   theme, openInternal, openUrl, showme, ask, outfit }); knowledge.attach({ tabs, historyIndex, highlights, library });
+//   theme, openInternal, openUrl, showme, ask }); knowledge.attach({ tabs, historyIndex, highlights, library });
 //   extraPage → knowledge.page(url, o); palette → knowledge.commands().
 
 import fs from "node:fs";
@@ -202,10 +201,10 @@ ${c.sources.filter((s) => s.text).slice(0, 3).map((s) => wrapUntrusted(s.url || 
 }
 
 // ---------- In the app: watchers, pages, commands ----------
-const UI_MODULES = new Set(["concepts-page.js", "palace-page.js", "ghost-render-core.js", "ghost-buddy-3d.js", "ghost-anim.js", "ghost-addons.js", "ghost-accessories.js", "ghost-accessories-catalog.js"]);
+const UI_MODULES = new Set(["concepts-page.js", "ghost-render-core.js", "ghost-buddy-3d.js", "ghost-anim.js", "ghost-addons.js", "ghost-accessories.js", "ghost-accessories-catalog.js"]);
 const THREE_FILES = new Set(["build/three.module.js", "build/three.core.js", ...THREE_EXAMPLES]);
 
-export function setupKnowledge({ dir, llm, kit: K, root, theme = () => "night", openInternal, openUrl, showme, ask, outfit = () => null, quality = () => "high", tickMs, now } = {}) {
+export function setupKnowledge({ dir, llm, kit: K, root, theme = () => "night", openInternal, openUrl, showme, ask, tickMs, now } = {}) {
   const k = createKnowledge({ dir, llm, now });
   let tabs = null, historyIndex = null, library = null, timer = null;
   const dwellTick = Number(tickMs ?? process.env.GP_KNOW_TICK_MS) || 5000;
@@ -265,7 +264,7 @@ export function setupKnowledge({ dir, llm, kit: K, root, theme = () => "night", 
     timer.unref?.();
   }
 
-  // ---------- ghost://concepts and ghost://palace ----------
+  // ---------- ghost://concepts ----------
   const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const js = (text) => new Response(text, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" } });
   function staticFile(url) {
@@ -342,36 +341,8 @@ export function setupKnowledge({ dir, llm, kit: K, root, theme = () => "night", 
 <script src="ghost://concepts/m/ui/ghost-render-core.js"></script>
 <script type="module" src="ghost://concepts/m/ui/concepts-page.js"></script>` });
   }
-  function palaceHtml(url) {
-    const o = outfit?.() ?? null;
-    const map = JSON.stringify({ imports: { three: "ghost://palace/m/three/build/three.module.js", "three/addons/": "ghost://palace/m/three/examples/jsm/" } });
-    return K.page({ title: "Memory palace", theme: theme(), style: PALACE_CSS, wrapClass: "pl-wrap", body: `
-<div class="pl" id="pl">
-  <canvas class="pl-canvas" id="pl-canvas" tabindex="0" aria-label="The memory palace, a 3D hall. Use the list view for a text version."></canvas>
-  <div class="pl-labels" id="pl-labels" aria-hidden="true"></div>
-  <div class="pl-top">
-    <div class="pl-title"><h1>Memory <span>palace</span></h1><small id="pl-sub"></small></div>
-    <div class="pl-tools" role="toolbar" aria-label="Palace controls">
-      <button class="gp-btn gp-btn-glass sm" id="pl-mode" aria-pressed="false" title="Walk with WASD / arrows and drag to look, or orbit the hall">Orbit</button>
-      <button class="gp-btn gp-btn-glass sm" id="pl-weak" title="The ghost leads you to the weak ones">Review weak ones</button>
-      <button class="gp-btn gp-btn-glass sm" id="pl-quality" title="Graphics quality">High</button>
-      <button class="gp-btn gp-btn-glass sm" id="pl-listbtn" aria-pressed="false">List view</button>
-      <a class="gp-btn gp-btn-ghost sm" href="ghost://concepts">Concept map</a>
-    </div>
-  </div>
-  <div class="pl-help" id="pl-help">WASD / arrows to walk · drag to look · click the floor to walk there · click an orb to open it</div>
-  <div class="pl-ghostwrap" id="pl-ghostwrap"><div id="ghost"></div><div class="pl-bubble" id="pl-bubble" hidden></div></div>
-  <div class="pl-onboard card" id="pl-onboard" hidden></div>
-  <section class="pl-card" id="pl-card" hidden aria-live="polite"></section>
-  <section class="pl-list card" id="pl-list" hidden aria-label="Concepts, as a list"></section>
-  <p class="pl-nogl" id="pl-nogl" hidden>The 3D palace needs graphics acceleration, so here's the list view.</p>
-</div>
-<script id="pl-boot" type="application/json">${boot({ outfit: o, quality: quality(), focus: url.searchParams.get("c") ?? "" })}</script>
-<script type="importmap">${map}</script>
-<script type="module" src="ghost://palace/m/ui/palace-page.js"></script>` });
-  }
   async function page(url, o = {}) {
-    if (url.host !== "concepts" && url.host !== "palace") return null;
+    if (url.host !== "concepts") return null;
     const action = o.action ?? "";
     if (action === "m") return staticFile(url);
     if (action === "api") return handle(o.form);
@@ -379,16 +350,13 @@ export function setupKnowledge({ dir, llm, kit: K, root, theme = () => "night", 
       const since = Number(url.searchParams.get("v")) || 0;
       return json(since && since === k.version ? { ok: true, same: true, version: k.version } : { ok: true, state: state() });
     }
-    return K.html(url.host === "palace" ? palaceHtml(url) : conceptsHtml(url));
+    return K.html(conceptsHtml(url));
   }
 
   const activeUrl = () => { try { return tabs?.active?.wc?.getURL() ?? ""; } catch { return ""; } };
   const commands = (web) => [
     { id: "knowledge-map", title: "Open concept map", sub: "Your study knowledge graph as a mind map, coloured by mastery", group: "Create", icon: "spark",
       run: () => openInternal?.("concepts"), keywords: "concept map knowledge graph study mind map mastery revise revision subjects units myp" },
-    // (Not "memory" in the title: the palette keeps one entry for "AI providers, memory & account"; test/e2e-palette.js.)
-    { id: "knowledge-palace", title: "Walk through your study palace", sub: "The memory palace: what you've studied, in 3D", group: "Create", icon: "spark",
-      run: () => openInternal?.("palace"), keywords: "memory palace 3d study revise concepts orbs walk knowledge" },
     { id: "knowledge-study", title: k.allowedUrl(activeUrl()) ? "Unmark this page as study" : "Mark this page as study", sub: "The study graph learns from pages you mark (when it's on)", group: "Page tools", icon: "spark",
       when: web !== false && /^https?:/.test(activeUrl()),
       run: () => { const u = activeUrl(); const on = !k.options.study.includes(pageKey(u)); k.markStudy(u, on); if (on && k.enabled) { watch.done = false; watch.since = Date.now() - dwellS() * 1000; tick().catch(() => {}); } },
@@ -491,72 +459,3 @@ const CONCEPTS_CSS = `
   .km-unit input { flex: 1; min-width: 140px; }
 `;
 
-const PALACE_CSS = `
-  .wrap.pl-wrap { max-width: none; padding: 0; }
-  .wrap.pl-wrap > .crumb, .wrap.pl-wrap > nav { display: none; }
-  .pl { position: relative; height: 100vh; min-height: 520px; overflow: hidden; background: radial-gradient(120% 90% at 50% 20%, #1a0710 0%, #07030a 60%, #030104 100%); user-select: none; }
-  .pl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: 0; cursor: grab; touch-action: none; }
-  .pl-canvas.drag { cursor: grabbing; } .pl-canvas.hot { cursor: pointer; }
-  .pl-labels { position: absolute; inset: 0; pointer-events: none; }
-  .pl-top { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 12px; align-items: center; padding: 14px 18px; pointer-events: none; }
-  .pl-top > * { pointer-events: auto; }
-  .pl-title { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-  .pl-title h1 { margin: 0; font: italic 600 26px/1 var(--gp-display); color: #fff; text-shadow: 0 0 22px color-mix(in srgb, var(--gp-accent) 70%, transparent); }
-  .pl-title h1 span { font-style: normal; color: var(--gp-accent-ink); }
-  .pl-title small { font-size: 12px; color: rgba(255,255,255,.62); }
-  .pl-tools { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-  .pl-tools .gp-btn[aria-pressed="true"] { background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
-  .pl-help { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 7px 14px; border-radius: 99px; font-size: 12px; color: rgba(255,255,255,.75);
-    background: rgba(20,8,14,.55); backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); transition: opacity 1s; pointer-events: none; white-space: nowrap; }
-  .pl-ghostwrap { position: absolute; left: 0; top: 0; width: 170px; height: 170px; pointer-events: none; transition: transform 1.4s cubic-bezier(.3,.9,.3,1); will-change: transform; }
-  .pl-ghostwrap #ghost { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; margin: -55px 0 0 -55px; }
-  .pl-ghostwrap #ghost canvas { position: absolute; pointer-events: none; }
-  .pl-bubble { position: absolute; left: 120px; top: 8px; width: max-content; max-width: 250px; padding: 10px 12px; border-radius: 14px 14px 14px 4px; font-size: 12.5px; line-height: 1.4; color: #fff;
-    background: linear-gradient(160deg, rgba(60,14,30,.82), rgba(18,6,12,.86)); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.45); pointer-events: auto; }
-  .pl-bubble .row { display: flex; gap: 6px; margin-top: 8px; }
-  .pl-onboard { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 86vw); padding: 20px 22px; text-align: center; }
-  .pl-onboard b { display: block; font: italic 600 22px var(--gp-display); margin-bottom: 6px; }
-  .pl-onboard p { margin: 0 0 12px; font-size: 13px; color: var(--gp-text-2); line-height: 1.5; }
-  .pl-card { position: absolute; right: 22px; top: 70px; bottom: 22px; width: min(360px, 90vw); overflow: auto; padding: 18px; border-radius: 22px; color: #fff;
-    background: linear-gradient(165deg, rgba(255,255,255,.10), rgba(255,255,255,.03)), rgba(18,6,12,.62); backdrop-filter: blur(22px) saturate(1.4);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.08), 0 0 40px -6px var(--orb, #ff3b5c), 0 30px 60px rgba(0,0,0,.5);
-    transform-origin: 80% 30%; animation: pl-card-in .55s cubic-bezier(.2,1.2,.3,1) both; }
-  @keyframes pl-card-in { from { opacity: 0; transform: perspective(900px) rotateY(-14deg) translateX(30px) scale(.94); } }
-  .pl-card h2 { margin: 0; font: italic 600 26px/1.1 var(--gp-display); text-shadow: 0 0 18px var(--orb); }
-  .pl-card .unit { font-size: 12px; color: rgba(255,255,255,.6); }
-  .pl-card p { font-size: 13px; line-height: 1.5; color: rgba(255,255,255,.82); }
-  .pl-card h3 { margin: 14px 0 6px; font: 600 10.5px/1 var(--gp-ui); letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.5); }
-  .pl-card .x { position: absolute; right: 12px; top: 12px; width: 30px; height: 30px; border: 0; border-radius: 50%; cursor: pointer; color: #fff; background: rgba(255,255,255,.08); font-size: 16px; }
-  .pl-list { position: absolute; left: 50%; top: 70px; bottom: 22px; transform: translateX(-50%); width: min(720px, 92vw); overflow: auto; padding: 16px 18px; }
-  .pl-list h2 { margin: 12px 0 6px; font: italic 600 20px var(--gp-display); }
-  .pl-list h3 { margin: 10px 0 4px; font: 600 12px var(--gp-ui); color: var(--gp-text-3); text-transform: uppercase; letter-spacing: .08em; }
-  .pl-list button.it { display: flex; width: 100%; gap: 10px; align-items: center; text-align: left; border: 0; cursor: pointer; padding: 8px 10px; border-radius: 10px; background: transparent; color: var(--gp-text-1); font: 400 13px var(--gp-ui); }
-  .pl-list button.it:hover, .pl-list button.it:focus-visible { background: var(--gp-hover); }
-  .pl-list .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
-  .pl-list .m { margin-left: auto; color: var(--gp-text-3); font-size: 12px; }
-  .pl-nogl { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); color: var(--gp-text-2); font-size: 12.5px; }
-  .pl-lab { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); white-space: nowrap; font: 500 12px var(--gp-ui); color: #fff; padding: 3px 8px; border-radius: 8px;
-    background: rgba(10,4,8,.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); text-shadow: 0 0 8px rgba(0,0,0,.8); will-change: transform, opacity; transition: opacity .25s; }
-  .pl-lab.unit { font: 600 11px var(--gp-ui); letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.75); background: none; box-shadow: none; }
-  .pl-lab.subj { font: italic 600 22px var(--gp-display); background: none; box-shadow: none; text-shadow: 0 0 16px var(--hue, #f36), 0 0 2px #000; }
-  .pl-meter { height: 7px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; margin: 12px 0 5px; }
-  .pl-meter i { display: block; height: 100%; border-radius: 99px; transition: width .6s, background .6s; }
-  .pl-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-  .pl-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .pl-flip { perspective: 700px; height: 104px; cursor: pointer; outline: 0; }
-  .pl-flip > div { position: relative; height: 100%; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.3,1.4,.4,1); }
-  .pl-flip:hover > div { transform: rotateY(12deg) rotateX(-4deg); }
-  .pl-flip.on > div { transform: rotateY(180deg); }
-  .pl-flip:focus-visible b, .pl-flip:focus-visible em { box-shadow: inset 0 0 0 2px var(--orb); }
-  .pl-flip b, .pl-flip em { position: absolute; inset: 0; display: grid; place-items: center; padding: 10px; text-align: center; border-radius: 14px; backface-visibility: hidden; font: 500 12px/1.35 var(--gp-ui); font-style: normal;
-    color: #fff; background: linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,.03)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 8px 18px rgba(0,0,0,.3); }
-  .pl-flip em { transform: rotateY(180deg); background: linear-gradient(160deg, color-mix(in srgb, var(--orb) 40%, transparent), rgba(255,255,255,.04)); }
-  .pl-src { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; border: 0; cursor: pointer; padding: 7px 8px; border-radius: 10px; background: transparent; color: #fff; font: 400 12.5px var(--gp-ui); }
-  .pl-src:hover, .pl-src:focus-visible { background: rgba(255,255,255,.08); }
-  .pl-src i { flex: none; font: 600 9.5px/1 var(--gp-ui); font-style: normal; letter-spacing: .06em; text-transform: uppercase; padding: 4px 6px; border-radius: 6px; background: rgba(255,255,255,.1); color: rgba(255,255,255,.75); }
-  .pl-src span { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .pl-q { margin-top: 10px; } .pl-q b { display: block; font: 600 12.5px/1.35 var(--gp-ui); margin-bottom: 6px; }
-  .pl-opt { display: block; width: 100%; text-align: left; margin: 0 0 4px; padding: 7px 10px; border: 0; border-radius: 9px; cursor: pointer; color: #fff; font: 400 12.5px var(--gp-ui); background: rgba(255,255,255,.07); }
-  .pl-opt.right { background: rgba(46,230,160,.32); } .pl-opt.wrong { background: rgba(255,59,92,.32); }
-  body.gp-rm .pl-card, body.gp-rm .pl-ghostwrap, body.gp-rm .pl-flip > div { animation: none; transition: none; }
-`;

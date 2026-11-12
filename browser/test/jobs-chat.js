@@ -132,7 +132,7 @@ await until(() => e.status === "stopped");
 check("a note it never got is marked 'not delivered' when it stops", chatOf(e).find((m) => m.text === "never mind")?.undelivered === true, JSON.stringify(chatOf(e)));
 
 // ---------- What can't be messaged ----------
-check("research reports, duel sides, apps, the check-in and rooms can't be messaged", [{ kind: "research" }, { meta: { duel: {} } }, { meta: { app: "x" } }, { meta: { checkin: "calendar" } }, { meta: { roomId: "r" } }].every((j) => !canChat(j)) && canChat({ meta: { shadow: "x" } }));
+check("research reports, apps and the check-in can't be messaged", [{ kind: "research" }, { meta: { app: "x" } }, { meta: { checkin: "calendar" } }].every((j) => !canChat(j)) && canChat({ meta: { shadow: "x" } }));
 let rAnswer = null;
 scripts.set("RESEARCHQ", async (h) => { rAnswer = await h.askUser("Which year?"); });
 const r = jobs.start({ prompt: "RESEARCHQ", source: "agent", kind: "research" });

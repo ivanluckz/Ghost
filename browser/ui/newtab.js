@@ -671,12 +671,6 @@
         pen.innerHTML = PEN;
         pen.onclick = (e) => { e.stopPropagation(); openEditor(w.gradient); };
         b.append(pen);
-      } else if (w.video) { // a saved video wallpaper: its thumbnail
-        const g = el("span", "gp-wall");
-        g.dataset.wp = "image";
-        g.style.backgroundImage = `url("${w.thumb}")`;
-        b.append(g, el("span", "nt-sw-tag", "Video"));
-        b.classList.toggle("is-on", currentWall === "video" && w.id === `video:${currentVideo}`);
       } else if (!/^(ghost|image|live-)/.test(w.id)) {
         const g = el("span", "gp-wall");
         g.dataset.wp = w.preview ?? w.id; // Daily shows today's pick
@@ -792,8 +786,6 @@
   }
 
   $("nt-grad-new").onclick = () => openEditor(null);
-  // A video from the PC (electron/video-wallpaper.js): the app shows the file dialog and the page reloads with it.
-  $("nt-video-new").onclick = () => api("choose-video").then(afterWallpaper).catch(() => {});
   $("nt-grad-angle").oninput = () => { draft.angle = +$("nt-grad-angle").value; preview(); };
   $("nt-grad-int").oninput = () => { draft.intensity = +$("nt-grad-int").value / 100; preview(); };
   $("nt-grad-motion").onchange = () => { draft.motion = $("nt-grad-motion").checked; preview(); };
@@ -938,45 +930,13 @@
     // fx-gradient.js pulls Night towards black and Day towards white.
     setTone(theme === "day" ? 0.55 + avg * 0.45 : avg * (g.intensity ?? 0.85) * 0.55, "gradient");
   }
-  function toneFromColours(colors) {
-    if (!colors?.length) return;
-    const w = [0.55, 0.25, 0.12, 0.08];
-    let L = 0, tw = 0;
-    colors.slice(0, 4).forEach((c, i) => { L += hexLum(c) * w[i]; tw += w[i]; });
-    setTone(L / tw, "video");
-  }
 
   // ---------- Wallpaper ----------
 
   const wall = root.querySelector(".gp-wall");
   let shownWall = null;
-  let vwall = null, currentVideo = null;
-  function showVideo(v) {
-    currentVideo = v?.id ?? null;
-    root.classList.toggle("gp-vw-live", !!v);
-    if (!v) { if (vwall) { vwall.destroy(); vwall = null; } return; }
-    if (!window.gpVideoWall) return;
-    window.gpLive?.unmount(wall);
-    wall.style.backgroundImage = "";
-    delete wall.dataset.motion;
-    wall.dataset.wp = "video";
-    // Its colours (sampled every few seconds) say how bright it is behind the clock.
-    vwall ??= window.gpVideoWall.create(wall, { maxWidth: v.maxWidth ?? 1280, fps: v.fps ?? 30, sampleMs: 4000, onColours: (c) => toneFromColours(c.colors) });
-    vwall.set(v);
-    wall.classList.add("is-on");
-    if (root.dataset.toneSource !== "video") setTone(theme === "day" ? 0.45 : 0.25, "video");
-  }
-  // Pushed by the app (electron/video-wallpaper.js): a new effect or pause state, or a colour from the video.
-  window.__gpVW = (m) => {
-    if (m?.accent) applyAccent(m.accent);
-    if (m && m.video !== undefined) { if (m.video) { showVideo(m.video); shownWall = `video|${m.video.src}`; } else if (vwall) { showVideo(null); shownWall = null; load(); } }
-  };
-  window.gpNewTabVideo = () => ({ on: !!vwall, state: vwall?.state ?? null, canvas: !!wall.querySelector("canvas.gp-vw") });
   function applyWallpaper(w) {
     if (w?.accent) applyAccent(w.accent); // "Match wallpaper": the accent changes with it
-    // A video wallpaper (ui/fx-video-wall.js): full strength here; its effect and pausing update in place.
-    if (w?.id === "video" && w.video) { showVideo(w.video); shownWall = `video|${w.video.src}`; return; }
-    showVideo(null);
     const sig = `${w?.id}|${w?.image ?? ""}|${JSON.stringify(w?.gradient ?? null)}`;
     if (sig === shownWall) return;
     shownWall = sig;

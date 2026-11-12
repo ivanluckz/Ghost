@@ -43,18 +43,15 @@ export const PAGES = {
   companions: { group: "ai", title: "Companions", desc: "Named specialist agents you can @mention.", k: "agents personas @ specialist" },
   triggers: { group: "ai", title: "Triggers", desc: "When something happens, Ghost-Prime does something.", k: "automation when then rules schedule watch" },
   project: { group: "ai", title: "Process journal", desc: "MYP Personal Project: evidence of your own process on sites you choose (opt-in, this device), tags, citations, export.", k: "personal project pp myp process journal reflection criteria atl sources citation apa mla evidence" },
-  habits: { group: "ai", title: "Habit autopilot", desc: "Routines Ghost-Prime noticed (on this device, off by default), offered once as a skill on a schedule.", k: "habits routine repeat autopilot suggest pattern allowlist privacy" },
   studio: { group: "ai", title: "Studio", desc: "A code editor in the browser: open a folder, edit, run a terminal, ask Ghost-Prime about the code.", k: "ide code editor monaco terminal project folder files git programming developer" },
   library: { group: "ai", title: "Library", desc: "Everything the agents made: lists, notes, files and reports.", k: "outputs saved results" },
   // The study knowledge graph (electron/knowledge.js): off by default, its switch and study sites are on ghost://concepts.
   concepts: { group: "ai", title: "Concept map", desc: "Your study knowledge graph: concepts by MYP subject and unit, coloured by mastery. Off until you turn it on; stays on this PC.", k: "study knowledge graph concepts mind map mastery revise revision myp subjects units quiz flashcards private opt in" },
-  palace: { group: "ai", title: "Memory palace", desc: "Walk through what you've studied in 3D: a wing per subject, an orb per concept.", k: "memory palace 3d study revise concepts orbs walk" },
   // MYP study tutors (electron/tutor.js): practice and feedback only, never graded coursework.
   exam: { group: "ai", title: "Exam simulator", desc: "Timed MYP-style practice exams from your notes, marked against criteria A–D with an indicative practice band.", k: "exam simulator practice test mock myp ib criteria band invigilator revision" },
   explain: { group: "ai", title: "Explain it back", desc: "Explain a topic out loud; the ghost finds gaps and misconceptions and asks one tough question each round.", k: "explain back voice tutor feynman teach study myp gaps misconceptions" },
   runs: { group: "ai", title: "Run timelines", desc: "Every agent run step by step: scrub it, redo from a step, copy it as a skill.", k: "rewind redo timeline replay steps screenshots history undo" },
   research: { group: "ai", title: "Research", desc: "Deep research reports across many sources.", k: "report sources deep" },
-  duels: { group: "ai", title: "Agent duels", desc: "Two agents race on one task with different strategies; a judge picks, with a leaderboard.", k: "duel race judge strategies leaderboard compare" },
   connectors: { group: "ai", title: "Connectors", desc: "MCP servers Ghost-Prime can use as tools.", k: "mcp server tools github notion slack integrations plugins" },
   shadow: { group: "ai", title: "Shadow agent", desc: "Quiet offers to help on the island, its log and accept rate.", k: "shadow suggestions proactive offers chip fill form cheaper checkout summary" },
   permissions: { group: "privacy", title: "Permissions", desc: "What the agent may do on each site: allow, ask or block.", k: "rules allow block ask approvals safety agent" },
@@ -74,15 +71,9 @@ export const PAGES = {
   "voice-input": { group: "media", title: "Voice input", desc: "Talking to Ghost-Prime: speech-to-text (offline Whisper), push-to-talk anywhere and calls.", k: "speech to text stt whisper transcribe dictation microphone push to talk ptt call conversation talk model download language" },
   messages: { group: "messages", title: "Messages", desc: "Discord, Gmail and Instagram in the island.", k: "discord gmail instagram notifications island reply" },
   drop: { group: "messages", title: "Drop", desc: "Send tabs, text and files to your phone over Wi-Fi.", k: "phone send share qr airdrop" },
-  rooms: { group: "messages", title: "Rooms", desc: "Plan together: a shared goal, the agent's run, options, votes and chat.", k: "room shared friend together plan trip vote collaborate" },
-  twin: { group: "messages", title: "Digital twin", desc: "Learns how you write, drafts in your voice, routine auto-replies with undo.", k: "digital twin voice style writing auto reply auto-send drafts suggest learn inbox" },
   performance: { group: "performance", title: "Performance", desc: "Hot tabs, and RAM and CPU limits.", k: "ram cpu memory hot tabs task manager limits sleep" },
-  negotiations: { group: "ai", title: "Negotiations", desc: "Every negotiation Ghost-Prime ran for you: what was said and how it ended.", k: "negotiator haggle deal price offer refund late checkout" },
-  clips: { group: "media", title: "Game clips", desc: "Clips the game sidekick saved (Ctrl+Alt+C), with a quick trim.", k: "sidekick game clip video record highlight gaming" },
-  away: { group: "ai", title: "Ghost Mode", desc: "While you're away: your reply rules, people it may answer, away tasks, held replies and the log.", k: "ghost mode away auto reply rules log out of office afk" },
   // Everyday AI (electron/everyday.js): tricks, the together journal and the daily check-in.
   tricks: { group: "ai", title: "Ghost tricks", desc: "Say a phrase, run a routine: grind mode, game time, wind down, code mode, and your own.", k: "tricks trick macro routine phrase hotkey grind mode game time wind down code mode" },
-  "video-wallpaper": { group: "general", title: "Video wallpaper", desc: "A video or GIF from your PC behind the browser: effects, colour pickup, pausing.", k: "video wallpaper live background mp4 webm gif effect shader neon aurora duotone colour accent" }, // electron/video-wallpaper.js
   together: { group: "ai", title: "Together", desc: "Our journal, streaks, the ghost's mood and personality, the daily check-in, and Forget everything.", k: "together journal streak mood personality check-in checkin daily recap week calendar managebac toddle" },
 };
 
@@ -100,23 +91,20 @@ export const GROUPS = [
 const ROWS = {
   general: [
     { h: "Appearance" }, { c: "theme" }, { c: "accent" }, { c: "reduceMotion" }, { c: "startupAnimation" }, { c: "sounds" },
-    { p: "video-wallpaper" }, { c: "videoEffect" }, { c: "videoPickup" }, // electron/video-wallpaper.js
     { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" }, { c: "buddyQuality" }, { c: "buddyCrew" }, { p: "wardrobe" },
     { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "sidebarOpen" },{ c: "verticalTabs" }, { c: "tidyTabs" }, { c: "miniWindows" }, { p: "spaces" }, { p: "routing" },
     { h: "Address bar & files" }, { c: "searchSuggestions" }, { c: "downloadNames" }, { p: "downloads" },
   ],
   ai: [
     { h: "Which AI" }, { p: "memory" }, { p: "local-ai" }, { c: "localSmall" },
-    { h: "How it works" }, { c: "agentMode" }, { c: "planMode" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "voiceAutoSend" }, { c: "appLink" }, { c: "cliServer" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
+    { h: "How it works" }, { c: "agentMode" }, { c: "planMode" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "showMeInput" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "voiceAutoSend" }, { c: "appLink" }, { c: "cliServer" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
     { h: "Shadow agent" }, { c: "shadowOn" }, { c: "shadowWhere" }, { c: "shadowFreq" }, { c: "shadowSmart" }, { p: "shadow" },
-    { h: "Ghost Mode (while you're away)" }, { c: "ghostOn" }, { c: "ghostIdle" }, { c: "ghostLock" }, { c: "ghostCap" }, { c: "ghostVoice" },
-    { c: "ghostDiscord" }, { c: "ghostGmail" }, { c: "ghostInstagram" }, { p: "away" },
     { h: "Tricks, moods & check-in" }, { p: "tricks" }, { p: "together" }, { c: "ghostPersonality" }, { c: "checkinOn" }, { c: "checkinVoice" }, // electron/everyday.js
-    { h: "Study" }, { p: "concepts" }, { p: "palace" }, // electron/knowledge.js
-    { h: "What it knows and makes" }, { p: "skills" }, { p: "companions" }, { p: "triggers" }, { p: "habits" }, { p: "project" }, { p: "studio" }, { p: "library" }, { p: "research" }, { p: "duels" }, { p: "negotiations" }, { p: "runs" }, { c: "rewindShots" },
+    { h: "Study" }, { p: "concepts" }, // electron/knowledge.js
+    { h: "What it knows and makes" }, { p: "skills" }, { p: "companions" }, { p: "triggers" }, { p: "project" }, { p: "studio" }, { p: "library" }, { p: "research" }, { p: "runs" }, { c: "rewindShots" },
   ],
   privacy: [
-    { p: "permissions" }, { c: "localPrivate" }, { c: "adblock" }, { c: "habitsOn" }, { p: "project" },
+    { p: "permissions" }, { c: "localPrivate" }, { c: "adblock" }, { p: "project" },
     { i: "Prompt-injection warnings", d: "Pages can't give Ghost-Prime orders. Once a page tries, risky steps and forms always ask you first, and the approval card says why.", s: "Always on", k: "injection untrusted taint attack hidden instructions" },
     { p: "vault" }, { p: "history", title: "Clear browsing data", desc: "History, cookies and site data, cache and site permissions." },
     // Lock Ghost-Prime (electron/lock.js): rows from its hubControls(), the password and greeting on ghost://lock.
@@ -132,15 +120,13 @@ const ROWS = {
     { h: "The island" },
     { i: "The island",d: "What's playing, the agent's progress, timers and messages, in the title bar. Alt+I opens it.", s: "Alt+I", k: "island media now playing title bar" },
     { i: "Timers & focus sessions", d: "Quick timers and 25-minute focus sessions, from the island or Ctrl+K.", s: "Alt+I", k: "timer pomodoro focus countdown" },
-    { i: "Lyrics", d: "Synced lyrics for what's playing, in the island's panel.", s: "In the island", k: "lyrics song music" },
     { c: "msgPop" }, { c: "msgDnd" },
     { h: "Gaming mode" }, { c: "gamingFreeze" }, { c: "gamingPauseTasks" }, { c: "gamingPauseDownloads" }, { c: "gamingMute" }, { c: "gamingOnlyDiscord" }, { c: "gamingHud" }, { c: "gamingAuto" },
-    { h: "Game clips" }, { p: "clips" },
     { h: "Calls" }, { p: "meetings" },
     { h: "Voice" }, { c: "voiceEngine" }, { c: "voiceName" }, { c: "voiceSpeed" }, { p: "voice" }, // electron/voice.js
     { c: "sttEngine" }, { c: "sttSize" }, { c: "sttLanguage" }, { c: "pttOn" }, { c: "pttKey" }, { c: "pttGaming" }, { c: "talkSpeak" }, { p: "voice-input" }, // electron/voice-input.js
   ],
-  messages: [{ p: "messages" }, { c: "msgEnabled" }, { c: "msgWindows" }, { p: "twin" }, { c: "twinLearn" }, { c: "twinVoice" }, { p: "drop" }, { p: "rooms" }],
+  messages: [{ p: "messages" }, { c: "msgEnabled" }, { c: "msgWindows" }, { p: "drop" }],
   performance: [{ p: "performance" }, { c: "limitsOn" }, { c: "tidyTabs" }, { c: "downloadNames" }, { c: "videoPauseBattery" }],
 };
 
@@ -175,13 +161,11 @@ export function hubControls(d) {
     set: (v) => { const la = s.localAi ?? {}; d.localAi?.setPrivacy({ small: la.small, private: la.private, [key]: v }); } });
   return {
     ...ghostHubControls(d), // buddyOn, buddySize, buddyPersonality, buddyNudges, buddyQuality (electron/ghost-buddy-settings.js)
-    ...(d.ghostMode?.()?.hubControls() ?? {}), // ghostOn, ghostIdle, ghostLock, ghostCap, ghostVoice, ghost<App> (electron/ghost-mode.js)
     ...(d.voice?.()?.hubControls() ?? {}), // voiceEngine, voiceName, voiceSpeed (electron/voice.js)
     ...(d.voiceInput?.()?.hubControls() ?? {}), // sttEngine, sttSize, sttLanguage, pttOn, pttKey, pttGaming, talkSpeak (electron/voice-input.js)
     ...(d.lock?.()?.hubControls() ?? {}), // lockStartup, lockIdle, lockOnPcLock, lockKeepTasks, lockGreetSpeak (electron/lock.js)
     ...(d.everyday?.()?.hubControls() ?? {}), // ghostPersonality, checkinOn, checkinVoice (electron/together.js, checkin.js)
-    ...(d.videoWall?.()?.hubControls() ?? {}), // videoEffect, videoPickup, videoPauseBattery (electron/video-wallpaper.js)
-    ...(d.showme?.hubControls?.() ?? {}), // ghostRender, visualModel, ghostRenderDebug (electron/showme.js: Ghost Render)
+    ...(d.showme?.hubControls?.() ?? {}), // showMeInput, ghostRender, visualModel, ghostRenderDebug (electron/showme.js: Ghost Render)
     theme: { title: "Theme", desc: "Night or Day, for the browser and its pages.", k: "dark light appearance mode colour", options: [["night", "Night"], ["day", "Day"]],
       get: () => s.theme, set: (v) => d.setTheme(v) },
     accent: { title: "Accent colour", desc: "The colour of buttons, highlights and the ghost.", k: "color colour appearance theme wallpaper", options: ACCENTS,
@@ -241,11 +225,6 @@ export function hubControls(d) {
     msgDnd: msg("dnd", "Do not disturb", "Collect messages quietly. Keywords still get through."),
     msgEnabled: msg("enabled", "Show messages in the island", "New Discord, Gmail and Instagram messages from your open tabs."),
     msgWindows: msg("windows", "Windows notifications", "Also show a Windows notification for new messages."),
-    // The digital twin (electron/twin.js): opt-in learning, and drafts in your voice.
-    twinLearn: { title: "Learn how I write", desc: "On this computer, from replies you send. Off until you turn it on.", k: "digital twin learn style voice writing",
-      get: () => !!d.twin?.()?.prefs().learn, set: (v) => d.twin?.()?.setPrefs({ learn: v }), ready: () => !!d.twin?.() },
-    twinVoice: { title: "Drafts in my voice", desc: "Suggest in the island writes like you, with a confidence score.", k: "digital twin voice suggest drafts",
-      get: () => !!d.twin?.()?.prefs().voice, set: (v) => d.twin?.()?.setPrefs({ voice: v }), ready: () => !!d.twin?.() },
     gamingFreeze: game("freezeTabs", "Freeze background tabs", "In gaming mode, background tabs stop using CPU while you play."),
     gamingPauseTasks: game("pauseTasks", "Hold background tasks", "Scheduled tasks and watchers wait until you're done playing."),
     gamingPauseDownloads: game("pauseDownloads", "Pause downloads", "Downloads pause so the game gets the bandwidth."),
@@ -256,8 +235,6 @@ export function hubControls(d) {
       get: () => (d.gaming?.options.autoSites.length ?? 0) > 0, ready: () => (d.gaming?.options.autoSites.length ?? 0) > 0, why: "Visit a game site and choose “Always” to add one.",
       state: () => { const n = d.gaming?.options.autoSites.length ?? 0; return n ? `${n} site${n === 1 ? "" : "s"}` : ""; },
       set: (v) => { if (!v) d.gaming?.setOptions({ autoSites: [] }); } },
-    habitsOn: { title: "Habit autopilot", desc: "Notice routines on this device (which sites, when; actions only on allowed sites) and offer once to automate them. Raw events go after 30 days.",
-      k: "habits routine autopilot privacy logging", ...flag("habitsOn", false), set: (v) => (d.habits?.setOn ? d.habits.setOn(v) : (s.habitsOn = v, save())) },
     limitsOn: { title: "Resource limits", desc: "Cap RAM and CPU: the hungriest background tabs sleep first.", k: "ram cpu memory limiter gx performance", get: () => !!d.limits?.options.on,
       set: (v) => d.limits?.setOptions({ on: v }), ready: () => !!d.limits },
   };

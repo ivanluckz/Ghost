@@ -294,9 +294,8 @@ export class RunGuard {
     if (name === "evaluate" && NETWORK.test(String(args.script ?? ""))) {
       return (await ask("Run a script that can send data from the page", clip(String(args.script), 300))) ? null : no("running that script");
     }
-    // Standing automation (a trigger, a companion), a duel (two agents plus a judge: real cost) or a
-    // negotiation, set up by a run that has read web content: always the user's call.
-    if (["create_trigger", "create_companion", "start_duel", "start_negotiation"].includes(name)) {
+    // Standing automation (a trigger, a companion), set up by a run that has read web content: always the user's call.
+    if (["create_trigger", "create_companion"].includes(name)) {
       return (await ask(`${name.replace(/_/g, " ")}: ${clip(String(args.name ?? args.title ?? args.task ?? args.goal ?? args.when ?? ""), 100)}`,
         `Requested after reading content from ${[...this.sources].slice(0, 3).join(", ") || "the web"}`)) ? null : no("that");
     }

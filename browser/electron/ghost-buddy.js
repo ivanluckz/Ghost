@@ -165,7 +165,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
     const o = opts(), d = pos ? dockAt(pos) : null, b = base();
     return { size: S(), personality: o.personality, quality: o.quality, mood: mood(), gaming: st.gaming, off: !!(st.gaming && home().off), look: look(),
       running: st.agent !== "idle", paused: !!actions.paused?.(), scope: "window", hidden: !wanted(), canLock: !!actions.canLock?.(),
-      chat: !!actions.chat, // a click opens the ghost chat (electron/ghost-chat.js); the menu is on right-click
+      chat: !!actions.chat, // a click opens the sidebar; the menu is on right-click
       // The area the bubble/menu should stay inside, in the window's own px.
       room: d ? { x: b.x - d.x, y: b.y - d.y, w: b.width, h: b.height } : null };
   }
@@ -226,7 +226,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   }
 
   /** Flies next to a rect (screen DIP) and points at it with the label, then home again. */
-  /** Where the ghost goes to point at a rect (screen DIP): { to, left, s } (also used to anchor cards beside it: electron/ghost-chat.js). */
+  /** Where the ghost goes to point at a rect (screen DIP): { to, left, s }. */
   function aim(rect) {
     const s = S(), work = win.getContentBounds(); // it stays inside the browser window, even to point
     const r = { x: rect.x, y: rect.y, w: Math.min(rect.w, 160), h: Math.min(rect.h, 60) }; // a big box: point at its start
@@ -238,7 +238,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
     target = null;
     if (!wanted() || st.gaming || mode === "drag" || !rect) return false;
     const { to, left } = aim(rect);
-    target = { ...to, left }; // where it's headed (left: it points from the target's left side) (ghost-chat anchors Show me's card there)
+    target = { ...to, left }; // where it's headed (left: it points from the target's left side)
     clearTimeout(pointHold);
     mode = "fly";
     toGhost("ghost:react", { type: "launch" });
@@ -440,7 +440,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
       case "hide": return hideFor(3_600_000);
       case "lock": return actions.lock?.(); // Lock Ghost-Prime (electron/lock.js)
       case "home": return goHome();
-      case "chat": return actions.chat?.(); // talk to the ghost (electron/ghost-chat.js)
+      case "chat": return actions.chat?.(); // a click: the sidebar (electron/main.js)
     }
   }
   function hideFor(ms) {
@@ -500,7 +500,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
 
   const api = {
     update, event, point, commands, setOptions, hideFor, sync, play, fromAgent,
-    aim, get target() { return target; }, openMenu: () => toGhost("ghost:menu"), // for electron/ghost-chat.js
+    aim, get target() { return target; }, openMenu: () => toGhost("ghost:menu"),
     get clips() { return [...clips]; },
     get window() { return gw; },
     /** For tests: what the buddy thinks is going on. */

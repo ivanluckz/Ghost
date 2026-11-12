@@ -20,8 +20,6 @@
     // A live scene behind the chrome is a still frame: animating under the blurred glass costs battery.
     window.gpLive?.unmount(wall);
     if (id.startsWith("live-")) window.gpLive?.mount(wall, id, { still: true });
-    // A video wallpaper (fx-video-chrome.js, electron/video-wallpaper.js): its shader canvas fills the layer.
-    if (id === "video" && w.video) window.gpVideoChrome?.show(wall, w.video); else window.gpVideoChrome?.hide();
     // A gradient the user made: drawn from its settings, in the current theme.
     if (w?.gradient) window.gpGradient?.apply(wall, w.gradient, { day: document.body.classList.contains("theme-day") });
     else delete wall.dataset.motion;
@@ -29,5 +27,5 @@
   api.invoke("wallpaper:get").then(apply).catch(() => {});
   api.on("ui:wallpaper", apply);
   // Night and Day draw a custom gradient differently: redraw when the theme changes.
-  new MutationObserver(() => { if (shown?.gradient && shown.id !== "video") apply(shown); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  new MutationObserver(() => { if (shown?.gradient) apply(shown); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 })();
