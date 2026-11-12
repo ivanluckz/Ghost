@@ -18,10 +18,10 @@
     if (p) {
       root.classList.add("accent-custom");
       for (const [k, v] of Object.entries(p.vars)) root.style.setProperty(k, v);
-    } else if (/^(violet|cyan|mint|amber|rose)$/.test(a?.name ?? "")) root.classList.add(`accent-${a.name}`);
+    } else if (/^(sage|violet|cyan|mint|amber|rose)$/.test(a?.name ?? "")) root.classList.add(`accent-${a.name}`);
   }
   const hashHex = /\.c([0-9a-f]{6})\b/.exec(location.hash)?.[1];
-  applyAccent({ name: /\.(violet|cyan|mint|amber|rose)\b/.exec(location.hash)?.[1], hex: hashHex ? `#${hashHex}` : null });
+  applyAccent({ name: /\.(sage|violet|cyan|mint|amber|rose)\b/.exec(location.hash)?.[1], hex: hashHex ? `#${hashHex}` : null });
   // .rm in the hash: the app's "Reduce motion" setting (fx-motion.css styles .gp-rm).
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || /\.rm\b/.test(location.hash);
   root.classList.toggle("gp-rm", reduced);

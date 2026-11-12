@@ -12,7 +12,7 @@ const { toOklch, hexToRgb, rgbToOklab } = palette;
 // Built-ins and live scenes → the hand-tuned accent that suits them.
 export const WALLPAPER_ACCENT = {
   ghost: "crimson", ember: "amber", midnight: "violet", rose: "rose", ocean: "cyan", dusk: "violet",
-  "live-hills": "amber", "live-stars": "violet", "live-embers": "amber", "live-rain": "cyan",
+  "live-drift": "sage", "live-hills": "amber", "live-stars": "violet", "live-embers": "amber", "live-rain": "cyan",
 };
 
 /** The most saturated colour of a custom gradient, or null if they're all grey. */

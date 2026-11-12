@@ -143,7 +143,7 @@ const ROWS = {
   performance: [{ p: "performance" }, { c: "limitsOn" }, { c: "tidyTabs" }, { c: "downloadNames" }, { c: "videoPauseBattery" }],
 };
 
-const ACCENTS = [["crimson", "Crimson"], ["violet", "Violet"], ["cyan", "Cyan"], ["mint", "Mint"], ["amber", "Amber"], ["rose", "Rose"], ["auto", "Match wallpaper"]];
+const ACCENTS = [["sage", "Sage Slate"], ["crimson", "Crimson"], ["violet", "Violet"], ["cyan", "Cyan"], ["mint", "Mint"], ["amber", "Amber"], ["rose", "Rose"], ["auto", "Match wallpaper"]];
 
 // The typing speeds as a choice, with a hand-edited value (settings.json) first as "Custom".
 function speedOptions(ms) {
