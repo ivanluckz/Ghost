@@ -99,6 +99,7 @@ export const GROUPS = [
 // The hub's rows, per group: a page ("p"), a switch or choice ("c"), or a note ("i").
 const ROWS = {
   general: [
+    { c: "chromebookKeys" }, { c: "chromebookLayout" },
     { h: "Appearance" }, { c: "theme" }, { c: "accent" }, { c: "reduceMotion" }, { c: "startupAnimation" }, { c: "sounds" },
     { p: "video-wallpaper" }, { c: "videoEffect" }, { c: "videoPickup" }, // electron/video-wallpaper.js
     { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" }, { c: "buddyQuality" }, { c: "buddyCrew" }, { p: "wardrobe" },
@@ -212,6 +213,10 @@ export function hubControls(d) {
     agentMode: { title: "Agent mode", desc: "Plan only looks and answers with a plan. Auto asks before risky steps (buying, sending, posting, deleting). Full does those without asking, except saved logins, memory and anything a web page asked for. Shift+Tab in the sidebar switches.", k: "agent mode plan auto full approve ask risky autonomous yolo shift tab",
       options: [["plan", "Plan (only looks)"], ["auto", "Auto (asks first)"], ["full", "Full (doesn't ask)"]],
       get: () => (["plan", "auto", "full"].includes(s.agentMode) ? s.agentMode : "auto"), set: (v) => { s.agentMode = v; save(); d.send?.("agent:mode", v); } },
+    chromebookKeys: { title: "Chromebook top-row keys", desc: "Back, Forward, Refresh, Fullscreen and Overview do what their icons say, also when ChromeOS sends them as F1–F5; the brightness and volume keys are left to ChromeOS. Auto: on when this is a Chromebook.", k: "chromebook keyboard top row function f1 f2 f3 f4 f5 keys back refresh fullscreen overview chromeos",
+      options: [["auto", "Auto"], ["on", "On"], ["off", "Off"]], get: () => (["auto", "on", "off"].includes(s.chromebookKeys) ? s.chromebookKeys : "auto"), set: (v) => { s.chromebookKeys = v; save(); } },
+    chromebookLayout: { title: "Chromebook top row", desc: "Which keyboard you have. Newer: Back, Refresh, Fullscreen, Overview, Screenshot. Older (with a Forward key): Back, Forward, Refresh, Fullscreen, Overview.", k: "chromebook keyboard layout top row forward fullscreen screenshot",
+      options: [["newer", "Back · Refresh · Fullscreen · Overview · Screenshot"], ["older", "Back · Forward · Refresh · Fullscreen · Overview"]], get: () => (s.chromebookLayout === "older" ? "older" : "newer"), set: (v) => { s.chromebookLayout = v; save(); } },
     planMode: { title: "Plan preview", desc: "Show Ghost-Prime's plan as an editable card before it runs a task.", k: "plan steps preview approve", options: [["always", "Always"], ["auto", "Long tasks only"], ["never", "Never"]],
       get: () => (["always", "auto", "never"].includes(s.planMode) ? s.planMode : "auto"), set: (v) => { s.planMode = v; save(); d.send?.("plan:mode", v); } },
     // The default for every site, then a picker that gives a site its own speed (a row per site below it).
