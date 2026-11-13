@@ -126,6 +126,8 @@ import { answerVault, offerSave, vaultChanged, vaultExport, vaultImport } from "
 import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, toggleReader, viewSource } from "./page-actions.js";
 import { modelItems, pageMenuItems, showAdblockMenu, showAppMenu, showExtensionsMenu, showGroupMenu, showProfileMenu, showTabMenu, typingSuggestions } from "./menus.js";
 import { sendLinkStatus, setAppLink, startAppChat } from "./app-link.js";
+import { cleanStale as cleanIncognito, isIncognito, openIncognito, prepare as prepareIncognito, wipe as wipeIncognito, wipeAfterExit } from "./incognito.js"; // incognito windows: a throwaway data folder
+import { isChromebook, topRowAction, topRowOn } from "./chromebook-keys.js"; // the Chromebook top row does what its icons say
 import { setupStudio } from "./studio.js"; // ghost://studio: a code editor, terminal and the agent on a project folder
 import { setupAgentMode } from "./agent-mode.js"; // PLAN / AUTO / FULL for the sidebar agent
 import { mcpCommands, setMcp, setupMcp } from "./mcp-setup.js";
@@ -139,7 +141,12 @@ export const PARTITION = "persist:claude";
 app.setName("Ghost-Prime Browser");
 // Profiles (electron/profiles.js): this process runs one of them, in its own data folder; the
 // base folder holds the list and Ghost-Prime's shared account. Tests use a throwaway base.
-export const profiles = new Profiles(process.env.GP_USER_DATA || app.getPath("userData"));
+// An incognito window (electron/incognito.js) runs on a throwaway data folder instead, deleted when it closes.
+export const INCOGNITO = isIncognito();
+const incognitoDir = INCOGNITO ? prepareIncognito(process.env.GP_USER_DATA || app.getPath("userData")) : null;
+if (INCOGNITO) { wipeAfterExit(incognitoDir); app.on("will-quit", () => wipeIncognito(incognitoDir)); }
+else cleanIncognito(); // folders an incognito window left behind when it crashed
+export const profiles = new Profiles(incognitoDir || process.env.GP_USER_DATA || app.getPath("userData"));
 export const profile = profiles.pick();
 app.setPath("userData", profile.dir);
 // One window per profile: opening a profile that's already open just brings its window up.
@@ -544,6 +551,7 @@ export const ACTIONS = {
   reopenTab: () => S.tabs.reopenClosed(),
   closeWindow: () => S.win.close(),
   focusAddress: () => send("ui:focus-address"),
+  incognito: () => openIncognito(), // a new incognito window (electron/incognito.js)
   toggleSidebar: () => send("ui:toggle-sidebar"),
   reload: () => navigate("reload"),
   hardReload: () => navigate("hardReload"),
@@ -592,6 +600,7 @@ for (let i = 1; i <= 9; i++) ACTIONS[`space${i}`] = () => S.spaces?.switchIndex(
 const SHORTCUTS = [
   [{ ctrl: true, key: "t" }, "newTab"],
   [{ ctrl: true, key: "n" }, "newTab"],
+  [{ ctrl: true, shift: true, key: "n" }, "incognito"],
   [{ ctrl: true, key: "w" }, "closeTab"],
   [{ ctrl: true, key: "F4" }, "closeTab"],
   [{ ctrl: true, shift: true, key: "t" }, "reopenTab"],
@@ -654,7 +663,11 @@ const SHORTCUTS = [
   [{ ctrl: true, key: "q" }, "quit"],
 ];
 
+const CHROMEBOOK = isChromebook();
 function matchShortcut({ key, control, meta, shift, alt }) {
+  // Chromebook top-row keys first (electron/chromebook-keys.js): null leaves a brightness/volume key to ChromeOS.
+  const top = topRowAction({ key, control, meta, shift, alt }, { on: topRowOn(settings, CHROMEBOOK), layout: settings.chromebookLayout });
+  if (top !== undefined) return top;
   const k = key.length === 1 ? key.toLowerCase() : key;
   return SHORTCUTS.find(([s]) => s.key.toLowerCase() === k.toLowerCase()
     && !!s.ctrl === !!(control || meta) && !!s.shift === !!shift && !!s.alt === !!alt)?.[1];
@@ -758,7 +771,8 @@ export function openProfile(id) {
   child.on("error", (e) => console.warn("[profiles] couldn't open:", e.message));
   child.unref();
 }
-const profileInfo = () => ({ id: profile.id, name: profile.name, color: profile.color, count: profiles.list.length });
+const profileInfo = () => (INCOGNITO ? { id: "incognito", name: "Incognito", color: "incognito", count: 1, incognito: true }
+  : { id: profile.id, name: profile.name, color: profile.color, count: profiles.list.length });
 ipcMain.on("profile:menu", (_e, pos = {}) => showProfileMenu({ x: Math.round(Number(pos.x) || 0), y: Math.round(Number(pos.y) || 0) }));
 
 

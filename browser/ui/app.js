@@ -158,8 +158,17 @@ $("#profile-btn").onclick = () => {
   const r = $("#profile-btn").getBoundingClientRect();
   ipc.send("profile:menu", { x: Math.round(r.left), y: Math.round(r.bottom + 4) });
 };
-ipc.on("ui:profile", ({ name, color, count }) => {
+ipc.on("ui:profile", ({ name, color, count, incognito }) => {
   const b = $("#profile-btn");
+  // An incognito window (electron/incognito.js): a badge instead of the profile, and the window's own tint.
+  document.documentElement.classList.toggle("is-incognito", !!incognito);
+  if (incognito) {
+    b.dataset.color = "incognito";
+    $("#profile-initial").textContent = "Incognito";
+    b.title = b.ariaLabel = "Incognito: nothing you do in this window is kept. History, cookies and logins are gone when it closes.";
+    document.title = "Ghost-Prime Browser (Incognito)";
+    return;
+  }
   b.dataset.color = color;
   $("#profile-initial").textContent = (name.trim()[0] || "P").toUpperCase();
   b.title = b.ariaLabel = `Profile: ${name}${count > 1 ? "" : " (add another for separate logins)"}`;

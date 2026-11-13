@@ -382,3 +382,8 @@ html:has(body.gp-window), body.gp-window { overflow: clip; }
 /* Agent mode (ui/fx-mode.js): the composer tag while it isn't Auto; Full is the one to notice. */
 .gp-mode-tag[data-mode="full"] { color: #fff; background: var(--gp-accent); box-shadow: none; }
 .gp-mode-row[data-mode="full"] .gp-mode-v { color: var(--gp-accent-ink); }
+
+/* Incognito windows (electron/incognito.js): a labelled badge where the profile is, and a violet strip along the top. */
+.gp-profile[data-color="incognito"] { width: auto; padding: 0 10px; border-radius: 999px; font: 600 11px/1 var(--gp-ui); letter-spacing: .02em;
+  color: #e9e6f5; background: #3a3550; box-shadow: inset 0 0 0 1px rgba(233, 230, 245, .18); }
+html.is-incognito body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 9999; pointer-events: none; background: linear-gradient(90deg, #6d5fd3, #a99cf2, #6d5fd3); }

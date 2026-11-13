@@ -38,6 +38,7 @@ export function showAppMenu({ x, y }) {
   Menu.buildFromTemplate([
     ...(updater.ready ? [{ label: "Restart to update Ghost-Prime Browser", click: restartToUpdate }, sep] : []),
     { label: "New tab", accelerator: "Ctrl+T", click: newTab },
+    { label: "New incognito window", accelerator: "Ctrl+Shift+N", click: ACTIONS.incognito },
     ...(mini ? [{ label: "New mini window", click: () => mini.open() }] : []),
     { label: "Reopen closed tab", accelerator: "Ctrl+Shift+T", enabled: S.tabs.closed.length > 0, click: () => S.tabs.reopenClosed() },
     { label: "Command palette…", accelerator: "Ctrl+K", click: ACTIONS.palette },
