@@ -14,7 +14,7 @@ import http from "node:http";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-incog-"));
 const base = path.join(dir, "profile"), appData = path.join(dir, "appData"), tmp = path.join(dir, "tmp");
 for (const d of [base, appData, tmp]) fs.mkdirSync(d, { recursive: true });
-fs.writeFileSync(path.join(base, "settings.json"), JSON.stringify({ theme: "day", accent: "crimson", tabLayout: "vertical", cliServer: true, restoreTabs: true, sidebarAtStart: "open", incognitoAgent: true }));
+fs.writeFileSync(path.join(base, "settings.json"), JSON.stringify({ theme: "day", accent: "crimson", tabLayout: "vertical", cliServer: true, restoreTabs: true, sidebarAtStart: "open" }));
 // The AI's sign-in and the agent's memory in the real profile: the key files may go in (incognitoAgent), the memory never.
 const agentDir = path.join(base, "ghost-prime-agent");
 fs.mkdirSync(path.join(agentDir, "claude"), { recursive: true });
