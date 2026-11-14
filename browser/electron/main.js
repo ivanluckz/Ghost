@@ -1604,23 +1604,19 @@ ipcMain.on("shortcut", (_e, keys) => {
 // Spotify, Netflix and other protected media need Google's Widevine module. castLabs'
 // Electron build (castlabs/electron-releases, "+wvcus") has a `components` API that
 // downloads it on first run and keeps it updated; stock Electron has none, and these
-// sites then say playback of protected content isn't enabled. Wait a moment for it, then
-// open the window either way: waiting longer (it was 8 s) held up every start whenever the
-// download or update check was slow. If it's ready only later, tabs on those sites reload.
+// sites then say playback of protected content isn't enabled. The window doesn't wait for it (waiting held up
+// every start, profiles and incognito windows by up to 1.5 s): when it's ready, tabs on those sites reload.
 const DRM_SITES = /(^|\.)(spotify|netflix|primevideo|amazon|disneyplus|hulu|max|hbomax|tidal|deezer|apple|crunchyroll|paramountplus|peacocktv)\.(com|tv)$/;
 async function widevineReady() {
   const components = electronApi.components;
   if (!components?.whenReady) return;
-  const ready = components.whenReady().then(() => true, (err) => { console.warn("[widevine] not available:", err?.message ?? err); return false; });
-  const inTime = await Promise.race([ready, new Promise((r) => setTimeout(() => r(null), 1500))]);
-  if (inTime === null) S.widevineLate = ready; // finishes in the background (createWindow follows up)
-  else console.log("[widevine]", JSON.stringify(components.status?.() ?? {}));
+  S.widevineLate = components.whenReady().then(() => true, (err) => { console.warn("[widevine] not available:", err?.message ?? err); return false; }); // createWindow follows up
 }
 
 app.whenReady().then(widevineReady).then(createWindow).then(() => {
   S.widevineLate?.then((ok) => {
     if (!ok || !S.tabs) return;
-    console.log("[widevine] ready after the window opened; reloading protected-media tabs");
+    console.log("[widevine]", JSON.stringify(electronApi.components?.status?.() ?? {}));
     for (const t of S.tabs.tabs.values()) { try { if (DRM_SITES.test(new URL(t.wc.getURL()).hostname)) t.wc.reload(); } catch {} }
   });
 });

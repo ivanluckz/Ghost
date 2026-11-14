@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <!-- 'unsafe-inline' and data: scripts are here only because the sandboxed card/scene frames (srcdoc) inherit this policy; this page itself never takes HTML from the AI. connect-src allows only data:/blob: (a model's inlined buffers), never the network. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src blob: mediastream:; connect-src data: blob:; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src blob: mediastream:; connect-src data: blob:; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
   <title>Show me</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500..800;1,6..96,500..800&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+  <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
   <link rel="stylesheet" href="ghost-render.css">

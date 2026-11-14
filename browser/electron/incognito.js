@@ -5,9 +5,9 @@
 // the PC app, no session restore (those write to <appData>/Ghost-Prime Link or would reach the real profile).
 // Downloaded files themselves stay in Downloads, as in Chrome. It has its own look: the night theme in violet, a
 // badge and strip, and a new-tab page saying what is and isn't kept (ui/incognito.html).
-// The agent: off unless Settings → Privacy → "Ghost-Prime in incognito windows" is on; then only the AI's key files
-// are copied in (encrypted as in the profile), so it can work but starts with no memory, chats or skills, and
-// whatever it learns goes with the folder.
+// The agent: uses the same AI sign-in as every profile (the Claude login token and API keys, copied in encrypted as
+// they are), but starts with no memory, chats or skills, and whatever it learns goes with the folder.
+// Settings → Privacy → "Ghost-Prime in incognito windows" turns it off.
 // Links open in incognito from the right-click menu; the normal window can close every incognito window it opened.
 import fs from "node:fs";
 import os from "node:os";
@@ -55,7 +55,7 @@ export function prepare(baseDir, tmp = os.tmpdir()) {
   try { base = JSON.parse(fs.readFileSync(path.join(baseDir, "settings.json"), "utf8")); } catch {}
   const settings = { ...Object.fromEntries(KEEP.filter((k) => base[k] !== undefined).map((k) => [k, base[k]])), ...FORCED };
   fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify(settings, null, 2), { mode: 0o600 });
-  if (base.incognitoAgent === true) {
+  if (base.incognitoAgent !== false) { // on unless turned off: the same AI sign-in as every profile
     const src = path.join(baseDir, AGENT_DIR), dst = path.join(dir, AGENT_DIR);
     for (const f of agentFiles(src)) {
       try { fs.mkdirSync(path.dirname(path.join(dst, f)), { recursive: true, mode: 0o700 }); fs.copyFileSync(path.join(src, f), path.join(dst, f)); fs.chmodSync(path.join(dst, f), 0o600); } catch {}
