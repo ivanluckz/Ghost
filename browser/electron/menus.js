@@ -11,7 +11,7 @@ import { PROVIDERS, isProvider } from "../src/providers.js";
 import { fmtTokens } from "./usage.js";
 import { MODELS } from "../src/runner.js";
 import { S } from "./state.js";
-import { ACCENTS, ACTIONS, adblockCount, addStoreExtension, claudeAuth, currentModel, hostOf, modelInfo, newTab, openExtensionPage, openProfile, profile, profiles, restartToUpdate, saveSettings, send, setAdblock, setModel, setProviderModel, settings, timer, toggleAdAllow, updater, wallpapers, zoom } from "./main.js";
+import { incognitoCount, openIncognito, ACCENTS, ACTIONS, adblockCount, addStoreExtension, claudeAuth, currentModel, hostOf, modelInfo, newTab, openExtensionPage, openProfile, profile, profiles, restartToUpdate, saveSettings, send, setAdblock, setModel, setProviderModel, settings, timer, toggleAdAllow, updater, wallpapers, zoom } from "./main.js";
 import { openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, viewSource } from "./page-actions.js";
 import { askAboutTabs, cleanUpTabs, startRecording } from "./tasks-flow.js";
 import { linkState, sendToApp, setAppLink, setChatSource } from "./app-link.js";
@@ -39,6 +39,7 @@ export function showAppMenu({ x, y }) {
     ...(updater.ready ? [{ label: "Restart to update Ghost-Prime Browser", click: restartToUpdate }, sep] : []),
     { label: "New tab", accelerator: "Ctrl+T", click: newTab },
     { label: "New incognito window", accelerator: "Ctrl+Shift+N", click: ACTIONS.incognito },
+    ...(incognitoCount() ? [{ label: `Close all incognito windows (${incognitoCount()})`, click: ACTIONS.closeIncognito }] : []),
     ...(mini ? [{ label: "New mini window", click: () => mini.open() }] : []),
     { label: "Reopen closed tab", accelerator: "Ctrl+Shift+T", enabled: S.tabs.closed.length > 0, click: () => S.tabs.reopenClosed() },
     { label: "Command palette…", accelerator: "Ctrl+K", click: ACTIONS.palette },
@@ -320,6 +321,7 @@ export function pageMenuItems(tab, p) {
   }
   // A link: peek at it in a floating card (electron/peek.js; Shift+click does the same).
   if (p.linkURL && /^https?:/i.test(p.linkURL) && S.linkPeek) items.push({ label: "Peek at link", click: () => S.linkPeek.open(p.linkURL) }, { type: "separator" });
+  if (p.linkURL && /^https?:/i.test(p.linkURL)) items.splice(items.length - (S.linkPeek ? 1 : 0), 0, { label: "Open link in incognito window", click: () => openIncognito(p.linkURL) }); // electron/incognito.js
   const plainPage = !p.isEditable && !p.linkURL && !p.selectionText && p.mediaType !== "image";
   if (plainPage) {
     // The page itself: the common actions first, the site's switches and the rest in submenus.

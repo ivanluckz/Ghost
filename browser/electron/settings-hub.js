@@ -117,7 +117,7 @@ const ROWS = {
     { h: "What it knows and makes" }, { p: "skills" }, { p: "companions" }, { p: "triggers" }, { p: "habits" }, { p: "project" }, { p: "studio" }, { p: "library" }, { p: "research" }, { p: "duels" }, { p: "negotiations" }, { p: "runs" }, { c: "rewindShots" },
   ],
   privacy: [
-    { p: "permissions" }, { c: "localPrivate" }, { c: "adblock" }, { c: "habitsOn" }, { p: "project" },
+    { p: "permissions" }, { c: "localPrivate" }, { c: "incognitoAgent" }, { c: "adblock" }, { c: "habitsOn" }, { p: "project" },
     { i: "Prompt-injection warnings", d: "Pages can't give Ghost-Prime orders. Once a page tries, risky steps and forms always ask you first, and the approval card says why.", s: "Always on", k: "injection untrusted taint attack hidden instructions" },
     { p: "vault" }, { p: "history", title: "Clear browsing data", desc: "History, cookies and site data, cache and site permissions." },
     // Lock Ghost-Prime (electron/lock.js): rows from its hubControls(), the password and greeting on ghost://lock.
@@ -232,6 +232,7 @@ export function hubControls(d) {
     rewindShots: { title: "Screenshots in run timelines", desc: "A small screenshot after each step that changes the page, kept on this computer (ghost://runs).", k: "rewind redo timeline screenshots runs privacy", ...flag("rewindShots", true) },
     voiceAutoSend: { title: "Send voice prompts automatically", desc: "A dictated prompt sends when you stop talking, without Enter.", k: "voice dictation microphone speech", ...flag("voiceAutoSend", false), set: (v) => d.setFx({ voiceAutoSend: v }) },
     appLink: { title: "Let the Ghost-Prime PC app use this browser", desc: "The desktop app can work in your tabs.", k: "pc app link desktop ghost link", ...flag("appLink", false), set: (v) => d.setAppLink?.(v) },
+    incognitoAgent: { title: "Ghost-Prime in incognito windows", desc: "Lets the sidebar agent work in incognito windows. It gets your AI sign-in only: no memory, chats or skills, and nothing it learns there is kept.", k: "incognito private agent ai sidebar memory", ...flag("incognitoAgent", false) },
     cliServer: { title: "Let the ghost CLI use this browser", desc: "The ghost command in a terminal can ask the agent, open folders and files in Studio, and open tabs, through a private socket only you can use. Risky steps still ask you first.", k: "cli terminal ghost command studio socket ask attach", ...flag("cliServer", true), set: (v) => d.setCli?.(v) },
     mcpServer: { title: "Let Claude control this browser", desc: "Starts a local MCP server (this computer only, with a token) so Claude Code or Claude Desktop can see and drive your tabs. Risky steps still ask you first. Connect with Ctrl+K → \"Copy the Claude Code command\".", k: "claude mcp control browser server code desktop connect ai agent", ...flag("mcpServer", false), set: (v) => d.setMcp?.(v) },
     localPrivate: { title: "Private mode", desc: "Never send page content to the cloud: everything, including the agent, runs on the local model.", k: "private local ai offline ollama cloud privacy", ...local("private") },

@@ -91,6 +91,7 @@ function paletteCommands(ctx) {
   const cmds = [
     ...section("Tabs & spaces", [
       { id: "new-tab", title: "New tab", keys: "Ctrl+T", icon: "plus", run: actions.newTab, keepFocus: true },
+      ...(actions.closeIncognito && ctx.incognitoCount?.() ? [{ id: "close-incognito", title: `Close all incognito windows (${ctx.incognitoCount()})`, icon: "x", keywords: "private incognito close windows", run: actions.closeIncognito }] : []),
       ...(actions.incognito ? [{ id: "incognito", title: "New incognito window", keys: "Ctrl+Shift+N", icon: "eye", sub: "Nothing is kept: history, cookies and logins are gone when it closes", keywords: "private incognito window browsing secret guest", run: actions.incognito }] : []),
       { id: "mini-window", title: "New mini window", icon: "plus", run: () => mini?.open(), when: !!mini, keywords: "little small floating popup window", keepFocus: true },
       { id: "reopen", title: "Reopen closed tab", keys: "Ctrl+Shift+T", icon: "reopen", run: actions.reopenTab, when: tabs.closed.length > 0 },
