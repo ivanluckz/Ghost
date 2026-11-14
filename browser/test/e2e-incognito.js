@@ -14,7 +14,12 @@ import http from "node:http";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-incog-"));
 const base = path.join(dir, "profile"), appData = path.join(dir, "appData"), tmp = path.join(dir, "tmp");
 for (const d of [base, appData, tmp]) fs.mkdirSync(d, { recursive: true });
-fs.writeFileSync(path.join(base, "settings.json"), JSON.stringify({ theme: "day", accent: "violet", cliServer: true, restoreTabs: true, sidebarAtStart: "open" }));
+fs.writeFileSync(path.join(base, "settings.json"), JSON.stringify({ theme: "day", accent: "crimson", tabLayout: "vertical", cliServer: true, restoreTabs: true, sidebarAtStart: "open", incognitoAgent: true }));
+// The AI's sign-in and the agent's memory in the real profile: the key files may go in (incognitoAgent), the memory never.
+const agentDir = path.join(base, "ghost-prime-agent");
+fs.mkdirSync(path.join(agentDir, "claude"), { recursive: true });
+fs.writeFileSync(path.join(agentDir, "api-key.bin"), "KEY"); fs.writeFileSync(path.join(agentDir, "claude", ".credentials.json"), "{}");
+fs.writeFileSync(path.join(agentDir, "GHOST.md"), "- MEMORY_FACT"); fs.mkdirSync(path.join(agentDir, "claude", "projects")); fs.writeFileSync(path.join(agentDir, "claude", "projects", "chat.jsonl"), "OLD_CHAT");
 const baseBefore = fs.readdirSync(base).sort().join(",");
 
 const server = http.createServer((req, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end("<title>SECRET_PAGE</title><h1>private</h1>"); });
@@ -33,11 +38,15 @@ const incogDirs = () => fs.readdirSync(tmp).filter((n) => n.startsWith("ghost-in
 
 let app, browser;
 try {
-  app = launch(["--incognito"]);
+  app = launch(["--incognito", `--incognito-url=${web}`]);
   const idir = await until(async () => incogDirs().find((d) => fs.existsSync(path.join(d, "DevToolsActivePort"))), 30000);
   check("an incognito window runs on a throwaway folder in the temp dir", !!idir, fs.readdirSync(tmp).join(","));
   const settings = idir && JSON.parse(fs.readFileSync(path.join(idir, "settings.json"), "utf8"));
-  check("…with the look copied over (theme, accent)", settings?.theme === "day" && settings?.accent === "violet", JSON.stringify(settings));
+  check("…its own look (night, violet), the layout copied over", settings?.theme === "night" && settings?.accent === "violet" && settings?.tabLayout === "vertical", JSON.stringify(settings));
+  const ia = path.join(idir, "ghost-prime-agent");
+  check("with the agent allowed: the AI's key files go in", fs.existsSync(path.join(ia, "api-key.bin")) && fs.existsSync(path.join(ia, "claude", ".credentials.json")));
+  check("…but never the agent's memory or past chats", !fs.existsSync(path.join(ia, "GHOST.md")) && !fs.existsSync(path.join(ia, "claude", "projects")));
+  check("…owner-only", (fs.statSync(path.join(ia, "api-key.bin")).mode & 0o777) === 0o600 && (fs.statSync(idir).mode & 0o777) === 0o700);
   check("…and no connections or restore (CLI off, MCP off, no session restore)", settings?.cliServer === false && settings?.mcpServer === false && settings?.restoreTabs === false, JSON.stringify(settings));
   await sleep(1500);
   check("no CLI connection file is written for it", !fs.existsSync(path.join(appData, "Ghost-Prime Link", "browser-cli.json")));
@@ -48,11 +57,10 @@ try {
   await until(async () => (await ui.locator(".gp-tab").count()) >= 1);
   check("the badge says Incognito", await until(async () => (await ui.textContent("#profile-initial")) === "Incognito" && (await ui.evaluate(() => document.documentElement.classList.contains("is-incognito")))));
   check("…and the window is titled so", (await ui.title()).includes("Incognito"));
-  await ui.mouse.move(4, 400);
-  await ui.locator(".gp-tab").first().click();
-  await ui.fill("#address", web);
-  await ui.press("#address", "Enter");
-  check("it browses normally", !!(await until(async () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url() === web))));
+  check("it opens on the link it was given (Open link in incognito window)", !!(await until(async () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url() === web))));
+  await ui.evaluate(() => window.api.send("shortcut", { key: "t", control: true, meta: false, shift: false, alt: false })); // Ctrl+T, as the browser gets it
+  const nt = await until(async () => browser.contexts().flatMap((c) => c.pages()).find((p) => /\/ui\/incognito\.html(\?|#|$)/.test(p.url())));
+  check("a new tab is the incognito page, saying what's kept", !!nt && /You're incognito/.test(await nt.textContent("h1")) && /Gone when you close it/.test(await nt.textContent("body")));
   await sleep(1500);
   const grepReal = (d) => { for (const n of fs.readdirSync(d, { recursive: true })) { const f = path.join(d, String(n)); try { if (fs.statSync(f).isFile() && fs.readFileSync(f).includes("SECRET_PAGE")) return f; } catch {} } return null; };
   check("the real profile never sees the page", !grepReal(base) && fs.readdirSync(base).sort().join(",") === baseBefore, grepReal(base) ?? fs.readdirSync(base).join(","));

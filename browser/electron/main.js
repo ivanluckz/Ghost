@@ -126,7 +126,7 @@ import { answerVault, offerSave, vaultChanged, vaultExport, vaultImport } from "
 import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, toggleReader, viewSource } from "./page-actions.js";
 import { modelItems, pageMenuItems, showAdblockMenu, showAppMenu, showExtensionsMenu, showGroupMenu, showProfileMenu, showTabMenu, typingSuggestions } from "./menus.js";
 import { sendLinkStatus, setAppLink, startAppChat } from "./app-link.js";
-import { cleanStale as cleanIncognito, isIncognito, openIncognito, prepare as prepareIncognito, wipe as wipeIncognito, wipeAfterExit } from "./incognito.js"; // incognito windows: a throwaway data folder
+import { cleanStale as cleanIncognito, closeAll as closeIncognito, isIncognito, openCount as incognitoCount, openIncognito, prepare as prepareIncognito, startUrl as incognitoStartUrl, wipe as wipeIncognito, wipeAfterExit } from "./incognito.js"; // incognito windows: a throwaway data folder
 import { isChromebook, topRowAction, topRowOn } from "./chromebook-keys.js"; // the Chromebook top row does what its icons say
 import { setupStudio } from "./studio.js"; // ghost://studio: a code editor, terminal and the agent on a project folder
 import { setupAgentMode } from "./agent-mode.js"; // PLAN / AUTO / FULL for the sidebar agent
@@ -135,7 +135,8 @@ import { setCli, setupCli } from "./cli-setup.js"; // the ghost CLI drives Studi
 import { answerPermission, setupPermissions, setupUiPermissions } from "./permissions-flow.js";
 import { omniClose, omniInput, preconnect } from "./omnibox.js";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const NEW_TAB_URL = pathToFileURL(path.join(ROOT, "ui/newtab.html")).href;
+// An incognito window's new tab says what is and isn't kept (ui/incognito.html, electron/incognito.js).
+export const NEW_TAB_URL = pathToFileURL(path.join(ROOT, isIncognito() ? "ui/incognito.html" : "ui/newtab.html")).href;
 export const PARTITION = "persist:claude";
 
 app.setName("Ghost-Prime Browser");
@@ -552,6 +553,7 @@ export const ACTIONS = {
   closeWindow: () => S.win.close(),
   focusAddress: () => send("ui:focus-address"),
   incognito: () => openIncognito(), // a new incognito window (electron/incognito.js)
+  closeIncognito: () => closeIncognito(), // every incognito window this one opened
   toggleSidebar: () => send("ui:toggle-sidebar"),
   reload: () => navigate("reload"),
   hardReload: () => navigate("hardReload"),
@@ -761,6 +763,7 @@ ipcMain.on("reader:toggle", () => toggleReader());
 // ---------- Profiles ----------
 
 // Opens a profile in its own window (its own process); if it's already open, that window comes up.
+export { incognitoCount, openIncognito };
 export function openProfile(id) {
   if (!profiles.get(id)) return;
   if (id === profile.id) { S.win?.show(); S.win?.focus(); return; }
@@ -1333,7 +1336,7 @@ function createWindow() {
   } catch (err) { console.warn("[everyday] not available:", err?.message ?? err); }
   S.suggest = new SuggestPopup(S.win, { preload: path.join(ROOT, "electron/preload.cjs"), file: path.join(ROOT, "ui/suggest.html") });
   S.overlays = setupOverlays({ win: S.win, tabs: S.tabs, store: S.store, settings, saveSettings, send, root: ROOT, dataDir: app.getPath("userData"), newTabBase: NEW_TAB_URL,
-    actions: ACTIONS, matchShortcut, look: overlayLook, isBookmarked: (url) => S.store.isBookmarked(url), openInternal,
+    actions: ACTIONS, incognitoCount, matchShortcut, look: overlayLook, isBookmarked: (url) => S.store.isBookmarked(url), openInternal,
     setTheme, setAdblock, setDarkPages, setBackdrop,
     skills: () => S.skills.list(), runSkill: (s) => runSkillFlow(s), startRecording, recording: () => S.recorder.recording, askAboutTabs,
     creations: { commands: (web) => [...mcpCommands(), ...S.boosts.commands(web), ...S.miniApps.commands(), ...(S.market?.commands() ?? []),...(S.habits?.commands() ?? []), ...(S.project?.commands() ?? []), ...(S.companions?.commands() ?? []), ...(S.negotiator?.commands() ?? []), ...(S.library?.commands() ?? []), ...(S.showme?.commands() ?? []), ...(S.voice?.commands() ?? []), ...(S.voiceInput?.commands() ?? []), ...(S.sidekick?.commands() ?? []),...(S.ghostBuddy?.commands() ?? []), ...(S.ghostPet?.commands() ?? []), ...(S.ghostCrew?.commands() ?? []), ...(S.wardrobe?.commands() ?? []), ...(S.knowledge?.commands(web) ?? []), ...(S.tutor?.commands() ?? []),...(S.ghostChat?.commands() ?? []), ...(S.lock?.commands() ?? []), ...(S.videoWall?.commands() ?? []), ...(S.everyday?.commands() ?? []), ...(S.watchAlong?.commands() ?? []), ...(S.rewind?.commands() ?? []), ...(S.duels?.commands() ?? []), ...(S.shadow?.commands() ?? []),
@@ -1397,7 +1400,8 @@ function createWindow() {
     winState();
     // Locked at startup: no tab (and no restored page) is created until it's unlocked (electron/lock.js).
     const openTabs = () => {
-      if (!restoreSession()) {
+      if (INCOGNITO && incognitoStartUrl()) S.tabs.create(incognitoStartUrl()); // "Open link in incognito window"
+      else if (!restoreSession()) {
         S.tabs.create();
         send("ui:focus-address");
       }

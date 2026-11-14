@@ -3,7 +3,12 @@
 // cookies and logins, cache, downloads list, the sidebar's chats, the agent's memory, settings changed there.
 // It also keeps out of what the normal window shares with other apps: no CLI socket, no MCP server, no link to
 // the PC app, no session restore (those write to <appData>/Ghost-Prime Link or would reach the real profile).
-// Downloaded files themselves stay in Downloads, as in Chrome. The look (theme, accent, layout) is copied over.
+// Downloaded files themselves stay in Downloads, as in Chrome. It has its own look: the night theme in violet, a
+// badge and strip, and a new-tab page saying what is and isn't kept (ui/incognito.html).
+// The agent: off unless Settings → Privacy → "Ghost-Prime in incognito windows" is on; then only the AI's key files
+// are copied in (encrypted as in the profile), so it can work but starts with no memory, chats or skills, and
+// whatever it learns goes with the folder.
+// Links open in incognito from the right-click menu; the normal window can close every incognito window it opened.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,9 +19,17 @@ export const isIncognito = (argv = process.argv) => argv.includes(INCOGNITO_ARG)
 const PREFIX = "ghost-incognito-";
 
 // What carries over from the normal settings: how it looks and types, nothing that remembers or connects.
-const KEEP = ["theme", "accent", "accentVars", "reduceMotion", "tabLayout", "verticalTabs", "adblock", "darkPages", "chromebookKeys", "chromebookLayout",
-  "typing", "startupAnimation", "sounds", "agentAuth", "agentMode", "planMode"];
-const FORCED = { restoreTabs: false, cliServer: false, mcpServer: false, appLink: false, sidebarAtStart: "closed", incognito: true };
+const KEEP = ["reduceMotion", "tabLayout", "verticalTabs", "adblock", "darkPages", "chromebookKeys", "chromebookLayout",
+  "typing", "startupAnimation", "sounds", "agentAuth", "agentMode", "planMode", "providers"];
+// Its own look, and nothing that remembers or connects.
+const FORCED = { theme: "night", accent: "violet", restoreTabs: false, cliServer: false, mcpServer: false, appLink: false, sidebarAtStart: "closed", incognito: true };
+// The AI's sign-in, when the agent is allowed in incognito: the key files only (no memory, chats or skills).
+const AGENT_DIR = "ghost-prime-agent";
+const agentFiles = (src) => {
+  let names = [];
+  try { names = fs.readdirSync(src).filter((n) => /^(api-key|login-token|gemini-key|provider-[\w-]+)\.bin$/.test(n)); } catch {}
+  return [...names, ...(fs.existsSync(path.join(src, "claude", ".credentials.json")) ? ["claude/.credentials.json"] : [])];
+};
 
 /** Removes incognito folders left behind by a crash (their process is gone). */
 export function cleanStale(tmp = os.tmpdir()) {
@@ -42,7 +55,20 @@ export function prepare(baseDir, tmp = os.tmpdir()) {
   try { base = JSON.parse(fs.readFileSync(path.join(baseDir, "settings.json"), "utf8")); } catch {}
   const settings = { ...Object.fromEntries(KEEP.filter((k) => base[k] !== undefined).map((k) => [k, base[k]])), ...FORCED };
   fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify(settings, null, 2), { mode: 0o600 });
+  if (base.incognitoAgent === true) {
+    const src = path.join(baseDir, AGENT_DIR), dst = path.join(dir, AGENT_DIR);
+    for (const f of agentFiles(src)) {
+      try { fs.mkdirSync(path.dirname(path.join(dst, f)), { recursive: true, mode: 0o700 }); fs.copyFileSync(path.join(src, f), path.join(dst, f)); fs.chmodSync(path.join(dst, f), 0o600); } catch {}
+    }
+  }
   return dir;
+}
+
+/** The address an incognito window was opened with ("Open link in incognito window"): http(s) only. */
+export function startUrl(argv = process.argv) {
+  const a = argv.find((x) => x.startsWith("--incognito-url="));
+  const url = a ? a.slice("--incognito-url=".length) : "";
+  return /^https?:\/\//i.test(url) ? url : null;
 }
 
 /** Deletes the folder (on quit). */
@@ -65,12 +91,28 @@ export function wipeAfterExit(dir, pid = process.pid) {
   } catch {}
 }
 
-/** Opens a new incognito window: another process of this app with --incognito. */
-export function openIncognito() {
-  const args = [...process.argv.slice(1).filter((a) => !a.startsWith("--profile=") && a !== INCOGNITO_ARG && a !== "--ghost-link"), INCOGNITO_ARG];
+const opened = new Set(); // the incognito windows this window opened (their processes), for "Close all"
+
+/** Opens a new incognito window: another process of this app with --incognito (on url, when given). */
+export function openIncognito(url = null) {
+  const args = [...process.argv.slice(1).filter((a) => !a.startsWith("--profile=") && !a.startsWith("--incognito-url=") && a !== INCOGNITO_ARG && a !== "--ghost-link"),
+    INCOGNITO_ARG, ...(url && /^https?:\/\//i.test(url) ? [`--incognito-url=${url}`] : [])];
   // CHROME_DESKTOP is set by Chromium in this process; inherited, it stops the new one's GPU process starting.
   const { GP_PROFILE: _p, CHROME_DESKTOP: _c, ...env } = process.env;
   const child = spawn(process.execPath, args, { detached: true, stdio: "ignore", env });
   child.on("error", (e) => console.warn("[incognito] couldn't open:", e.message));
+  if (child.pid) { opened.add(child.pid); child.on("exit", () => opened.delete(child.pid)); }
   child.unref();
+}
+
+/** How many incognito windows this window opened are still open. */
+export function openCount() {
+  for (const pid of opened) { try { process.kill(pid, 0); } catch { opened.delete(pid); } }
+  return opened.size;
+}
+
+/** Closes every incognito window this window opened (they quit, and their folders are deleted). */
+export function closeAll() {
+  for (const pid of opened) { try { process.kill(pid, "SIGTERM"); } catch {} }
+  opened.clear();
 }
