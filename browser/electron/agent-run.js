@@ -5,6 +5,7 @@ import { typingDelay } from "../src/typing-speed.js";
 import { BrowserSession } from "../src/browser.js";
 import { LOCAL_ID, privateAuth, privateMode, smallFeaturesAuth } from "../src/local-models.js";
 import { fastModel, isProvider } from "../src/providers.js";
+import { FAST_MODE_MODEL } from "../src/llm-stream.js";
 import { randomUUID } from "node:crypto";
 import { runGemini } from "../src/gemini-runner.js";
 import { runOpenAI } from "../src/openai-runner.js";
@@ -286,13 +287,16 @@ export async function llm({ system, prompt, maxTokens, signal }) {
 // Streaming, for Ghost Render (Show me's visuals, src/llm-stream.js), on the "visual model" (settings.visualModel):
 // auto = the fastest (Claude Haiku with Claude, the provider's model otherwise, the local model in private mode),
 // main = the agent's model, local = the local model when it's connected. → { text, saw, firstTokenMs, ms }
+/** The Claude model for Show me's visuals: Haiku (auto), the agent's model (main), or Opus in fast mode (fast). */
+export const visualClaude = () => settings.visualModel === "fast" ? { model: FAST_MODE_MODEL, fast: true }
+  : settings.visualModel === "main" ? { model: currentModel() } : {};
 export async function llmStream(opts) {
   let auth = smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID));
   if (settings.visualModel === "local" && S.aiProviders.connected(LOCAL_ID)) auth = LOCAL_ID;
   if (!authReady(auth)) throw new Error(privateMode(settings) ? "Private mode is on, but no local model is connected (ghost://local-ai)." : "Connect Ghost-Prime to an AI first (Memory & account in the app menu).");
   // auto on Gemini/OpenRouter: a fast Flash (or Haiku) from the provider's list (src/providers.js fastModel); GP_VISUAL_MODEL or settings.visualModelId override it.
   if (isProvider(auth)) { const rt = S.aiProviders.runtime(auth); if ((settings.visualModel ?? "auto") === "auto" && auth !== LOCAL_ID) rt.model = process.env.GP_VISUAL_MODEL || settings.visualModelId || fastModel(auth, S.aiProviders.models(auth), rt.model); return streamSee({ ...opts, provider: rt }); }
-  return streamSee({ ...opts, auth, apiKey: auth === "key" ? S.account.getKey() : null, env: envFor(auth), model: settings.visualModel === "main" ? currentModel() : undefined });
+  return streamSee({ ...opts, auth, apiKey: auth === "key" ? S.account.getKey() : null, env: envFor(auth), ...visualClaude() });
 }
 
 export async function llmSee(opts) {

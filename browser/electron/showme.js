@@ -94,7 +94,7 @@ export function setupShowMe({ win, tabs, root, llmSee, aiReady, providers, setti
   function setPhase(phase, extra = {}) {
     if (!S) return;
     S.phase = phase;
-    toStage("showme:state", { phase, area: area(), cursor: S.cursor, voice: !!transcriber(), muted: !!settings.showMeMuted, look: look(),
+    toStage("showme:state", { phase, area: area(), cursor: S.cursor, voice: !!transcriber(), voiceFirst: voiceFirst(), muted: !!settings.showMeMuted, look: look(),
       followUp: S.turns.length > 0, ...extra });
     if (phase === "typing") setTimeout(() => { if (S?.phase === "typing" && stage) stage.webContents.focus(); }, 40);
   }
@@ -125,7 +125,11 @@ ${code}` : code }]);
   tabs.on("created", (wc) => { hook(wc); if (S) setImmediate(raise); });
   win.webContents.on("before-input-event", (e, input) => keys(e, input));
 
-  // Alt+S: hold to talk (with a speech-to-text key), tap to type. Esc backs out.
+  // How Show me starts (settings.showMeInput): "type" (default) opens the question box ready to type, with the mic
+  // button there for talking; "voice" listens straight away (hold Alt+S to talk, tap to type). Every way in follows
+  // it: Alt+S, the palette, the ghost, and Show me on the screen (electron/screen-overlay.js).
+  const voiceFirst = () => settings.showMeInput === "voice" && !!transcriber();
+  // Alt+S: opens Show me (see voiceFirst for talking). Esc backs out.
   function keys(e, input) {
     const isS = input.code === "KeyS" || String(input.key).toLowerCase() === "s";
     if (input.type === "keyUp" && holding && (isS || input.key === "Alt")) { if (isS) e.preventDefault(); release(); return; }
@@ -137,7 +141,7 @@ ${code}` : code }]);
   }
 
   function press() {
-    const voice = !!transcriber();
+    const voice = voiceFirst();
     if (!begin("key")) return;
     if (!aiReady()) return;
     holding = { at: Date.now(), voice };
@@ -757,7 +761,9 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
   function start() {
     if (!begin("none")) return;
     warmUp();
-    if (aiReady()) setPhase("typing");
+    if (!aiReady()) return;
+    if (voiceFirst()) { setPhase("listening"); toStage("showme:record", { cmd: "start" }); } // the mic button stops it
+    else setPhase("typing");
   }
 
   /** The agent's show_visual tool (src/tools.js): draws an explanation it wrote over the active tab. */
@@ -838,9 +844,11 @@ ${screenPrompt}`;
     ghostRender: { title: "Show me visuals", desc: "Ghost Render draws answers with a built-in engine in a second or two. Legacy has the AI write its own HTML and 3D code (slower, for unusual requests).",
       k: "ghost render show me visual engine fast legacy custom diagram 3d", options: [["on", "Ghost Render (fast)"], ["legacy", "Custom code (legacy)"]],
       get: () => (settings.ghostRender === "legacy" ? "legacy" : "on"), set: (v) => { settings.ghostRender = v === "legacy" ? "legacy" : "on"; saveSettings(); } },
-    visualModel: { title: "Visual model", desc: "The AI that writes Show me visuals. Fastest picks a quick model on your AI (Claude Haiku with Claude); private mode always uses the local model.",
-      k: "visual model show me fast haiku local speed ghost render", options: [["auto", "Fastest available"], ["main", "Same as the agent"], ["local", "Local model"]],
-      get: () => (["auto", "main", "local"].includes(settings.visualModel) ? settings.visualModel : "auto"), set: (v) => { settings.visualModel = v; saveSettings(); } },
+    showMeInput: { title: "Show me starts with", desc: "Typing opens the question box ready to type (the mic button is there to talk). Voice starts listening as soon as Show me opens: hold Alt+S to talk, tap it to type. Applies everywhere: Alt+S, the palette, the ghost and Show me on the screen.", k: "show me voice type typing talk microphone mic speak input default",
+      options: [["type", "Typing"], ["voice", "Voice"]], get: () => (settings.showMeInput === "voice" ? "voice" : "type"), set: (v) => { settings.showMeInput = v === "voice" ? "voice" : "type"; saveSettings(); },  },
+    visualModel: { title: "Visual model", desc: "The AI that writes Show me visuals. Fastest picks a quick model on your AI (Claude Haiku with Claude). Best uses Claude Opus 5.5 in fast mode: richer, more accurate visuals, nearly as quick, but it uses much more of your Claude allowance (or API credit). Private mode always uses the local model.",
+      k: "visual model show me fast haiku opus fast mode best quality local speed ghost render", options: [["auto", "Fastest available"], ["fast", "Best: Opus 5.5 in fast mode"], ["main", "Same as the agent"], ["local", "Local model"]],
+      get: () => (["auto", "fast", "main", "local"].includes(settings.visualModel) ? settings.visualModel : "auto"), set: (v) => { settings.visualModel = v; saveSettings(); } },
     ghostRenderDebug: { title: "Show visual timings", desc: "A small line under each Show me visual: time to the first element, tokens, dropped lines.", k: "debug timing ghost render tokens latency",
       get: () => !!settings.ghostRenderDebug, set: (v) => { settings.ghostRenderDebug = !!v; saveSettings(); } },
   });

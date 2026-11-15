@@ -54,7 +54,8 @@
       const hint = $("ask-hint");
       hint.classList.toggle("is-warn", !!st.hint);
       hint.textContent = st.hint || "";
-      if (!st.hint) hint.append(...(st.voice ? ["Hold ", ...keysOf(hotkey()), " to talk · ", kbd("Esc"), " to close"] : [kbd("Enter"), " to ask · ", kbd("Esc"), " to close"]));
+      // Typing first (the default, settings.showMeInput): Enter to ask, the mic button to talk. Voice first: hold the key to talk.
+      if (!st.hint) hint.append(...(st.voiceFirst ? ["Hold ", ...keysOf(hotkey()), " to talk · ", kbd("Esc"), " to close"] : [kbd("Enter"), " to ask · ", ...(st.voice ? ["🎙 to talk · "] : []), kbd("Esc"), " to close"]));
       $("mic").hidden = !st.voice;
       setTimeout(() => q.focus(), 0);
     }
