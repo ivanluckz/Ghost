@@ -42,6 +42,7 @@
     "test:permissions": "node test/permissions.js",
     "test:agent-mode": "node test/agent-mode.js",
     "test:chromebook-keys": "node test/chromebook-keys.js",
+    "test:visual-claude": "node test/visual-claude.js",
     "test:typing-speed": "node test/typing-speed.js",
     "e2e:permissions": "node test/e2e-permissions.js",
     "test:library": "node test/library.js",

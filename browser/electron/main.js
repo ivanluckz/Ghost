@@ -120,7 +120,7 @@ import { Permissions, permissionsPage } from "./permissions.js";
 import { S } from "./state.js"; // shared mutable state: see state.js
 import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, liveAccent, saveGradient, setAccent, setBackdrop, setDarkPages, setFx, setReduceMotion, setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
 import { islandAct, islandState, refreshIsland, setupGaming, setupMessages, setupTidyAndLimits, stepText, tidyCommands } from "./island.js";
-import { agentEvent, askUI, authReady, companion, currentAuth, llm, llmSee, llmStream, resolvePending, runTask, setAgentAuth, stopTask } from "./agent-run.js";
+import { agentEvent, askUI, authReady, companion, currentAuth, llm, llmSee, llmStream, resolvePending, runTask, setAgentAuth, stopTask, visualClaude } from "./agent-run.js";
 import { askAboutTabs, cleanUpTabs, notify, pickSkillFile, runSkillFlow, saveRecording, saveSkillFile, setupTasks, startRecording } from "./tasks-flow.js";
 import { answerVault, offerSave, vaultChanged, vaultExport, vaultImport } from "./vault-flow.js";
 import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, toggleReader, viewSource } from "./page-actions.js";
@@ -327,7 +327,7 @@ export const aiLabel = (auth) => (isProvider(auth) ? `${PROVIDERS[auth].short} (
 llmStream.warm = ({ system }) => {
   const auth = smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID));
   if (settings.visualModel === "local" || !authReady(auth) || isProvider(auth) || auth === "key") return null;
-  try { return prewarm({ system, env: envFor(auth), model: settings.visualModel === "main" ? currentModel() : undefined }); } catch { return null; }
+  try { return prewarm({ system, env: envFor(auth), ...visualClaude() }); } catch { return null; }
 };
 
 // ---------- Background tasks, schedules, watchers (jobs.js, schedules.js, watchers.js) ----------

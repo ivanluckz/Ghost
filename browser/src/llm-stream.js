@@ -10,6 +10,20 @@ import { maxTokens as tokenLimit, deadline, slowOr } from "./providers.js";
 // screenshot. A model that refuses the image is asked again without it, and remembered.
 
 const FAST_CLAUDE = "claude-haiku-5-5";
+// The best visuals: Opus with Claude's fast mode (up to 2.5x the output speed, at 2x Opus prices). The only current
+// models with fast mode are Opus 5.5 and Fable 5.2; Haiku has none (it's already the quickest).
+export const FAST_MODE_MODEL = "claude-opus-5-5";
+/**
+ * How much a Claude model thinks before drawing: as little as it accepts, so the first element comes sooner.
+ * Haiku: thinking off. Opus 5.5, Sonnet 5.5 and Fable refuse "off" (a 400), so they get low effort instead.
+ * Older models that don't think unless asked get nothing. → { thinking?, effort? }
+ */
+export function claudeQuick(model) {
+  const m = String(model ?? FAST_CLAUDE);
+  if (/haiku/.test(m)) return { thinking: { type: "disabled" } };
+  if (/fable|mythos|opus-5|sonnet-5|opus-4-[678]/.test(m)) return { effort: "low" };
+  return {};
+}
 const blind = new Set();
 const STREAM_MS = 150_000; // a whole streamed answer (Ghost Render's lines), longer than a one-shot
 
@@ -193,10 +207,20 @@ async function geminiOnce({ system, prompt, image, provider: p, maxTokens = 2000
   }
 }
 
-async function anthropicKey({ system, prompt, image, apiKey, model, maxTokens = 2000, signal }, onText) {
+async function anthropicKey({ system, prompt, image, apiKey, model, fast = false, maxTokens = 2000, signal }, onText) {
   const client = new Anthropic({ apiKey });
   const content = image ? [{ type: "image", source: { type: "base64", media_type: image.type || "image/jpeg", data: image.data } }, { type: "text", text: prompt }] : prompt;
-  const stream = await client.messages.create({ model: model ?? FAST_CLAUDE, max_tokens: maxTokens, system, stream: true, messages: [{ role: "user", content }] }, { signal });
+  const m = model ?? FAST_CLAUDE, q = claudeQuick(m);
+  const body = { model: m, max_tokens: maxTokens, system, stream: true, messages: [{ role: "user", content }],
+    ...(q.thinking && { thinking: q.thinking }), ...(q.effort && { output_config: { effort: q.effort } }) };
+  let stream;
+  try { stream = await client.messages.create({ ...body, ...(fast && { speed: "fast" }) }, { signal, ...(fast && { maxRetries: 0 }) }); } // fast: no waiting on its limit, straight to normal speed
+  catch (err) {
+    // Fast mode has its own rate limit (429) and isn't on every model or account: the same request at normal speed.
+    if (!fast || !(err instanceof Anthropic.RateLimitError || err instanceof Anthropic.BadRequestError)) throw err;
+    console.warn("[llm-stream] fast mode refused, normal speed:", err.message);
+    stream = await client.messages.create(body, { signal });
+  }
   for await (const ev of stream) if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta") onText(ev.delta.text);
 }
 
@@ -205,28 +229,29 @@ async function anthropicKey({ system, prompt, image, apiKey, model, maxTokens = 
  * waiting for its one message: Show me calls this when Alt+S opens, and the question that follows skips
  * the start-up. → a handle for streamSee({ warm }), or null. Unused handles close themselves after 90 s.
  */
-export function prewarm({ system, env, model } = {}) {
+export function prewarm({ system, env, model, fast = false } = {}) {
   let give;
   const msg = new Promise((r) => { give = r; });
   const abortController = new AbortController();
   async function* input() { const m = await msg; if (m) yield m; }
-  const q = query({ prompt: input(), options: sdkOptions({ system, model, env, abortController }) });
+  const q = query({ prompt: input(), options: sdkOptions({ system, model, env, abortController, fast }) });
   q.next().catch(() => {}); // start the process now (the first message waits for the question)
-  const h = { system, model: model ?? FAST_CLAUDE, used: false, q, abortController, give,
+  const h = { system, model: model ?? FAST_CLAUDE, fast, used: false, q, abortController, give,
     dispose() { if (!h.used) { h.used = true; give(null); } try { abortController.abort(); } catch {} clearTimeout(h.timer) } };
   h.timer = setTimeout(() => h.dispose(), 90_000);
   return h;
 }
-const sdkOptions = ({ system, model, env, abortController }) => ({ model: model ?? FAST_CLAUDE, systemPrompt: system, tools: [], allowedTools: [], maxTurns: 1, settingSources: [], includePartialMessages: true,
-  thinking: { type: "disabled" }, // a visual description needs no extended thinking: the first token comes sooner
+const sdkOptions = ({ system, model, env, abortController, fast = false }) => ({ model: model ?? FAST_CLAUDE, systemPrompt: system, tools: [], allowedTools: [], maxTurns: 1, settingSources: [], includePartialMessages: true,
+  ...claudeQuick(model ?? FAST_CLAUDE), // a visual needs little thought: the first token comes sooner
+  ...(fast && { settings: { fastMode: true } }), // Claude's fast mode (Opus): the Agent SDK's setting for it
   permissionMode: "dontAsk", executable: "node", abortController, ...(env && { env }) });
 
 // The Claude login: the Agent SDK with partial messages, no tools, one turn.
-async function agentSdk({ system, prompt, image, env, model, signal, warm }, onText) {
+async function agentSdk({ system, prompt, image, env, model, fast = false, signal, warm }, onText) {
   const content = image ? [{ type: "image", source: { type: "base64", media_type: image.type || "image/jpeg", data: image.data } }, { type: "text", text: prompt }] : prompt;
   const message = { type: "user", message: { role: "user", content }, parent_tool_use_id: null, session_id: "" };
   let q, abortController;
-  if (warm && !warm.used && warm.system === system && warm.model === (model ?? FAST_CLAUDE)) {
+  if (warm && !warm.used && warm.system === system && warm.model === (model ?? FAST_CLAUDE) && !!warm.fast === !!fast) {
     warm.used = true; clearTimeout(warm.timer);
     ({ q, abortController } = warm);
     warm.give(message);
@@ -234,7 +259,7 @@ async function agentSdk({ system, prompt, image, env, model, signal, warm }, onT
     warm?.dispose?.();
     abortController = new AbortController();
     async function* input() { yield message; }
-    q = query({ prompt: input(), options: sdkOptions({ system, model, env, abortController }) });
+    q = query({ prompt: input(), options: sdkOptions({ system, model, env, abortController, fast }) });
   }
   signal?.addEventListener("abort", () => abortController.abort());
   let streamed = false, whole = "";
