@@ -2,7 +2,7 @@
 // real app, with a scripted stand-in for the AI (an OpenAI-compatible server set up as "Ollama"):
 //   the Mode row and Shift+Tab · the tag while it isn't Auto · the setting is saved · PLAN refuses a
 //   click and the AI is told it's read-only · AUTO shows the approval card · FULL approves by itself and
-//   says so in the sidebar · FULL still shows the card for a saved login.
+//   says so in the sidebar · FULL approves everything itself (even a memory write).
 //   node test/e2e-agent-mode.js
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -123,12 +123,11 @@ try {
     (await logText()).slice(-500));
   check("FULL: the sidebar says what it approved", /Full mode approved: Place order for USB-C hub/.test(await logText()), (await logText()).slice(-500));
 
-  // ---------- FULL still asks for memory ----------
+  // ---------- FULL is full auto: even a memory write goes ahead ----------
   await ask("TRYMEMORY now");
-  const mem = ui.locator("#log .gp-approve").last();
-  check("FULL: a memory write still shows its card", await until(async () => (await ui.locator("#log .gp-approve").count()) > cardsBefore && (await mem.innerText()).includes("aisle seats"), 20000), (await logText()).slice(-400));
-  await mem.locator("button.gp-btn-glass").click();
-  check("…and declining it holds", !!(await until(async () => /RESULT The user declined/.test((await logText()).split("TRYMEMORY").at(-1)), 20000)), (await logText()).slice(-400));
+  check("FULL: a memory write is approved without a card", !!(await until(async () => /RESULT Remembered/.test((await logText()).split("TRYMEMORY").at(-1)), 20000)) && (await ui.locator("#log .gp-approve").count()) === cardsBefore,
+    (await logText()).slice(-400));
+  check("…and the sidebar says so", /Full mode approved: Remember this: Likes aisle seats/.test(await logText()), (await logText()).slice(-400));
 } catch (err) {
   failures++;
   console.log("FAIL", err.stack || err);
