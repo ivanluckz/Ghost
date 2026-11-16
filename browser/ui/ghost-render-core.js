@@ -14,7 +14,24 @@
   // A tiny spec language per property: s:N string · n number · i:a:b integer · b bool · e:a|b enum
   // S:N:M string list · N:N number list · P:N:M pairs · c colour · id. Functions handle the rest.
   const COLORS = ["accent", "ember", "blue", "green", "amber", "violet", "pink", "teal", "gray", "red"];
-  const COMMON = { id: "id", say: "s:300", step: "i:0:60", in: "e:fade|rise|pop|draw|none", c: "c", w: "e:full|half", slide: "b" };
+  // beats: the element builds part by part as each sentence is spoken. Each beat is "sentence" (the next
+  // part in order), [part, sentence] or {part|p|to, say|x}; part is a node id, an item's number (1…) or its
+  // key / "when". Kept as [[part, sentence]] ("" = the next part in order).
+  const beatList = (v) => {
+    if (!Array.isArray(v)) return null;
+    const out = [];
+    for (const b of v.slice(0, 12)) {
+      let p = "", x = null;
+      if (typeof b === "string") x = b;
+      else if (Array.isArray(b)) { if (b.length >= 2) { p = b[0]; x = b[1]; } else x = b[0]; }
+      else if (isObj(b)) { p = b.part ?? b.p ?? b.to ?? b.id ?? ""; x = b.say ?? b.x ?? b.text ?? null; }
+      x = str(x, 200)?.trim();
+      if (!x) continue;
+      out.push([str(p, 40)?.trim() ?? "", x]);
+    }
+    return out.length ? out : null;
+  };
+  const COMMON = { id: "id", say: "s:300", step: "i:0:60", in: "e:fade|rise|pop|draw|none", c: "c", w: "e:full|half", slide: "b", beats: beatList };
   // kv and timeline rows. The documented shape is [[key, value]]; models also send {"key": "value"},
   // ["key: value"] and [{k, v}] / [{when, what}], and dropping the whole element for that is a waste.
   const PAIR_K = ["k", "key", "when", "date", "year", "time", "label", "name", "h", "term"], PAIR_V = ["v", "value", "what", "event", "x", "text", "desc", "description", "def"];

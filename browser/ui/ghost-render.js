@@ -3,7 +3,8 @@
 // createElementNS and textContent: nothing from the model is ever parsed as HTML or run as code.
 // Expressions go through GhostRenderCore.compileExpr (a parser, not eval); images must be data: URLs.
 //
-//   const r = GhostRender.create(host, { speak(text, { onStart, onEnd }) | null, make3d(el) → Element, onLayout(), instant })
+//   const r = GhostRender.create(host, { speak(text, { onStart, onEnd }) | null, make3d(el) → Element, onLayout(), instant,
+//     onBeat({ text, wrap, part, beat, mark, el } | { done: true }) — each sentence as it starts: what it's about (the pointer) })
 //   r.add(el)  (as each GRS line arrives) · r.end(stats) · r.reveal(step) · r.clear() · r.els · r.root
 // 3D elements are handed to make3d (ui/showme.js builds a sandboxed three.js frame with GhostRender.build3d).
 (function () {
@@ -309,11 +310,11 @@
       if (!a || !b) return;
       const { d, at, side } = route(ed, a, b);
       const child = mind ? (a.depth > b.depth ? a : b) : null, bc = child ? branchC(child) : null;
-      const p = S("path", { d, class: `gr-edge${ed.dash ? " is-dash" : ""}${bc ? " is-branch" : ""}`, "marker-end": ed.none || mind ? null : `url(#${mid})`, "marker-start": ed.both && !mind ? `url(#${mid})` : null, pathLength: ed.dash ? null : 1, style: bc ? `--c:${col(bc)}` : null });
+      const p = S("path", { d, class: `gr-edge${ed.dash ? " is-dash" : ""}${bc ? " is-branch" : ""}`, "marker-end": ed.none || mind ? null : `url(#${mid})`, "marker-start": ed.both && !mind ? `url(#${mid})` : null, pathLength: ed.dash ? null : 1, style: bc ? `--c:${col(bc)}` : null, "data-a": ed.a, "data-b": ed.b });
       p.style.setProperty("--i", i);
       g.append(p);
       grow(at[0] - 10, at[1] - 10); grow(at[0] + 10, at[1] + 10);
-      if (e.flow) { const f = S("path", { d, class: "gr-edge-flow" }); f.style.setProperty("--i", i); g.append(f); }
+      if (e.flow) { const f = S("path", { d, class: "gr-edge-flow", "data-a": ed.a, "data-b": ed.b }); f.style.setProperty("--i", i); g.append(f); }
       if (ed.l) {
         const text = ed.l.length > 26 ? `${ed.l.slice(0, 25)}…` : ed.l, w = C.textW(text, 11) + 14;
         // Two labels that would land on each other (edges out of the same node) are nudged apart.
@@ -322,7 +323,7 @@
         for (let k = 0; k < 4 && labels.some((o) => Math.abs(o.x - lx) < (o.w + w) / 2 && Math.abs(o.y - ly) < 19); k++) ly += 19;
         labels.push({ x: lx, y: ly, w });
         grow(lx - w / 2, ly - 10); grow(lx + w / 2, ly + 10);
-        g.append(S("g", { class: "gr-elabel", style: `--i:${i}` }, S("rect", { x: r1(lx - w / 2), y: r1(ly - 9), width: r1(w), height: 18, rx: 9 }), ST({ x: r1(lx), y: r1(ly + 3.8), "text-anchor": "middle" }, text)));
+        g.append(S("g", { class: "gr-elabel", style: `--i:${i}`, "data-a": ed.a, "data-b": ed.b }, S("rect", { x: r1(lx - w / 2), y: r1(ly - 9), width: r1(w), height: 18, rx: 9 }), ST({ x: r1(lx), y: r1(ly + 3.8), "text-anchor": "middle" }, text)));
       }
     });
     L.nodes.forEach((n, i) => {
@@ -1423,7 +1424,7 @@
     if (reducedMotion(opts)) root.classList.add("is-still");
     host.append(root);
     const els = [];
-    const speechQ = []; // [{ text, step }]
+    const speechQ = []; // [{ text, step, meta }] meta: { wrap, beat } (an element or one of its beats) or { mark }
     let speaking = false, step = 0, maxStep = 0, title = null, stopped = false, count = 0;
     const pending = new Map(); // step → [nodes]
     const instant = !!opts.instant;
@@ -1512,18 +1513,78 @@
     function speakNext() {
       if (speaking || stopped) return;
       const s = speechQ.shift();
-      if (!s) { if (ended) reveal(1e9); return; } // steps nobody spoke for: show them once speech is done
+      if (!s) { if (ended) { reveal(1e9); for (const w of [...beaty]) finishBeats(w); lit?.classList.remove("gr-beat-on"); lit = null; try { opts.onBeat?.({ done: true }); } catch {} } return; } // steps nobody spoke for: show them once speech is done
       if (s.step != null) reveal(s.step);
+      beat(s);
       speaking = true;
       const next = () => { speaking = false; speakNext(); };
       // Without a voice (muted, or none), steps still come one after another, at reading pace.
       if (!opts.speak?.()) { setTimeout(next, instant ? 0 : Math.min(2200, 500 + s.text.length * 18)); return; }
       opts.speak()(s.text, { onEnd: next });
     }
-    function say(text, stepN) {
+    function say(text, stepN, meta = null) {
       if (!text) return;
-      for (const sent of C.sentences(text)) { speechQ.push({ text: sent, step: stepN }); stepN = null; }
+      for (const sent of C.sentences(text)) { speechQ.push({ text: sent, step: stepN, meta }); stepN = null; if (meta?.beat != null) meta = { wrap: meta.wrap }; }
       speakNext();
+    }
+    // ---------- Beats: an element that builds part by part as each sentence starts ----------
+    // e.beats = [[part, sentence]]: part is a data-part (a node id, a key, "step 2"), its label, an item's
+    // number from 1, or "" (the next part in order). Parts a beat names start hidden; a graph's edges
+    // appear once both their ends have. The last beat shows whatever is left.
+    const beaty = new Set();
+    function setupBeats(wrap, e) {
+      const parts = [...wrap.querySelectorAll("[data-part]")];
+      const low = (v) => String(v ?? "").trim().toLowerCase();
+      const used = new Set(), plan = [];
+      for (const [k] of e.beats) {
+        let i = -1;
+        if (k) {
+          const kl = low(k);
+          i = parts.findIndex((p, j) => !used.has(j) && p.getAttribute("data-part") === k);
+          if (i < 0) i = parts.findIndex((p, j) => !used.has(j) && (low(p.getAttribute("data-part")) === kl || low(p.getAttribute("data-label")) === kl));
+          if (i < 0 && /^\d{1,2}$/.test(k) && +k >= 1 && +k <= parts.length && !used.has(+k - 1)) i = +k - 1;
+        }
+        if (i < 0) i = parts.findIndex((_, j) => !used.has(j));
+        if (i >= 0) used.add(i);
+        plan.push(i >= 0 ? i : null);
+      }
+      for (const i of used) parts[i].classList.add("gr-bw");
+      wrap.__beats = { parts, plan, done: false };
+      beaty.add(wrap);
+      syncEdges(wrap);
+    }
+    function syncEdges(wrap) {
+      const hidden = (id) => [...wrap.querySelectorAll(".gr-node[data-part]")].some((n) => n.getAttribute("data-part") === id && n.classList.contains("gr-bw"));
+      for (const ed of wrap.querySelectorAll("[data-a]")) {
+        const off = hidden(ed.getAttribute("data-a")) || hidden(ed.getAttribute("data-b"));
+        if (!off && ed.classList.contains("gr-bw")) { ed.classList.remove("gr-bw"); ed.classList.add("gr-bin"); }
+        else if (off) ed.classList.add("gr-bw");
+      }
+    }
+    function showPart(p) { if (p?.classList.contains("gr-bw")) { p.classList.remove("gr-bw"); p.classList.add("gr-bin"); } }
+    function finishBeats(wrap) {
+      const B = wrap.__beats;
+      if (!B || B.done) return;
+      B.done = true;
+      for (const p of B.parts) { showPart(p); p.classList.remove("gr-beat-on"); }
+      syncEdges(wrap);
+      beaty.delete(wrap);
+    }
+    let lit = null;
+    /** A sentence starts: its beat's part appears (and is lit), and the host is told what it's about (the pointer). */
+    function beat(s) {
+      const m = s.meta;
+      lit?.classList.remove("gr-beat-on"); lit = null;
+      let part = null;
+      if (m?.wrap && m.beat != null && m.wrap.__beats) {
+        const B = m.wrap.__beats, i = B.plan[m.beat];
+        part = i != null ? B.parts[i] : null;
+        if (part) { showPart(part); part.classList.add("gr-beat-on"); lit = part; }
+        if (m.beat >= B.plan.length - 1) { for (const p of B.parts) showPart(p); B.done = true; beaty.delete(m.wrap); }
+        syncEdges(m.wrap);
+        opts.onLayout?.();
+      }
+      try { opts.onBeat?.({ text: s.text, wrap: m?.wrap ?? null, part, beat: m?.beat ?? null, mark: m?.mark ?? null, el: m?.wrap?.__el ?? m?.mark ?? null }); } catch (err) { console.warn("[ghost-render] onBeat", err); }
     }
     function reveal(k) {
       step = Math.max(step, k);
@@ -1551,11 +1612,13 @@
         return null;
       }
       if (e.t === "say") { say(e.x, e.step ?? null); return null; }
+      // Marks are drawn on the page by the host; one with "say" waits for its sentence (opts.onBeat({ mark })).
+      if (e.t === "mark") { if (e.say) { const st = e.step ?? ++maxStep; maxStep = Math.max(maxStep, st); say(e.say, st, { mark: e }); } return null; }
       const make = K[e.t];
-      if (!make || e.t === "mark") return null; // marks are drawn on the page by the host
+      if (!make) return null;
       const gid = `gr${++count}`;
       // Revealed now, or when its step's sentence starts (its own `say`, or a later `say` line).
-      const st = e.step ?? (e.say ? ++maxStep : null);
+      const st = e.step ?? (e.say || e.beats ? ++maxStep : null);
       if (e.step != null) maxStep = Math.max(maxStep, e.step);
       const waits = !(st == null || st <= step || instant);
       const wrap = H("section", `gr-el gr-k-${e.t.replace(/\W/g, "")}${e.w === "half" ? " is-half" : ""}${e.in ? ` in-${e.in}` : ""}`);
@@ -1587,8 +1650,11 @@
         if (svgs.length) { svgs[0].setAttribute("aria-label", sum.slice(0, 600)); for (const x of [...svgs].slice(1)) x.setAttribute("aria-hidden", "true"); }
         else wrap.append(T("p", "gr-sr", sum.slice(0, 600)));
       }
-      if (!waits) { if (e.say) say(e.say, null); requestAnimationFrame(() => show(wrap)); }
-      else { wrap.__spoken = true; (pending.get(st) ?? pending.set(st, []).get(st)).push(wrap); if (e.say) say(e.say, st); }
+      const beats = e.beats && !instant && !wrap.__build ? e.beats : null; // (a 3D view that isn't built yet has no parts to build)
+      if (beats) setupBeats(wrap, e);
+      if (!waits) { if (e.say) say(e.say, null, { wrap }); requestAnimationFrame(() => show(wrap)); }
+      else { wrap.__spoken = true; (pending.get(st) ?? pending.set(st, []).get(st)).push(wrap); if (e.say) say(e.say, st, { wrap }); }
+      if (beats) beats.forEach(([, x], i) => say(x, i === 0 && !e.say && waits ? st : null, { wrap, beat: i }));
       opts.onLayout?.();
       return wrap;
     }
@@ -1599,8 +1665,8 @@
       if (stats) root.dataset.stats = JSON.stringify({ valid: stats.valid, invalid: stats.invalid });
       opts.onLayout?.();
     }
-    function clear() { stopped = true; speechQ.length = 0; if (activeDeck === deck) activeDeck = null; root.remove(); }
-    function flushSteps() { reveal(1e9); }
+    function clear() { stopped = true; speechQ.length = 0; beaty.clear(); if (activeDeck === deck) activeDeck = null; root.remove(); }
+    function flushSteps() { reveal(1e9); for (const w of [...beaty]) finishBeats(w); }
     const slides = { go: (i) => deck?.go(i), get i() { return deck?.cur ?? 0; }, get n() { return deck?.slides.length ?? 0; } };
     return { add, end, reveal, clear, flushSteps, root, els, slides, get step() { return step; } };
   }

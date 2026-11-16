@@ -100,7 +100,7 @@ export const GROUPS = [
 const ROWS = {
   general: [
     { c: "chromebookKeys" }, { c: "chromebookLayout" },
-    { h: "Appearance" }, { c: "theme" }, { c: "accent" }, { c: "reduceMotion" }, { c: "startupAnimation" }, { c: "sounds" },
+    { h: "Appearance" }, { c: "theme" }, { c: "accent" }, { c: "reduceMotion" }, { c: "startupAnimation" }, { c: "sounds" }, { c: "showMeStyle" },
     { p: "video-wallpaper" }, { c: "videoEffect" }, { c: "videoPickup" }, // electron/video-wallpaper.js
     { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" }, { c: "buddyQuality" }, { c: "buddyCrew" }, { p: "wardrobe" },
     { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "sidebarOpen" },{ c: "verticalTabs" }, { c: "tidyTabs" }, { c: "miniWindows" }, { p: "spaces" }, { p: "routing" },

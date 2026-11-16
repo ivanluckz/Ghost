@@ -4,7 +4,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 const SEND = new Set(["showme:ready", "showme:ask", "showme:audio", "showme:bounds", "showme:close", "showme:cancel", "showme:mute", "showme:status", "showme:three", "showme:mic",
-  "showme:followup", "showme:quiz", "showme:redo"]); // click-to-ask (Ghost Render gr-ask), gr-quiz results, Redo a cached scene
+  "showme:followup", "showme:quiz", "showme:redo", "showme:mark"]); // showme:mark: a mark's sentence started (draw it now) · click-to-ask (Ghost Render gr-ask), gr-quiz results, Redo a cached scene
 const INVOKE = new Set(["showme:scene"]); // a scene card: Save to Library, Copy as image, Save as PNG, the history list, Open again
 const RECEIVE = new Set(["showme:state", "showme:render", "showme:record", "showme:three", "showme:clear", "showme:grs"]); // showme:grs: Ghost Render elements as they stream in
 

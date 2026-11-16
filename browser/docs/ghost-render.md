@@ -52,7 +52,25 @@ The shapes above and below are what the prompt asks for, and every scene written
 - `{"t":"say","x":"…"}` adds a sentence to the speech at any point.
 
 ### Fields every element takes
-`id` · `say` (a sentence spoken when the element appears; elements with `say` appear one at a time, in step with the voice) · `step` (wait for that sentence) · `c` (a colour: `accent ember blue green amber violet pink teal gray red` or `#hex`) · `in` (`rise fade pop none`) · `w` (`half`) · `slide` (`true` starts a new slide in a `slides` scene)
+`id` · `say` (a sentence spoken when the element appears; elements with `say` appear one at a time, in step with the voice) · `beats` (the element builds part by part as each sentence is spoken: see *Beats*) · `step` (wait for that sentence) · `c` (a colour: `accent ember blue green amber violet pink teal gray red` or `#hex`) · `in` (`rise fade pop none`) · `w` (`half`) · `slide` (`true` starts a new slide in a `slides` scene)
+
+### Beats: building in step with the voice
+`beats` makes one element build the way a tutor draws on a whiteboard: each sentence is spoken and, as it starts, its part appears (and is lit until the next sentence), while Show me's pointer flies to it.
+
+```
+{"t":"scene","title":"Guess and check","speech":"Let's find it by guessing."}
+{"t":"graph","layout":"lr","n":["g:[18]","c:[18, 47]","a:[18, 47] → 56"],"e":["g>c:compare","c>a:adjust"],"beats":["Start with a guess: eighteen.","Compare: forty-seven is closer.",["a","Adjust again: fifty-six."]]}
+{"t":"steps","items":["Guess","Compare","Adjust"],"beats":["Guess.","Compare.","Adjust and repeat."]}
+{"t":"mark","text":"Answer","l":"Type it here","say":"Then type it in here."}
+```
+- A beat is `"sentence"` (the next part in order), `["part", "sentence"]` or `{"part", "say"}` (also `p`/`to`, `x`); up to 12, 200 characters each. Stored as `[["part", "sentence"]]`, `""` meaning "the next one".
+- `part` is what a click-to-ask would name: a graph or state node's id, a `kv` key, a `timeline` date, `"step 2"`, a table row's first cell, a cell organelle, a Venn item…, or its label, or an item's number from 1. Anything else takes the next part in order.
+- Parts a beat names start hidden; a graph's edges (and their labels and flow) appear once both their ends have. The last beat shows whatever is left. Parts no beat names are there from the start.
+- The element itself appears with its `say`, if it has one, else with its first beat. Beats queue behind the sentences before them, like `say`.
+- A `mark` with `say` is drawn on the page when its sentence starts, not when its line arrives (in screen mode the marks are still drawn together at the end; the sentence is spoken in turn).
+- Muted, or with no voice, each sentence takes its reading time (0.5 s plus 18 ms a character, at most 2.2 s), so the build keeps its pace. `instant` (the gallery) draws everything whole.
+- Without `say` or `beats`, nothing waits: a scene reads exactly as it did before.
+- Their sentences are part of the answer's speech (`grsToAnswer`), so history and follow-ups know what was said.
 
 ### Components (44)
 
@@ -149,6 +167,8 @@ The model can't know how wide its card is (about 370 px of drawing room in the d
 The renderer dispatches DOM events; the host (`ui/showme.js`) decides what to do with them. All bubble.
 - **Click to ask.** A plain click (no modifier key) on any element, or on one of its parts, dispatches `new CustomEvent("gr-ask", { bubbles: true, detail: { id, t, part, label } })` from the clicked node. `id` is the element's `id` or a generated `grN`; `t` its type; `part` the clicked part's id or label (a graph node's id, a bar's or slice's label, a cell organelle, a table row's first cell, a list item, a Punnett cell, a tree path, a Venn item, a Big-O curve, a force arrow…) or `null` for the element as a whole; `label` is readable text for it. Clicks on the renderer's own controls (quiz options, sliders, slide buttons) and text selections don't ask. The hover hint (a dashed outline and a help cursor) only shows when an ancestor of the scene has `data-askable="1"`.
 - **Quiz.** Answering dispatches `CustomEvent("gr-quiz", { bubbles: true, detail: { id, correct } })`. Each quiz is answered once.
+- **Beats (the pointer).** `GhostRender.create(host, { onBeat })` is called as each sentence starts with `{ text, wrap, part, beat, mark, el }`: `wrap` is the element the sentence belongs to (or null for the scene's speech), `part` the part its beat revealed, `mark` a mark with `say` (the host draws it now), and once with `{ done: true }` when the speech is over. `ui/showme.js` uses it for the pointer: a small dot that flies to the part's lower right corner (or the element's right edge) on a curve with a fading comet trail, shows sound bars while the voice talks, and fades out when the narration ends. It lives in the card group, so it works the same in screen mode. Page marks are pointed at by the page's own annotations and the ghost buddy (`electron/ghost-buddy.js`, via `showme.onPoint`). Under reduce motion it jumps, with no trail.
+- **Status chip.** With an answer up, the card's header says what Show me is doing: Listening, Thinking, Speaking, or Explaining (muted, building at reading pace); it's gone when it's done (`role="status"`, `aria-live="polite"`). Before an answer is up, the floating pill says Listening… / Thinking….
 - **Slides.** Changing slide dispatches `CustomEvent("gr-slide", { bubbles: true, detail: { i, n } })` from the scene root (`i` counts from 0). `r.slides.go(i)`, `r.slides.i` and `r.slides.n` drive it from outside. The arrow keys work while the deck (or nothing) has focus.
 
 ## Accessibility and motion
@@ -197,4 +217,4 @@ If no line validates, Show me falls back:
 ## Tests
 - `npm run test:ghost-render`: the schema (documented and forgiving shapes), the streaming parser, the layout engine, the maths helpers, the prompt, and then the gallery in a hidden Electron window, Night and Day: every fixture must draw, and the page's own checks (`window.__galleryChecks` in `ui/ghost-render-gallery.js`) measure the real drawings (no edge through a node, frames that hold their content, tilted names, labels inside their frames…). The two full-page screenshots are taken through the DevTools protocol (`Page.captureScreenshot`), because `capturePage()` on a hidden window hangs under Wayland. `GP_SHOTS=<dir>` keeps them.
 - `npm run test:render-eval`: recorded model outputs (good and broken) through the parser, offline. `npm run eval:render` asks real models and costs money.
-- `npm run e2e:ghost-render`: the real app with a scripted fake model that streams GRS line by line.
+- `npm run e2e:ghost-render`: the real app with a scripted fake model that streams GRS line by line, including a beats scene: the parts appear in spoken order at reading pace (timed in the stage), the pointer visits each part, a mark with `say` lands on the page after the steps, and the status chip goes Thinking → Explaining (and Speaking with a stand-in voice). `GP_SHOTS=<dir>` keeps the frames (`beats-NN.png`).

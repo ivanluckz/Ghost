@@ -226,6 +226,65 @@
       const on = getComputedStyle(el).cursor;
       box.hidden = true;
       ok("the hover hint only shows with data-askable", off !== "help" && on === "help", `${off} → ${on}`);
+
+      // ---------- Beats: elements and their parts reveal in step with the voice ----------
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      const v = (l) => window.GhostRenderCore.validate(l).el;
+      {
+        const said = [], beats = [];
+        let next = null;
+        const speak = (text, { onEnd }) => { said.push(text); next = onEnd; };
+        const host = document.createElement("div"); box.append(host);
+        const r = window.GhostRender.create(host, { speak: () => speak, onBeat: (b) => beats.push(b) });
+        const [sc, gr, , mk] = fx("Beats (builds with the voice)");
+        r.add(v(sc)); const gw = r.add(v(gr)); r.add(v(mk)); r.end();
+        const hid = (id) => gw.querySelector(`.gr-node[data-part="${id}"]`).classList.contains("gr-bw");
+        const edgeHid = (a, b) => gw.querySelector(`path.gr-edge[data-a="${a}"][data-b="${b}"]`).classList.contains("gr-bw");
+        ok("beats: the element waits for its first sentence, every beat part hidden", gw.classList.contains("is-wait") && hid("g") && hid("c") && hid("a") && edgeHid("g", "c") && said.length === 1, JSON.stringify(said));
+        next(); await frame();
+        ok("beats: the first sentence shows the element and its first node only", !gw.classList.contains("is-wait") && !hid("g") && hid("c") && hid("a") && edgeHid("g", "c") && said[1] === "Start with a guess: eighteen.", JSON.stringify(said));
+        ok("beats: the part being talked about is lit", gw.querySelector('[data-part="g"]').classList.contains("gr-beat-on"));
+        next(); await frame();
+        ok("beats: the second node and the edge between them appear together", !hid("c") && hid("a") && !edgeHid("g", "c") && edgeHid("c", "a") && !gw.querySelector('[data-part="g"]').classList.contains("gr-beat-on"));
+        next(); await frame();
+        ok("beats: [part, sentence] names its part; the last beat shows the rest", !hid("a") && !edgeHid("c", "a") && !gw.querySelector(".gr-bw"));
+        const marksBefore = beats.filter((b) => b.mark).length;
+        next(); await frame();
+        ok("beats: a mark with say is handed to the host only when its sentence starts", marksBefore === 0 && beats.at(-1)?.mark?.t === "mark" && said.at(-1) === "Then type it in here.", JSON.stringify(beats.map((b) => b.mark?.t ?? b.part?.getAttribute?.("data-part") ?? null)));
+        ok("beats: onBeat names the parts in spoken order", beats.filter((b) => b.part).map((b) => b.part.getAttribute("data-part")).join() === "g,c,a", beats.map((b) => b.part?.getAttribute("data-part")).join());
+        next(); await frame();
+        ok("beats: the end of the speech says so (done)", beats.at(-1)?.done === true);
+      }
+      {
+        // A scene without say or beats renders exactly as before: nothing waits, no part hidden, no element beats.
+        const beats = [];
+        const host = document.createElement("div"); box.append(host);
+        const r = window.GhostRender.create(host, { speak: () => (t, { onEnd }) => setTimeout(onEnd, 5), onBeat: (b) => beats.push(b) });
+        for (const l of fx("Flow (LR)").concat(fx("Steps"))) r.add(v(l));
+        r.add(v({ t: "scene", speech: "One. Two." }));
+        r.end(); await frame();
+        ok("old scenes: no element waits and no part is hidden", !host.querySelector(".is-wait, .gr-bw, .gr-beat-on") && host.querySelectorAll(".gr-el.is-in").length === 2);
+        await wait(40);
+        ok("old scenes: sentences carry no element", beats.filter((b) => !b.done).length === 2 && beats.every((b) => b.done || (!b.wrap && !b.part)), JSON.stringify(beats.map((b) => [!!b.wrap, b.done])));
+      }
+      {
+        // No voice: the beats come at reading pace (the length of the sentence), not all at once.
+        const host = document.createElement("div"); box.append(host);
+        const times = [];
+        const t0 = performance.now();
+        const r = window.GhostRender.create(host, { onBeat: (b) => { if (b.part) times.push([b.part.getAttribute("data-part"), Math.round(performance.now() - t0)]); } });
+        const sw = r.add(v({ t: "steps", items: ["Guess", "Compare", "Adjust"], beats: ["Make a guess.", "Compare it with the answer.", "Adjust it and go again."] }));
+        r.end();
+        await wait(150);
+        const early = sw.querySelectorAll(".gr-step.gr-bw").length;
+        await wait(2600);
+        ok("no voice: beats reveal at reading pace", early === 2 && !sw.querySelector(".gr-bw") && times.length === 3 && times[1][1] - times[0][1] >= 400 && times[2][1] - times[1][1] >= 400, JSON.stringify({ early, times }));
+      }
+      {
+        // instant (the gallery): beats are drawn complete.
+        const { host } = draw(fx("Beats (builds with the voice)"));
+        ok("instant: a beats element is drawn whole", !host.querySelector(".gr-bw, .is-wait") && host.querySelectorAll(".gr-node").length === 3);
+      }
     } catch (err) { ok("self-checks ran", false, err?.stack ?? err); }
     box.remove();
     return out;

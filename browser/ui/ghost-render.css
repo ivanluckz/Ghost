@@ -475,9 +475,22 @@ ol.gr-ul .gr-li::before { content: counter(gr); width: 18px; height: 18px; left:
 /* ---------- Accessibility ---------- */
 .gr-sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .gr-el { position: relative; }
+/* ---------- Beats ("beats" on an element): parts appear one by one, each as its sentence is spoken ---------- */
+.gr-root .gr-bw { opacity: 0 !important; visibility: hidden; animation: none !important; }
+.gr-root .gr-bin { animation: gr-bpop .5s cubic-bezier(.2, 1.25, .4, 1) both !important; transform-box: fill-box; transform-origin: center; }
+.gr-root path.gr-bin, .gr-root .gr-elabel.gr-bin { animation: gr-in .4s ease-out both !important; }
+.gr-root .is-in path.gr-edge.gr-bin:not(.is-dash) { stroke-dasharray: 1; stroke-dashoffset: 1; animation: gr-bdraw .55s cubic-bezier(.5, 0, .2, 1) forwards !important; }
+@keyframes gr-bpop { from { opacity: 0; transform: scale(.7); } 60% { opacity: 1; transform: scale(1.05); } to { opacity: 1; transform: none; } }
+@keyframes gr-bdraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+/* The part being talked about: lit until the next sentence starts. */
+.gr-beat-on:not(g) { background: var(--gr-tint); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gr-accent) 45%, transparent); border-radius: 9px; transition: background .3s, box-shadow .3s; }
+g.gr-beat-on .gr-node-shape, g.gr-beat-on .gr-venn-c { stroke: var(--gr-accent); stroke-width: 2.4; }
+g.gr-beat-on { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--gr-accent) 55%, transparent)); }
 /* Reduced motion: the system setting, the app's "Reduce motion" (.gp-rm on <body>, ui/fx-motion.js) or the
    renderer's own opts.reduceMotion (.is-still). Everything lands in its final state at once. */
 @media (prefers-reduced-motion: reduce) {
   .gr-root *, .gr-root .gr-el { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
 .gp-rm .gr-root *, .gp-rm .gr-root .gr-el, .gr-root.is-still *, .gr-root.is-still .gr-el { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
+.gr-root.is-still .gr-bin, .gp-rm .gr-root .gr-bin { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .gr-root .gr-bin { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1; } }

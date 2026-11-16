@@ -139,4 +139,17 @@ I hope this helps you understand it!`,
 {"t":"mark","ref":"s41","l":"Security","st":"arrow"}
 {"t":"mark","ref":"s57","l":"Change password","st":"box"}`,
   },
+  {
+    id: "beats-build", model: "claude-haiku", q: "How does guess and check work?", valid: 4, invalid: 0, first: "scene",
+    raw: `{"t":"scene","title":"Guess and check","speech":"Guess, see how far off you are, and adjust."}
+{"t":"graph","layout":"lr","n":["g:Guess 18","c:Too low","a:Try 56"],"e":["g>c","c>a"],"beats":["Start with a guess, eighteen.","It's too low.",["a","So try fifty-six."]]}
+{"t":"steps","items":["Guess","Compare","Adjust"],"beats":["Guess.","Compare.","Adjust, and repeat."]}
+{"t":"mark","ref":"s12","l":"Answer box","st":"box","say":"Type it in here."}`,
+  },
+  {
+    id: "beats-loose", model: "llama-local", q: "Explain the three steps", valid: 2, invalid: 1, first: "scene",
+    raw: `{"t":"scene","speech":"Three steps."}
+{"t":"steps","items":["Heat","Mix","Cool"],"beats":[{"part":"1","say":"Heat it first."},{"to":"Mix","x":"Then mix."},"Let it cool.",],}
+{"t":"steps","items":["x"],"beats":["never closed]}`,
+  },
 ];
