@@ -145,7 +145,7 @@ export function createScreenOverlay({ root, onAsk, settings = {}, saveSettings =
   function setPhase(phase, extra = {}) {
     if (!S) return;
     S.phase = phase;
-    toStage("showme:state", { phase, area: area(), cursor: rel(S.cursor), voice: !!transcribe, voiceFirst: settings.showMeInput === "voice" && !!transcribe, muted: !!settings.showMeMuted, look: look?.() ?? null,
+    toStage("showme:state", { phase, area: area(), cursor: rel(S.cursor), voice: !!transcribe, voiceFirst: settings.showMeInput === "voice" && !!transcribe, muted: !!settings.showMeMuted, look: look?.() ?? null, style: settings.showMeStyle === "notebook" ? "notebook" : "glass",
       followUp: S.turns.length > 0, ...extra });
     if (phase === "typing") {
       setIgnore(false);

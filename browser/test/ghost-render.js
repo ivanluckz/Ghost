@@ -28,6 +28,17 @@ check("colours: names and hex only", v({ t: "text", x: "a", c: "url(x)" }).el.c 
 check("plot with only bad expressions is rejected", !!v({ t: "plot", fn: ["alert(1)"] }).error);
 check("3D parts: unknown primitives are dropped", v({ t: "3d", parts: [{ p: "box" }, { p: "script" }] }).el?.parts.length === 1);
 check("mark needs a target", !!v({ t: "mark", l: "x" }).error && !!v({ t: "mark", ref: "s3" }).el);
+{ // beats: the element builds as each sentence is spoken
+  const J = (x) => JSON.stringify(x);
+  const b = v({ t: "graph", n: ["a", "b"], e: ["a>b"], beats: ["First a.", ["b", "Then b."], { part: "a", say: "Back to a." }, { x: "No part." }, 7, ["", ""], null] }).el;
+  check("beats: strings, [part, sentence] and {part, say} become [[part, sentence]]; empty ones are dropped", J(b.beats) === '[["","First a."],["b","Then b."],["a","Back to a."],["","No part."]]', J(b.beats));
+  check("beats: not a list → ignored, the element still draws", !("beats" in v({ t: "steps", items: ["x"], beats: "Say it." }).el) && !v({ t: "steps", items: ["x"], beats: "Say it." }).error);
+  check("beats: at most 12, each cut to 200 characters", (() => { const e = v({ t: "steps", items: ["x"], beats: Array.from({ length: 20 }, () => "y".repeat(400)) }).el; return e.beats.length === 12 && e.beats[0][1].length === 200; })());
+  check("beats: a validated element validates the same again (kept scenes)", J(v(b).el) === J(b));
+  check("beats: an element without beats has no beats key (old scenes unchanged)", !("beats" in v({ t: "steps", items: ["x"] }).el));
+  check("beats: their sentences are part of the answer's speech", grsToAnswer([{ t: "scene", speech: "Hi." }, b]).speech === "Hi. First a. Then b. Back to a. No part.");
+  check("the prompt teaches beats (and marks that wait for their sentence)", /"beats"/.test(GRS_SYSTEM) && /A mark may take "say"/.test(GRS_SYSTEM) && GRS_SYSTEM.split("\n").some((l) => /^\{"t":"steps".*"beats"/.test(l) && !v(JSON.parse(l)).error));
+}
 check("every fixture line is valid", FIX.every((f) => f.lines.every((l) => !v(l).error)), FIX.flatMap((f) => f.lines.map((l) => v(l).error).filter(Boolean)).join("; "));
 check("the fixtures cover every component", (() => { const used = new Set(FIX.flatMap((f) => f.lines.map((l) => v(l).el?.t))); return G.TYPES.every((t) => used.has(t)); })(), G.TYPES.filter((t) => !FIX.some((f) => f.lines.some((l) => v(l).el?.t === t))).join(", "));
 

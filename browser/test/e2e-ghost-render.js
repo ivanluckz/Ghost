@@ -48,6 +48,13 @@ const GRS_LINES = () => [
   JSON.stringify({ t: "3d", title: "Piston", anim: ["rotate"], parts: [{ p: "cylinder", s: [0.6, 1.8], c: "gray", m: "metal", l: "Cylinder" }, { p: "cylinder", s: [0.5, 0.4], at: [0, 0.4, 0], c: "accent", l: "Piston" }] }),
   JSON.stringify({ t: "callout", tone: "key", x: "Four strokes: **suck, squeeze, bang, blow**." }),
 ];
+// Beats: the card builds part by part as each sentence is spoken, the pointer visits each part, a mark waits for its sentence.
+const BEAT_LINES = () => [
+  JSON.stringify({ t: "scene", title: "Guess and check", speech: "Let's find it by guessing." }),
+  JSON.stringify({ t: "graph", layout: "lr", n: ["g:[18]", "c:[18, 47]", "a:[18, 47] → 56"], e: ["g>c:compare", "c>a:adjust"], beats: ["Start with a guess: eighteen.", "Compare: forty-seven is closer.", ["a", "Adjust again: fifty-six."]] }),
+  JSON.stringify({ t: "steps", items: ["Guess", "Compare", "Adjust"], beats: ["Guess.", "Compare.", "Adjust and repeat."] }),
+  JSON.stringify({ t: "mark", text: "Intake manifold", l: "Start here", st: "box", say: "It all starts at the intake." }),
+];
 const LEGACY = { speech: "Here's a custom card.", visuals: [{ kind: "card", title: "Legacy card", html: "<p id='legacy'>Drawn the old way.</p>" }] };
 
 const server = http.createServer(async (req, res) => {
@@ -70,7 +77,7 @@ const server = http.createServer(async (req, res) => {
           res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "Sorry, I can only describe it in words here." } }] })}\n\ndata: [DONE]\n\n`);
           return res.end();
         }
-        return streamLines(res, GRS_LINES());
+        return streamLines(res, /beats/i.test(q) ? BEAT_LINES() : GRS_LINES());
       }
       if (/"Show me"/.test(system)) { asks.push({ kind: "legacy", stream: !!b.stream, user }); return reply(res, { content: JSON.stringify(LEGACY) }); }
       return reply(res, { content: "ok" });
@@ -173,6 +180,70 @@ try {
   if (logged) console.log(`   fake model: first token ${logged[2]} ms, first element ${logged[1]} ms after asking, ~${logged[3]} tokens, total ${Date.now() - askedAt} ms (at ${LINE_MS} ms a line)`);
   await stage.screenshot({ path: path.join(shots, "2-answer.png") }).catch(() => {});
   await work.screenshot({ path: path.join(shots, "3-page.png") }).catch(() => {});
+
+  check("old scenes (no say, no beats): the pointer never shows", await stage.evaluate(() => document.getElementById("buddy").hidden && !window.__smVisits.length && !document.querySelector(".is-grs .gr-bw, .is-grs .is-wait")));
+
+  // ---------- Beats: building in step with the narration (muted: at reading pace), the pointer, the status chip ----------
+  const askBeats = async (q) => {
+    await work.keyboard.press("Alt+s");
+    await until(() => stage.evaluate(() => !document.getElementById("ask").hidden), 5000);
+    await stage.evaluate(() => { window.__chipLog = []; const c = document.getElementById("status"); new MutationObserver(() => { if (window.__chipLog.at(-1) !== c.dataset.state) window.__chipLog.push(c.dataset.state); }).observe(c, { attributes: true, attributeFilter: ["data-state"] });
+      // When each beat part appears (it loses .gr-bw), timed in the stage itself.
+      window.__reveals = []; const t0 = performance.now();
+      new MutationObserver((ms) => { for (const m of ms) { const n = m.target; if (n.getAttribute?.("data-part") && m.oldValue?.includes("gr-bw") && !n.classList.contains("gr-bw")) window.__reveals.push({ part: n.getAttribute("data-part"), t: Math.round(performance.now() - t0) }); } })
+        .observe(document.getElementById("list"), { subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true }); });
+    await stage.fill("#q", q);
+    await stage.press("#q", "Enter");
+  };
+  await askBeats("show it with beats");
+  const timeline = [];
+  let frameN = 0, tagAt = null;
+  const tBeat0 = Date.now();
+  while (Date.now() - tBeat0 < 20000) {
+    const f = await stage.evaluate(() => {
+      const c = document.querySelector(".is-grs"); if (!c) return null;
+      const vis = (sel) => [...c.querySelectorAll(sel)].filter((n) => !n.classList.contains("gr-bw") && !n.closest(".is-wait")).map((n) => n.getAttribute("data-part"));
+      const b = document.getElementById("buddy");
+      return { nodes: vis(".gr-graph .gr-node"), steps: vis(".gr-step"), chip: document.getElementById("status").dataset.state ?? "", buddy: b.hidden ? null : b.dataset.target, done: c.dataset.status, said: document.getElementById("speech").textContent.length };
+    }).catch(() => null);
+    const tag = await work.evaluate(() => [...(document.querySelector("gp-showme-layer")?.shadowRoot?.querySelectorAll(".tag") ?? [])].some((t) => t.textContent === "Start here")).catch(() => false);
+    if (f) { f.tag = tag; f.ms = Date.now() - tBeat0; timeline.push(f); if (tag && !tagAt) tagAt = f; }
+    if (f && frameN < 16 && timeline.length % 2 === 0) await stage.screenshot({ path: path.join(shots, `beats-${String(++frameN).padStart(2, "0")}.png`) }).catch(() => {});
+    if (f && f.steps.length === 3 && tag && f.buddy === null) break;
+    await sleep(110);
+  }
+  const reveals = await stage.evaluate(() => window.__reveals);
+  check("beats: the parts appear one by one, in spoken order (graph nodes, then the steps)", reveals.map((r) => r.part).join("|") === "g|c|a|step 1|step 2|step 3", JSON.stringify(reveals));
+  check("beats: paced by the narration, not dumped (≥ 0.4 s between parts)", reveals.length === 6 && reveals.every((r, i) => !i || r.t - reveals[i - 1].t >= 400), JSON.stringify(reveals));
+  check("beats: a mark with say is drawn on the page only when its sentence comes (after the steps)", !!tagAt && tagAt.steps.length === 3 && !timeline.some((f) => f.tag && f.steps.length < 3), JSON.stringify({ tagAt }));
+  const visits = await stage.evaluate(() => window.__smVisits);
+  const parts = visits.map((x) => x.part).filter(Boolean);
+  check("pointer: visits each beat's part in order (g, c, a, then the three steps)", parts.join("|") === "g|c|a|step 1|step 2|step 3", JSON.stringify(visits));
+  check("pointer: each stop is a different spot inside the card", (() => { const pts = visits.filter((x) => x.part).map((x) => `${x.x},${x.y}`); return new Set(pts).size === pts.length; })(), JSON.stringify(visits));
+  check("pointer: rests, then fades when the narration is over", await until(() => stage.evaluate(() => document.getElementById("buddy").hidden || null), 6000));
+  const chips = await stage.evaluate(() => window.__chipLog);
+  check("status chip: Thinking while the answer starts, Explaining (muted) while it builds, then gone", chips.includes("thinking") && chips.includes("showing") && chips.indexOf("thinking") < chips.indexOf("showing") && chips.at(-1) === "", JSON.stringify(chips));
+  check("status chip: says it in words, as a live status", await stage.evaluate(() => { const c = document.getElementById("status"); return c.getAttribute("role") === "status" && c.getAttribute("aria-live") === "polite"; }));
+  await stage.screenshot({ path: path.join(shots, "beats-final.png") }).catch(() => {});
+
+  // With the voice on (a stand-in voice: the test has no speech engine): the chip says Speaking, the buddy shows its bars.
+  await stage.evaluate(() => { window.gpVoice = { speak(t, o) { setTimeout(() => o.onStart?.(), 20); setTimeout(() => o.onEnd?.(), 700); }, cancel() {}, warm() {} }; });
+  await stage.click("#mute");
+  await askBeats("beats out loud");
+  const speaking = await until(() => stage.evaluate(() => document.getElementById("status").dataset.state === "speaking" && document.querySelector(".sm-group.is-speaking .sm-buddy:not([hidden]) .sm-buddy-bars") && getComputedStyle(document.querySelector(".sm-buddy-bars")).display !== "none" ? true : null), 12000, 80);
+  check("status chip: Speaking while the voice talks, and the pointer shows its sound bars", !!speaking, JSON.stringify(await stage.evaluate(() => window.__chipLog)));
+  await stage.screenshot({ path: path.join(shots, "beats-speaking.png") }).catch(() => {});
+  await until(() => stage.evaluate(() => document.querySelector(".is-grs")?.dataset.status === "done" && document.getElementById("buddy").hidden ? true : null), 20000, 150);
+  await stage.click("#mute"); // muted again for the rest
+
+  // The Notebook look (settings.showMeStyle; here switched on in the page once the answer has begun, for the frames).
+  await askBeats("beats on paper");
+  await until(() => stage.evaluate(() => document.querySelector(".is-grs") && document.getElementById("pill").hidden ? true : null), 8000, 50);
+  await stage.evaluate(() => document.body.classList.add("sm-notebook"));
+  for (let i = 1; i <= 6; i++) { await sleep(900); await stage.screenshot({ path: path.join(shots, `notebook-${String(i).padStart(2, "0")}.png`) }).catch(() => {}); }
+  check("notebook: the card is drawn on cream paper", await stage.evaluate(() => /251, 246, 232/.test(getComputedStyle(document.getElementById("group")).backgroundColor) || /rgb\(251, 246, 232\)/.test(getComputedStyle(document.getElementById("group")).background)));
+  await until(() => stage.evaluate(() => document.querySelector(".is-grs")?.dataset.status === "done" && document.getElementById("buddy").hidden ? true : null), 20000, 150);
+  await stage.evaluate(() => document.body.classList.remove("sm-notebook"));
 
   // ---------- Nothing usable → the legacy custom visual ----------
   await work.keyboard.press("Alt+s");

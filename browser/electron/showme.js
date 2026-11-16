@@ -94,7 +94,7 @@ export function setupShowMe({ win, tabs, root, llmSee, aiReady, providers, setti
   function setPhase(phase, extra = {}) {
     if (!S) return;
     S.phase = phase;
-    toStage("showme:state", { phase, area: area(), cursor: S.cursor, voice: !!transcriber(), voiceFirst: voiceFirst(), muted: !!settings.showMeMuted, look: look(),
+    toStage("showme:state", { phase, area: area(), cursor: S.cursor, voice: !!transcriber(), voiceFirst: voiceFirst(), muted: !!settings.showMeMuted, look: look(), style: settings.showMeStyle === "notebook" ? "notebook" : "glass",
       followUp: S.turns.length > 0, ...extra });
     if (phase === "typing") setTimeout(() => { if (S?.phase === "typing" && stage) stage.webContents.focus(); }, 40);
   }
@@ -371,13 +371,20 @@ ${code}` : code }]);
       if (el.t === "mark") {
         const item = grsToAnswer([el]).visuals[0]?.items[0];
         if (!item) return;
-        const res = await page(s.wc, call("draw", [item], { replace: false, accent, anchor: null })).catch(() => null);
-        if (res?.boxes?.length) try { pointed?.({ boxes: res.boxes.slice(-1), items: [item], zoom: s.wc.getZoomFactor?.() || 1, tab: tabBounds() }); } catch {} // the ghost buddy flies there
-        (s.grsFound ??= []).push(res?.found?.[0] !== false);
+        // A mark with "say" is drawn when its sentence starts (the stage's showme:mark, from Ghost Render's onBeat).
+        if (el.say) { const k = (s.markSeq = (s.markSeq ?? 0) + 1); (s.marksDue ??= new Map()).set(k, item); toStage("showme:grs", { op: "el", el: { ...el, mk: k } }); return; }
+        await drawMark(s, item);
         return;
       }
       toStage("showme:grs", { op: "el", el: await withModel(el) });
     };
+  }
+  /** One mark on the page now; the ghost buddy flies there. */
+  async function drawMark(s, item) {
+    if (s.wc.isDestroyed()) return;
+    const res = await page(s.wc, call("draw", [item], { replace: false, accent, anchor: null })).catch(() => null);
+    if (res?.boxes?.length) try { pointed?.({ boxes: res.boxes.slice(-1), items: [item], zoom: s.wc.getZoomFactor?.() || 1, tab: tabBounds() }); } catch {} // the ghost buddy flies there
+    (s.grsFound ??= []).push(res?.found?.[0] !== false);
   }
   const grsAnchor = (a) => {
     if (!a) return null;
@@ -712,6 +719,14 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
   // ---------- The overlay's messages ----------
   ipcMain.on("showme:ask", (e, text) => { if (fromStage(e) && S) ask(text); });
   ipcMain.on("showme:close", (e) => { if (fromStage(e)) dismiss(); });
+  // A mark's sentence has started (Ghost Render's onBeat in ui/showme.js): draw it now.
+  ipcMain.on("showme:mark", (e, d) => {
+    if (!fromStage(e) || !S) return;
+    const k = Number(d?.k), item = S.marksDue?.get(k);
+    if (!item) return;
+    S.marksDue.delete(k);
+    drawMark(S, item).catch(() => {});
+  });
   ipcMain.on("showme:cancel", (e) => { if (fromStage(e)) escape(); });
   ipcMain.on("showme:mute", (e, on) => { if (fromStage(e)) { settings.showMeMuted = !!on; saveSettings(); } });
   ipcMain.on("showme:status", (e, st) => {
@@ -816,7 +831,7 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
     if (grsOn() && typeof stream === "function") {
       let begun = false;
       const out = async (el) => {
-        if (el.t === "mark") return;
+        if (el.t === "mark" && !el.say) return; // (a mark with "say" goes to the card only to be spoken in turn; the layer draws the marks)
         if (!begun) { begun = true; const sc0 = el.t === "scene" ? el : {}; stream({ op: "begin", replace: sc0.mode !== "add", anchor: null, layout: sc0.layout ?? "card" }); }
         stream({ op: "el", el: await withModel(el) });
       };
@@ -846,6 +861,8 @@ ${screenPrompt}`;
       get: () => (settings.ghostRender === "legacy" ? "legacy" : "on"), set: (v) => { settings.ghostRender = v === "legacy" ? "legacy" : "on"; saveSettings(); } },
     showMeInput: { title: "Show me starts with", desc: "Typing opens the question box ready to type (the mic button is there to talk). Voice starts listening as soon as Show me opens: hold Alt+S to talk, tap it to type. Applies everywhere: Alt+S, the palette, the ghost and Show me on the screen.", k: "show me voice type typing talk microphone mic speak input default",
       options: [["type", "Typing"], ["voice", "Voice"]], get: () => (settings.showMeInput === "voice" ? "voice" : "type"), set: (v) => { settings.showMeInput = v === "voice" ? "voice" : "type"; saveSettings(); },  },
+    showMeStyle: { title: "Show me look", desc: "Glass matches the browser. Notebook draws Show me answers on cream grid paper, with marker-style writing and pastel boxes.", k: "show me look style notebook paper grid hand drawn marker glass theme clicky",
+      options: [["glass", "Glass"], ["notebook", "Notebook"]], get: () => (settings.showMeStyle === "notebook" ? "notebook" : "glass"), set: (v) => { settings.showMeStyle = v === "notebook" ? "notebook" : "glass"; saveSettings(); } },
     visualModel: { title: "Visual model", desc: "The AI that writes Show me visuals. Fastest picks a quick model on your AI (Claude Haiku with Claude). Best uses Claude Opus 5.5 in fast mode: richer, more accurate visuals, nearly as quick, but it uses much more of your Claude allowance (or API credit). Private mode always uses the local model.",
       k: "visual model show me fast haiku opus fast mode best quality local speed ghost render", options: [["auto", "Fastest available"], ["fast", "Best: Opus 5.5 in fast mode"], ["main", "Same as the agent"], ["local", "Local model"]],
       get: () => (["auto", "fast", "main", "local"].includes(settings.visualModel) ? settings.visualModel : "auto"), set: (v) => { settings.visualModel = v; saveSettings(); } },
