@@ -31,7 +31,7 @@
     }
     return out.length ? out : null;
   };
-  const COMMON = { id: "id", say: "s:300", step: "i:0:60", in: "e:fade|rise|pop|draw|none", c: "c", w: "e:full|half", slide: "b", beats: beatList };
+  const COMMON = { id: "id", say: "s:300", step: "i:0:60", in: "e:fade|rise|pop|draw|none", c: "c", w: "e:full|half", slide: "b", beats: beatList, real: "b" };
   // kv and timeline rows. The documented shape is [[key, value]]; models also send {"key": "value"},
   // ["key: value"] and [{k, v}] / [{when, what}], and dropping the whole element for that is a waste.
   const PAIR_K = ["k", "key", "when", "date", "year", "time", "label", "name", "h", "term"], PAIR_V = ["v", "value", "what", "event", "x", "text", "desc", "description", "def"];
@@ -138,7 +138,7 @@
     const id = str(x.id ?? "", 30); if (id) o.id = id;
     const g = str(x.g ?? "", 30); if (g) o.g = g;
     for (const k of ["at", "r", "d"]) { const v3 = vec(3)(x[k]); if (v3) o[k] = v3; }
-    if (fin(x.s)) o.s = Math.max(0.01, Math.min(50, num(x.s))); else { const s3 = vec(3)(x.s); if (s3) o.s = s3.map((v) => Math.max(0.01, Math.min(50, v))); }
+    if (fin(x.s)) o.s = Math.max(0.01, Math.min(50, num(x.s))); else { const s3 = vec(3)(x.s) ?? vec(2)(x.s); if (s3) o.s = s3.map((v) => Math.max(0.01, Math.min(50, v))); } // [w,h,d], or [r,h] / [r,depth] / [R,tube]
     if (colour(x.c)) o.c = colour(x.c);
     if (MAT.includes(x.m)) o.m = x.m;
     if (fin(x.op)) o.op = Math.max(0.05, Math.min(1, num(x.op)));
@@ -224,7 +224,7 @@
   };
 
   const SPEC = {
-    scene: { title: "s:90", layout: "e:card|side|overlay|full", theme: "e:auto|dark|light", speech: "s:700", mode: "e:replace|add", anchor: "s:200", slides: "b" },
+    scene: { title: "s:90", layout: "e:card|side|overlay|full", theme: "e:auto|dark|light", speech: "s:700", mode: "e:replace|add", anchor: "s:200", slides: "b", real: "b" },
     say: { x: "s:300" },
     title: { x: "s:120", sub: "s:200" },
     text: { x: "s:1400" },
@@ -285,11 +285,34 @@
     bst: ["items"], "3d": [], mark: [], say: ["x"], scene: [], transform: ["fn"], quiz: ["q", "opts"], punnett: ["p1", "p2"], ptree: ["branches"], boxplot: [],
     fraction: ["parts"], equation: ["x"], matrix: ["rows"] };
 
+  // Real-world colour names (a real object in its true colours: a green PCB, gold pins, a black chip), kept as hex.
+  // The theme names above stay names: they follow the browser's accent and Day/Night.
+  const REAL = { black: "#1b1b1d", white: "#f4f4f2", silver: "#c4c7cc", gold: "#d4af37", copper: "#b87333", brass: "#b5a642", bronze: "#cd7f32",
+    steel: "#8b9198", chrome: "#dfe3e8", aluminium: "#c9ccd1", aluminum: "#c9ccd1", iron: "#5a5d63", brown: "#7b4a2a", wood: "#a0703c", tan: "#d2b48c",
+    beige: "#e8dcc0", cream: "#f3ead3", ivory: "#f6f1e1", navy: "#1f2f5c", olive: "#6b7a2a", maroon: "#7a1f2b", orange: "#f28c28", yellow: "#f5d020",
+    lime: "#9bd12f", cyan: "#29c4d8", magenta: "#d63aa8", purple: "#7a3fb0", crimson: "#c0182f", darkgreen: "#1f5a2e", forestgreen: "#2f6b33",
+    pcb: "#1f6f3a", skyblue: "#7cc4ef", sand: "#dcc28f", skin: "#e0ac8a", bone: "#ede3cf", blood: "#9b1b20", grass: "#4f9a35", water: "#3a86c8", sky: "#8cc8f0" };
   function colour(c) {
     if (typeof c !== "string") return null;
-    const s = c.trim().toLowerCase();
+    const s = c.trim().toLowerCase().replace(/[\s_-]+/g, "");
     if (COLORS.includes(s)) return s;
+    if (s === "grey") return "gray";
+    if (REAL[s]) return REAL[s];
     return /^#[0-9a-f]{3}([0-9a-f]{3})?$/.test(s) ? s : null;
+  }
+  /** A colour of the object itself (hex or a real-world name), not one of the theme's names. */
+  const isReal = (c) => typeof c === "string" && c.startsWith("#");
+  /**
+   * Real colours: "real": true on the element or the scene, or most of its coloured parts/nodes given real
+   * colours (hex or real names) — then they're drawn solid, as they are, with neutral light in 3D. Otherwise
+   * (diagrams, charts, abstract ideas) the theme's accent gradient, as always.
+   */
+  function realColours(e, scene = null) {
+    if (e?.real != null) return !!e.real;
+    if (e?.t === "3d" && e.model) return true; // a real model has its own colours
+    const cs = (e?.t === "3d" ? e.parts : e?.t === "graph" || e?.t === "state" ? e.n : null)?.map((x) => x.c).filter(Boolean) ?? [];
+    if (cs.length >= 2 && cs.filter(isReal).length * 2 >= cs.length + 1) return true;
+    return !!scene?.real;
   }
 
   function checkProp(spec, v) {
@@ -387,10 +410,12 @@
    * JSON object the moment its closing brace arrives (JSON Lines, but also several per line, objects
    * across lines, a wrapping array or a code fence all work). Invalid ones are dropped and counted.
    */
-  function createParser({ onElement, onInvalid } = {}) {
+  function createParser({ onElement, onInvalid, onPartial } = {}) {
     let depth = 0, inStr = false, esc = false, buf = "", noise = "";
+    let stack = [], pk = 0, lastPartial = ""; // open brackets (for closing a cut-off line) · the open line's number · what was last sent
     const stats = { valid: 0, invalid: 0, chars: 0, errors: [] };
-    function done(text) {
+    function done(text, key) {
+      const meta = key ? { pk: key } : {};
       let raw;
       try { raw = JSON.parse(text); } catch (e) {
         try { raw = JSON.parse(repairJson(text)); } catch { stats.invalid++; if (stats.errors.length < 20) stats.errors.push("bad JSON"); onInvalid?.("bad JSON", text); return; }
@@ -406,13 +431,24 @@
           return;
         }
       }
-      one(raw, text);
+      one(raw, text, meta);
     }
-    function one(raw, text) {
+    function one(raw, text, meta) {
       const r = validate(raw);
       if (r.error) { stats.invalid++; if (stats.errors.length < 20) stats.errors.push(r.error); onInvalid?.(r.error, text); return; }
       stats.valid++;
-      onElement?.(r.el, raw);
+      onElement?.(r.el, raw, meta ?? {});
+    }
+    // The line being written, as far as it goes (onPartial): a scene's title and the sentences of its speech
+    // that are complete, or an element whose structure is done and whose "beats" are streaming. The same
+    // line's complete element follows with the same pk (onElement's third argument).
+    function partial() {
+      const p = partialOf(buf, inStr, esc, stack);
+      if (!p) return;
+      const key = JSON.stringify(p);
+      if (key === lastPartial) return;
+      lastPartial = key;
+      try { onPartial(p, { pk }); } catch {}
     }
     function push(chunk) {
       const s = String(chunk ?? "");
@@ -420,7 +456,7 @@
       for (let i = 0; i < s.length; i++) {
         const ch = s[i];
         if (depth === 0) {
-          if (ch === "{") { depth = 1; buf = "{"; inStr = false; esc = false; }
+          if (ch === "{") { depth = 1; buf = "{"; inStr = false; esc = false; stack = ["{"]; pk++; lastPartial = ""; }
           else if (!/[\s,\[\]`]/.test(ch)) noise += ch;
           continue;
         }
@@ -428,13 +464,15 @@
         if (buf.length > 3_200_000) { depth = 0; buf = ""; stats.invalid++; continue; } // runaway
         // A new element starting a line while the last one never closed (a missing brace, or a string
         // left open, which also swallows the quotes after it): drop the broken one and start again here.
-        if (ch === ":" && buf.length > 12 && /\n[ \t]*\{\s*"t"\s*:$/.test(buf.slice(-24))) { stats.invalid++; if (stats.errors.length < 20) stats.errors.push("unclosed line"); buf = '{"t":'; depth = 1; inStr = false; esc = false; continue; }
+        if (ch === ":" && buf.length > 12 && /\n[ \t]*\{\s*"t"\s*:$/.test(buf.slice(-24))) { stats.invalid++; if (stats.errors.length < 20) stats.errors.push("unclosed line"); buf = '{"t":'; depth = 1; inStr = false; esc = false; stack = ["{"]; pk++; lastPartial = ""; continue; }
         if (inStr) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false; continue; }
         if (ch === '"') inStr = true;
-        else if (ch === "{") depth++;
-        else if (ch === "}" && --depth === 0) { const t = buf; buf = ""; done(t); }
-
+        else if (ch === "{") { depth++; stack.push("{"); }
+        else if (ch === "[") stack.push("[");
+        else if (ch === "]") { if (stack.at(-1) === "[") stack.pop(); }
+        else if (ch === "}") { if (stack.at(-1) === "{") stack.pop(); if (--depth === 0) { const t = buf; buf = ""; stack = []; done(t, pk); } }
       }
+      if (onPartial && depth > 0) partial();
     }
     function end() {
       if (depth > 0 && buf.trim()) { // the stream stopped mid-object: try to close it
@@ -450,6 +488,51 @@
   }
 
   const WRAP_KEYS = ["elements", "els", "grs", "lines", "scene", "children", "body"];
+  /** A cut-off line closed up as JSON (best effort): its strings, arrays and objects closed. → { raw, cut } or null */
+  function closeUp(buf, inStr, esc, stack) {
+    let t = buf;
+    if (inStr) t = (esc ? t.slice(0, -1) : t) + '"';
+    for (let k = 0; k < 3; k++) {
+      const trimmed = t.replace(/\s+$/, "");
+      const variants = [trimmed, trimmed.replace(/,$/, ""), trimmed.replace(/,?\s*"(?:[^"\\]|\\.)*"\s*:?$/, ""), trimmed.replace(/:\s*$/, ': null')];
+      for (const v of variants) {
+        let closed = v;
+        for (let i = stack.length - 1; i >= 0; i--) closed += stack[i] === "{" ? "}" : "]";
+        try { const raw = JSON.parse(closed); if (isObj(raw)) return { raw, cut: inStr }; } catch {}
+      }
+      break;
+    }
+    return null;
+  }
+  // The longest piece of speech whose sentences are all complete (a cut-off string drops its last one).
+  const wholeSentences = (text, cut) => { const ss = sentences(text); return (cut ? ss.slice(0, -1) : ss).join(" "); };
+  /** What a line being written can show already (see createParser's onPartial). → a valid partial element or null */
+  function partialOf(buf, inStr, esc, stack) {
+    if (buf.length < 8 || !/^\{\s*"(t|type)"\s*:\s*"[^"]+"\s*,/.test(buf)) return null; // its type first, complete
+    const c = closeUp(buf, inStr, esc, stack);
+    if (!c) return null;
+    const raw = c.raw, keys = Object.keys(raw), last = keys.at(-1);
+    const t = String(raw.t ?? raw.type ?? "").toLowerCase();
+    if (t === "scene") {
+      const out = { t: "scene" };
+      for (const k of keys) {
+        if (k === "t" || k === "type") continue;
+        if (k === "speech") { const sp = wholeSentences(raw.speech, k === last && (c.cut || stack.length > 1)); if (sp) out.speech = sp; continue; }
+        if (k === last) continue; // still being written
+        out[k] = raw[k];
+      }
+      if (!out.speech && !out.title) return null;
+      const r = validate(out);
+      return r.el ?? null;
+    }
+    // An element: drawn once its structure is complete and its beats have started (the beats come in as they finish).
+    if (last !== "beats" || /^(3d|molecule|mark|say)$/.test(t) || !Array.isArray(raw.beats)) return null;
+    const beats = raw.beats.slice(0, -1); // the last one may be cut off
+    const r = validate({ ...raw, beats });
+    if (!r.el) return null;
+    r.el.beats ??= [];
+    return r.el;
+  }
   /**
    * The slips a model makes inside one object: a raw line break or tab inside a string (common in
    * `code`), and a comma before a closing bracket. Only tried after JSON.parse has already failed.
@@ -1095,6 +1178,6 @@
 
   const TYPES = Object.keys(SPEC).filter((t) => t !== "scene" && t !== "say");
   G.GhostRenderCore = { SPEC, TYPES, ALIASES, COLORS, PRIMS, validate, createParser, parseAll, compileExpr, layoutGraph, nodeSize, overlaps, textW, molecule, moleculeLayout,
-    estimateTokens, sentences, toJsonl, describe, colour, repairJson, edgeList, paramName, punnett, ptreePaths, boxStats, fraction, formulaAtoms, parseEquation, equationCheck, balanceEquation,
+    estimateTokens, sentences, toJsonl, describe, colour, isReal, realColours, REAL, repairJson, partialOf, edgeList, paramName, punnett, ptreePaths, boxStats, fraction, formulaAtoms, parseEquation, equationCheck, balanceEquation,
     matDet, matT, transformForm, transformFn, transformLabel, describeOp, summary };
 })(typeof globalThis !== "undefined" ? globalThis : window);

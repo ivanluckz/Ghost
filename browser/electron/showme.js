@@ -156,18 +156,43 @@ ${code}` : code }]);
     else { toStage("showme:record", { cmd: "stop" }); setPhase("transcribing"); }
   }
 
+  // Show me stays up until it's dismissed (Esc, its close button, the ghost menu): switching tabs moves the
+  // card (and its conversation) to the active tab; navigating a tab only clears the marks drawn on its old page.
+  function attach(s, t) {
+    s.tabId = t.id; s.wc = t.wc;
+    s.onNav = (d) => { if (d?.isMainFrame && !d.isSameDocument && S === s) { s.linkSpec = null; s.ctxP = null; s.marksDue?.clear(); } }; // the page (and its marks) goes; the card stays
+    s.onGone = () => { if (S !== s) return; const a = tabs.active; if (a && a.id !== s.tabId && !a.wc.isDestroyed()) follow(a); else dismiss(); };
+    t.wc.on("did-start-navigation", s.onNav);
+    t.wc.once("destroyed", s.onGone);
+  }
+  function detach(s) {
+    if (s.wc.isDestroyed()) return;
+    s.wc.removeListener("did-start-navigation", s.onNav);
+    s.wc.removeListener("destroyed", s.onGone);
+  }
+  /** The active tab changed with Show me up: it follows, keeping the card, the conversation and the history. */
+  function follow(t) {
+    const s = S;
+    if (!s || !t || t.wc.isDestroyed() || s.tabId === t.id) return;
+    const old = s.wc;
+    detach(s);
+    if (!old.isDestroyed()) page(old, call("clear"), false).catch(() => {}); // the old tab's marks go with it
+    s.linkSpec = null; s.ctxP = null; s.marksDue?.clear();
+    attach(s, t);
+    s.tb = JSON.stringify(tabBounds());
+    raise(); place();
+    toStage("showme:state", { area: area() });
+  }
+
   /** Opens Show me on the active tab (or carries on its conversation) and reads the page. */
   function begin(via) {
     const t = tabs.active;
     if (!t || t.wc.isDestroyed()) return false;
-    if (S && S.tabId !== t.id) dismiss();
+    if (S && S.tabId !== t.id) follow(t); // the card stays up over whichever tab is active
     if (!S) {
       S = { tabId: t.id, wc: t.wc, turns: [], onScreen: "", phase: "idle", seq: 0, box: null, group: null, linkSpec: null, cursor: null };
       const s = S;
-      s.onNav = (d) => { if (d?.isMainFrame && !d.isSameDocument && S === s) dismiss(); };
-      s.onGone = () => { if (S === s) dismiss(); };
-      t.wc.on("did-start-navigation", s.onNav);
-      t.wc.once("destroyed", s.onGone);
+      attach(s, t);
       s.tb = JSON.stringify(tabBounds());
       s.poll = setInterval(() => { // the sidebar opening, split view, the window resizing…
         if (S !== s) return clearInterval(s.poll);
@@ -313,15 +338,22 @@ ${code}` : code }]);
     const t0 = Date.now();
     let firstMs = null, chain = Promise.resolve();
     const els = [];
-    const onElement = (el) => {
+    let firstSpeechMs = null;
+    const send = (el) => { chain = chain.then(() => out?.(el)).catch((err) => console.warn("[ghost-render] draw:", err?.message ?? err)); };
+    const onElement = (el, _raw, meta) => {
       if (firstMs == null) firstMs = Date.now() - t0;
       els.push(el);
-      chain = chain.then(() => out?.(el)).catch((err) => console.warn("[ghost-render] draw:", err?.message ?? err));
+      send(meta?.pk ? { ...el, pk: meta.pk } : el);
+    };
+    // A line still being written: the scene's first complete sentences (spoken at once), an element whose beats are arriving.
+    const onPartial = (el, { pk }) => {
+      if (firstSpeechMs == null && el.speech) firstSpeechMs = Date.now() - t0;
+      send({ ...el, pk, partial: true });
     };
     let r = { text: "", saw: false, firstTokenMs: null };
     let stats;
     if (request) {
-      const parser = GR.createParser({ onElement });
+      const parser = GR.createParser({ onElement, onPartial });
       try { r = await llmStream({ ...request, signal, onText: (d) => parser.push(d) }); }
       finally { stats = parser.end(); }
     } else if (Array.isArray(text)) {
@@ -337,8 +369,8 @@ ${code}` : code }]);
     }
     await chain;
     const g = { els, stats, firstMs, firstTokenMs: r.firstTokenMs, tokens: GR.estimateTokens(r.text), ms: Date.now() - t0, saw: r.saw, raw: r.text };
-    lastStats = { firstMs, firstTokenMs: r.firstTokenMs, tokens: g.tokens, ms: g.ms, valid: stats.valid, invalid: stats.invalid, errors: stats.errors?.slice(0, 5) ?? [] };
-    if (request) console.log(`[ghost-render] first element ${firstMs ?? "-"} ms (first token ${r.firstTokenMs ?? "-"} ms) · ${g.tokens} tokens · ${stats.valid} lines · ${stats.invalid} dropped · ${g.ms} ms`);
+    lastStats = { firstMs, firstSpeechMs, firstTokenMs: r.firstTokenMs, tokens: g.tokens, ms: g.ms, valid: stats.valid, invalid: stats.invalid, errors: stats.errors?.slice(0, 5) ?? [] };
+    if (request) console.log(`[ghost-render] first element ${firstMs ?? "-"} ms (first token ${r.firstTokenMs ?? "-"} ms) · ${g.tokens} tokens · ${stats.valid} lines · ${stats.invalid} dropped · ${g.ms} ms · first sentence ${firstSpeechMs ?? "-"} ms`);
     const fin = { stats: { valid: stats.valid, invalid: stats.invalid }, metrics: lastStats, debug: settings.ghostRenderDebug ? debugLine(lastStats) : null };
     if (els.length) (end ?? ((m) => toStage("showme:grs", { op: "end", ...m })))(fin);
     return g;
@@ -352,6 +384,7 @@ ${code}` : code }]);
     let begun = false;
     return async (el) => {
       if (!current()) return;
+      if (!begun && el.partial && !el.speech) return; // a scene line's title alone: wait for its first sentence (its mode/anchor come before it)
       if (!begun) {
         begun = true;
         const sc0 = { ...(el.t === "scene" ? el : {}), ...(add ? { mode: "add", anchor: null } : {}) };
@@ -376,7 +409,7 @@ ${code}` : code }]);
         await drawMark(s, item);
         return;
       }
-      toStage("showme:grs", { op: "el", el: await withModel(el) });
+      toStage("showme:grs", { op: "el", el: withModel(el, (m) => { if (current()) toStage("showme:grs", m); }) });
     };
   }
   /** One mark on the page now; the ghost buddy flies there. */
@@ -392,11 +425,17 @@ ${code}` : code }]);
     if (v === "cursor" || v === "side") return v;
     return /^[se]\d{1,6}$/.test(v) ? { ref: v } : { selector: v.slice(0, 300) };
   };
-  /** A 3D element naming a real object: the model's data rides along (the frame can't load files). */
-  async function withModel(el) {
-    if (el.t !== "3d" || !el.model) return el;
-    const m = await findModel(el.model);
-    return m ? { ...el, modelData: m } : el;
+  /**
+   * A 3D element naming a real object: drawn now (its parts, "finding the model…"), and the model's data
+   * follows when it's found (showme:grs op "model"; the frame can't load files). Finding it never holds
+   * back the elements after it.
+   */
+  let modelSeq = 0;
+  function withModel(el, post) {
+    if (el.t !== "3d" || !el.model || el.partial) return el;
+    const mk = ++modelSeq;
+    findModel(el.model).then((m) => post({ op: "model", mk, model: m ?? null }));
+    return { ...el, mk, modelPending: true };
   }
 
   /** After a tab answer: the conversation remembers what was said and shown. */
@@ -701,11 +740,8 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
     s.warm?.dispose?.(); s.warm = null;
     clearInterval(s.poll);
     clearTimeout(s.errTimer);
-    if (!s.wc.isDestroyed()) {
-      s.wc.removeListener("did-start-navigation", s.onNav);
-      s.wc.removeListener("destroyed", s.onGone);
-      page(s.wc, call("clear"), false).catch(() => {});
-    }
+    detach(s);
+    if (!s.wc.isDestroyed()) page(s.wc, call("clear"), false).catch(() => {});
     if (stage && !stage.webContents.isDestroyed()) {
       stage.webContents.send("showme:record", { cmd: "cancel" });
       stage.webContents.send("showme:clear");
@@ -714,7 +750,7 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
     const t = tabs.tabs.get(s.tabId);
     if (t && tabs.activeId === s.tabId && !t.wc.isDestroyed()) t.wc.focus();
   }
-  tabs.on("change", () => { if (S && tabs.activeId !== S.tabId) dismiss(); });
+  tabs.on("change", () => { if (S && tabs.activeId !== S.tabId && tabs.active) follow(tabs.active); });
 
   // ---------- The overlay's messages ----------
   ipcMain.on("showme:ask", (e, text) => { if (fromStage(e) && S) ask(text); });
@@ -832,8 +868,9 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
       let begun = false;
       const out = async (el) => {
         if (el.t === "mark" && !el.say) return; // (a mark with "say" goes to the card only to be spoken in turn; the layer draws the marks)
+        if (!begun && el.partial && !el.speech) return;
         if (!begun) { begun = true; const sc0 = el.t === "scene" ? el : {}; stream({ op: "begin", replace: sc0.mode !== "add", anchor: null, layout: sc0.layout ?? "card" }); }
-        stream({ op: "el", el: await withModel(el) });
+        stream({ op: "el", el: withModel(el, stream) });
       };
       const g = await grsRun({ request: { system: `${GRS_SYSTEM}\n\n${GRS_SCREEN_NOTE}`, prompt: buildGrsScreenPrompt(base), blindPrompt: buildGrsScreenPrompt({ ...base, capture: null }), image: capture?.image ?? null, maxTokens: 2500 },
         out, signal, end: (m) => { if (begun) stream({ op: "end", ...m }); } });
@@ -863,9 +900,9 @@ ${screenPrompt}`;
       options: [["type", "Typing"], ["voice", "Voice"]], get: () => (settings.showMeInput === "voice" ? "voice" : "type"), set: (v) => { settings.showMeInput = v === "voice" ? "voice" : "type"; saveSettings(); },  },
     showMeStyle: { title: "Show me look", desc: "Glass matches the browser. Notebook draws Show me answers on cream grid paper, with marker-style writing and pastel boxes.", k: "show me look style notebook paper grid hand drawn marker glass theme clicky",
       options: [["glass", "Glass"], ["notebook", "Notebook"]], get: () => (settings.showMeStyle === "notebook" ? "notebook" : "glass"), set: (v) => { settings.showMeStyle = v === "notebook" ? "notebook" : "glass"; saveSettings(); } },
-    visualModel: { title: "Visual model", desc: "The AI that writes Show me visuals. Fastest picks a quick model on your AI (Claude Haiku with Claude). Best uses Claude Opus 5.5 in fast mode: richer, more accurate visuals, nearly as quick, but it uses much more of your Claude allowance (or API credit). Private mode always uses the local model.",
-      k: "visual model show me fast haiku opus fast mode best quality local speed ghost render", options: [["auto", "Fastest available"], ["fast", "Best: Opus 5.5 in fast mode"], ["main", "Same as the agent"], ["local", "Local model"]],
-      get: () => (["auto", "fast", "main", "local"].includes(settings.visualModel) ? settings.visualModel : "auto"), set: (v) => { settings.visualModel = v; saveSettings(); } },
+    visualModel: { title: "Visual model", desc: "The AI that writes Show me visuals. With Claude the default is Opus 5.5 at low effort: good visuals, quick (Haiku steps in if Opus fails). Cheapest uses Haiku 5.5: the quickest and lightest on your allowance. Best uses Opus 5.5 in Claude's fast mode: about twice as quick, but on a Claude plan it uses paid usage credits (it drops to normal speed when it can't). With another AI, Default and Cheapest pick a quick model on it. Private mode always uses the local model.",
+      k: "visual model show me fast haiku opus fast mode best quality cheapest local speed ghost render", options: [["auto", "Opus 5.5 (good visuals, quick)"], ["haiku", "Cheapest and fastest: Haiku 5.5"], ["fast", "Best: Opus 5.5 in fast mode (uses usage credits)"], ["main", "Same as the agent"], ["local", "Local model"]],
+      get: () => (["auto", "haiku", "fast", "main", "local"].includes(settings.visualModel) ? settings.visualModel : "auto"), set: (v) => { settings.visualModel = v; saveSettings(); } },
     ghostRenderDebug: { title: "Show visual timings", desc: "A small line under each Show me visual: time to the first element, tokens, dropped lines.", k: "debug timing ghost render tokens latency",
       get: () => !!settings.ghostRenderDebug, set: (v) => { settings.ghostRenderDebug = !!v; saveSettings(); } },
   });
