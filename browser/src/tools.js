@@ -239,6 +239,55 @@ export function createBrowserServer(browser, {
       `${p === browser.page ? "*" : " "} [${i}] ${await p.title().catch(() => "")} — ${p.url()}`));
   }
 
+  // The user's mini apps (electron/mini-apps.js, ghost://apps): read and change an app's own HTML directly,
+  // like the Studio tools, through creations.app({ op }). An app is the user's own local page and every
+  // change can be undone (undo_app, "Undo last change" on ghost://apps), so changes run without a card in
+  // AUTO, like make_app; after the run has read web content they show the change on a card first. PLAN mode
+  // allows only list_apps and read_app (src/agent-mode.js). Leaving app out means the app in the active tab.
+  function appTools() {
+    const op = async (name, args) => {
+      let active = "";
+      try { active = (await browser.active())?.url() ?? ""; } catch {}
+      return own(String(await creations.app({ op: name, active, ...args })));
+    };
+    const appArg = z.string().optional().describe("The app's name or id; leave it out for the app open in the active tab");
+    const lines = (s) => String(s ?? "").split("\n").slice(0, 10).map((l) => l.slice(0, 140)).join("\n");
+    // After reading web content, a change to an app waits for the user (a page could have asked for it).
+    const held = async (action, details) => (guard.tainted ? approve({ action, details, kind: "app" }) : true);
+    return [
+      t("list_apps", "List the user's apps (made with make_app): name, id, size, last change, status, and which one is open in the active tab.",
+        {}, async () => op("list", {})),
+      t("read_app", "Read one of the user's apps (its whole HTML page, CSS and JavaScript) with line numbers, before changing it with edit_app. "
+          + "When the user is on one of their apps (a ghost://app-… tab) and asks to change \"this\", \"the button\" etc., that's the app: leave app out.",
+        { app: appArg, from: z.number().optional().describe("First line (1-based)"), to: z.number().optional().describe("Last line") },
+        async (args) => op("read", args)),
+      t("edit_app", "Change one of the user's apps: replace old_text (copied exactly from read_app, without line numbers, and appearing exactly once) with new_text. "
+          + "The app updates at once, its open tab reloads, and its saved data is kept (keep its ghostApp storage keys and data format). "
+          + "The edit is refused if it would break the page (not a whole HTML document, or a script that no longer parses). Make several small edits rather than one huge one. undo_app reverts it.",
+        { app: appArg, old_text: z.string(), new_text: z.string(), summary: z.string().optional().describe("What the change does, in a few words (shown in the app's versions)") },
+        async (args) => {
+          if (!(await held(`Change the app ${args.app ? `"${args.app}"` : "in this tab"}`, `Replaces:\n${lines(args.old_text)}\nWith:\n${lines(args.new_text)}`))) return DECLINED;
+          return op("edit", args);
+        }),
+      t("write_app", "Replace the whole HTML document of one of the user's apps, for a big rewrite (for small changes use edit_app). Same checks as edit_app; keep its ghostApp storage keys so saved data still works. undo_app reverts it.",
+        { app: appArg, html: z.string().describe("The complete document, <!doctype html> … </html>"), summary: z.string().optional() },
+        async (args) => {
+          if (!(await held(`Rewrite the app ${args.app ? `"${args.app}"` : "in this tab"}`, `${String(args.html).split("\n").length} lines\n${lines(args.html)}`))) return DECLINED;
+          return op("write", args);
+        }),
+      t("undo_app", "Undo the last change to one of the user's apps (an edit_app, write_app or AI change): it goes back to the previous version, keeping its saved data. Up to 10 versions are kept.",
+        { app: appArg },
+        async (args) => {
+          if (!(await held(`Undo the last change to the app ${args.app ? `"${args.app}"` : "in this tab"}`, ""))) return DECLINED;
+          return op("undo", args);
+        }),
+      t("rename_app", "Rename one of the user's apps (the name on ghost://apps and in the command palette).",
+        { app: appArg, name: z.string() }, async (args) => op("rename", args)),
+      t("open_app", "Open one of the user's apps in a tab (or switch to its tab if it's already open).",
+        { app: appArg }, async (args) => op("open", args)),
+    ];
+  }
+
   // Ghost Studio (ghost://studio): the open project's files. Reading is free; writing a file or running a
   // command always shows the exact change on an approval card first, in every mode (electron/agent-mode.js).
   function studioTools() {
@@ -752,9 +801,11 @@ export function createBrowserServer(browser, {
           site: z.string().optional().describe("Defaults to the active tab's site, e.g. 'youtube.com'") },
         async (args) => text(await creations.boost({ ...args, url: (await browser.active()).url() }))),
       t("make_app",
-        "Make a small app for the user (a tracker, calculator, checklist, timer…): it's written as a self-contained page, opened in a new tab, and keeps its data across restarts. Pass app to change one they already have ('add a weekly total').",
-        { request: z.string().describe("What the app should do, or the change to make"), app: z.string().optional().describe("The name of an existing app to change") },
+        "Make a NEW small app for the user (a tracker, calculator, checklist, timer…): it's written as a self-contained page, opened in a new tab, and keeps its data across restarts. "
+          + "To change an app they already have, prefer read_app then edit_app (fast, exact, keeps everything else). Passing app here instead has the AI rewrite the whole app, which is slower: only for big redesigns.",
+        { request: z.string().describe("What the app should do, or the change to make"), app: z.string().optional().describe("The name of an existing app to rewrite (prefer edit_app)") },
         async ({ request, app }) => text(await creations.app({ request, app }))),
+      ...appTools(),
       ...(creations.show ? [t("show_visual",
         "Explain something visually, drawn over the page the user is looking at (\"Show me\"): spoken words, annotations pinned to real elements (box, arrow, highlight, numbered steps), explanation cards (an HTML fragment with inline SVG diagrams and CSS animation, on a dark card ~360px wide, nothing external) and interactive 3D scenes (three.js: code is the body of f(THREE, scene, camera, controls, label, onFrame, model) with lights, camera fitting and OrbitControls done for you; label(text, [x,y,z]); onFrame((t, dt) => …)). Use it when a picture explains better than words.",
         { grs: z.string().optional().describe("PREFERRED, fast: Ghost Render lines (JSON Lines, one element per line), drawn by the built-in engine, no code. "

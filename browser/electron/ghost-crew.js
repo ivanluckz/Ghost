@@ -4,9 +4,9 @@
 // works, waves when it needs your OK (click it), celebrates when it's done and says the start of its reply
 // in a bubble (out loud too, if you gave it a voice), then floats away.
 //
-//   one window   all companion ghosts share ONE small transparent click-through window (ui/ghost-crew.html)
-//                with ONE WebGL renderer: several rigs in the same scene. It only exists while a companion
-//                is on screen, sits beside the buddy and follows it (drags, flights).
+//   one layer    all companion ghosts share ONE small transparent layer (ui/ghost-crew.html), each drawn in
+//                2D by the buddy's own figure (ui/ghost-figure.js: SVG + CSS animation, nothing per frame).
+//                It only exists while a companion is on screen, sits beside the buddy and follows it.
 //   at most 3    three ghosts at a time; the rest wait as tiny coloured dots and step up as others leave.
 //   quiet        hidden with the buddy (off, hidden, locked, gaming mode, a fullscreen app under the pet).
 //
@@ -74,7 +74,7 @@ export function setupGhostCrew({ win, root, settings, saveSettings, look = () =>
     w.webContents.on("will-navigate", (e) => e.preventDefault());
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     ready = new Promise((r) => w.webContents.once("did-finish-load", r));
-    w.loadFile(path.join(root, "ui/ghost-crew.html"), { query: { q: buddyState()?.options?.quality ?? "balanced", ...(process.env.GP_GHOST_2D === "1" ? { gl: "0" } : {}) } });
+    w.loadFile(path.join(root, "ui/ghost-crew.html"));
     w.on("closed", () => { if (cw === w) cw = null; });
     lastSig = ""; lastBounds = "";
     return w;
@@ -109,7 +109,7 @@ export function setupGhostCrew({ win, root, settings, saveSettings, look = () =>
     };
     return { W, H, side: lay?.side ?? "left", gs: lay?.gs ?? 40, rowY: lay?.rowY ?? H - 60, slots: visibleIds().map(slot),
       queue: queuedIds().map((id) => { const c = findC(id) ?? entries.get(id).c; return { id, name: c?.name ?? "", emoji: c?.emoji ?? "", color: c?.color ?? "#888" }; }),
-      look: look(), quality: buddyState()?.options?.quality ?? "balanced",
+      look: look(),
       at: lay?.bounds ? { x: lay.bounds.x, y: lay.bounds.y } : null }; // where the layer is on screen (inside a layer, screenX is the whole window's)
   }
 
@@ -119,7 +119,7 @@ export function setupGhostCrew({ win, root, settings, saveSettings, look = () =>
       if (cw && !cw.isDestroyed()) {
         if (!entries.size && lastSig) { lastSig = ""; send("crew:state", payload(null)); } // (its rigs are let go)
         if (cw.isVisible()) cw.hide();
-        // Nobody left: a little later, no window and no WebGL context at all (a hidden page draws nothing meanwhile).
+        // Nobody left: a little later, no layer at all (a hidden page animates nothing meanwhile).
         if (!entries.size) closeT ??= setTimeout(() => { closeT = null; if (!entries.size && cw && !cw.isDestroyed()) { dbg("window closed: nobody left"); cw.destroy(); cw = null; } }, IDLE_MS);
       }
       stopFollow();

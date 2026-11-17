@@ -82,6 +82,7 @@ export const PAGES = {
   away: { group: "ai", title: "Ghost Mode", desc: "While you're away: your reply rules, people it may answer, away tasks, held replies and the log.", k: "ghost mode away auto reply rules log out of office afk" },
   // Everyday AI (electron/everyday.js): tricks, the together journal and the daily check-in.
   tricks: { group: "ai", title: "Ghost tricks", desc: "Say a phrase, run a routine: grind mode, game time, wind down, code mode, and your own.", k: "tricks trick macro routine phrase hotkey grind mode game time wind down code mode" },
+  appearance: { group: "general", title: "Browser colours", desc: "Edit the gradient behind the whole browser, Night and Day, or let it match the tab you're on.", k: "gradient colours colors theme background red black white match tab page tint appearance" }, // electron/browser-colours.js
   "video-wallpaper": { group: "general", title: "Video wallpaper", desc: "A video or GIF from your PC behind the browser: effects, colour pickup, pausing.", k: "video wallpaper live background mp4 webm gif effect shader neon aurora duotone colour accent" }, // electron/video-wallpaper.js
   together: { group: "ai", title: "Together", desc: "Our journal, streaks, the ghost's mood and personality, the daily check-in, and Forget everything.", k: "together journal streak mood personality check-in checkin daily recap week calendar managebac toddle" },
 };
@@ -100,10 +101,10 @@ export const GROUPS = [
 const ROWS = {
   general: [
     { c: "chromebookKeys" }, { c: "chromebookLayout" },
-    { h: "Appearance" }, { c: "theme" }, { c: "accent" }, { c: "reduceMotion" }, { c: "startupAnimation" }, { c: "sounds" }, { c: "showMeStyle" },
+    { h: "Appearance" }, { c: "theme" }, { p: "appearance" }, { c: "followTab" }, { c: "accent" }, { c: "reduceMotion" }, { c: "startupAnimation" }, { c: "sounds" }, { c: "showMeStyle" },
     { p: "video-wallpaper" }, { c: "videoEffect" }, { c: "videoPickup" }, // electron/video-wallpaper.js
-    { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" }, { c: "buddyQuality" }, { c: "buddyCrew" }, { p: "wardrobe" },
-    { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "sidebarOpen" },{ c: "verticalTabs" }, { c: "tidyTabs" }, { c: "miniWindows" }, { p: "spaces" }, { p: "routing" },
+    { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" }, { c: "buddyCrew" }, { p: "wardrobe" },
+    { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "sidebarOpen" },{ c: "verticalTabs" }, { c: "autoHideChrome" }, { c: "nowPlaying" }, { c: "tidyTabs" }, { c: "miniWindows" }, { p: "spaces" }, { p: "routing" },
     { h: "Address bar & files" }, { c: "searchSuggestions" }, { c: "downloadNames" }, { p: "downloads" },
   ],
   ai: [
@@ -175,12 +176,13 @@ export function hubControls(d) {
   const local = (key) => ({ get: () => !!s.localAi?.[key], ready: () => !!d.localAi?.connected(), why: "Connect a local model first (Local AI).",
     set: (v) => { const la = s.localAi ?? {}; d.localAi?.setPrivacy({ small: la.small, private: la.private, [key]: v }); } });
   return {
-    ...ghostHubControls(d), // buddyOn, buddySize, buddyPersonality, buddyNudges, buddyQuality (electron/ghost-buddy-settings.js)
+    ...ghostHubControls(d), // buddyOn, buddySize, buddyPersonality, buddyNudges, buddyCrew (electron/ghost-buddy-settings.js)
     ...(d.ghostMode?.()?.hubControls() ?? {}), // ghostOn, ghostIdle, ghostLock, ghostCap, ghostVoice, ghost<App> (electron/ghost-mode.js)
     ...(d.voice?.()?.hubControls() ?? {}), // voiceEngine, voiceName, voiceSpeed (electron/voice.js)
     ...(d.voiceInput?.()?.hubControls() ?? {}), // sttEngine, sttSize, sttLanguage, pttOn, pttKey, pttGaming, talkSpeak (electron/voice-input.js)
     ...(d.lock?.()?.hubControls() ?? {}), // lockStartup, lockIdle, lockOnPcLock, lockKeepTasks, lockGreetSpeak (electron/lock.js)
     ...(d.everyday?.()?.hubControls() ?? {}), // ghostPersonality, checkinOn, checkinVoice (electron/together.js, checkin.js)
+    ...(d.colours?.()?.hubControls() ?? {}), // followTab (electron/browser-colours.js)
     ...(d.videoWall?.()?.hubControls() ?? {}), // videoEffect, videoPickup, videoPauseBattery (electron/video-wallpaper.js)
     ...(d.showme?.hubControls?.() ?? {}), // ghostRender, visualModel, ghostRenderDebug (electron/showme.js: Ghost Render)
     theme: { title: "Theme", desc: "Night or Day, for the browser and its pages.", k: "dark light appearance mode colour", options: [["night", "Night"], ["day", "Day"]],
@@ -194,6 +196,11 @@ export function hubControls(d) {
       get: () => s.sidebarAtStart === "open", set: (v) => { s.sidebarAtStart = v ? "open" : "closed"; save(); } },
     restoreTabs: { title: "Restore tabs on startup", desc: "Reopen last session's tabs when the browser starts.", k: "session startup reopen", ...flag("restoreTabs", true) },
     searchSuggestions: { title: "Search suggestions", desc: "Suggestions from your search engine as you type in the address bar.", k: "omnibox address bar autocomplete", ...flag("searchSuggestions", true) },
+    autoHideChrome: { title: "Auto-hide the bars and sidebar", desc: "The address bar, the tab panel and the sidebar fold away to thin edge lines; point at an edge to bring that part back. On by default with vertical tabs.", k: "auto hide autohide bars toolbar address sidebar tabs compact minimal fullscreen edge hover",
+      get: () => s.autoHideChrome ?? !!s.verticalTabs, set: (v) => { s.autoHideChrome = !!v; save(); d.send?.("ui:autohide", !!v); } },
+    nowPlaying: { title: "Now playing", desc: "A small player floats over the page, bottom left, while music plays: on Spotify only, any tab, or the old island in the title bar.", k: "media island now playing spotify music player floating",
+      options: [["spotify", "Spotify only"], ["any", "Any tab playing"], ["island", "Title-bar island"], ["off", "Off"]], get: () => (["spotify", "any", "island", "off"].includes(s.nowPlaying) ? s.nowPlaying : "spotify"),
+      set: (v) => { s.nowPlaying = v; save(); d.send?.("ui:np-float", v !== "island"); d.nowPlaying?.update?.(); } },
     verticalTabs: { title: "Vertical tabs", desc: "Tabs in a column on the left instead of along the top. Ctrl+Shift+,", k: "sidebar tab layout", ...flag("verticalTabs", false), set: (v) => d.setTabLayout({ verticalTabs: v }) },
     tidyTabs: { title: "Tidy tab names", desc: "Short, clear names for long tab titles. Sends tab titles to your AI.", k: "short ai titles rename arc tab names", ...flag("tidyTabs", false),
       set: (v) => (d.tabNames ? d.tabNames.set(v) : (s.tidyTabs = v, save())) },

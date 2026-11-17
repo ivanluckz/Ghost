@@ -14,7 +14,8 @@
   function applyAccent(a) {
     for (const c of [...root.classList]) if (c.startsWith("accent-")) root.classList.remove(c);
     for (const k of [...root.style]) if (k.startsWith("--gpa-")) root.style.removeProperty(k);
-    const p = a?.hex ? window.gpAccentPalette?.(a.hex) : null;
+    // Ready-made tokens (the browser gradient's accent, electron/browser-colours.js) or derived from a hex.
+    const p = a?.name === "custom" && a.vars ? { vars: a.vars } : a?.hex ? window.gpAccentPalette?.(a.hex) : null;
     if (p) {
       root.classList.add("accent-custom");
       for (const [k, v] of Object.entries(p.vars)) root.style.setProperty(k, v);
@@ -22,6 +23,19 @@
   }
   const hashHex = /\.c([0-9a-f]{6})\b/.exec(location.hash)?.[1];
   applyAccent({ name: /\.(sage|violet|cyan|mint|amber|rose)\b/.exec(location.hash)?.[1], hex: hashHex ? `#${hashHex}` : null });
+  // The browser gradient, from the hash's .g… part (ui/gradient-theme.js): its tokens on the page, and
+  // the accent it suggests. The app pushes changes in place (window.__gpGrad, electron/browser-colours.js).
+  const GT = window.gpGradientTheme;
+  if (GT) {
+    const g = GT.look(GT.fromHash(location.hash) ?? {});
+    GT.apply(root, g, { accent: false });
+    if (g.accent) applyAccent(g.accent);
+  }
+  window.__gpGrad = (m) => {
+    root.classList.toggle("gp-grad-anim", !!m?.anim);
+    if (m?.grad) GT?.apply(root, m.grad, { accent: false });
+    if (m?.accent) applyAccent(m.accent);
+  };
   // .rm in the hash: the app's "Reduce motion" setting (fx-motion.css styles .gp-rm).
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || /\.rm\b/.test(location.hash);
   root.classList.toggle("gp-rm", reduced);

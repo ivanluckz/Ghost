@@ -202,7 +202,7 @@ ${c.sources.filter((s) => s.text).slice(0, 3).map((s) => wrapUntrusted(s.url || 
 }
 
 // ---------- In the app: watchers, pages, commands ----------
-const UI_MODULES = new Set(["concepts-page.js", "palace-page.js", "ghost-render-core.js", "ghost-buddy-3d.js", "ghost-anim.js", "ghost-addons.js", "ghost-accessories.js", "ghost-accessories-catalog.js"]);
+const UI_MODULES = new Set(["concepts-page.js", "palace-page.js", "ghost-render-core.js", "ghost-figure.js", "ghost-accessories-catalog.js"]);
 const THREE_FILES = new Set(["build/three.module.js", "build/three.core.js", ...THREE_EXAMPLES]);
 
 export function setupKnowledge({ dir, llm, kit: K, root, theme = () => "night", openInternal, openUrl, showme, ask, outfit = () => null, quality = () => "high", tickMs, now } = {}) {
@@ -509,8 +509,7 @@ const PALACE_CSS = `
   .pl-help { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 7px 14px; border-radius: 99px; font-size: 12px; color: rgba(255,255,255,.75);
     background: rgba(20,8,14,.55); backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); transition: opacity 1s; pointer-events: none; white-space: nowrap; }
   .pl-ghostwrap { position: absolute; left: 0; top: 0; width: 170px; height: 170px; pointer-events: none; transition: transform 1.4s cubic-bezier(.3,.9,.3,1); will-change: transform; }
-  .pl-ghostwrap #ghost { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; margin: -55px 0 0 -55px; }
-  .pl-ghostwrap #ghost canvas { position: absolute; pointer-events: none; }
+  .pl-ghostwrap #ghost { position: absolute; left: 50%; top: 50%; margin: -55px 0 0 -55px; }
   .pl-bubble { position: absolute; left: 120px; top: 8px; width: max-content; max-width: 250px; padding: 10px 12px; border-radius: 14px 14px 14px 4px; font-size: 12.5px; line-height: 1.4; color: #fff;
     background: linear-gradient(160deg, rgba(60,14,30,.82), rgba(18,6,12,.86)); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.45); pointer-events: auto; }
   .pl-bubble .row { display: flex; gap: 6px; margin-top: 8px; }

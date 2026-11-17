@@ -3,11 +3,9 @@
 //
 // settings.ghostBuddy = { on, scope: "window" | "screen", size: "s" | "m" | "l",
 //   personality: "quiet" | "normal" | "chatty", nudges (wellbeing bubbles), pos: { window, screen } (where you
-//   dragged it: { fx, fy } fractions of its area), hiddenUntil (ms; "Hide for 1 hour"),
-//   quality: "high" | "balanced" | "low" (the 3D ghost: pixel ratio, anti-aliasing, bloom, sparkles) }
+//   dragged it: { fx, fy } fractions of its area), hiddenUntil (ms; "Hide for 1 hour") }
 
-export const GHOST_DEFAULTS = { on: true, scope: "window", size: "m", personality: "normal", nudges: true, quality: "balanced" };
-export const GHOST_QUALITIES = ["high", "balanced", "low"];
+export const GHOST_DEFAULTS = { on: true, scope: "window", size: "m", personality: "normal", nudges: true };
 export const GHOST_SIZES = { s: 46, m: 62, l: 84 };
 
 export const ghostOptions = (settings) => {
@@ -15,7 +13,7 @@ export const ghostOptions = (settings) => {
   o.scope = "window"; // the ghost lives inside the browser window (electron/ghost-buddy.js)
   if (!(o.size in GHOST_SIZES)) o.size = "m";
   if (!["quiet", "normal", "chatty"].includes(o.personality)) o.personality = "normal";
-  if (!GHOST_QUALITIES.includes(o.quality)) o.quality = "balanced";
+  delete o.quality; // (the 3D ghost's old setting, still in older settings files)
   o.on = o.on !== false; o.nudges = o.nudges !== false;
   return o;
 };
@@ -41,8 +39,6 @@ export function ghostHubControls(d) {
       options: [["quiet", "Quiet"], ["normal", "Normal"], ["chatty", "Chatty"]], get: () => ghostOptions(s).personality, set: (v) => set({ personality: v }) },
     buddyNudges: { title: "Wellbeing nudges", desc: "Gentle reminders, like a break after three hours of gaming. Turn off for no nudges at all.", k: `${k} wellbeing nudges break gaming reminder`,
       get: () => ghostOptions(s).nudges, set: (v) => set({ nudges: !!v }) },
-    buddyQuality: { title: "Ghost quality", desc: "How the 3D ghost is drawn: High (sharpest, glow and sparkles), Balanced, or Low (lightest on the graphics card). Without 3D graphics it's always the flat ghost.", k: `${k} quality 3d graphics gpu performance bloom glow`,
-      options: [["high", "High"], ["balanced", "Balanced"], ["low", "Low"]], get: () => ghostOptions(s).quality, set: (v) => set({ quality: v }) },
     // The companion ghosts (electron/ghost-crew.js).
     buddyCrew: { title: "Companion ghosts", desc: "When a companion works (Study Sam, Deal Dan…), its own little ghost pops in next to yours with its name tag. Looks: ghost://companions → Edit.", k: `${k} companions crew name tag`,
       get: () => s.ghostCrew?.on !== false, set: (v) => { if (ghostLive.crew) return ghostLive.crew.setOn(!!v); s.ghostCrew = { ...(s.ghostCrew ?? {}), on: !!v }; d.saveSettings(); } },

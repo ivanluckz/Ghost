@@ -78,3 +78,15 @@
   background: var(--gp-warn); box-shadow: 0 0 0 1.5px var(--gp-void), 0 0 6px var(--gp-warn);
   animation: gp-badge-in var(--gp-d-4) var(--gp-ease-spring) both;
 }
+
+/* Every tab's own sidebar chat (electron/tab-chats.js, ui/app.js renderTabs): an amber dot on a tab whose run
+   needs you (an approval or a question waits there), a quiet grey one while its request is queued, and an
+   accent one when it finished while you were in another tab (gone once you look). */
+.gp-tab.needs-you .gp-fav, .gp-tab.chat-queued .gp-fav, .gp-tab.chat-done .gp-fav { position: relative; }
+.gp-tab.needs-you .gp-fav::after, .gp-tab.chat-queued .gp-fav::after, .gp-tab.chat-done .gp-fav::after {
+  content: ""; position: absolute; right: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; z-index: 1;
+  background: var(--gp-warn); box-shadow: 0 0 0 1.5px var(--gp-void), 0 0 6px var(--gp-warn);
+  animation: gp-badge-in var(--gp-d-4) var(--gp-ease-spring) both;
+}
+.gp-tab.chat-queued:not(.needs-you) .gp-fav::after { background: var(--gp-text-3); box-shadow: 0 0 0 1.5px var(--gp-void); }
+.gp-tab.chat-done:not(.needs-you):not(.chat-queued) .gp-fav::after { background: var(--gp-accent); box-shadow: 0 0 0 1.5px var(--gp-void), 0 0 6px var(--gp-accent); }

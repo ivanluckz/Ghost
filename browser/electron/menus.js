@@ -162,6 +162,7 @@ export function showAppMenu({ x, y }) {
       { label: "Day theme", type: "radio", checked: settings.theme === "day", click: () => setTheme("day", pointerInWindow() ?? { x, y }) },
       { label: "Accent colour", submenu: [...ACCENTS.map(([id, label]) => ({ label, type: "radio", checked: settings.accent === id, click: () => setAccent(id) })),
         { label: "Match wallpaper", type: "radio", checked: settings.accent === "auto", click: () => setAccent("auto") }] },
+      { label: "Browser colours…", click: () => openInternal("appearance") }, // the editable gradient (electron/browser-colours.js)
       { label: "Wallpaper", submenu: wallpaperItems() },
       { label: "Dark mode for websites", submenu: [
         { label: "Match theme (sites with a dark mode use it on Night)", type: "radio", checked: settings.darkPages === "match", click: () => setDarkPages("match") },

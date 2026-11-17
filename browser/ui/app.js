@@ -45,8 +45,11 @@ let tabList = [];
 let newTabBase = "";
 let agentTab = null;
 let linkTab = null; // the tab the Ghost-Prime app is working in (main.js link:status)
-let running = false;
+let running = false; // the shown chat (the active tab's) is running or queued
 let paused = false;
+let queued = false; // the shown chat waits for a free place (electron/tab-chats.js MAX_RUNS)
+let statusTab = null; // the tab the last agent:status was about
+let tabChats = new Map(); // tab id -> { state: running | waiting | paused | queued, attention: approval | ask | done }: every tab's sidebar chat
 let addressEditing = false;
 
 const isNewTab = (url) => !!newTabBase && url.startsWith(newTabBase);
@@ -330,11 +333,19 @@ function renderTabs() {
       setTimeout(() => node.classList.remove("is-waking"), 700);
     }
 
-    const isAgent = (running && t.id === agentTab) || t.id === linkTab;
+    // Each tab's sidebar chat: the orbit while its run works, a dot when it needs you (an approval or a
+    // question waiting there), a quieter one while queued or when it finished while you were elsewhere.
+    const chat = tabChats.get(t.id);
+    const isAgent = (!!chat && ["running", "waiting", "paused"].includes(chat.state)) || (running && t.id === agentTab) || t.id === linkTab;
     node.classList.toggle("is-active", t.active);
     node.classList.toggle("is-agent", isAgent);
+    node.classList.toggle("needs-you", chat?.attention === "approval" || chat?.attention === "ask" || chat?.state === "waiting");
+    node.classList.toggle("chat-queued", chat?.state === "queued");
+    node.classList.toggle("chat-done", chat?.attention === "done");
+    node.dataset.chat = chat?.state ?? (chat?.attention === "done" ? "done" : "");
     node.classList.toggle("is-pinned", !!t.pinned); // fx-spaces.css
-    node.title = `${t.fullTitle ?? tabTitle(t)}\n${t.url}${t.asleep ? "\nAsleep: wakes when you open it" : ""}`; // a tidied or renamed tab keeps its own title here (tab-names.js)
+    const chatNote = { running: "Ghost-Prime is working here", waiting: "Ghost-Prime needs you here", paused: "Ghost-Prime is paused here", queued: "Ghost-Prime's request here is queued" }[chat?.state] ?? (chat?.attention === "done" ? "Ghost-Prime finished here" : "");
+    node.title = `${t.fullTitle ?? tabTitle(t)}\n${t.url}${t.asleep ? "\nAsleep: wakes when you open it" : ""}${chatNote ? `\n${chatNote}` : ""}`; // a tidied or renamed tab keeps its own title here (tab-names.js)
     node.classList.toggle("is-asleep", !!t.asleep); // put to sleep by the resource limits (resource-limits.js)
     node.classList.toggle("is-notes", !!t.notes); // meeting notes listening to this tab (electron/meetings.js, fx-meetings.css)
     node.querySelector(".gp-tab-hit").setAttribute("aria-current", t.active ? "page" : "false");
@@ -419,8 +430,20 @@ function renderToolbar() {
 }
 
 let groupList = [];
+// The composer keeps a draft per tab: what you typed in one tab's chat waits there while you look at another.
+const drafts = new Map();
+let draftTab = null;
+function swapDraft() {
+  const id = activeTab()?.id ?? null;
+  if (id === draftTab) return;
+  if (draftTab != null) { if (prompt.value) drafts.set(draftTab, prompt.value); else drafts.delete(draftTab); }
+  if (draftTab != null || drafts.has(id)) { prompt.value = drafts.get(id) ?? ""; drafts.delete(id); autosize(); }
+  draftTab = id;
+}
 ipc.on("tabs", ({ list, groups, newTabUrl }) => {
   tabList = list;
+  for (const id of drafts.keys()) if (!list.some((t) => t.id === id)) drafts.delete(id);
+  swapDraft();
   groupList = groups ?? [];
   newTabBase = newTabUrl;
   renderTabs();
@@ -726,6 +749,11 @@ function onAgentEvent(e) {
     closeStepGroup();
     add(el("div", { className: "gp-note-fallback", role: "status" }, icon("update"),
       el("p", {}, el("b", { textContent: `Continuing on ${e.to}` }), el("span", { textContent: `${e.from} stopped: ${e.reason}` }))));
+  } else if (e.type === "queued") { // too many tabs' chats running at once (electron/tab-chats.js MAX_RUNS)
+    closeStepGroup();
+    noteLine(`Queued: ${e.max ?? 3} chats are already running in other tabs. This starts when one of them finishes (Esc cancels).`, "update");
+  } else if (e.type === "queued-cancelled") {
+    noteLine("Cancelled before it started", "x");
   } else if (e.type === "auto-approved") { // FULL mode said yes by itself (electron/agent-mode.js)
     noteLine(`Full mode approved: ${clip(e.action, 90)}${e.details ? ` · ${clip(e.details, 50)}` : ""}`, "check");
   } else if (e.type === "provider-switched") {
@@ -1049,7 +1077,16 @@ $("#chats-q").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.s
 
 // Redraw a saved chat exactly, without entrance animations, then settle anything
 // that was still in progress when it was saved.
-ipc.on("chat:load", ({ id, events, resumable }) => {
+// live: another tab's chat as it stands now (main.js shows it when you switch tabs, agent-run.js
+// showChat): its open cards stay answerable (pending), its running steps keep running.
+const emptyTpl = $("#empty")?.cloneNode(true);
+function showEmpty() {
+  if (!emptyTpl || $("#empty")) return;
+  const empty = emptyTpl.cloneNode(true);
+  for (const chip of empty.querySelectorAll(".gp-chip")) chip.onclick = () => sendPrompt(chip.dataset.prompt);
+  log.append(empty);
+}
+ipc.on("chat:load", ({ id, events, resumable, live = false, running: isRunning = false, pending: open = [] }) => {
   currentChatId = id;
   log.replaceChildren();
   steps = null;
@@ -1057,46 +1094,69 @@ ipc.on("chat:load", ({ id, events, resumable }) => {
   runningSteps = 0;
   pendingCards = 0;
   needByline = true;
+  runSteps = 0;
+  currentStep = "";
+  window.gpPlan?.reset?.();
+  if (live) $("#foot-l").textContent = "Ctrl+E to show or hide";
+  if (live && !events.length) { // a tab without a chat: the sidebar as it starts
+    showEmpty();
+    updateThinking();
+    renderStatus();
+    return;
+  }
   log.classList.add("replaying");
-  for (const e of events) {
+  const lastPlan = events.findLastIndex((e) => e.type === "plan-run");
+  const lastUser = events.findLastIndex((e) => e.type === "user");
+  events.forEach((e, i) => {
     if (e.type === "user") {
       closeStepGroup();
       add(el("div", { className: "gp-msg-user", textContent: e.text }));
       needByline = true;
+      runSteps = 0;
+      currentStep = "";
+    } else if (e.type === "plan-run") { // the approved plan of a run (ui/fx-plan.js); the last one stays live while it runs
+      const card = window.gpPlan?.replay?.(e.steps ?? [], { live: live && isRunning && i === lastPlan && i > lastUser });
+      if (card) add(card);
     } else onAgentEvent(e);
-  }
-  for (const card of log.querySelectorAll(".gp-approve:not([data-resolved]), .gp-ask:not([data-resolved])")) {
+  });
+  const stillOpen = new Set(live ? open : []);
+  for (const card of log.querySelectorAll(".gp-approve:not([data-resolved]), .gp-ask:not(.gp-plan):not([data-resolved])")) {
+    if (stillOpen.has(card.dataset.qid)) continue;
     const row = resolvedRow("no", "x", "Not answered", card.dataset.what || card.querySelector(".gp-ask-q")?.textContent || "");
     row.dataset.resolved = "1";
     card.replaceWith(row);
   }
-  for (const row of log.querySelectorAll(".gp-step.is-run")) {
-    row.className = "gp-step is-fail";
-    row.querySelector(".gp-st").replaceChildren(icon("x"));
-    row.querySelector(".gp-step-txt").classList.remove("gp-shimmer");
+  if (!(live && isRunning)) {
+    for (const row of log.querySelectorAll(".gp-step.is-run")) {
+      row.className = "gp-step is-fail";
+      row.querySelector(".gp-st").replaceChildren(icon("x"));
+      row.querySelector(".gp-step-txt").classList.remove("gp-shimmer");
+    }
+    closeStepGroup();
   }
-  closeStepGroup();
-  pendingCards = 0;
-  runningSteps = 0;
-  noteLine(resumable ? "Ghost-Prime remembers this conversation; keep going" : "Ghost-Prime starts fresh from here (this chat ran on a different account)", resumable ? "play" : null);
+  pendingCards = log.querySelectorAll(".gp-approve:not([data-resolved]), .gp-ask:not(.gp-plan):not([data-resolved])").length;
+  runningSteps = log.querySelectorAll(".gp-step.is-run").length;
+  if (!live) noteLine(resumable ? "Ghost-Prime remembers this conversation; keep going" : "Ghost-Prime starts fresh from here (this chat ran on a different account)", resumable ? "play" : null);
   requestAnimationFrame(() => requestAnimationFrame(() => log.classList.remove("replaying")));
   updateThinking();
   renderStatus();
-  prompt.focus();
+  if (!live) prompt.focus(); // not when switching tabs: focus stays where it was (the address bar on a new tab)
 });
 
 // ---------- Status: header, run bar, composer, footer ----------
 
 function renderStatus() {
-  const waiting = running && !paused && pendingCards > 0;
-  const working = running && !paused && !waiting;
+  const waiting = running && !paused && !queued && pendingCards > 0;
+  const working = running && !paused && !waiting && !queued;
   const isThinking = working && runningSteps === 0;
-  const state = paused ? "paused" : waiting ? "waiting" : working ? "working" : "idle";
+  const state = paused ? "paused" : waiting ? "waiting" : working ? "working" : queued ? "waiting" : "idle";
 
   $("#sb").className = `gp-sb is-${state}`;
   $("#sb-mark").setAttribute("class", `gp-mark is-${isThinking ? "thinking" : state}`);
   const approval = !!log.querySelector(".gp-approve:not([data-resolved])");
-  $("#sb-status").textContent = paused ? "Paused · you have control"
+  // In "PC app" chat mode (ui/fx-appchat.js) the status line is the app connection's.
+  if (!body.classList.contains("is-appchat")) $("#sb-status").textContent = paused ? "Paused · you have control"
+    : queued ? "Queued · waits for another tab's chat"
     : waiting ? (approval ? "Waiting for your approval" : "Waiting for your answer")
     : isThinking ? "Thinking…"
     : working ? `Working · step ${runSteps}`
@@ -1107,8 +1167,9 @@ function renderStatus() {
   $("#run-live").hidden = paused;
   $("#run-live").className = `gp-live${waiting ? " wait" : ""}`;
   $("#run-hand").hidden = !paused;
-  $("#run-title").textContent = paused ? "You have control." : waiting ? "Waiting for you" : isThinking ? "Thinking…" : "Working…";
+  $("#run-title").textContent = paused ? "You have control." : queued ? "Queued" : waiting ? "Waiting for you" : isThinking ? "Thinking…" : "Working…";
   $("#run-sub").textContent = paused ? "Ghost-Prime is paused."
+    : queued ? "Starts when a chat in another tab finishes"
     : waiting ? (approval ? "Approve or deny to continue" : "Answer to continue")
     : isThinking ? "Deciding the next step" : currentStep;
   const take = $("#takeover");
@@ -1269,13 +1330,19 @@ ipc.on("link:status", (s) => {
 
 ipc.on("agent:status", (s) => {
   const wasPaused = paused;
+  // A status about another tab than the last one: the sidebar switched chats, nobody took over or resumed.
+  const sameTab = s.tab == null || s.tab === statusTab;
+  statusTab = s.tab ?? statusTab;
   running = s.running;
   paused = s.paused;
+  queued = !!s.queued;
   agentTab = s.agentTab;
+  tabChats = new Map((s.chats ?? []).map((c) => [c.tab, c]));
   body.classList.toggle("is-running", running);
   body.classList.toggle("is-paused", paused);
-  if (paused && !wasPaused) noteLine(`You took over at ${now()}`, "hand");
-  if (!paused && wasPaused && running) noteLine("Ghost-Prime resumed", "play");
+  body.classList.toggle("is-queued", queued);
+  if (sameTab && paused && !wasPaused) noteLine(`You took over at ${now()}`, "hand");
+  if (sameTab && !paused && wasPaused && running) noteLine("Ghost-Prime resumed", "play");
   renderTabs();
   renderToolbar();
   updateThinking();

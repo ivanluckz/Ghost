@@ -15,17 +15,20 @@ import { streamSee } from "../src/llm-stream.js";
 import { completeSee } from "../src/llm-vision.js";
 import fs from "node:fs";
 import { S } from "./state.js";
-import { AGENT_IDLE_MS, NEW_TAB_URL, agentMemory, agentTabs, aiLabel, archiveApi, claudeAuth, control, currentModel, envFor, modelInfo, pending, portFile, providerConvs, saveSettings, send, settings, status, tasksApi } from "./main.js";
+import { AGENT_IDLE_MS, NEW_TAB_URL, agentMemory, aiLabel, archiveApi, claudeAuth, currentModel, envFor, modelInfo, pending, portFile, providerConvs, saveSettings, send, settings, status, tasksApi } from "./main.js";
 import { refreshIsland, stepText } from "./island.js";
 import { autoLine, modeApproval, modeGate, modeNote } from "./agent-mode.js";
+import { MAX_RUNS } from "./tab-chats.js";
+import { notify } from "./tasks-flow.js";
 
-// The browser tools for one set of tabs: the sidebar's (agentTabs) or a background job's.
-export function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, job = null, gate = null, timeline = null, stopped = () => false }) { // stopped: the run was stopped (the type tool ends mid-text) // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a duel run's, electron/duels.js)
+// The browser tools for one set of tabs: a sidebar chat's (tabsFor, bound to its tab) or a background job's.
+export function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, job = null, gate = null, timeline = null, stopped = () => false, source = null, holder = null }) { // stopped: the run was stopped (the type tool ends mid-text) // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a duel run's, electron/duels.js) // holder: the sidebar chat these tools are for (electron/tab-chats.js)
+  const src = source ?? (job ? "background task" : "sidebar");
   return Object.assign(createBrowserServer(session, {
     tabs: tabsAdapter, control: ctl, askUser, requestApproval, onInjection, // onInjection: a page tried to instruct the AI (src/untrusted.js)
     memory: S.memory, siteNotes: S.siteNotes, skills: S.skills, plan, timeline,
     typingDelay: (url) => typingDelay(settings.typing, url), stopped,
-    permissions: gate ?? S.permissions?.gate({ source: tabsAdapter === agentTabs ? "sidebar" : "background task" }),
+    permissions: gate ?? S.permissions?.gate({ source: src }),
     duels: S.duels?.toolApi ?? null, // start_duel (electron/duels.js)
     tasks: tasksApi,
     triggers: S.triggers?.agentApi ?? null, // create_trigger, list_triggers, delete_trigger
@@ -39,7 +42,7 @@ export function toolsFor(session, tabsAdapter, { askUser, requestApproval, contr
     creations: { boost: (o) => S.boosts.fromAgent(o), app: (o) => S.miniApps.fromAgent(o), show: (o) => S.showme?.fromAgent(o) ?? "Show me isn't ready yet.",
       buddy: (o) => S.ghostBuddy?.fromAgent(o) ?? "The ghost buddy isn't available." }, // show_visual: electron/showme.js · buddy_animate: electron/ghost-buddy.js
     studio: S.studio ?? null, // ghost://studio's open project: studio_* tools (electron/studio.js)
-    library: S.library?.toolApi(job) ?? null, // save_to_library; job: the background task these tools are for (null: the sidebar)
+    library: S.library?.toolApi(job, holder) ?? null, // save_to_library; job: the background task these tools are for (null: a sidebar chat, holder)
     room: S.rooms?.toolApi(job) ?? null, // room_read, room_add_option, room_propose_payment: a room's run only (electron/rooms-ui.js)
     vault: {
       logins: (url) => (S.vault.locked ? null : S.vault.forUrl(url).map(({ id, username, origin, exact }) => ({ id, username, origin, exact }))),
@@ -52,45 +55,175 @@ export function toolsFor(session, tabsAdapter, { askUser, requestApproval, contr
         return true;
       },
     },
-  }), { connectorApproval: requestApproval, connectorSource: tabsAdapter === agentTabs ? "sidebar" : "background task" }); // for connector calls (runOnce)
+  }), { connectorApproval: requestApproval, connectorSource: src }); // for connector calls (runOnce)
 }
 
 export function releaseBrowserSoon() {
   clearTimeout(S.browserIdle);
   S.browserIdle = setTimeout(() => {
-    if (!S.browser || S.abortController || S.mcpBusy || S.jobs?.running.length) return releaseBrowserSoon();
+    if (!S.browser || anyRunning() || S.mcpBusy || S.jobs?.running.length) return releaseBrowserSoon();
     const b = S.browser;
     S.browser = null;
-    S.sidebarTools = null;
+    for (const slot of S.tabChats?.slots.values() ?? []) { slot.tools = null; slot.session = null; }
     S.tabs.off("event", S.toAgent);
     S.downloads.off("event", S.toAgent);
     b.cdp?.close().catch(() => {});
   }, AGENT_IDLE_MS);
 }
 
+// The tabs an outside MCP client works with: the one you're looking at. It can't switch to or close a
+// tab whose sidebar chat is running (electron/mcp-setup.js refuses calls while the active tab's is).
+export const mcpTabs = {
+  activeId: () => S.tabs.activeId,
+  // readable: what read_tabs reads by default (web pages, not the new-tab page or ghost:// pages).
+  list: () => S.tabs.list().map((t) => ({ ...t, active: t.id === S.tabs.activeId, readable: /^(https?|file):/.test(t.url) && !t.url.startsWith(NEW_TAB_URL) })),
+  create: (url) => S.tabs.create(url),
+  activate: (id) => { if (S.tabChats?.busy(id)) throw new Error("Ghost-Prime's own agent is working in that tab."); S.tabs.activate(id); },
+  close: (id) => { if (S.tabChats?.busy(id)) throw new Error("Ghost-Prime's own agent is working in that tab."); S.tabs.close(id); },
+};
+
+let attaching = null; // two runs starting at once share one attachment
 export async function ensureBrowser() {
   clearTimeout(S.browserIdle);
   if (S.browser) return;
-  S.browser = await BrowserSession.attach({ cdpUrl: await waitForCdpPort(), tabs: agentTabs });
-  // Dialogs are accepted for the agent: in the sidebar's tab while it runs, and in background jobs' tabs.
-  S.browser.handleDialogs = (page) => {
-    if (S.abortController && !control.paused) return true;
-    const jobTabs = new Set(S.jobs.running.map((j) => j.tabId));
-    return [...S.browser.tabPages].some(([id, p]) => p === page && jobTabs.has(id));
+  attaching ??= (async () => {
+    const b = await BrowserSession.attach({ cdpUrl: await waitForCdpPort(), tabs: mcpTabs });
+    // Dialogs are accepted for the agent in the tabs it is working in (a sidebar chat's run that isn't
+    // paused, a background job's); anywhere else they reach you.
+    b.handleDialogs = (page) => {
+      const ids = new Set([...(S.tabChats?.running() ?? []).filter((s) => !s.control.paused).map((s) => s.tabId), ...S.jobs.running.map((j) => j.tabId)]);
+      return [...b.tabPages].some(([id, p]) => p === page && ids.has(id));
+    };
+    // New tabs and downloads, told to the run in the tab you're looking at.
+    S.toAgent = (e) => { const s = S.tabChats?.shown(); if (s?.abortController) s.session?.events.push(e); };
+    S.tabs.on("event", S.toAgent);
+    S.downloads.on("event", S.toAgent);
+    S.browser = b;
+  })().finally(() => { attaching = null; });
+  await attaching;
+}
+
+// ---------- Sidebar chats, one per tab (electron/tab-chats.js) ----------
+
+export const anyRunning = () => !!S.tabChats?.running().length;
+/** The active tab's chat (the one the sidebar shows). */
+export const shownChat = () => S.tabChats?.shown() ?? null;
+
+// A chat's tabs: "active" is always its own tab, so its run acts there and nowhere else. Opening a tab
+// (or switching to a free one) takes the chat along; in the tab you're looking at, that tab comes to the
+// front as before, while a run in a background tab opens its tabs in the background. It can't switch to
+// or close a tab where another chat is working.
+function tabsFor(slot) {
+  if (slot.adapter) return slot.adapter;
+  const tc = S.tabChats;
+  const front = () => S.tabs.activeId === slot.tabId;
+  const moved = () => { syncTabChats(); status(); };
+  slot.adapter = {
+    activeId: () => slot.tabId,
+    list: () => S.tabs.list().map((t) => ({ ...t, active: t.id === slot.tabId, readable: /^(https?|file):/.test(t.url) && !t.url.startsWith(NEW_TAB_URL) })),
+    create: (url) => {
+      let id;
+      tc.hold++;
+      try { id = S.tabs.create(url, { activate: front() }); tc.move(slot, id); } finally { tc.hold--; }
+      moved();
+      return id;
+    },
+    activate: (id) => {
+      if (!S.tabs.tabs.has(id) || id === slot.tabId) return;
+      const fg = front();
+      tc.hold++;
+      try {
+        if (!tc.move(slot, id)) throw new Error("That tab has its own Ghost-Prime chat. Keep working in this tab, or open a new one.");
+        if (fg) S.tabs.activate(id);
+      } finally { tc.hold--; }
+      moved();
+    },
+    close: (id) => {
+      if (id !== slot.tabId) {
+        if (tc.busy(id)) throw new Error("Another Ghost-Prime chat is working in that tab, so it stays open.");
+        return S.tabs.close(id);
+      }
+      // Its own tab: in front, the run carries on in the tab that comes up (when that one is free);
+      // in the background, closing it ends the run like any closed tab.
+      const fg = front();
+      tc.hold++;
+      try { S.tabs.close(id); if (fg && S.tabs.activeId) tc.move(slot, S.tabs.activeId); } finally { tc.hold--; }
+      moved();
+    },
   };
-  S.toAgent = (e) => S.abortController && S.browser?.events.push(e);
-  S.tabs.on("event", S.toAgent);
-  S.downloads.on("event", S.toAgent);
-  S.sidebarTools = toolsFor(S.browser, agentTabs, {
-    stopped: () => S.abortController?.signal.aborted ?? true, // no run means nothing should still be typing
-    control, plan: S.plans?.sidebarHost,
-    askUser: (question) => askUI("ask", { question }),
+  return slot.adapter;
+}
+
+// A chat's browser tools: its own CDP session and tab, its own approvals, plan, timeline and pause.
+function slotTools(slot) {
+  if (slot.tools && slot.session?.cdp === S.browser.cdp) return slot.tools;
+  const tabs = tabsFor(slot);
+  slot.session = S.browser.withTabs(tabs);
+  slot.tools = toolsFor(slot.session, tabs, {
+    source: "sidebar", holder: slot,
+    stopped: () => slot.abortController?.signal.aborted ?? true, // no run means nothing should still be typing
+    control: slot.control, plan: S.plans?.hostFor(slot) ?? null,
+    askUser: (question) => askUI("ask", { question }, slot),
     // PLAN / AUTO / FULL (electron/agent-mode.js): FULL answers routine approvals itself and says so in the sidebar.
-    requestApproval: modeApproval((req) => askUI("approval", req).then(Boolean), (req) => agentEvent(autoLine(req))),
+    requestApproval: modeApproval((req) => askUI("approval", req, slot).then(Boolean), (req) => agentEvent(autoLine(req), slot)),
     gate: modeGate(S.permissions?.gate({ source: "sidebar" })), // PLAN refuses anything that changes things
-    onInjection: (i) => agentEvent({ type: "injection", ...i }), // the sidebar's "instructions aimed at AI" warning
-    timeline: S.rewind?.sidebarTimeline ?? null, // each step into the current run's timeline (electron/rewind.js)
+    onInjection: (i) => agentEvent({ type: "injection", ...i }, slot), // the sidebar's "instructions aimed at AI" warning
+    timeline: { start: (name, args, o) => slot.run?.timeline.start(name, args, o) ?? null }, // each step into this run's timeline (electron/rewind.js)
   });
+  return slot.tools;
+}
+
+/**
+ * Keeps the sidebar on the active tab's chat (S.tabs "change"): redraws it when the active tab changes,
+ * and ends the chats of closed tabs. Closing a tab stops its run (as Stop would; the chat stays in
+ * the history). The first time (startup) an empty chat isn't redrawn, so nothing changes for one tab.
+ */
+export function syncTabChats() {
+  const tc = S.tabChats;
+  if (!tc || tc.hold || !S.tabs) return;
+  for (const slot of [...tc.slots.values()]) {
+    if (S.tabs.tabs.has(slot.tabId)) continue;
+    if (tc.slots.get(slot.tabId) === slot) tc.slots.delete(slot.tabId);
+    if (slot.abortController || slot.queued) stopTask(slot);
+    S.chats.save(true, slot);
+  }
+  const shown = tc.shown();
+  if (!shown || shown.id === tc.shownId) return;
+  const first = tc.shownId === null;
+  tc.shownId = shown.id;
+  S.chats.holder = shown;
+  if (shown.attention === "done") shown.attention = null;
+  if (!first || shown.chat?.events.length) showChat(shown);
+  status();
+}
+
+/** Draws a chat in the sidebar as it stands: its log, its open cards still answerable, its plan. */
+export function showChat(slot) {
+  const chat = slot.chat;
+  send("chat:load", { id: chat?.id ?? null, title: chat?.title ?? "", events: chat?.events ?? [], live: true,
+    running: !!slot.abortController, queued: !!slot.queued, pending: [...slot.pending.keys()], resumable: true });
+  S.plans?.show(slot);
+}
+
+// Starts queued chats while there is room (MAX_RUNS).
+function pumpRuns() {
+  for (const s of S.tabChats?.queued() ?? []) {
+    if (S.tabChats.running().length >= MAX_RUNS) return;
+    const q = s.queued;
+    s.queued = null;
+    s.abortController = new AbortController();
+    q.go(true);
+  }
+}
+
+/** Which chat a CLI or voice request's events go back to: its run, else the one the sidebar shows. */
+const eventTarget = (via) => S.tabChats?.running().find((s) => s.via === via) ?? shownChat();
+
+/** After an auth or account change: conversations can't continue on the new one. */
+export function resetSessions({ newChat = false } = {}) {
+  for (const s of S.tabChats?.slots.values() ?? []) if (!s.abortController && !s.queued) s.sessionId = undefined;
+  const sh = shownChat();
+  if (newChat && sh && !sh.abortController && !sh.queued) S.chats.startNew(sh);
 }
 
 // The tools an outside MCP client (Claude Code, Claude Desktop: electron/mcp-server.js) gets: the web-driving
@@ -102,8 +235,8 @@ let mcpSet = null;
 export async function mcpTools() {
   await ensureBrowser(); // attaches to our own tabs over CDP if it isn't yet
   if (!mcpSet || mcpSet.session !== S.browser) { // a new session after the browser was released when idle
-    const set = toolsFor(S.browser, agentTabs, {
-      stopped: () => false, control: null, plan: null, timeline: null,
+    const set = toolsFor(S.browser, mcpTabs, {
+      source: "Claude (MCP)", stopped: () => false, control: null, plan: null, timeline: null,
       askUser: (question) => askUI("ask", { question }),
       requestApproval: (req) => askUI("approval", req).then(Boolean), // the same card the sidebar shows
       onInjection: (i) => agentEvent({ type: "injection", ...i }),
@@ -163,8 +296,11 @@ export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEv
   });
 }
 
-export async function runTask(prompt, { plan = null, hint = "" } = {}) { // plan: the steps the user approved (electron/plans.js); hint: told to the AI only (voice requests, electron/voice-input.js)
-  if (S.abortController) return;
+// A request from the sidebar: runs in the active tab's chat (tabId: another tab's), at the same time as
+// chats in other tabs, up to MAX_RUNS; past that it waits, shown as queued. Resolves when it has ended.
+export async function runTask(prompt, { plan = null, hint = "", tabId = null, via = null } = {}) { // plan: the steps the user approved (electron/plans.js); hint: told to the AI only (voice requests, electron/voice-input.js); via: "cli" | "voice"
+  const slot = tabId != null ? S.tabChats?.of(tabId, true) : shownChat();
+  if (!slot || slot.abortController || slot.queued) return; // this tab's chat is already busy
   const sl = S.slash?.fromPrompt(prompt); // "/research …", "/flash", "/@sam …" (electron/slash.js): done, or the request it stands for
   if (sl === true) return;
   if (typeof sl === "string" && sl.trim()) prompt = sl;
@@ -179,19 +315,33 @@ export async function runTask(prompt, { plan = null, hint = "" } = {}) { // plan
   if (S.negotiator?.fromPrompt(prompt)) return; // "Negotiate <goal>": a setup card in the sidebar (electron/negotiator.js)
   if (S.duels?.fromPrompt(prompt)) return; // "Duel: <task>" races two agents (electron/duels.js)
   const asked = S.companions?.route(prompt); // "@Iris …": runs as that companion, a fresh conversation (electron/companions.js)
+  slot.via = via;
+  slot.attention = null;
+  S.chats.record({ type: "user", text: prompt }, slot);
+  if (plan?.length) S.chats.record({ type: "plan-run", steps: plan }, slot); // redrawn as the running plan card when you come back to the tab (ui/fx-plan.js)
+  if (S.tabChats.running().length >= MAX_RUNS) {
+    // Full: it waits for a run in another tab to end (pumpRuns), or for Stop.
+    const go = await new Promise((resolve) => {
+      slot.queued = { at: Date.now(), go: resolve };
+      agentEvent({ type: "queued", max: MAX_RUNS }, slot);
+      status();
+    });
+    if (!go) { asked?.finish(); return null; }
+  } else slot.abortController = new AbortController();
+  const ac = slot.abortController;
   // The run's timeline (electron/rewind.js): its steps, pages and screenshots, for ghost://runs.
-  const run = S.rewind?.begin({ source: "sidebar", prompt, wc: () => S.tabs.tabs.get(agentTabs.activeId())?.wc }) ?? null;
-  const onEvent = run ? run.tap(asked ? asked.watch(agentEvent) : agentEvent) : asked ? asked.watch(agentEvent) : agentEvent;
-  S.abortController = new AbortController();
-  S.agentTab = S.tabs.activeId;
+  const run = S.rewind?.begin({ source: "sidebar", prompt, wc: () => S.tabs.tabs.get(slot.tabId)?.wc }) ?? null;
+  slot.run = run;
+  const post = (e) => agentEvent(e, slot);
+  const onEvent = run ? run.tap(asked ? asked.watch(post) : post) : asked ? asked.watch(post) : post;
   companion("working");
-  S.chats.record({ type: "user", text: prompt });
   status();
   try {
     await ensureBrowser();
+    const tools = slotTools(slot);
     const ask = run ? run.prompt(asked?.prompt ?? prompt) : asked?.prompt ?? prompt; // with the steps so far after "Redo from here"
     const note = modeNote(); // PLAN or FULL, told to the AI (electron/agent-mode.js)
-    const first = (note ? `${note}\n\n` : "") + (hint ? `${hint}\n\n` : "") + (S.plans ? S.plans.start(ask, plan) : ask);
+    const first = (note ? `${note}\n\n` : "") + (hint ? `${hint}\n\n` : "") + (S.plans ? S.plans.start(ask, plan, slot) : ask);
     // The chosen AI first; if it fails and fallback is on (settings.fallback), the next connected
     // one picks the task up from where the browser is, told what was already done. A companion's
     // run (@name) keeps to its own AI. null = the AI picked as usual (runOnce).
@@ -209,26 +359,31 @@ export async function runTask(prompt, { plan = null, hint = "" } = {}) { // plan
         onEvent(e);
       };
       try {
-        const sid = await runOnce({ prompt: i ? continuePrompt(first, steps) : first, sid: i || asked ? undefined : S.sessionId,
-          tools: S.sidebarTools, abortController: S.abortController, onEvent: tap, auth: chain[i] });
-        if (!failure && i === 0 && !asked) { S.sessionId = sid; S.chats.setSession(S.sessionId, auth); }
+        // This tab's conversation continues (its own session id); other tabs' chats have their own.
+        const sid = await runOnce({ prompt: i ? continuePrompt(first, steps) : first, sid: i || asked ? undefined : slot.sessionId,
+          tools, abortController: ac, onEvent: tap, auth: chain[i] });
+        if (!failure && i === 0 && !asked) { slot.sessionId = sid; S.chats.setSession(slot.sessionId, auth, slot); }
       } catch (err) {
-        if (S.abortController.signal.aborted) break;
+        if (ac.signal.aborted) break;
         if (last) throw err;
         failure = err.message;
       }
-      if (!failure || S.abortController.signal.aborted) break;
+      if (!failure || ac.signal.aborted) break;
       onEvent({ type: "fallback", from: aiLabel(who), to: aiLabel(chain[i + 1]), reason: failure });
     }
   } catch (err) {
     onEvent({ type: "error", message: err.message });
   } finally {
     asked?.finish();
-    if (run?.end()) agentEvent({ type: "timeline", runId: run.id, steps: run.data.steps.length }); // the reply's Timeline button (ui/fx-rewind.js)
-    S.abortController = null;
-    control.resume();
+    if (run?.end()) agentEvent({ type: "timeline", runId: run.id, steps: run.data.steps.length }, slot); // the reply's Timeline button (ui/fx-rewind.js)
+    slot.run = null;
+    slot.abortController = null;
+    slot.control.resume();
+    // Finished while you were in another tab: a dot on its tab until you look.
+    if (!S.tabChats.isShown(slot) && S.tabChats.slots.get(slot.tabId) === slot && !slot.pending.size) slot.attention = "done";
     status();
     releaseBrowserSoon();
+    pumpRuns();
     S.builds?.afterRun(prompt, { companion: !!asked }); // the 3rd alike request in a week: the ghost offers a companion (electron/ghost-builds.js)
   }
   return null;
@@ -321,17 +476,20 @@ export async function waitForCdpPort() {
   throw new Error("Remote debugging port did not open");
 }
 
-// A conversation event: saved to the current chat and shown in the sidebar.
-export function agentEvent(e) {
-  if (e.type === "tool_start") S.lastStep = stepText(e.name, e.input);
-  S.ghostBuddy?.event(e);
-  S.voiceInput?.agentEvent(e); // a spoken request's answer, to be read out (electron/voice-input.js)
-  S.cliServer?.agentEvent(e); // the ghost CLI that asked, or is attached (electron/cli-server.js)
+// A conversation event: saved to its tab's chat (slot; the shown one when not given) and, when that is
+// the chat the sidebar shows, drawn there. The ghost buddy reacts to the shown chat's run; the CLI and
+// voice get the events of the run they started (eventTarget).
+export function agentEvent(e, slot = shownChat()) {
+  const shown = !slot || S.tabChats.isShown(slot);
+  if (e.type === "tool_start" && slot) { slot.lastStep = stepText(e.name, e.input); if (shown) S.lastStep = slot.lastStep; }
+  if (shown) S.ghostBuddy?.event(e);
+  if (!slot || slot === eventTarget("voice")) S.voiceInput?.agentEvent(e); // a spoken request's answer, to be read out (electron/voice-input.js)
+  if (!slot || slot === eventTarget("cli")) S.cliServer?.agentEvent(e); // the ghost CLI that asked, or is attached (electron/cli-server.js)
+  if (slot) S.chats.record(e, slot); else S.chats.record(e);
+  if (shown) send("agent:event", e);
   refreshIsland();
-  S.chats.record(e);
-  send("agent:event", e);
-  if (e.type === "result" && e.subtype === "success") companion("done");
-  if (e.type === "error") companion("oops");
+  if (shown && e.type === "result" && e.subtype === "success") companion("done");
+  if (shown && e.type === "error") companion("oops");
 }
 
 // The ghost companion on open new-tab pages (ui/nt-companion.js): working, done, oops, download.
@@ -342,27 +500,61 @@ export function companion(kind, info = {}) {
   }
 }
 
-export function askUI(kind, payload) {
+// A question or approval card in a chat (the shown one when not given: MCP calls, the ghost's offers).
+// One for a tab you aren't looking at waits there: the tab gets a "needs you" dot, the island says so,
+// and with the window in the background a notification goes up.
+export function askUI(kind, payload, slot = shownChat()) {
   const id = `q${++S.seq}`;
-  agentEvent({ type: kind, id, ...payload });
-  return new Promise((resolve) => pending.set(id, { resolve, kind }));
+  const answer = new Promise((resolve) => pending.set(id, { resolve, kind, slot }));
+  slot?.pending.set(id, kind);
+  agentEvent({ type: kind, id, ...payload }, slot);
+  if (slot && !S.tabChats.isShown(slot)) {
+    slot.attention = kind;
+    if (!S.win?.isFocused()) {
+      const title = S.tabs.tabs.get(slot.tabId)?.title || "another tab";
+      notify(kind === "approval" ? "Ghost-Prime needs your approval" : "Ghost-Prime has a question", `${title}: ${String(kind === "approval" ? payload.action ?? "" : payload.question ?? "")}`,
+        () => { if (S.tabs.tabs.has(slot.tabId)) S.tabs.activate(slot.tabId); send("fx:open-sidebar"); });
+    }
+  }
+  status();
+  return answer;
 }
 
 export function resolvePending(id, value) {
   const p = pending.get(id);
   if (!p) return;
   pending.delete(id);
+  const slot = p.slot ?? null;
+  slot?.pending.delete(id);
+  if (slot && !slot.pending.size && (slot.attention === "approval" || slot.attention === "ask")) slot.attention = null;
   p.resolve(value);
   // Never save what was typed into a question card (it may be a password or code).
-  S.chats.record({ type: "answered", id, value: typeof value === "boolean" ? value : "••••••" });
-  send("agent:event", { type: "answered", id, value });
+  const saved = { type: "answered", id, value: typeof value === "boolean" ? value : "••••••" };
+  if (slot) S.chats.record(saved, slot); else S.chats.record(saved);
+  if (!slot || S.tabChats.isShown(slot)) send("agent:event", { type: "answered", id, value });
+  status();
 }
 
-export function stopTask() {
-  if (!S.abortController) return;
-  S.abortController.abort();
-  control.resume();
-  for (const [id, p] of pending) resolvePending(id, p.kind === "approval" ? false : "The user stopped the task.");
+// Stop: the shown chat's run (or a given tab's chat). A queued one is taken out of the queue.
+export function stopTask(slot = shownChat()) {
+  if (!slot) return;
+  if (slot.queued) {
+    const q = slot.queued;
+    slot.queued = null;
+    agentEvent({ type: "queued-cancelled" }, slot);
+    q.go(false);
+    status();
+    return;
+  }
+  if (!slot.abortController) return;
+  slot.abortController.abort();
+  slot.control.resume();
+  for (const [id, p] of pending) if (p.slot === slot) resolvePending(id, p.kind === "approval" ? false : "The user stopped the task.");
+}
+
+/** Every chat's run (the window closing, a restart for an update). */
+export function stopAll() {
+  for (const s of [...(S.tabChats?.slots.values() ?? [])]) stopTask(s);
 }
 
 export function switchAuth(mode) {
@@ -376,8 +568,8 @@ export function setAgentAuth(mode) {
   settings.agentAuth = mode;
   if (["key", "token", "login"].includes(mode)) settings.lastClaudeAuth = mode;
   saveSettings();
-  // Sessions belong to the account: switching starts a new conversation.
-  if (changed && !S.abortController) { S.sessionId = undefined; S.chats.startNew(); }
+  // Sessions belong to the account: switching starts a new conversation (in every tab's chat that isn't running).
+  if (changed) resetSessions({ newChat: true });
   send("agent:model", modelInfo());
 }
 

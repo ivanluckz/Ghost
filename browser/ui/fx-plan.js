@@ -221,6 +221,17 @@
       });
       return true;
     },
+    /** chat:load (ui/app.js): the sidebar is redrawn for another chat; the live card was this one's. */
+    reset() { liveCard = null; lastState = null; },
+    /** chat:load: a run's approved plan as its card; live: the run is still going (main sends plan:state next). */
+    replay(steps, { live = false } = {}) {
+      if (!steps?.length) return null;
+      const card = planCard({ steps, onRun: () => {}, onCancel: () => {} });
+      toRunning(card, steps);
+      if (live) { liveCard = card; lastState = null; card.dataset.started = "1"; }
+      else { card.classList.add("is-finished"); card.querySelector(".gp-kicker").textContent = "Plan"; card.querySelectorAll(".is-current").forEach((n) => n.classList.remove("is-current")); }
+      return card;
+    },
     /** startBackground: true when the plan flow takes it. */
     background(text) {
       if (mode() === "never") { override = null; renderChip(); return false; }

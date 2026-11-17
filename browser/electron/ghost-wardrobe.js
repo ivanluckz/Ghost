@@ -1,15 +1,15 @@
 // The ghost buddy's wardrobe (README "Ghost wardrobe"): what it wears, on ghost://wardrobe, applied at once
-// to the live buddy (ui/ghost-accessories.js draws it). Everything is free and there from the start.
+// to the live buddy (ui/ghost-figure.js draws it, in 2D). Everything is free and there from the start.
 //
 //   settings.ghostWardrobe = { outfit: { hat, face, held, neck, back, feet, orbit: [ids], skin },
 //     colors: { itemId: "#rrggbb" }, saved: [{ name, outfit, colors }], auto: { media, gaming, focus } }
 //   auto outfits (off by default): headphones while media plays, the controller in gaming mode, the
 //   graduation cap during a focus session; they're layered on the outfit, never saved into it.
-//   ghost://wardrobe   the page: a live 3D preview (its own ghost: ui/ghost-buddy-3d.js createView), tabs per
-//                      category, colours, randomize, saved outfits, reset, the auto toggles. Its modules are
-//                      served from ghost://wardrobe/m/ (ui files and three.js, read-only); every change is a
-//                      token-checked POST to ghost://wardrobe/api.
-//   the buddy          asks with "ghost:wardrobe" when its 3D ghost starts; gets "ghost:outfit" on every change.
+//   ghost://wardrobe   the page: a live preview (its own ghost: ui/ghost-figure.js), tabs per category,
+//                      colours, randomize, saved outfits, reset, the auto toggles. Its modules are served
+//                      from ghost://wardrobe/m/ (ui files, read-only); every change is a token-checked POST
+//                      to ghost://wardrobe/api.
+//   the buddy          asks with "ghost:wardrobe" when its page starts; gets "ghost:outfit" on every change.
 //
 // INTEGRATION (main.js): wardrobe = setupWardrobe({ settings, saveSettings, root, theme, openInternal });
 //   extraPage → wardrobe.page(url, o); refreshIsland → wardrobe.update(islandState()); palette → commands().
@@ -19,15 +19,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { ITEMS, SKINS, SLOTS, CATEGORIES, normalizeOutfit, normalizeColors, emptyOutfit } from "../ui/ghost-accessories-catalog.js";
 import { ghostLive } from "./ghost-buddy-settings.js";
-import { readBuddyAddons } from "./ghost-buddy.js";
-import { readThree, THREE_EXAMPLES } from "./three-files.js";
 import { internalKit as K } from "./internal.js";
 
 export const AUTO_DEFAULTS = { media: false, gaming: false, focus: false };
 const MAX_SAVED = 40;
-// What ghost://wardrobe/m/ serves: the preview's modules (ui) and three.js (build + the examples the ghost uses).
-const UI_MODULES = new Set(["ghost-buddy-3d.js", "ghost-anim.js", "ghost-addons.js", "ghost-accessories.js", "ghost-accessories-catalog.js", "wardrobe-page.js"]);
-const THREE_FILES = new Set(["build/three.module.js", "build/three.core.js", ...THREE_EXAMPLES]);
+// What ghost://wardrobe/m/ serves: the preview's modules (ui).
+const UI_MODULES = new Set(["ghost-figure.js", "ghost-accessories-catalog.js", "wardrobe-page.js"]);
 
 const cleanSaved = (list) => (Array.isArray(list) ? list : []).slice(0, MAX_SAVED).map((s) => ({
   name: String(s?.name ?? "").replace(/\s+/g, " ").trim().slice(0, 40) || "Outfit", outfit: normalizeOutfit(s?.outfit), colors: normalizeColors(s?.colors) }));
@@ -94,11 +91,6 @@ export function setupWardrobe({ settings, saveSettings, root, theme = () => "nig
       if (!UI_MODULES.has(f)) return new Response("Not found", { status: 404 });
       return js(fs.readFileSync(path.join(root, "ui", f), "utf8"));
     }
-    if (rest.startsWith("three/")) {
-      const f = rest.slice(6);
-      if (!THREE_FILES.has(f)) return new Response("Not found", { status: 404 });
-      try { return js(readThree(f)); } catch { return new Response("Not found", { status: 404 }); }
-    }
     return new Response("Not found", { status: 404 });
   }
   function api(form) {
@@ -120,16 +112,14 @@ export function setupWardrobe({ settings, saveSettings, root, theme = () => "nig
     return json({ ok: true, state: state() });
   }
   function pageHtml() {
-    const addons = readBuddyAddons(root).filter((a) => a.kind === "js" && /\bregisterAccessory\s*\(/.test(a.source ?? ""));
-    const boot = { state: state(), catalog: { items: ITEMS, skins: SKINS, slots: SLOTS, categories: CATEGORIES }, addons, token: K.token };
+    const boot = { state: state(), catalog: { items: ITEMS, skins: SKINS, slots: SLOTS, categories: CATEGORIES }, token: K.token };
     const data = JSON.stringify(boot).replace(/</g, "\\u003c");
-    const map = JSON.stringify({ imports: { three: "ghost://wardrobe/m/three/build/three.module.js", "three/addons/": "ghost://wardrobe/m/three/examples/jsm/" } });
     return K.page({ title: "Ghost wardrobe", theme: theme(), style: WARDROBE_CSS, wrapClass: "wd-wrap", body: `
 <h1>Ghost <span>wardrobe</span></h1>
 <p class="lede">Dress up the ghost buddy. Everything here is free and ready to wear: click to put it on, click again to take it off. Changes show on the buddy right away.</p>
 <div class="wd">
   <section class="card wd-stage" aria-label="Preview">
-    <div class="wd-view" id="wd-view" title="Drag to turn the ghost"><div id="ghost"></div><p class="wd-nogl" hidden>The 3D preview needs graphics acceleration. Your choices still apply to the buddy.</p></div>
+    <div class="wd-view" id="wd-view" title="It follows your pointer"><div id="ghost"></div></div>
     <div class="wd-anim" role="group" aria-label="Try an animation">
       <button class="gp-btn gp-btn-glass sm" data-play="wave">Wave</button><button class="gp-btn gp-btn-glass sm" data-play="celebrate">Celebrate</button>
       <button class="gp-btn gp-btn-glass sm" data-play="point">Point</button><button class="gp-btn gp-btn-glass sm" data-play="spin">Spin</button>
@@ -158,7 +148,6 @@ export function setupWardrobe({ settings, saveSettings, root, theme = () => "nig
   </section>
 </div>
 <script id="wd-boot" type="application/json">${data}</script>
-<script type="importmap">${map}</script>
 <script type="module" src="ghost://wardrobe/m/ui/wardrobe-page.js"></script>` });
   }
   function page(url, o = {}) {
@@ -184,12 +173,9 @@ const WARDROBE_CSS = `
   .wd { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 18px; align-items: start; }
   @media (max-width: 900px) { .wd { grid-template-columns: 1fr; } }
   .wd-stage { padding: 14px; position: sticky; top: 16px; }
-  .wd-view { position: relative; height: 430px; border-radius: 14px; overflow: hidden; cursor: grab; touch-action: none;
+  .wd-view { position: relative; height: 430px; border-radius: 14px; overflow: hidden;
     background: radial-gradient(120% 90% at 50% 30%, color-mix(in srgb, var(--gp-accent) 16%, transparent), transparent 70%), var(--gp-hover); }
-  .wd-view:active { cursor: grabbing; }
-  .wd-view #ghost { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -100px 0 0 -110px; }
-  .wd-view #ghost canvas { position: absolute; pointer-events: none; }
-  .wd-nogl { position: absolute; inset: auto 16px 16px; margin: 0; color: var(--gp-text-2); font-size: 12.5px; text-align: center; }
+  .wd-view #ghost { --s: 200px; position: absolute; left: 50%; top: 50%; margin: -112px 0 0 -100px; }
   .wd-anim, .wd-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
   .wd-wearing { margin: 10px 4px 0; font-size: 12px; color: var(--gp-text-3); text-align: center; min-height: 1.2em; }
   .wd-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }

@@ -12,7 +12,8 @@ import { parseJson } from "../src/llm.js";
 //   "never"   no plans
 // Background tasks get the same: the card waits in the Tasks drawer, and the job starts on Run.
 //
-// deps: { win, settings, saveSettings, send, llm, aiReady() → an AI is set up, runTask(prompt, { plan }) }
+// deps: { win, settings, saveSettings, send, llm, aiReady() → an AI is set up, runTask(prompt, { plan }), isShown(holder) → the sidebar shows that chat }
+// Each tab's sidebar chat (electron/tab-chats.js) keeps its own plan (holder.plan); the sidebar's card follows the shown one.
 
 export const MODES = ["always", "auto", "never"];
 const MAX_STEPS = 12;
@@ -93,11 +94,10 @@ export function markStep(plan, step, note = "") {
   return next < 0 ? `Step ${n} done. That was the last step: wrap up and report.` : `Step ${n} done. Next: step ${next + 1}, ${plan[next].text}`;
 }
 
-export function setupPlans({ win, settings, saveSettings, send, llm, aiReady, runTask }) {
+export function setupPlans({ win, settings, saveSettings, send, llm, aiReady, runTask, isShown = () => true }) {
   const { ipcMain, Menu } = electron;
   const own = (e) => e.sender === win()?.webContents;
   const mode = () => (MODES.includes(settings.planMode) ? settings.planMode : "auto");
-  let sidebar = null; // the sidebar run's plan state, while a planned task runs
 
   // The UI asks before sending: { steps } to show the card, or { steps: null } to just run.
   ipcMain.handle("plan:make", async (e, { text, mode: override } = {}) => {
@@ -129,16 +129,19 @@ export function setupPlans({ win, settings, saveSettings, send, llm, aiReady, ru
       radio("always", "Always"), radio("auto", "Only for long tasks"), radio("never", "Never")]).popup({ window: win() });
   });
 
-  const publish = () => send("plan:state", sidebar ? { steps: sidebar } : null);
+  // The sidebar's plan card shows the plan of the chat it shows.
+  const publish = (holder) => { if (isShown(holder)) send("plan:state", holder.plan ? { steps: holder.plan } : null); };
   return {
-    /** runTask: the prompt the agent gets, and the sidebar's plan for plan_progress. */
-    start(prompt, plan) {
-      sidebar = plan?.length ? planState(plan) : null;
-      publish();
-      return withPlan(prompt, sidebar?.map((s) => s.text));
+    /** runTask: the prompt the agent gets; the chat's (holder's) plan for plan_progress. */
+    start(prompt, plan, holder = {}) {
+      holder.plan = plan?.length ? planState(plan) : null;
+      publish(holder);
+      return withPlan(prompt, holder.plan?.map((s) => s.text));
     },
-    /** createBrowserServer's plan host for the sidebar's tools (one set, reused across tasks). */
-    sidebarHost: { progress: (step, note) => { const r = markStep(sidebar, step, note); publish(); return r; } },
+    /** createBrowserServer's plan host for a sidebar chat's tools (one set per chat, reused across its tasks). */
+    hostFor: (holder) => ({ progress: (step, note) => { const r = markStep(holder.plan, step, note); publish(holder); return r; } }),
+    /** The sidebar switched to this chat (another tab): its plan's progress, if it has one. */
+    show: (holder) => publish(holder),
     /** A background job's plan: its state lives on the job (job.plan), shown in the Tasks drawer. */
     jobPlan: (steps) => { const s = planState(steps); return s.length ? s : null; },
     withPlan: (prompt, plan) => withPlan(prompt, plan.map((s) => s.text)),

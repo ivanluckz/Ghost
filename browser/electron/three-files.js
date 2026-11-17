@@ -20,9 +20,8 @@ export const THREE_EXAMPLES = [
   "examples/jsm/loaders/GLTFLoader.js",
   "examples/jsm/utils/BufferGeometryUtils.js",
   "examples/jsm/utils/SkeletonUtils.js",
-  // The 3D ghost buddy (ui/ghost-buddy-3d.js, ui/ghost-addons.js), with everything they import.
+  // The memory palace's bloom (ui/palace-page.js), with everything it imports.
   // test/three-vendor-check.js walks the imports and fails if one is missing here.
-  "examples/jsm/environments/RoomEnvironment.js",
   "examples/jsm/postprocessing/EffectComposer.js",
   "examples/jsm/postprocessing/RenderPass.js",
   "examples/jsm/postprocessing/UnrealBloomPass.js",
@@ -43,21 +42,6 @@ const STUBS = {
 
 let threeDir = null;
 const nodeModulesDir = () => (threeDir ??= path.resolve(path.dirname(require.resolve("three")), ".."));
-
-/**
- * Running from source, electron/vendor/three only has what the last build copied: tops it up from
- * node_modules (the ghost buddy's page loads its modules from there by file URL). In the packaged app
- * everything is already there and node_modules/three/examples isn't, so this does nothing.
- */
-export function ensureThreeExamples() {
-  let copied = 0;
-  for (const f of THREE_EXAMPLES) {
-    const to = path.join(VENDOR, f);
-    if (fs.existsSync(to)) continue;
-    try { const from = path.join(nodeModulesDir(), f); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); copied++; } catch {}
-  }
-  return copied;
-}
 
 /** The text of a three.js file (e.g. "build/three.module.js"), from the vendor copy or node_modules. */
 export function readThree(file) {

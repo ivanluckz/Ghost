@@ -22,9 +22,10 @@ export function setupCli() {
       const st = S.studio;
       return st && { get root() { return st.root; }, open: (dir) => st.open(dir) };
     },
-    running: () => !!S.abortController,
-    run: (text) => { if (!authReady(currentAuth())) return false; runTask(text); return true; },
-    stop: () => stopTask(),
+    // `ghost ask` runs in the active tab's sidebar chat (busy: that chat is); `ghost attach` follows the shown chat.
+    running: () => !!S.tabChats?.busy(S.tabs.activeId),
+    run: (text) => { if (!authReady(currentAuth())) return false; runTask(text, { via: "cli" }); return true; },
+    stop: () => stopTask(S.tabChats?.running().find((s) => s.via === "cli") ?? undefined), // the run it asked for, wherever it is; else the shown one
     answer: (id, ok) => resolvePending(id, ok),
     unsaved,
     // Shows Studio (its tab, or a new one), on a file and line when given.

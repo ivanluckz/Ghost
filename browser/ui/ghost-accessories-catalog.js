@@ -1,6 +1,6 @@
 // The ghost buddy's wardrobe: what there is to wear (README "Ghost wardrobe"). Pure data, no imports:
 // electron/ghost-wardrobe.js (validation, settings) and the pages (ghost://wardrobe, the buddy) share it.
-// The 3D models are in ui/ghost-accessories.js, keyed by these ids. Everything here is free and there
+// The drawings are in ui/ghost-figure.js (2D), keyed by these ids. Everything here is free and there
 // from the start: no streaks, levels or purchases.
 //
 //   slot    one item per slot (orbit allows several); skin is the ghost's own colours

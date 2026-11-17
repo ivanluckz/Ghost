@@ -3,7 +3,7 @@
 //   a companion's look is edited on ghost://companions and persists · "@Sam …" in the sidebar → a second ghost
 //   with its name tag pops in beside the ghost buddy, thinks while it works, celebrates with its reply in a
 //   bubble, then floats away · four companions in the background at once → three ghosts on screen, the fourth
-//   waiting as a dot, then stepping up · all of them in ONE window with ONE WebGL canvas.
+//   waiting as a dot, then stepping up · all of them in ONE layer, drawn in 2D (ui/ghost-figure.js: no canvas).
 //   node test/e2e-companion-ghosts.js
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -123,16 +123,16 @@ try {
   check("…with Study Sam's name tag", !!popped && /📚\s*Study Sam/.test(popped.tag), JSON.stringify(popped));
   check("…beside the main ghost (to its side, level with it)", !!popped && Math.abs(popped.y - buddyAt.y) < 90 && Math.abs(popped.x - buddyAt.x) < 360 && Math.abs(popped.x - buddyAt.x) > 30, JSON.stringify({ popped, buddyAt }));
   const rigThink = await until(() => crew.evaluate(() => { const r = window.__ghost.rigs?.find((x) => x.name === "Study Sam"); return r && r.history.includes("think") ? r : null; }), 6000);
-  check("…a 3D rig that thinks while it works (window.__ghost.rigs)", !!rigThink || (await crew.evaluate(() => window.__ghost.renderer)) === "css", JSON.stringify(await crew.evaluate(() => ({ r: window.__ghost.renderer, err: window.__ghost.glError, rigs: window.__ghost.rigs }))));
-  check("…in Study Sam's look (ice blue)", !rigThink || rigThink.skin?.mid?.toLowerCase() === "#8fdcff", JSON.stringify(rigThink?.skin));
+  check("…a 2D ghost that thinks while it works (window.__ghost.rigs)", !!rigThink && rigThink.mood === "working", JSON.stringify(await crew.evaluate(() => ({ r: window.__ghost.renderer, rigs: window.__ghost.rigs }))));
+  check("…in Study Sam's look (ice blue, graduation cap)", !!rigThink && rigThink.skin?.mid?.toLowerCase() === "#8fdcff" && rigThink.skin.shown?.toLowerCase() === "#8fdcff" && rigThink.items.includes("grad-cap"), JSON.stringify(rigThink));
   const celebrated = await until(() => crew.evaluate(() => { const r = window.__ghost.rigs?.find((x) => x.name === "Study Sam"); return r?.history.includes("celebrate") && /flashcards/.test(window.__ghost.bubble) ? { h: r.history, b: window.__ghost.bubble } : null; }), 15000, 100);
   check("…then celebrates, with the start of its reply in a bubble", !!celebrated && celebrated.h.indexOf("think") < celebrated.h.indexOf("celebrate"), JSON.stringify(celebrated ?? await crew.evaluate(() => window.__ghost)));
-  const px = await until(() => crew.evaluate(() => { const p = window.GhostCrew.engine?.samplePixels?.(); return !p || p.opaque > 200 ? p ?? { none: true } : null; }), 2500, 100) ?? await crew.evaluate(() => window.GhostCrew.engine?.samplePixels?.() ?? null);
-  check("…drawn by the shared WebGL canvas (pixels)", !px || px.opaque > 200, JSON.stringify(px));
+  const drawn = await crew.evaluate(() => { const g = document.querySelector(".slot .g.gfig"), r = g?.getBoundingClientRect(); return { svg: !!g?.querySelector(".g-body .g-bodyp"), w: Math.round(r?.width ?? 0), canvases: document.querySelectorAll("canvas").length }; }).catch(() => null);
+  check("…drawn in 2D (the buddy's SVG figure, no canvas)", !drawn || (drawn.canvases === 0 && (!drawn.w || drawn.svg)), JSON.stringify(drawn));
   const left = await until(() => crew.evaluate(() => { const r = window.__ghost.rigs?.find((x) => x.name === "Study Sam"); return !window.__ghost.slots?.length && (!r || r.history.includes("leave")) ? true : null; }), 12000);
   check("…and floats away afterwards", !!left, JSON.stringify(await crew.evaluate(() => ({ slots: window.__ghost.slots, rigs: window.__ghost.rigs }))));
   await until(async () => !(await ui.evaluate(() => document.body.classList.contains("is-running"))), 10000);
-  check("…its window goes once nobody is left (no WebGL context left behind)", !!(await until(async () => !(await find((href) => href.includes("ui/ghost-crew.html"))), 10000)));
+  check("…its layer goes once nobody is left", !!(await until(async () => !(await find((href) => href.includes("ui/ghost-crew.html"))), 10000)));
 
   // ---------- Four at once in the background: three on screen, one waiting ----------
   await go("ghost://companions");
@@ -146,17 +146,17 @@ try {
   const three = await until(() => crew2.evaluate(() => (window.__ghost.slots?.length === 3 && window.__ghost.queued?.length === 1 ? { slots: window.__ghost.slots.map((s) => s.name), queued: window.__ghost.queued } : null)), 10000);
   check("four companions working → max 3 ghosts visible, the fourth waits as a dot", !!three && three.queued[0].name === "Haggle Hal", JSON.stringify(three ?? await crew2.evaluate(() => ({ s: window.__ghost.slots, q: window.__ghost.queued }))));
   const rigs3 = await until(() => crew2.evaluate(() => { const live = (window.__ghost.rigs ?? []).filter((r) => !r.gone && !r.leaving); return live.length === 3 ? live : null; }), 6000);
-  check("…three rigs in the one scene", !!rigs3 || (await crew2.evaluate(() => window.__ghost.renderer)) === "css", JSON.stringify(await crew2.evaluate(() => window.__ghost.rigs)));
+  check("…three ghosts on the one layer", !!rigs3, JSON.stringify(await crew2.evaluate(() => window.__ghost.rigs)));
   if (process.env.GP_SHOTS) { fs.mkdirSync(process.env.GP_SHOTS, { recursive: true }); await sleep(900); await crew2.screenshot({ path: path.join(process.env.GP_SHOTS, "crew-three.png"), omitBackground: true }).catch(() => {}); }
   const iris = rigs3?.find((r) => r.name === "Inbox Iris");
-  check("…Inbox Iris wears the look you picked (neon green" + (hasHat ? " + crown)" : ")"), !rigs3 || (iris?.skin?.mid?.toLowerCase() === "#22e07a" && (!hasHat || iris.items.includes("crown"))), JSON.stringify(iris));
-  const one = await crew2.evaluate(() => ({ canvases: document.querySelectorAll("canvas").length, contexts: window.__ghost.gl?.contexts ?? 0 }));
-  check("…all in ONE window with ONE WebGL canvas", one.canvases <= 1 && allPages().filter((p) => /ghost-crew\.html/.test(p.url())).length === 1, JSON.stringify(one));
+  check("…Inbox Iris wears the look you picked (neon green" + (hasHat ? " + crown)" : ")"), !!rigs3 && (iris?.skin?.mid?.toLowerCase() === "#22e07a" && (!hasHat || iris.items.includes("crown"))), JSON.stringify(iris));
+  const one = await crew2.evaluate(() => ({ canvases: document.querySelectorAll("canvas").length, figs: document.querySelectorAll(".gfig").length }));
+  check("…all in ONE layer, 2D (no canvas)", one.canvases === 0 && allPages().filter((p) => /ghost-crew\.html/.test(p.url())).length === 1, JSON.stringify(one));
   const stepped = await until(() => crew2.evaluate(() => (window.__ghost.slots?.some((s) => s.name === "Haggle Hal") ? window.__ghost.slots.map((s) => s.name) : null)), 40000, 300);
   check("…and the waiting one steps up when another leaves", !!stepped, JSON.stringify(await crew2.evaluate(() => ({ s: window.__ghost.slots, q: window.__ghost.queued }))));
   const allGone = await until(() => crew2.evaluate(() => (!window.__ghost.slots?.length && !window.__ghost.queued?.length ? true : null)).catch(() => true), 40000, 400);
   check("…until they've all floated away", !!allGone);
-  // The window goes when the last one has (no WebGL context left behind).
+  // The layer goes when the last one has.
   const closed = await until(async () => !(await find((href) => /ui\/ghost-crew\.html/.test(href))), 8000);
   check("…and the companion ghosts' window closes", !!closed);
 } catch (err) {
