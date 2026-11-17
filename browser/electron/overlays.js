@@ -161,6 +161,7 @@ function paletteCommands(ctx) {
     ]),
     ...section("Performance", [
       { id: "gaming", title: `${turn(!ctx.gaming())} gaming mode`, keys: "Ctrl+Alt+G", icon: "full", run: actions.gaming, keywords: "gaming mode game boost performance fps freeze tabs speed" },
+      { id: "autohide", title: "Auto-hide the bars / show all", keys: "Ctrl+Shift+F", icon: "full", run: actions.autoHide, when: !!actions.autoHide, keywords: "auto hide show all bars toolbar pin sidebar tabs overlay" },
       { id: "focus-mode", title: "Toggle focus mode", keys: "F9", icon: "full", run: actions.focusMode, when: !!actions.focusMode, keywords: "focus mode hide toolbar distraction" },
       ...(ctx.tidyCommands?.() ?? []), // hot tabs, resource limits, tab and download names (main.js)
     ]),

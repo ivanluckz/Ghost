@@ -1,16 +1,28 @@
-// Auto-hide (ui/fx-compact.css): the bars, the tab panel and the sidebar fold away to thin edge strips.
-// Hovering a strip (or using the part: Ctrl+L, typing, an approval waiting) brings it back; leaving it
-// puts it away after a moment. On by default with vertical tabs; Settings → Appearance "Auto-hide the
-// bars and sidebar" (main.js sends "ui:autohide"). Uses app.js's globals: $, ipc, body.
+// Auto-hide (ui/fx-compact.css): the bars, the tab panel and the sidebar slide away and the page keeps
+// the whole window. Pointing at an edge slides that part back in OVER the page; it never resizes it.
+//
+// Pages are native views drawn above the window's UI, so nothing can simply float over one. Like tab
+// peek (ui/fx-peek.js): main.js takes a still of the page, this script shows it exactly where the page
+// is, and only then is the live page hidden and the part slides in over the still. When the last part
+// has slid out, the live page comes back under the still and the still goes. Clicking a tab shows it
+// live at once. Ctrl+Shift+F, the pin button in the address bar, or Settings: show all (no auto-hide).
+// Uses app.js's globals: $, ipc, body.
 (() => {
   const PARTS = {
     top: { panels: () => [document.querySelector(".gp-tabs"), document.querySelector(".gp-toolbar")] },
     left: { panels: () => [document.getElementById("vtabs")] },
     right: { panels: () => [document.querySelector(".gp-sbslot")] },
   };
-  const LEAVE_MS = 650;
+  const LEAVE_MS = 550;
+  const SLIDE_MS = 240; // matches the CSS transition
   const timers = {};
   let on = false;
+  let state = "closed"; // closed | asking | open | closing
+  let want = new Set(); // parts asked for while the still is on its way
+  let seq = 0, closeTimer = null, activeId = null, activeAtOpen = null;
+  let pointer = { x: -1, y: -1 };
+  const still = () => window.gpMotion?.still?.() ?? body.classList.contains("gp-rm");
+  const frames = (n, fn) => (n ? requestAnimationFrame(() => frames(n - 1, fn)) : fn());
 
   for (const side of Object.keys(PARTS)) {
     const hot = document.createElement("div");
@@ -19,53 +31,137 @@
     hot.addEventListener("mouseenter", () => reveal(side));
     document.body.append(hot);
   }
+  const shotsLayer = document.createElement("div");
+  shotsLayer.className = "ah-shots";
+  shotsLayer.setAttribute("aria-hidden", "true");
+  const topBg = document.createElement("div"); // glass behind the title bar and address bar
+  topBg.className = "ah-topbg";
+  topBg.setAttribute("aria-hidden", "true");
+  document.body.append(shotsLayer, topBg);
+
   const shown = (side) => body.classList.contains(`ah-${side}`);
+  const anyShown = () => Object.keys(PARTS).some(shown);
+
   function reveal(side) {
     if (!on) return;
-    clearTimeout(timers[side]);
-    body.classList.add(`ah-${side}`);
+    clearTimeout(timers[side]); timers[side] = null;
+    if (side === "left" && !body.classList.contains("tabs-vertical")) return;
+    if (side === "right" && body.classList.contains("sb-closed")) return;
+    if (state === "open") { body.classList.add(`ah-${side}`); return; }
+    if (state === "closing") { clearTimeout(closeTimer); state = "open"; body.classList.add(`ah-${side}`); return; }
+    want.add(side);
+    if (state === "asking") return;
+    state = "asking";
+    activeAtOpen = activeId;
+    seq++;
+    ipc.send("ah:cover", true);
   }
+  ipc.on("ah:cover-shots", ({ seq: s, shots } = {}) => {
+    if (state !== "asking") return;
+    if (!shots) { // full screen and the like: nothing to slide over
+      state = "closed"; want.clear(); ipc.send("ah:cover", false); return;
+    }
+    shotsLayer.replaceChildren(...shots.filter((x) => x.src).map(({ rect, src }) => {
+      const img = new Image();
+      img.src = src; img.alt = "";
+      Object.assign(img.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+      return img;
+    }));
+    Promise.all([...shotsLayer.querySelectorAll("img")].map((i) => i.decode().catch(() => {}))).then(() => frames(2, () => {
+      if (state !== "asking") return;
+      ipc.send("ah:cover-ready", s);
+      state = "open";
+      for (const side of want) body.classList.add(`ah-${side}`);
+      want.clear();
+      for (const side of Object.keys(PARTS)) if (shown(side)) hideSoon(side); // stays while the pointer is on it
+    }));
+  });
+
+  // The last part slid out: the live page comes back under the still, then the still goes.
+  function closeAll(now = false) {
+    clearTimeout(closeTimer);
+    for (const side of Object.keys(PARTS)) { clearTimeout(timers[side]); body.classList.remove(`ah-${side}`); }
+    want.clear();
+    if (state === "closed") return;
+    if (state === "asking" || now) { state = "closed"; ipc.send("ah:cover", false); frames(2, () => { if (state === "closed") shotsLayer.replaceChildren(); }); return; }
+    state = "closing";
+    closeTimer = setTimeout(() => {
+      if (state !== "closing") return;
+      state = "closed";
+      ipc.send("ah:cover", false);
+      frames(3, () => { if (state === "closed") shotsLayer.replaceChildren(); });
+    }, still() ? 0 : SLIDE_MS);
+  }
+
   // Stays out while the pointer is on it, focus is inside it, or (sidebar) the agent needs the user.
+  // By pointer position, not :hover: hiding the page view makes Chromium think the pointer left.
+  const near = (side, x = pointer.x, y = pointer.y) => PARTS[side].panels().filter(Boolean).some((p) => {
+    const r = p.getBoundingClientRect();
+    return r.width && x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8;
+  });
   const busy = (side) => {
     const panels = PARTS[side].panels().filter(Boolean);
-    if (panels.some((p) => p.matches(":hover") || (p.contains(document.activeElement) && document.hasFocus()))) return true;
+    if (near(side)) return true;
+    if (panels.some((p) => p.contains(document.activeElement) && document.activeElement !== document.body && document.hasFocus())) return true;
     if (side === "top" && document.querySelector(".gp-omni-pop:not([hidden]), #omni-pop:not([hidden])")) return true;
+    if (side === "top" && document.querySelector(".gp-toolbar .gp-menu:not([hidden]), .gp-tabs .gp-menu:not([hidden])")) return true;
     if (side === "right" && document.querySelector("#log .gp-approve:not([data-resolved]), #log .gp-ask:not([data-resolved])")) return true;
     return false;
   };
   function hideSoon(side) {
     clearTimeout(timers[side]);
-    timers[side] = setTimeout(() => { if (on && !busy(side)) body.classList.remove(`ah-${side}`); else if (on && shown(side)) hideSoon(side); }, LEAVE_MS);
+    timers[side] = setTimeout(() => {
+      timers[side] = null;
+      if (!on || !shown(side)) return;
+      if (busy(side)) return hideSoon(side);
+      body.classList.remove(`ah-${side}`);
+      if (!anyShown()) closeAll();
+    }, LEAVE_MS);
   }
   for (const [side, part] of Object.entries(PARTS)) {
     for (const p of part.panels()) {
       if (!p) continue;
-      p.addEventListener("mouseleave", () => hideSoon(side));
-      p.addEventListener("mouseenter", () => clearTimeout(timers[side]));
       p.addEventListener("focusin", () => reveal(side));
-      p.addEventListener("focusout", () => hideSoon(side));
+      p.addEventListener("focusout", () => { if (shown(side)) hideSoon(side); });
     }
   }
-  // The pointer anywhere else (or onto the web page, which the UI sees as leaving its document): the
-  // part goes away after a moment. Panels only get mouseleave if the pointer went into them first.
-  const near = (side, x, y) => PARTS[side].panels().filter(Boolean).some((p) => { const r = p.getBoundingClientRect(); return r.width && x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8; });
-  document.addEventListener("pointermove", (e) => { if (!on) return; for (const side of Object.keys(PARTS)) if (shown(side) && !near(side, e.clientX, e.clientY)) hideSoon(side); }, { passive: true });
-  document.documentElement.addEventListener("mouseleave", () => { if (on) for (const side of Object.keys(PARTS)) if (shown(side)) hideSoon(side); });
+  document.addEventListener("pointermove", (e) => {
+    pointer = { x: e.clientX, y: e.clientY };
+    if (!on) return;
+    // Away from a part: its timer starts once (moving on doesn't restart it); back on it: cancelled.
+    for (const side of Object.keys(PARTS)) {
+      if (!shown(side)) continue;
+      if (near(side)) { clearTimeout(timers[side]); timers[side] = null; } else if (!timers[side]) hideSoon(side);
+    }
+  }, { passive: true, capture: true });
 
-  // Ctrl+L / F6 / a typed key from the palette: the address bar comes out.
-  ipc.on("ui:focus-address", () => { reveal("top"); setTimeout(() => hideSoon("top"), 2000); });
-  // The agent asks for an approval or a question: the sidebar comes out and stays until answered.
-  ipc.on("agent:event", (e) => { if (on && (e?.type === "approval" || e?.type === "ask") && !body.classList.contains("sb-closed")) { reveal("right"); hideSoon("right"); } });
+  // Ctrl+L / F6 / a typed key from the palette: the address bar slides in.
+  ipc.on("ui:focus-address", () => { reveal("top"); setTimeout(() => { if (shown("top")) hideSoon("top"); }, 2000); });
+  // The agent asks for an approval or a question: the sidebar slides in and stays until answered.
+  ipc.on("agent:event", (e) => { if (on && (e?.type === "approval" || e?.type === "ask") && !body.classList.contains("sb-closed")) reveal("right"); });
+  // Picking or opening a tab shows it live at once (the still would be the old page).
+  ipc.on("tabs", ({ list } = {}) => {
+    activeId = list?.find((t) => t.active)?.id ?? null;
+    if (state !== "closed" && activeAtOpen != null && activeId !== activeAtOpen) closeAll(true);
+  });
+  ipc.on("ah:end", () => closeAll(true));
+  addEventListener("resize", () => closeAll(true));
 
   function set(v) {
     on = !!v;
+    if (!on) closeAll(true);
     body.classList.toggle("ah", on);
-    if (!on) for (const side of Object.keys(PARTS)) body.classList.remove(`ah-${side}`);
+    const pin = document.getElementById("ah-pin");
+    if (pin) {
+      const label = on ? "Show all the bars (Ctrl+Shift+F)" : "Auto-hide the bars (Ctrl+Shift+F)";
+      pin.setAttribute("aria-label", label); pin.title = label; pin.setAttribute("aria-pressed", String(!on));
+    }
     try { localStorage.setItem("gp-autohide", on ? "1" : "0"); } catch {}
   }
+  document.getElementById("ah-pin")?.addEventListener("click", () => ipc.send("autohide:set", !on));
   ipc.on("ui:autohide", set);
   // The floating now-playing pill (electron/now-playing.js) replaces the title-bar island.
   ipc.on("ui:np-float", (v) => body.classList.toggle("np-float", !!v));
   try { if (localStorage.getItem("gp-autohide") === "1") set(true); } catch {}
-  window.gpAutoHide = { set, reveal, get on() { return on; } }; // tests
+  window.gpAutoHide = { set, reveal, get on() { return on; }, get state() { return state; } }; // tests
 })();

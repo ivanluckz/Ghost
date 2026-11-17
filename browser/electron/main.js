@@ -590,6 +590,7 @@ export const ACTIONS = {
   pageDevTools: () => S.tabs.active?.wc.toggleDevTools(),
   appDevTools: () => S.win.webContents.toggleDevTools(),
   focusMode: () => setFocusMode(!S.focusMode),
+  autoHide: () => setAutoHide(!(settings.autoHideChrome ?? !!settings.verticalTabs)), // Ctrl+Shift+F: show all the bars / auto-hide them
   togglePanel: () => S.panels?.toggle(),
   quit: () => app.quit(),
   lock: () => S.lock?.lockNow("manual"), // Ctrl+Alt+L (electron/lock.js)
@@ -656,6 +657,7 @@ const SHORTCUTS = [
   [{ alt: true, key: "f" }, "appMenu"],
   [{ key: "F12" }, "pageDevTools"],
   [{ key: "F9" }, "focusMode"],
+  [{ ctrl: true, shift: true, key: "f" }, "autoHide"],
   [{ ctrl: true, shift: true, key: "p" }, "togglePanel"], // web panels: the last one
   [{ ctrl: true, shift: true, key: "i" }, "appDevTools"],
   [{ ctrl: true, shift: true, key: "j" }, "pageDevTools"],
@@ -916,7 +918,7 @@ function createWindow() {
   handleShortcuts(S.win.webContents);
   const winState = () => send("win:state", { maximized: S.win.isMaximized(), fullscreen: S.win.isFullScreen() });
   for (const ev of ["maximize", "unmaximize", "enter-full-screen", "leave-full-screen"]) S.win.on(ev, winState);
-  S.win.on("blur", () => { if (S.tabs?.peeking) { endPeek(); send("vt:peek-end"); } });
+  S.win.on("blur", () => { if (S.ahCover) { endAhCover(); send("ah:end"); } if (S.tabs?.peeking) { endPeek(); send("vt:peek-end"); } });
   // In the background or minimised, the UI's ambient animations (and new-tab pages') hold still.
   let asleepTimer = null;
   const setAsleep = (on) => {
@@ -1613,8 +1615,20 @@ ipcMain.on("tabs:collapse", (_e, collapsed) => { endPeek(); setTabLayout({ verti
 // late answer for a hover that already ended is dropped.
 function endPeek() {
   S.peekSeq++;
-  S.tabs?.setPeek(false);
+  S.tabs?.setPeek(!!S.ahCover);
 }
+// Auto-hide (ui/fx-compact.js): the same stills, while a bar or panel slides in over the page.
+function endAhCover() { S.ahSeq = (S.ahSeq ?? 0) + 1; S.ahCover = false; S.tabs?.setPeek(false); }
+function setAutoHide(on) { settings.autoHideChrome = !!on; saveSettings(); send("ui:autohide", !!on); if (!on) endAhCover(); }
+ipcMain.on("autohide:set", (_e, on) => setAutoHide(on));
+ipcMain.on("ah:cover", async (_e, on) => {
+  if (!on) return endAhCover();
+  const seq = S.ahSeq = (S.ahSeq ?? 0) + 1;
+  if (S.win.isFullScreen() || S.tabs.fullscreenId || S.focusMode) return send("ah:cover-shots", { seq, shots: null });
+  const shots = await S.tabs.peekShots();
+  if (seq === S.ahSeq) send("ah:cover-shots", { seq, shots });
+});
+ipcMain.on("ah:cover-ready", (_e, seq) => { if (seq === S.ahSeq) { S.ahCover = true; S.tabs.setPeek(true); } });
 ipcMain.on("vt:peek", async (_e, on) => {
   if (!on) return endPeek();
   const seq = ++S.peekSeq;

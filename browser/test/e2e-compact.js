@@ -30,6 +30,10 @@ app.stdout.on("data", (d) => appLog.push(String(d)));
 let browser, ui;
 const shot = async (name) => { if (!process.env.GP_SHOT) return; const c = await ui.context().newCDPSession(ui); const { data } = await c.send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(process.env.GP_SHOT, name), Buffer.from(data, "base64")); await c.detach(); };
 const page = () => ui.evaluate(() => { const r = document.getElementById("page").getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), W: innerWidth, H: innerHeight }; });
+// The test's pointer is synthetic; when the live page hides, Chromium reports the real (virtual) cursor,
+// which sits elsewhere. A real mouse is one cursor, so keep re-sending the test's position.
+let aim = null; const aimer = setInterval(() => { if (aim && ui) ui.mouse.move(aim.x, aim.y).catch(() => {}); }, 120);
+const moveTo = async (x, y) => { aim = { x, y }; await ui.mouse.move(x, y); };
 const has = (c) => ui.evaluate((c) => document.body.classList.contains(c), c);
 try {
   const cdp = await until(async () => fs.existsSync(portFile) && fs.readFileSync(portFile, "utf8").split("\n")[0].trim(), 30000);
@@ -47,42 +51,67 @@ try {
   check("the title-bar island is gone (the floating pill replaces it)", await has("np-float"));
   await shot("compact-hidden.png");
 
-  // Top: the bars come back on the edge, the page moves down; away, they go again.
-  await ui.mouse.move(Math.round(p.W / 2), 2);
-  check("pointing at the top edge brings the bars back", !!(await until(() => has("ah-top"), 3000)));
-  await sleep(450);
-  const pTop = await page();
-  check("…and the page moves down under them", pTop.y >= 50, JSON.stringify(pTop));
-  check("…which are compact (title bar + address bar under ~80px)", pTop.y <= 82, JSON.stringify(pTop));
+  const vis = (sel) => ui.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return false; const cs = getComputedStyle(e), r = e.getBoundingClientRect(); return cs.opacity > 0.9 && r.right > 0 && r.left < innerWidth && r.bottom > 0; }, sel);
+  const shots = () => ui.evaluate(() => document.querySelectorAll(".ah-shots img").length);
+  const same = (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+  // Top: the bars slide in over the page; the page keeps its size and shows as a still meanwhile.
+  await moveTo(Math.round(p.W / 2), 3);
+  const tMove = Date.now();
+  check("pointing at the top edge slides the bars in", !!(await until(() => has("ah-top"), 6000)));
+  console.log(`   (slid in ${Date.now() - tMove} ms after the pointer reached the edge)`);
+  await sleep(900);
+  check("…and they're visible over the page", (await vis(".gp-toolbar")) && (await vis(".gp-tabs")));
+  check("…the page did NOT change size", same(await page(), p), JSON.stringify([await page(), p]));
+  check("…a still of the page shows under them (the live page is hidden)", (await shots()) >= 1);
+  check("…the pin to show all the bars is there", await vis("#ah-pin"));
+  check("…only the top is out (not the tab panel or sidebar)", !(await has("ah-left")) && !(await has("ah-right")) && !(await vis("#vtabs")), JSON.stringify(await ui.evaluate(() => Object.fromEntries(["#vtabs", ".gp-toolbar", ".gp-tabs", "#ah-pin"].map((q) => { const e = document.querySelector(q), cs = getComputedStyle(e), r = e.getBoundingClientRect(); return [q, { op: cs.opacity, tf: cs.transform, l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), tr: cs.transition.slice(0, 80) }]; })))));
   await shot("compact-top.png");
-  await ui.mouse.move(600, 500);
-  check("moving away hides them again", !!(await until(async () => !(await has("ah-top")), 3000)));
+  check("…and stay out while the pointer is on them", (await has("ah-top")) && (await shots()) >= 1, JSON.stringify(await ui.evaluate(() => ({ st: window.gpAutoHide.state, cls: document.body.className }))));
+  await moveTo(600, 500);
+  check("moving away slides them out again", !!(await until(async () => !(await has("ah-top")), 3000)));
+  check("…and the live page comes back (the still goes)", !!(await until(async () => (await shots()) === 0 && (await ui.evaluate(() => window.gpAutoHide.state)) === "closed", 3000)));
 
   // Left: the tab panel.
-  await ui.mouse.move(2, Math.round(p.H / 2));
-  check("pointing at the left edge brings the tab panel", !!(await until(() => has("ah-left"), 3000)));
-  await sleep(450);
-  check("…and the page moves right", (await page()).x >= 100, JSON.stringify(await page()));
+  await moveTo(3, Math.round(p.H / 2));
+  check("pointing at the left edge slides the tab panel in", !!(await until(() => has("ah-left"), 6000)));
+  await sleep(900);
+  check("…over the page, which keeps its size", (await vis("#vtabs")) && same(await page(), p), JSON.stringify(await page()));
   await shot("compact-left.png");
-  await ui.mouse.move(600, 500);
-  check("…and it goes again", !!(await until(async () => !(await has("ah-left")), 3000)));
+  await moveTo(600, 500);
+  check("…and it slides out again", !!(await until(async () => !(await has("ah-left")), 3000)));
+  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "closed", 3000);
 
   // Right: the open sidebar.
-  await ui.mouse.move(p.W - 2, Math.round(p.H / 2));
-  check("pointing at the right edge brings the sidebar", !!(await until(() => has("ah-right"), 3000)));
-  await sleep(450);
-  check("…and the page makes room", (await page()).w <= p.W - 300, JSON.stringify(await page()));
+  await moveTo(p.W - 3, Math.round(p.H / 2));
+  check("pointing at the right edge slides the sidebar in", !!(await until(() => has("ah-right"), 6000)));
+  await sleep(900);
+  check("…over the page, which keeps its size", (await vis(".gp-sbslot")) && same(await page(), p), JSON.stringify(await page()));
   await shot("compact-right.png");
-  await ui.mouse.move(400, 500);
-  check("…and it goes again", !!(await until(async () => !(await has("ah-right")), 3000)));
+  await moveTo(400, 500);
+  check("…and it slides out again", !!(await until(async () => !(await has("ah-right")), 3000)));
+  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "closed", 3000);
 
-  // Ctrl+L: the address bar comes out.
+  // Ctrl+L: the address bar slides in.
   await ui.evaluate(() => window.api.send("shortcut", { key: "l", control: true, meta: false, shift: false, alt: false }));
-  check("Ctrl+L brings the address bar out", !!(await until(() => has("ah-top"), 3000)));
+  check("Ctrl+L slides the address bar in", !!(await until(() => has("ah-top"), 4000)));
+  await ui.evaluate(() => document.activeElement?.blur()); await moveTo(600, 500);
+  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "closed", 5000);
+
+  // Ctrl+Shift+F: show all (the normal layout), and again: back to auto-hide.
+  await ui.evaluate(() => window.api.send("shortcut", { key: "F", control: true, meta: false, shift: true, alt: false }));
+  check("Ctrl+Shift+F shows all the bars", !!(await until(async () => !(await has("ah")), 3000)));
+  await sleep(1300);
+  const pAll = await page();
+  check("…with the page beside them as usual", pAll.y >= 50 && pAll.x >= 100 && (await vis(".gp-toolbar")) && (await vis("#vtabs")), JSON.stringify(pAll));
+  await shot("compact-all.png");
+  await ui.click("#ah-pin");
+  check("the pin turns auto-hide back on", !!(await until(() => has("ah"), 3000)));
 } catch (err) {
   failures++;
   console.log("FAIL", err.stack || err);
 } finally {
+  clearInterval(aimer);
   await browser?.close().catch(() => {});
   app.kill();
   await sleep(800);
