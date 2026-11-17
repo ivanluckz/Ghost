@@ -211,9 +211,19 @@
     defs.append(S("marker", { id, viewBox: "0 0 10 10", refX: 8.5, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse", markerUnits: "userSpaceOnUse" },
       S("path", { d: "M1 1.2 L9 5 L1 8.8 Z", fill: color })));
   }
+  // Real colours (C.realColours): set while an element that shows a real object is drawn. Its nodes with a
+  // real colour are filled solid with it, their text black or white, whichever reads on it.
+  let realNow = false;
+  /** Black or white text, whichever reads better on a hex colour. */
+  function inkOn(hex) {
+    const h = String(hex).replace("#", ""), f = h.length === 3 ? h.split("").map((x) => x + x).join("") : h;
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.22 ? "#141416" : "#fbfbfa";
+  }
   function nodeShape(n, extra = {}) {
     const c = col(n.c, 0), x = n.x - n.w / 2, y = n.y - n.h / 2;
-    const g = S("g", { class: "gr-node", style: `--c:${c}`, ...extra });
+    const real = realNow && C.isReal(n.c);
+    const g = S("g", { style: `--c:${c}${real ? `;--fg:${inkOn(n.c)}` : ""}`, ...extra, class: [extra.class ?? "gr-node", real ? "is-real" : ""].filter(Boolean).join(" ") });
     let shape;
     if (n.s === "circle") shape = S("circle", { cx: n.x, cy: n.y, r: n.w / 2 });
     else if (n.s === "diamond") shape = S("path", { d: `M${n.x} ${y} L${x + n.w} ${n.y} L${n.x} ${y + n.h} L${x} ${n.y} Z` });
@@ -1260,7 +1270,18 @@
   function build3d(THREE, scene, camera, controls, label, onFrame, model, spec) {
     const PALETTE = { accent: null, ember: "#ff8a3d", blue: "#5aa9ff", green: "#3ddc97", amber: "#ffc247", violet: "#a98bff", pink: "#ff6fb5", teal: "#2fd4c8", gray: "#9a96a0", red: "#ff4d5e" };
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#ff1a3c";
-    const colorOf = (c, i) => new THREE.Color(c ? (PALETTE[c] === null ? accent : PALETTE[c] ?? c) : [accent, "#5aa9ff", "#ffc247", "#3ddc97", "#a98bff", "#2fd4c8"][i % 6]);
+    // A real object (spec.real, a real model, or most parts given real hex colours: GhostRenderCore.realColours):
+    // its true colours under neutral white light, uncoloured parts a neutral grey. Otherwise the theme's accent palette.
+    const given = (spec.parts ?? []).map((p) => p.c).filter(Boolean);
+    const real = spec.real != null ? !!spec.real : !!spec.model || (given.length >= 2 && given.filter((c) => String(c).startsWith("#")).length * 2 >= given.length + 1);
+    const colorOf = (c, i) => new THREE.Color(c ? (PALETTE[c] === null ? accent : PALETTE[c] ?? c) : real ? ["#8a8f98", "#5c6068", "#b9bcc2"][i % 3] : [accent, "#5aa9ff", "#ffc247", "#3ddc97", "#a98bff", "#2fd4c8"][i % 6]);
+    if (real) {
+      try { window.__gpReal = true; } catch {} // the frame's harness: neutral tone mapping, a grey floor grid
+      scene.traverse((o) => {
+        if (o.isHemisphereLight) { o.color.set(0xffffff); o.groundColor.set(0x45454a); }
+        else if (o.isDirectionalLight && o.color.getHex() !== 0xffffff) { o.color.set(0xffffff); o.intensity = Math.min(o.intensity, 0.7); } // the accent rim light and the blue fill: white
+      });
+    }
     const mat = (p, i) => {
       const c = colorOf(p.c, i), m = p.m ?? "plastic";
       const o = { color: c, metalness: m === "metal" || m === "chrome" ? 0.85 : 0.1, roughness: m === "chrome" ? 0.12 : m === "metal" ? 0.32 : m === "matte" ? 0.85 : m === "glass" ? 0.05 : 0.45 };
@@ -1532,26 +1553,48 @@
     // number from 1, or "" (the next part in order). Parts a beat names start hidden; a graph's edges
     // appear once both their ends have. The last beat shows whatever is left.
     const beaty = new Set();
-    function setupBeats(wrap, e) {
+    // stream: the beats are still arriving (a line being written): every part starts as a faint sketch,
+    // and the last beat is only known once the line is complete (finalBeats).
+    function setupBeats(wrap, e, stream = false) {
       const parts = [...wrap.querySelectorAll("[data-part]")];
-      const low = (v) => String(v ?? "").trim().toLowerCase();
-      const used = new Set(), plan = [];
-      for (const [k] of e.beats) {
-        let i = -1;
-        if (k) {
-          const kl = low(k);
-          i = parts.findIndex((p, j) => !used.has(j) && p.getAttribute("data-part") === k);
-          if (i < 0) i = parts.findIndex((p, j) => !used.has(j) && (low(p.getAttribute("data-part")) === kl || low(p.getAttribute("data-label")) === kl));
-          if (i < 0 && /^\d{1,2}$/.test(k) && +k >= 1 && +k <= parts.length && !used.has(+k - 1)) i = +k - 1;
-        }
-        if (i < 0) i = parts.findIndex((_, j) => !used.has(j));
-        if (i >= 0) used.add(i);
-        plan.push(i >= 0 ? i : null);
-      }
-      for (const i of used) parts[i].classList.add("gr-bw");
-      wrap.__beats = { parts, plan, done: false };
+      wrap.__beats = { parts, plan: [], used: new Set(), done: false, final: !stream, spoken: -1 };
+      for (const [k] of e.beats) planBeat(wrap, k);
+      for (const [i, p] of parts.entries()) if (stream || wrap.__beats.used.has(i)) p.classList.add("gr-bw");
       beaty.add(wrap);
       syncEdges(wrap);
+    }
+    /** Which part a beat builds: a data-part, its label, an item's number from 1, or the next one in order. */
+    function planBeat(wrap, k) {
+      const B = wrap.__beats, parts = B.parts, used = B.used;
+      const low = (v) => String(v ?? "").trim().toLowerCase();
+      let i = -1;
+      if (k) {
+        const kl = low(k);
+        i = parts.findIndex((p, j) => !used.has(j) && p.getAttribute("data-part") === k);
+        if (i < 0) i = parts.findIndex((p, j) => !used.has(j) && (low(p.getAttribute("data-part")) === kl || low(p.getAttribute("data-label")) === kl));
+        if (i < 0 && /^\d{1,2}$/.test(k) && +k >= 1 && +k <= parts.length && !used.has(+k - 1)) i = +k - 1;
+      }
+      if (i < 0) i = parts.findIndex((_, j) => !used.has(j));
+      if (i >= 0) used.add(i);
+      B.plan.push(i >= 0 ? i : null);
+    }
+    /** Speaks the beats not yet queued (from a streamed line, as more of them arrive). */
+    function sayBeats(wrap, beats) {
+      const B = wrap.__beats;
+      if (!B) return;
+      for (let i = wrap.__beatsQ ?? 0; i < beats.length; i++) {
+        if (i >= B.plan.length) planBeat(wrap, beats[i][0]);
+        say(beats[i][1], i === 0 && !wrap.__el.say && wrap.__waits ? wrap.__st : null, { wrap, beat: i });
+      }
+      wrap.__beatsQ = Math.max(wrap.__beatsQ ?? 0, beats.length);
+    }
+    /** A streamed element's line is complete: its last beat is known now. */
+    function finalBeats(wrap) {
+      const B = wrap.__beats;
+      if (!B || B.final) return;
+      B.final = true;
+      if (B.done) return;
+      if (B.spoken >= B.plan.length - 1) finishBeats(wrap); // every beat was already spoken (or there were none)
     }
     function syncEdges(wrap) {
       const hidden = (id) => [...wrap.querySelectorAll(".gr-node[data-part]")].some((n) => n.getAttribute("data-part") === id && n.classList.contains("gr-bw"));
@@ -1578,9 +1621,10 @@
       let part = null;
       if (m?.wrap && m.beat != null && m.wrap.__beats) {
         const B = m.wrap.__beats, i = B.plan[m.beat];
+        B.spoken = Math.max(B.spoken, m.beat);
         part = i != null ? B.parts[i] : null;
         if (part) { showPart(part); part.classList.add("gr-beat-on"); lit = part; }
-        if (m.beat >= B.plan.length - 1) { for (const p of B.parts) showPart(p); B.done = true; beaty.delete(m.wrap); }
+        if (B.final && m.beat >= B.plan.length - 1) { for (const p of B.parts) showPart(p); B.done = true; beaty.delete(m.wrap); }
         syncEdges(m.wrap);
         opts.onLayout?.();
       }
@@ -1591,6 +1635,7 @@
       for (const [s, nodes] of pending) if (s <= step) { for (const n of nodes) show(n); pending.delete(s); }
     }
     function show(n) {
+      if (n.classList.contains("is-wait")) n.classList.add("was-wait"); // it was there as a faint sketch: it wakes up rather than rising in again
       n.classList.remove("is-wait"); n.classList.add("is-in");
       n.querySelector(".gr-arrwrap")?.__start?.();
       // A slide deck follows the voice: an element revealed by its sentence brings its slide up (until the user steps through by hand).
@@ -1599,17 +1644,30 @@
       opts.onLayout?.();
     }
 
-    function add(e) {
-      if (!e || stopped) return null;
-      els.push(e);
+    // Streamed lines (e.pk): the same line may come several times while it's written (e.partial: a scene's
+    // complete sentences so far, an element whose beats are still arriving) and then once complete. Each
+    // time only what's new is added: the next sentences, the next beats.
+    const streams = new Map(); // pk → { said, wrap }
+    function add(e0) {
+      if (!e0 || stopped) return null;
+      const { pk, partial, ...e } = e0;
+      const sm = pk != null ? streams.get(pk) ?? streams.set(pk, { said: 0, wrap: null }).get(pk) : null;
+      if (!partial) els.push(e);
       if (e.t === "scene") {
         if (e.title && !title) { title = T("h3", "gr-title", e.title); head.append(title); }
         if (e.layout) root.dataset.layout = e.layout;
         if (e.theme && e.theme !== "auto") root.dataset.theme = e.theme;
+        if (e.real) root.dataset.real = "1";
         if (e.slides && !deck) deck = makeDeck();
-        if (e.speech) say(e.speech, null);
+        if (e.speech) { const ss = C.sentences(e.speech), from = sm?.said ?? 0; for (const x of ss.slice(from)) say(x, null); if (sm) sm.said = Math.max(from, ss.length); }
         opts.onLayout?.();
         return null;
+      }
+      if (sm?.wrap) { // more of a line that's already drawn
+        const w = sm.wrap;
+        if (e.beats && w.__beats) sayBeats(w, e.beats);
+        if (!partial) { w.__el = e; if (e.say && !w.__said) { w.__said = true; say(e.say, null, { wrap: w }); } finalBeats(w); }
+        return w;
       }
       if (e.t === "say") { say(e.x, e.step ?? null); return null; }
       // Marks are drawn on the page by the host; one with "say" waits for its sentence (opts.onBeat({ mark })).
@@ -1630,15 +1688,19 @@
       if (waits) wrap.classList.add("is-wait");
       const offSlide = deck ? deck.add(wrap, e) : false;
       body.append(wrap);
+      if (sm) sm.wrap = wrap;
       let node;
-      if (LAZY3D(e) && (waits || offSlide)) {
+      if (e.t === "3d" && e.real == null && root.dataset.real === "1") e.real = true; // the scene says it's a real object
+      if (LAZY3D(e) && offSlide) {
         // three.js only loads for a 3D view that's actually shown (its step has come, its slide is up).
         node = H("div", "gr-3d-wait", T("span", "", e.title ?? e.name ?? "3D view"));
         wrap.__build = () => make(e);
       } else {
         opts3d = opts;
         availW = wrap.clientWidth;
-        try { node = make(e); } catch (err) { console.warn("[ghost-render]", e.t, err); node = H("div", "gr-err", T("span", "", `Couldn't draw this ${e.t}.`)); }
+        realNow = C.realColours(e, { real: root.dataset.real === "1" });
+        if (realNow) wrap.dataset.real = "1";
+        try { node = make(e); } catch (err) { console.warn("[ghost-render]", e.t, err); node = H("div", "gr-err", T("span", "", `Couldn't draw this ${e.t}.`)); } finally { realNow = false; }
       }
       if (!node) { wrap.remove(); if (deck) { for (const list of deck.slides) { const i = list.indexOf(wrap); if (i >= 0) list.splice(i, 1); } if (deck.slides.length > 1 && !deck.slides.at(-1).length) deck.slides.pop(); deck.sync(); } return null; }
       wrap.append(node);
@@ -1651,10 +1713,12 @@
         else wrap.append(T("p", "gr-sr", sum.slice(0, 600)));
       }
       const beats = e.beats && !instant && !wrap.__build ? e.beats : null; // (a 3D view that isn't built yet has no parts to build)
-      if (beats) setupBeats(wrap, e);
+      wrap.__st = st; wrap.__waits = waits;
+      if (beats) setupBeats(wrap, partial ? { ...e, beats: [] } : e, !!partial);
+      if (e.say) wrap.__said = true;
       if (!waits) { if (e.say) say(e.say, null, { wrap }); requestAnimationFrame(() => show(wrap)); }
       else { wrap.__spoken = true; (pending.get(st) ?? pending.set(st, []).get(st)).push(wrap); if (e.say) say(e.say, st, { wrap }); }
-      if (beats) beats.forEach(([, x], i) => say(x, i === 0 && !e.say && waits ? st : null, { wrap, beat: i }));
+      if (beats) sayBeats(wrap, beats);
       opts.onLayout?.();
       return wrap;
     }

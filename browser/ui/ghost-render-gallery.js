@@ -25,6 +25,7 @@
     const labels = [], frames = [];
     const label = (text, at) => { const d = document.createElement("div"); d.className = "lbl"; d.textContent = String(text).slice(0, 60); box.append(d); labels.push({ d, at }); };
     build3d(THREE, scene, camera, controls, label, (f) => frames.push(f), null, spec);
+    if (window.__gpReal) { renderer.toneMapping = THREE.NeutralToneMapping; document.body.dataset.real = "1"; }
     scene.updateMatrixWorld(true);
     const content = new THREE.Box3().setFromObject(scene);
     const sphere = content.getBoundingSphere(new THREE.Sphere()), r = Math.max(sphere.radius, 0.05), dist = (r / Math.sin(THREE.MathUtils.degToRad(19))) * 1.15;
@@ -122,6 +123,19 @@
       const pie = draw(fx("Pie & donut").slice(0, 1)).host;
       events.length = 0; click(pie.querySelector(".gr-slice"));
       ok("click a pie slice → its label", events[0]?.d.part === "Nitrogen", JSON.stringify(events[0]?.d));
+
+      // Real colours: a real object's parts are solid in their true colours, text readable; abstract diagrams keep the theme.
+      const pcb = draw(fx("Real colours: PCB layers")).host;
+      const rn = [...pcb.querySelectorAll(".gr-node")];
+      const fillOf = (n) => getComputedStyle(n.querySelector(".gr-node-shape")).fill;
+      const mask = pcb.querySelector('[data-part="mask"]'), silk = pcb.querySelector('[data-part="silk"]');
+      ok("real colours: a PCB's parts are solid in their own colours", rn.length === 6 && rn.every((n) => n.classList.contains("is-real")) && fillOf(mask) === "rgb(31, 111, 58)", JSON.stringify(rn.map((n) => [n.getAttribute("data-part"), n.className.baseVal, fillOf(n)])));
+      const tf = (n) => getComputedStyle(n.querySelector(".gr-node-t")).fill;
+      ok("real colours: white text on the dark green, dark text on white", tf(mask) === "rgb(251, 251, 250)" && tf(silk) === "rgb(20, 20, 22)", JSON.stringify([tf(mask), tf(silk)]));
+      const abs = draw(fx("Theme colours: abstract flow")).host;
+      ok("theme colours: an abstract flow keeps the theme look", abs.querySelectorAll(".gr-node").length === 3 && !abs.querySelector(".gr-node.is-real") && !abs.querySelector("[data-real]"));
+      const C2 = window.GhostRenderCore;
+      ok("real colours: the rule", C2.realColours(C2.validate(fx("Real colours: Arduino Uno (3D)")[0]).el) && !C2.realColours(C2.validate(fx("3D parts")[0]).el) && C2.realColours({ t: "3d", model: "a V8 engine" }) && C2.colour("Gold") === "#d4af37" && C2.colour("accent") === "accent");
 
       // Quiz: instant feedback, one answer, gr-quiz.
       const q = draw([{ ...fx("Quiz")[0], id: "q1" }]).host;

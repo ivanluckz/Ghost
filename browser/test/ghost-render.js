@@ -25,7 +25,29 @@ check("edges to unknown nodes are dropped", v({ t: "graph", n: ["a", "b"], e: ["
 check("edge syntax: labels, both ways, no arrow, dashed", (() => { const e = v({ t: "graph", n: ["a", "b"], e: ["a>b:heat", "a<>b", "a-b", "a~>b"] }).el.e; return e[0].l === "heat" && e[1].both && e[2].none && e[3].dash; })());
 check("numbers are clamped, strings are cut", v({ t: "3d", parts: [{ p: "box", s: 9e9 }] }).el?.parts[0].s === 50 && v({ t: "text", x: "x".repeat(5000) }).el.x.length === 1400);
 check("colours: names and hex only", v({ t: "text", x: "a", c: "url(x)" }).el.c === undefined && v({ t: "text", x: "a", c: "#ff0" }).el.c === "#ff0");
+check("3D sizes: [r, h] pairs are kept (cylinder, gear, torus)", JSON.stringify(v({ t: "3d", parts: [{ p: "cylinder", s: [0.1, 0.4] }, { p: "gear", s: [1, 0.3] }] }).el.parts.map((p) => p.s)) === "[[0.1,0.4],[1,0.3]]");
 check("plot with only bad expressions is rejected", !!v({ t: "plot", fn: ["alert(1)"] }).error);
+check("real colours: real-world names become hex, theme names stay names", v({ t: "text", x: "a", c: "Gold" }).el.c === "#d4af37" && v({ t: "graph", n: [{ id: "a", c: "pcb" }] }).el.n[0].c === "#1f6f3a" && v({ t: "text", x: "a", c: "teal" }).el.c === "teal" && v({ t: "3d", parts: [{ p: "box", c: "copper" }] }).el.parts[0].c === "#b87333");
+check("real colours: an Arduino in hex is real, a themed gear train is not, \"real\" decides", G.realColours({ t: "3d", parts: [{ c: "#00878f" }, { c: "#1b1b1d" }, { c: "accent" }] }) && !G.realColours({ t: "3d", parts: [{ c: "gray" }, { c: "accent" }] }) && !G.realColours({ t: "3d", real: false, parts: [{ c: "#00878f" }, { c: "#000" }] }) && G.realColours({ t: "graph", n: [] }, { real: true }));
+
+// ---------- Streaming: a line's speech and beats before the line is complete ----------
+{
+  const lines = ['{"t":"scene","title":"Blink","speech":"The board switches pin thirteen on. Then it waits a second. Then off."}', '{"t":"graph","n":["a:Code","b:Chip","c:LED"],"e":["a>b","b>c"],"beats":[["a","Your code runs."],["b","The chip sets the pin."],["c","The LED lights."]]}'];
+  const text = lines.join("\n") + "\n";
+  const seen = [];
+  const p = G.createParser({ onElement: (e, _r, m) => seen.push({ at: -1, full: e.t, pk: m.pk }), onPartial: (e, m) => seen.push({ part: e.t, pk: m.pk, speech: e.speech, beats: e.beats?.length, n: e.n?.length }) });
+  for (let i = 0; i < text.length; i += 5) p.push(text.slice(i, i + 5));
+  p.end();
+  const sp = seen.filter((x) => x.part === "scene" && x.speech);
+  check("partial: the scene's first sentence comes before its line is complete, never a cut-off one", sp.length >= 2 && sp[0].speech === "The board switches pin thirteen on." && sp.every((x) => /[.!?]$/.test(x.speech)) && seen.findIndex((x) => x.full === "scene") > seen.indexOf(sp[0]), JSON.stringify(sp));
+  const gp = seen.filter((x) => x.part === "graph");
+  check("partial: a graph comes as soon as its beats start, whole (all its nodes), its beats one by one", gp.length >= 2 && gp.every((x) => x.n === 3) && gp[0].beats === 0 && gp.at(-1).beats === 2 && seen.findIndex((x) => x.full === "graph") > seen.indexOf(gp[0]), JSON.stringify(gp));
+  check("partial: the complete line carries the same pk", seen.find((x) => x.full === "graph")?.pk === gp[0]?.pk && seen.find((x) => x.full === "scene")?.pk === sp[0]?.pk);
+  const q = []; const p2 = G.createParser({ onElement: (e) => q.push(e), onPartial: () => q.push("partial") }); p2.push(text); p2.end();
+  check("partial: a whole text at once has no partial lines", q.length === 2 && !q.includes("partial"));
+  const noBeats = []; const p3 = G.createParser({ onPartial: (e) => noBeats.push(e.t) }); for (const ch of '{"t":"graph","n":["a","b"],"e":["a>b"],"layout":"lr"}') p3.push(ch);
+  check("partial: an element without beats waits for its whole line", !noBeats.includes("graph"), JSON.stringify(noBeats));
+}
 check("3D parts: unknown primitives are dropped", v({ t: "3d", parts: [{ p: "box" }, { p: "script" }] }).el?.parts.length === 1);
 check("mark needs a target", !!v({ t: "mark", l: "x" }).error && !!v({ t: "mark", ref: "s3" }).el);
 { // beats: the element builds as each sentence is spoken
@@ -262,6 +284,7 @@ for (const theme of ["night", "day"]) {
     for (const c of r?.checks ?? []) check(`page: ${c.name}`, c.pass, c.info);
     check("the page self-checks ran", (r?.checks?.length ?? 0) >= 42, JSON.stringify(r?.checks?.length));
     check("the 3D parts scenes build (or report no WebGL)", r && r.frames.length >= 2 && r.frames.every((f) => f === "ok" || f === "nowebgl"), JSON.stringify(r?.frames));
+    check("only the real object's 3D scene (the Arduino) gets true colours and neutral light", !r?.frames.includes("ok") || (r.reals.filter(Boolean).length === 1 && r.reals[r.frames.length - 1] === true), JSON.stringify(r?.reals));
   } else check("the Day theme gallery draws too", !!r && r.results.every((x) => x.ok), JSON.stringify(r?.results.filter((x) => !x.ok)));
   const shot = out.match(/^SHOT (.*)$/m)?.[1]?.trim();
   if (shot) console.log(`   screenshot: ${shot}`);

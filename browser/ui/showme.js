@@ -325,8 +325,10 @@
       return;
     }
     if (m.op === "kept") { kept(m); return; }
+    if (m.op === "model") { modelArrived(m.mk, m.model); return; }
     if (!grs) return;
     if (m.op === "el") {
+      if (m.el.t === "scene" && m.el.layout && group.dataset.layout !== "full" && !grsCard?.previousElementSibling) group.dataset.layout = m.el.layout; // a layout that came after the first sentence
       const node = grs.add(m.el);
       if (m.el.t === "3d" || m.el.t === "molecule") group.classList.add("has-scene");
       if (node && m.replace === false) setTimeout(() => node.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
@@ -453,9 +455,14 @@
     setTimeout(() => { if (!speechSynthesis.speaking) done(); }, 2500 + text.length * 60);
   }
   function grsScene(e) {
-    const { modelData, ...spec } = e;
+    const { modelData, mk, modelPending, ...spec } = e;
     const code = `(${window.GhostRender.build3d.toString()})(THREE, scene, camera, controls, label, onFrame, model, ${JSON.stringify(spec)});`;
-    const c = sceneCard({ kind: "scene", title: spec.title || "3D view", code, height: spec.h || 280, model: modelData ?? null });
+    const early = mk != null ? modelsDue.get(mk) : null; // found before the scene was built
+    const pending = !!modelPending && !early;
+    const model = modelData ?? early?.model ?? (pending ? { data: null, name: "" } : null);
+    const c = sceneCard({ kind: "scene", title: spec.title || "3D view", code, height: spec.h || 280, model });
+    if (early) modelsDue.delete(mk);
+    if (pending) { c.__modelWait = true; modelsDue.set(mk, c); }
     c.classList.add("is-embed");
     return c;
   }
@@ -583,7 +590,7 @@ background:${day() ? "rgba(255,250,251,.92)" : "rgba(20,8,12,.86)"};border:1px s
       const data = await new Promise((resolve) => {
         addEventListener("message", function on(e) { if (e.source === parent && e.data?.gpModel !== undefined) { removeEventListener("message", on); resolve(e.data.gpModel); } });
         post({ status: "want-model" });
-        setTimeout(() => resolve(null), 8000);
+        setTimeout(() => resolve(null), 32000); // a model being found can take a while (electron/showme.js findModel)
       });
       if (!data) return null;
       try {
@@ -621,7 +628,9 @@ background:${day() ? "rgba(255,250,251,.92)" : "rgba(20,8,12,.86)"};border:1px s
         const floorY = content.min.y - r * 0.02;
         const shadow = new THREE.Mesh(new THREE.CircleGeometry(r * 1.25, 64), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: opts.day ? 0.10 : 0.28, depthWrite: false }));
         shadow.rotation.x = -Math.PI / 2; shadow.position.set(sphere.center.x, floorY, sphere.center.z); scene.add(shadow);
-        const grid = new THREE.PolarGridHelper(r * 1.25, 12, 4, 64, new THREE.Color(opts.accent), new THREE.Color(opts.accent));
+        if (window.__gpReal) renderer.toneMapping = THREE.NeutralToneMapping; // a real object: its true colours, not the filmic look
+        const gc = new THREE.Color(window.__gpReal ? (opts.day ? "#9a9aa0" : "#6a6a72") : opts.accent);
+        const grid = new THREE.PolarGridHelper(r * 1.25, 12, 4, 64, gc, gc);
         grid.material.transparent = true; grid.material.opacity = 0.22; grid.material.depthWrite = false; grid.position.set(sphere.center.x, floorY + r * 0.002, sphere.center.z); scene.add(grid);
       }
       const size = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); };
@@ -657,6 +666,23 @@ background:${day() ? "rgba(255,250,251,.92)" : "rgba(20,8,12,.86)"};border:1px s
     })();
   }
 
+  function sendModel(c, win) {
+    const m = c.__model; let buf = null;
+    if (m) { const bin = atob(m); buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); }
+    try { win.postMessage({ gpModel: buf ? buf.buffer : null }, "*", buf ? [buf.buffer] : []); } catch {}
+  }
+  /** A real 3D model found after its scene was drawn (op "model"): handed to the frame that's waiting for it. */
+  const modelsDue = new Map(); // mk → the scene card, or the model when it came first
+  function modelArrived(mk, model) {
+    const c = modelsDue.get(mk);
+    if (!c || !c.classList) { modelsDue.set(mk, { model }); return; }
+    modelsDue.delete(mk);
+    c.__modelWait = false; c.__model = model?.data ?? null;
+    if (model) { const credit = [model.name, model.author && `by ${model.author}`, model.license].filter(Boolean).join(" · "); c.querySelector(".sm-tip")?.append(el("span", { className: "sm-credit", textContent: `Model: ${credit}`, title: model.source || credit })); }
+    if (c.__modelAsk) sendModel(c, c.__modelAsk);
+    relayout();
+  }
+
   // Messages from the frames: a card's height, a scene's state.
   addEventListener("message", (e) => {
     const d = e.data;
@@ -666,7 +692,10 @@ background:${day() ? "rgba(255,250,251,.92)" : "rgba(20,8,12,.86)"};border:1px s
     const c = f.closest(".sm-card");
     if (d.gpShow === "h" && c.classList.contains("is-card")) { f.style.height = `${clamp(Number(d.h) || 0, 24, 560)}px`; relayout(); }
     if (d.gpShow === "scene") {
-      if (d.status === "want-model") { const m = c.__model; let buf = null; if (m) { const bin = atob(m); buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); } e.source.postMessage({ gpModel: buf ? buf.buffer : null }, "*", buf ? [buf.buffer] : []); return; }
+      if (d.status === "want-model") {
+        if (c.__modelWait) { c.__modelAsk = e.source; return; } // still being found (electron/showme.js withModel): answered by op "model"
+        sendModel(c, e.source); return;
+      }
       c.dataset.status = String(d.status).slice(0, 20);
       if (d.meshes != null) c.dataset.meshes = String(d.meshes);
       sm.send("showme:status", { scene: c.dataset.status, error: d.error ? String(d.error).slice(0, 200) : undefined });
