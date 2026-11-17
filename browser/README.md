@@ -878,10 +878,11 @@ Inside the app, Electron opens a localhost-only remote-debugging port, and Playw
 
 ## Compact, auto-hiding bars and the floating player
 With vertical tabs the title bar and address bar are slimmer (30 + 38 px), and **auto-hide** (on by default with
-vertical tabs; Settings → Tabs & windows → "Auto-hide the bars and sidebar") folds the bars, the tab panel and the
-sidebar away so the page fills the window. Point at the top, left or right edge to bring that part back; it goes
-again a moment after the pointer leaves. Ctrl+L brings the address bar out, and the sidebar comes out by itself
-(and stays) when the agent asks for an approval or a question. `ui/fx-compact.js/.css`, `test/e2e-compact.js`.
+vertical tabs; Settings → Tabs & windows → "Auto-hide the bars and sidebar") slides the bars, the tab panel and the
+sidebar away so the page fills the window. Point at the top, left or right edge and that part slides in OVER the
+page, which never changes size (for that moment the page is a still, like tab peek); it slides out a moment after
+the pointer leaves. Ctrl+L brings the address bar in, and the sidebar slides in by itself (and stays) when the agent
+asks for an approval or a question. Show all: Ctrl+Shift+F, the pin in the address bar, or Ctrl+K. `ui/fx-compact.js/.css`, `test/e2e-compact.js`.
 
 The media island left the title bar: a small **now-playing pill** floats over the page, bottom left, only while
 music plays on Spotify (play/pause, previous, next; click the title to go to the tab; it stays 15 s after a pause).

@@ -1,9 +1,9 @@
 /* Compact chrome and auto-hide (ui/fx-compact.js).
    Compact (vertical tabs): the title bar and the address bar are as thin as they can be.
-   Auto-hide (.ah): the bars, the tab panel and the sidebar fold away to thin edge strips; hovering
-   a strip brings that part back, moving the mouse off it puts it away again. The web page is a native
-   view drawn above this UI, so nothing can float over it: the page itself grows and shrinks instead
-   (#page follows these rules and main.js moves the view). */
+   Auto-hide (.ah): the bars, the tab panel and the sidebar slide away and the page keeps the whole
+   window. Pointing at an edge slides that part in OVER the page, which never changes size: for that
+   moment the page is a still (ui/fx-compact.js, like tab peek) because live pages are native views
+   drawn above this UI. */
 
 /* ---------- Compact: vertical tabs ---------- */
 .gp.tabs-vertical { --gp-tabs-h: 30px; --gp-toolbar-h: 38px; }
@@ -22,44 +22,56 @@
 /* ---------- Auto-hide ---------- */
 .ah-hot { position: absolute; z-index: 50; display: none; }
 .gp.ah .ah-hot { display: block; }
-.ah-hot-top { top: 0; left: 0; right: 0; height: 6px; }
-.ah-hot-left { top: 0; left: 0; bottom: 0; width: 6px; }
-.ah-hot-right { top: 0; right: 0; bottom: 0; width: 6px; }
+.ah-hot-top { top: 0; left: 0; right: 0; height: 8px; }
+.ah-hot-left { top: 0; left: 0; bottom: 0; width: 8px; }
+.ah-hot-right { top: 0; right: 0; bottom: 0; width: 8px; }
 /* A faint line where each hidden part waits, brighter when the pointer is near. */
-.ah-hot::after { content: ""; position: absolute; inset: 0; background: var(--gp-accent); opacity: .12; transition: opacity var(--gp-d-2) var(--gp-ease-out); }
-.ah-hot:hover::after { opacity: .5; }
-.ah-hot-top::after { inset: 2px 30% 2px 30%; border-radius: 3px; }
-.ah-hot-left::after { inset: 30% 2px 30% 2px; border-radius: 3px; }
-.ah-hot-right::after { inset: 30% 2px 30% 2px; border-radius: 3px; }
+.ah-hot::after { content: ""; position: absolute; background: var(--gp-accent); opacity: .14; border-radius: 3px; transition: opacity var(--gp-d-2) var(--gp-ease-out); }
+.ah-hot:hover::after { opacity: .55; }
+.ah-hot-top::after { inset: 3px 35% 2px 35%; }
+.ah-hot-left::after, .ah-hot-right::after { inset: 35% 3px 35% 2px; }
+.gp.ah.ah-top .ah-hot-top, .gp.ah.ah-left .ah-hot-left, .gp.ah.ah-right .ah-hot-right,
+.gp.ah:not(.tabs-vertical) .ah-hot-left, .gp.ah.sb-closed .ah-hot-right { display: none; }
 
-/* Top: the title bar and the address bar fold away; the page goes up to a 6px strip. */
-.gp.ah:not(.ah-top) { --gp-tabs-h: 6px; --gp-toolbar-h: 0px; }
-.gp.ah:not(.ah-top) .gp-tabs,
-.gp.ah:not(.ah-top) .gp-toolbar { opacity: 0; pointer-events: none; transform: translateY(-14px); }
-.gp.ah .gp-tabs, .gp.ah .gp-toolbar { transition: opacity var(--gp-d-3) var(--gp-ease-out), transform var(--gp-d-3) var(--gp-ease-out); }
-.gp.ah.ah-top .ah-hot-top { display: none; }
+/* The page keeps the whole window, whatever is shown. */
+.gp.gp.ah .gp-pagewrap { top: calc(8px + var(--gp-bars-h, 0px)); left: var(--gp-gutter); right: calc(var(--gp-gutter) + var(--wp-strip-space, 0px) + var(--wp-panel-space, 0px)); }
+.gp.gp.ah .gp-bars { top: 8px; left: var(--gp-gutter); right: calc(var(--gp-gutter) + var(--wp-strip-space, 0px) + var(--wp-panel-space, 0px)); }
+.gp.ah.wp-strip .gp-wpstrip { right: var(--gp-gutter); top: 8px; }
+.gp.ah .gp-wppanel { right: calc(var(--gp-gutter) + var(--wp-strip-space, 0px)); }
 
-/* Left: the vertical tab panel folds away (the page moves left). */
-.gp.ah.tabs-vertical:not(.ah-left) { --gp-vt-w: 0px; }
-.gp.ah.tabs-vertical:not(.ah-left) .gp-vtabs { opacity: 0; pointer-events: none; transform: translateX(-14px); }
-.gp.ah.tabs-vertical .gp-vtabs { transition: opacity var(--gp-d-3) var(--gp-ease-out), transform var(--gp-d-3) var(--gp-ease-out); }
-.gp.ah.tabs-vertical:not(.ah-left) .gp-toolbar,
-.gp.ah.tabs-vertical:not(.ah-left) .gp-bars,
-.gp.ah.tabs-vertical:not(.ah-left) .gp-pagewrap { left: calc(var(--gp-gutter) + 0px); }
-.gp.ah:not(.tabs-vertical) .ah-hot-left, .gp.ah.ah-left .ah-hot-left { display: none; }
+/* The still of the page while a part is over it (fx-compact.js), dimmed a little. */
+.ah-shots { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+.ah-shots img { position: absolute; display: block; border-radius: 10px; object-fit: fill; }
+.ah-shots::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, .18); opacity: 0; transition: opacity var(--gp-d-3) var(--gp-ease-out); }
+.gp.ah.ah-left .ah-shots::after, .gp.ah.ah-right .ah-shots::after { opacity: 1; }
+.gp.theme-day .ah-shots::after { background: rgba(20, 10, 14, .1); }
 
-/* Right: an open sidebar folds away like a closed one until the pointer comes back. */
-.gp.ah:not(.sb-closed):not(.ah-right) .gp-toolbar,
-.gp.ah:not(.sb-closed):not(.ah-right) .gp-bars,
-.gp.ah:not(.sb-closed):not(.ah-right) .gp-pagewrap { right: var(--gp-gutter); }
-/* The web-panels strip/panel (ui/fx-panels.css) slide to the edge with the hidden sidebar, and the page makes room for them. */
-.gp.ah:not(.sb-closed):not(.ah-right):not(.focus-mode) .gp-pagewrap,
-.gp.ah:not(.sb-closed):not(.ah-right):not(.focus-mode) .gp-bars { right: calc(var(--gp-gutter) + var(--wp-strip-space, 0px) + var(--wp-panel-space, 0px)); }
-.gp.ah.wp-strip:not(.sb-closed):not(.ah-right) .gp-wpstrip { right: var(--gp-gutter); }
-.gp.ah:not(.sb-closed):not(.ah-right) .gp-wppanel { right: calc(var(--gp-gutter) + var(--wp-strip-space, 0px)); }
+/* Top: the title bar and the address bar slide down over the page, on glass. */
+.ah-topbg { display: none; }
+.gp.ah .ah-topbg { display: block; position: absolute; z-index: 4; top: 0; left: 0; right: 0; height: calc(var(--gp-tabs-h) + var(--gp-toolbar-h) + 4px); pointer-events: none;
+  background: var(--gp-sheen), var(--gp-glass-solid); box-shadow: inset 0 -1px 0 var(--gp-line-2), var(--gp-shadow-2); border-radius: 0 0 14px 14px; }
+.gp.ah .gp-tabs, .gp.ah .gp-toolbar, .gp.ah .ah-topbg { transition: transform var(--gp-d-3) var(--gp-ease-out), opacity var(--gp-d-3) var(--gp-ease-out); }
+.gp.ah:not(.ah-top) .gp-tabs, .gp.ah:not(.ah-top) .gp-toolbar, .gp.ah:not(.ah-top) .ah-topbg {
+  transform: translateY(calc(-1 * (var(--gp-tabs-h) + var(--gp-toolbar-h) + 12px))); opacity: 0; pointer-events: none; }
+.gp.ah:not(.ah-top) .ah-topbg { pointer-events: none; }
+/* The address bar spans the window unless the tab panel / sidebar is out beside it. */
+.gp.ah .gp-toolbar { right: var(--gp-gutter); }
+.gp.ah.tabs-vertical:not(.ah-left) .gp-toolbar { left: var(--gp-gutter); }
+.gp.ah.ah-right:not(.sb-closed) .gp-toolbar { right: calc(var(--gp-sb-w) + var(--gp-gutter) * 2); }
+
+/* Left: the vertical tab panel slides in over the page. */
+.gp.ah.tabs-vertical .gp-vtabs { animation: none; z-index: 5; box-shadow: var(--gp-shadow-2); transition: transform var(--gp-d-3) var(--gp-ease-out), opacity var(--gp-d-3) var(--gp-ease-out); }
+.gp.ah.tabs-vertical:not(.ah-left) .gp-vtabs { transform: translateX(calc(-100% - 20px)); opacity: 0; pointer-events: none; }
+
+/* Right: an open sidebar slides in over the page. */
+.gp.ah:not(.sb-closed) .gp-sbslot { z-index: 5; }
 .gp.ah:not(.sb-closed):not(.ah-right) .gp-sbslot { transform: translateX(calc(100% + 16px)); opacity: 0; pointer-events: none; }
-.gp.ah.sb-closed .ah-hot-right, .gp.ah.ah-right .ah-hot-right { display: none; }
+
+/* The pin in the address bar: "show all the bars" (or back to auto-hide). */
+#ah-pin[aria-pressed="true"] { color: var(--gp-accent); }
 
 @media (prefers-reduced-motion: reduce) {
-  .gp.ah .gp-tabs, .gp.ah .gp-toolbar, .gp.ah .gp-vtabs { transition: none; transform: none !important; }
+  .gp.ah .gp-tabs, .gp.ah .gp-toolbar, .gp.ah .ah-topbg, .gp.ah .gp-vtabs, .gp.ah .gp-sbslot { transition: opacity 1ms; }
+  .gp.ah.tabs-vertical:not(.ah-left) .gp-vtabs, .gp.ah:not(.ah-top) .gp-tabs, .gp.ah:not(.ah-top) .gp-toolbar { visibility: hidden; }
 }
+.gp.gp-rm.ah .gp-tabs, .gp.gp-rm.ah .gp-toolbar, .gp.gp-rm.ah .ah-topbg, .gp.gp-rm.ah .gp-vtabs { transition: opacity 1ms; }
