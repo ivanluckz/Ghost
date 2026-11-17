@@ -215,7 +215,7 @@ try {
     const weakColor = await pl.evaluate((id) => window.__palace.colorOf(id), by("Voltage").id);
     check(`…orbs coloured by mastery (Ohm's law ${orbColor} vs weak Voltage ${weakColor})`, orbColor !== weakColor && /^#ff/.test(weakColor));
     const ghostOn = await until(() => pl.evaluate(() => window.__palace.ghost), 8000);
-    check(`…the 3D ghost buddy floats alongside, in the current outfit (${await pl.evaluate(() => JSON.stringify(window.__palace.outfit ?? window.__palace.ghostError))})`, !!ghostOn && (await pl.evaluate(() => (window.__palace.outfit ?? []).includes("grad-cap"))));
+    check(`…the ghost buddy (2D) floats alongside, in the current outfit (${await pl.evaluate(() => JSON.stringify(window.__palace.outfit ?? window.__palace.ghostError))})`, !!ghostOn && (await pl.evaluate(() => (window.__palace.outfit ?? []).includes("grad-cap"))));
     check(`…and offers to review the red ones ("${await pl.evaluate(() => window.__palace.bubble)}")`, /review the red ones/i.test(await pl.evaluate(() => window.__palace.bubble ?? "")));
     // Screenshots: overview (orbit), then walking up to the Electricity pedestal.
     await pl.evaluate(() => window.__palace.view({ mode: "orbit", orbit: { yaw: 0.35, pitch: 0.42, dist: 21 } }));

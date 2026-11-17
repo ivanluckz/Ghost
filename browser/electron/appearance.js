@@ -8,6 +8,7 @@ import { CUSTOM_RE, GRADIENTS, LIVE, MAX_CUSTOM, cleanGradient, isWallpaperId, r
 import { S } from "./state.js";
 import { ACCENT_POINTER, NEW_TAB_URL, customGradient, fxSettings, hostOf, newTabUrl, saveSettings, send, settings, wallpapers } from "./main.js";
 import { refreshIsland } from "./island.js";
+import { gradientAccent } from "./browser-colours.js"; // Browser colours: a custom gradient suggests the accent
 
 export function setTheme(theme, origin = null) {
   settings.theme = theme;
@@ -22,6 +23,7 @@ export function setTheme(theme, origin = null) {
 export function setAccent(accent) {
   if (!ACCENT_POINTER[accent] && accent !== "auto") return;
   settings.accent = accent;
+  S.colours?.keepAccent(); // picking an accent keeps it, even over a custom gradient (electron/browser-colours.js)
   saveSettings();
   applyAccent();
   S.videoWall?.refresh(); // colour pickup runs only with "Match wallpaper"
@@ -31,6 +33,10 @@ export function setAccent(accent) {
 // when "Match wallpaper" derived a colour (electron/accent-from-wallpaper.js). The
 // derivation is cached per wallpaper (and image version), since images are sampled.
 export function accentLook() {
+  // A custom browser gradient (or the tab's colour, in "everything") with "Accent follows the gradient":
+  // its tokens for both themes; hex is the current theme's, for the new-tab URL.
+  const g = gradientAccent();
+  if (g) return { name: "custom", hex: settings.theme === "day" ? g.hexDay : g.hexNight, vars: g.vars, pointer: g.pointer };
   if (settings.accent !== "auto") return { name: ACCENT_POINTER[settings.accent] ? settings.accent : "crimson", vars: null };
   const wp = currentWallpaper();
   if (wp.id === "video" && S.videoWall) return S.videoWall.accentLook(); // the colour picked from the playing video

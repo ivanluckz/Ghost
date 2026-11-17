@@ -1,8 +1,8 @@
 // The ghost buddy's drop menu and suggestion bubble (in ui/ghost-buddy.html; main side: electron/ghost-drop.js,
 // electron/ghost-suggest.js). It hooks in from outside: its own elements, its own channels, and two small
 // hooks in ui/ghost-buddy.js ([data-gp-hit] elements take the mouse; GhostBuddy.resetHit()).
-//   drag on   the ghost lights up as the pointer comes near (eyes wide, arms up, glow: the 3D ghost's
-//             "listening" pose, the CSS ghost's glow), and takes the drop only on the ghost itself
+//   drag on   the ghost lights up as the pointer comes near (eyes wide, arms open, a glow: its "listening"
+//             pose, ui/ghost-figure.js), and takes the drop only on the ghost itself
 //   drop      → main classifies it → a ring of actions around the ghost, with a caption below
 //   card      a result (summary, explanation, translation, flashcards) or "working on it", above the ghost
 //   tip       a Shadow offer: text + 1–3 one-tap buttons + ×; it folds to a small dot after a while
@@ -10,7 +10,7 @@
   const bridge = window.ghostBridge;
   const ghost = document.getElementById("ghost");
   if (!bridge || !ghost) return;
-  const GB = window.GhostBuddy;
+  const GB = () => window.GhostBuddy; // (ui/ghost-buddy.js is a module: it sets this up after this script runs)
   const css = document.createElement("link");
   css.rel = "stylesheet"; css.href = "ghost-drop.css";
   document.head.append(css);
@@ -33,15 +33,15 @@
     document.body.classList.toggle("gd-near", near && active);
     document.body.classList.toggle("gd-over", over && active);
     try {
-      if (active) GB?.engine?.voice({ state: "listening", level: over ? 1 : near ? 0.5 : 0.15 }); // eyes wide, arms up, glow
-      else GB?.engine?.voice({ state: window.__ghost?.voice ?? null, level: 0 });
+      if (active) GB()?.lit?.(over ? 1 : near ? 0.5 : 0.15); // eyes wide, arms up, glow
+      else GB()?.lit?.(null);
     } catch {}
   }
   bridge.on("ghostdrop:state", (s) => {
     const was = main.active;
     main = s ?? { active: false };
     test.state = main;
-    if (was && !main.active) { local = { active: false, over: false }; GB?.resetHit?.(); } // main gave the mouse back
+    if (was && !main.active) { local = { active: false, over: false }; GB()?.resetHit?.(); } // main gave the mouse back
     light();
   });
 

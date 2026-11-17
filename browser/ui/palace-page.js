@@ -1,8 +1,8 @@
 // ghost://palace (electron/knowledge.js): the memory palace. A walkable 3D hall in Ghost-Prime's glass and
 // neon look, built from the study knowledge graph: a round hall in the middle with a slowly turning core,
 // a wing per MYP subject behind a glowing arch, a pedestal per unit, and each concept as a floating orb
-// (colour = mastery, size = sources) with faint light threads between related ones. The 3D ghost buddy
-// (ui/ghost-buddy-3d.js createView, dressed by ui/ghost-accessories.js in your current outfit) floats
+// (colour = mastery, size = sources) with faint light threads between related ones. The ghost buddy
+// (its 2D figure, ui/ghost-figure.js, in your current outfit) floats
 // alongside as a guide and leads you to the weak ones. Click an orb: a glass card with its notes,
 // flashcards that flip in 3D, its sources (open in a tab) and Quiz me.
 //
@@ -535,23 +535,23 @@ function screenOf(o) {
 // ---------- The ghost guide ----------
 let ghost = null, guideTarget = null, weakQueue = [];
 async function setupGhost() {
+  // The buddy's own 2D figure (ui/ghost-figure.js), in your current outfit; play/point like the buddy's.
   try {
-    const { createView } = await import("./ghost-buddy-3d.js");
-    const T = { quality: quality === "low" ? "low" : "balanced", size: 110, hidden: false, off: false, gaming: false, mood: "idle" };
-    const view = createView({ T, test: {}, reduced, moving: () => !!guideTarget, peeking: () => false, fallback: () => {} });
-    view.state({ ...T });
-    ghost = { view, T };
-    if (boot.outfit?.outfit) {
-      try {
-        const { createWardrobe } = await import("./ghost-accessories.js");
-        const wd = createWardrobe(view.rig, { preview: true });
-        view.frameHooks.push(wd.frame);
-        wd.setOutfit(boot.outfit.outfit, boot.outfit.colors ?? {});
-        ghost.wd = wd;
-        P.outfit = wd.info?.().worn?.map((w) => w.id) ?? [];
-      } catch (err) { P.outfitError = String(err?.message ?? err); }
-    }
-    view.kick();
+    const { createFigure } = await import("./ghost-figure.js");
+    const fig = createFigure($("#ghost"), { size: 110 });
+    if (boot.outfit?.outfit) fig.setOutfit(boot.outfit.outfit, boot.outfit.colors ?? {});
+    P.outfit = fig.info().worn.map((w) => w.id);
+    let t = null;
+    const view = {
+      play(name, { seconds = 2 } = {}) {
+        clearTimeout(t);
+        if (name === "fly") return fig.react("launch");
+        if (name === "wave") { fig.mood("wave"); t = setTimeout(() => fig.mood("idle"), seconds * 1000); return; }
+        fig.react(name);
+      },
+      point(p) { fig.point(p); },
+    };
+    ghost = { view, fig };
     P.ghost = true;
   } catch (err) { P.ghostError = String(err?.message ?? err); $("#ghost").hidden = true; }
 }

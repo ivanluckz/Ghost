@@ -1,0 +1,65 @@
+/* Compact chrome and auto-hide (ui/fx-compact.js).
+   Compact (vertical tabs): the title bar and the address bar are as thin as they can be.
+   Auto-hide (.ah): the bars, the tab panel and the sidebar fold away to thin edge strips; hovering
+   a strip brings that part back, moving the mouse off it puts it away again. The web page is a native
+   view drawn above this UI, so nothing can float over it: the page itself grows and shrinks instead
+   (#page follows these rules and main.js moves the view). */
+
+/* ---------- Compact: vertical tabs ---------- */
+.gp.tabs-vertical { --gp-tabs-h: 30px; --gp-toolbar-h: 38px; }
+.gp.tabs-vertical .gp-tabs { gap: 4px; }
+.gp.tabs-vertical .gp-appbtn { width: 26px; height: 24px; }
+.gp.tabs-vertical .gp-appbtn .gp-mark { width: 16px; height: 16px; }
+.gp.tabs-vertical .gp-winbtn { height: 30px; width: 38px; }
+.gp.tabs-vertical .gp-profile { width: 22px; height: 22px; margin: 0 4px; }
+.gp.tabs-vertical .gp-toolbar .gp-ibtn { width: 28px; height: 28px; }
+.gp.tabs-vertical #omni { height: 30px; }
+.gp.tabs-vertical .gp-vtabs-head { min-height: 30px; padding-block: 2px; }
+
+/* The island lives in its own floating layer now (electron/now-playing.js): not in the title bar. */
+.gp.np-float #island { display: none !important; }
+
+/* ---------- Auto-hide ---------- */
+.ah-hot { position: absolute; z-index: 50; display: none; }
+.gp.ah .ah-hot { display: block; }
+.ah-hot-top { top: 0; left: 0; right: 0; height: 6px; }
+.ah-hot-left { top: 0; left: 0; bottom: 0; width: 6px; }
+.ah-hot-right { top: 0; right: 0; bottom: 0; width: 6px; }
+/* A faint line where each hidden part waits, brighter when the pointer is near. */
+.ah-hot::after { content: ""; position: absolute; inset: 0; background: var(--gp-accent); opacity: .12; transition: opacity var(--gp-d-2) var(--gp-ease-out); }
+.ah-hot:hover::after { opacity: .5; }
+.ah-hot-top::after { inset: 2px 30% 2px 30%; border-radius: 3px; }
+.ah-hot-left::after { inset: 30% 2px 30% 2px; border-radius: 3px; }
+.ah-hot-right::after { inset: 30% 2px 30% 2px; border-radius: 3px; }
+
+/* Top: the title bar and the address bar fold away; the page goes up to a 6px strip. */
+.gp.ah:not(.ah-top) { --gp-tabs-h: 6px; --gp-toolbar-h: 0px; }
+.gp.ah:not(.ah-top) .gp-tabs,
+.gp.ah:not(.ah-top) .gp-toolbar { opacity: 0; pointer-events: none; transform: translateY(-14px); }
+.gp.ah .gp-tabs, .gp.ah .gp-toolbar { transition: opacity var(--gp-d-3) var(--gp-ease-out), transform var(--gp-d-3) var(--gp-ease-out); }
+.gp.ah.ah-top .ah-hot-top { display: none; }
+
+/* Left: the vertical tab panel folds away (the page moves left). */
+.gp.ah.tabs-vertical:not(.ah-left) { --gp-vt-w: 0px; }
+.gp.ah.tabs-vertical:not(.ah-left) .gp-vtabs { opacity: 0; pointer-events: none; transform: translateX(-14px); }
+.gp.ah.tabs-vertical .gp-vtabs { transition: opacity var(--gp-d-3) var(--gp-ease-out), transform var(--gp-d-3) var(--gp-ease-out); }
+.gp.ah.tabs-vertical:not(.ah-left) .gp-toolbar,
+.gp.ah.tabs-vertical:not(.ah-left) .gp-bars,
+.gp.ah.tabs-vertical:not(.ah-left) .gp-pagewrap { left: calc(var(--gp-gutter) + 0px); }
+.gp.ah:not(.tabs-vertical) .ah-hot-left, .gp.ah.ah-left .ah-hot-left { display: none; }
+
+/* Right: an open sidebar folds away like a closed one until the pointer comes back. */
+.gp.ah:not(.sb-closed):not(.ah-right) .gp-toolbar,
+.gp.ah:not(.sb-closed):not(.ah-right) .gp-bars,
+.gp.ah:not(.sb-closed):not(.ah-right) .gp-pagewrap { right: var(--gp-gutter); }
+/* The web-panels strip/panel (ui/fx-panels.css) slide to the edge with the hidden sidebar, and the page makes room for them. */
+.gp.ah:not(.sb-closed):not(.ah-right):not(.focus-mode) .gp-pagewrap,
+.gp.ah:not(.sb-closed):not(.ah-right):not(.focus-mode) .gp-bars { right: calc(var(--gp-gutter) + var(--wp-strip-space, 0px) + var(--wp-panel-space, 0px)); }
+.gp.ah.wp-strip:not(.sb-closed):not(.ah-right) .gp-wpstrip { right: var(--gp-gutter); }
+.gp.ah:not(.sb-closed):not(.ah-right) .gp-wppanel { right: calc(var(--gp-gutter) + var(--wp-strip-space, 0px)); }
+.gp.ah:not(.sb-closed):not(.ah-right) .gp-sbslot { transform: translateX(calc(100% + 16px)); opacity: 0; pointer-events: none; }
+.gp.ah.sb-closed .ah-hot-right, .gp.ah.ah-right .ah-hot-right { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gp.ah .gp-tabs, .gp.ah .gp-toolbar, .gp.ah .gp-vtabs { transition: none; transform: none !important; }
+}

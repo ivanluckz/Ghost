@@ -20,6 +20,19 @@
   }
   ipc.on("ui:accent", setAccent);
 
+  // ---------- Browser colours (electron/browser-colours.js, ui/gradient-theme.js) ----------
+  // { cls, vars, anim }: the gradient's classes and --gpg-*/--gpf-* tokens, which fx-accent.css maps
+  // onto the kit. anim (a tab switch, not an edit) lets the registered colours glide.
+  function setGradient(look) {
+    body.classList.toggle("gp-grad-anim", !!look?.anim && !still());
+    for (const k of [...body.style]) if (k.startsWith("--gpg-") || k.startsWith("--gpf-")) body.style.removeProperty(k);
+    for (const c of [...body.classList]) if (c === "gp-grad" || c === "gp-follow" || c.startsWith("gpf-")) body.classList.remove(c);
+    for (const [k, v] of Object.entries(look?.vars ?? {})) if (/^--gp[gf]-/.test(k)) body.style.setProperty(k, v);
+    for (const c of look?.cls ?? []) if (/^(gp-grad|gp-follow|gpf-[a-z]+)$/.test(c)) body.classList.add(c);
+  }
+  ipc.on("ui:gradient", setGradient);
+  ipc.invoke?.("gradient:get").then(setGradient).catch(() => {});
+
   // ---------- Night/Day: a soft circle spreading from where the menu was clicked ----------
   let origin = null;
   ipc.on("ui:theme-origin", (p) => { origin = p; });
@@ -98,5 +111,5 @@
     if (e.key === "Escape" && body.classList.contains("focus-mode") && document.activeElement !== address) ipc.send("focus-mode:set", false);
   });
 
-  window.gpFx = { theme, flip, setAccent };
+  window.gpFx = { theme, flip, setAccent, setGradient };
 })();

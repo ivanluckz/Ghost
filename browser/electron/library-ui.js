@@ -18,12 +18,12 @@ const SOURCE_LABEL = { chat: "Chat", job: "Background task", schedule: "Schedule
 const FORMAT_LABEL = { csv: "CSV", xlsx: "Excel", md: "Markdown", json: "JSON", code: "Code file" };
 const CONTEXT_MAX = 8000;
 
-export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, chats, store, send, win, openInternal, agentTabId, openChat }) {
+export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, chats, store, send, win, openInternal, agentChats = () => [], openChat }) { // agentChats(): the sidebar chats running now, one per tab (electron/tab-chats.js)
   const library = new Library(dir);
   library.openers = {};
   library.scenes = null; // Show me's scene history (electron/showme.js)
 
-  const chatSource = () => (chats.current ? { kind: "chat", id: chats.current.id, title: chats.current.title } : { kind: "chat" });
+  const chatSource = (holder = chats.holder) => (holder?.chat ? { kind: "chat", id: holder.chat.id, title: holder.chat.title } : { kind: "chat" });
   const jobSource = (j) => ({ kind: j.companionId || j.source === "companion" ? "companion" : j.scheduleId ? "schedule" : "job", id: j.id, title: j.title, scheduleId: j.scheduleId ?? null });
   // The sites a job went to (its start page and every navigate).
   const jobSites = (j) => [j.url, ...(j.steps ?? []).filter((s) => s.name === "navigate").map((s) => s.input?.url)].filter(Boolean);
@@ -40,8 +40,8 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
   const wcOf = (id) => (id ? tabs.tabs.get(id)?.wc : null);
   const agentSourceFor = (wc) => {
     if (!wc) return null;
-    const sid = agentTabId();
-    if (sid && wcOf(sid) === wc) return chatSource();
+    const chat = agentChats().find((s) => wcOf(s.tabId) === wc);
+    if (chat) return chatSource(chat);
     const j = jobs.running.find((x) => wcOf(x.tabId) === wc);
     return j ? jobSource(j) : null;
   };
@@ -70,9 +70,9 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
   // ---------- The agent's tool (src/tools.js save_to_library) ----------
 
   /** For one run's tools: job is the background task they belong to, or null for the sidebar. */
-  const toolApi = (job = null) => ({
+  const toolApi = (job = null, holder = null) => ({ // holder: the sidebar chat the tools are for (null: the shown one)
     save: (args) => {
-      const item = library.add({ ...args, source: job ? jobSource(job) : chatSource() });
+      const item = library.add({ ...args, source: job ? jobSource(job) : chatSource(holder ?? chats.holder) });
       const size = item.kind === "table" ? ` (${item.rows.length} rows)` : item.kind === "list" ? ` (${item.items.length} items)` : item.kind === "links" ? ` (${item.links.length} links)` : "";
       return `Saved "${item.title}" to the library as a ${KINDS[item.kind].toLowerCase()}${size}. The user can find it on ghost://library, sort, export (CSV, Excel, Markdown) or continue from it.`;
     },

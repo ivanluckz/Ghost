@@ -9,6 +9,11 @@ window.applyLook = (look = {}) => {
   // Vars from an earlier look (a wallpaper colour since switched off) must not linger.
   for (const k of [...b.style]) if (k.startsWith("--gpa-")) b.style.removeProperty(k);
   for (const [k, v] of Object.entries(look.vars ?? {})) if (k.startsWith("--gp")) b.style.setProperty(k, v);
+  // The browser gradient (electron/browser-colours.js): its classes and --gpg-*/--gpf-* tokens (ui/fx-accent.css).
+  for (const k of [...b.style]) if (k.startsWith("--gpg-") || k.startsWith("--gpf-")) b.style.removeProperty(k);
+  for (const c of [...b.classList]) if (c === "gp-grad" || c === "gp-follow" || c.startsWith("gpf-")) b.classList.remove(c);
+  for (const [k, v] of Object.entries(look.grad?.vars ?? {})) if (/^--gp[gf]-/.test(k)) b.style.setProperty(k, v);
+  for (const c of look.grad?.cls ?? []) if (/^(gp-grad|gp-follow|gpf-[a-z]+)$/.test(c)) b.classList.add(c);
   // Reduced motion: the app's setting or the system's (fx-motion.css styles .gp-rm).
   b.classList.toggle("gp-rm", !!look.reduced || matchMedia("(prefers-reduced-motion: reduce)").matches);
 };

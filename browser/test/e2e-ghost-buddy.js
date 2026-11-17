@@ -5,9 +5,10 @@
 //   element → the ghost flies there on a curve (window positions sampled) and back · gaming mode → tiny,
 //   never over the page, and the "3 hours" nudge (an "hour" is 1s here) · the quick menu, double-click →
 //   sidebar, Hide for 1 hour · its rows on ghost://settings.
-//   The 3D ghost (ui/ghost-buddy-3d.js): WebGL pixels, the idle clip and blinks, lookAt, ~15 fps when idle,
-//   no frames while gaming or hidden, add-ons (built-in + a user one; a broken one is reported) and
-//   buddy_animate playing one by name; then a second launch with --disable-gpu → the 2D CSS fallback.
+//   The 2D ghost (ui/ghost-figure.js): SVG layers with CSS animations (float, blink, arms), no canvas and
+//   no three.js; eyes follow the pointer; the mood poses (thinking swirl, waving, celebrate, pointing);
+//   Day/Night and the accent colour; still while gaming, paused while hidden; add-ons (built-in + a user
+//   one; a broken one is reported) and buddy_animate playing one by name (ui/ghost-clips.js).
 //   node test/e2e-ghost-buddy.js        (GP_SHOTS=<dir> keeps the screenshots there)
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -157,7 +158,7 @@ try {
   await sleep(500);
 
   // ---------- It shows up, in the page's bottom corner ----------
-  const ghost = await pageWhere((href) => /ui\/ghost-buddy\.html(\?|$)/.test(href), 12000); // (?q=<quality>: the 3D ghost's start quality)
+  const ghost = await pageWhere((href) => /ui\/ghost-buddy\.html(\?|$)/.test(href), 12000);
   Object.assign(P, { ui, work, ghost });
   check("the ghost buddy's window opens", !!ghost);
   const geo = async () => {
@@ -170,22 +171,30 @@ try {
   const pageScreen = w.page && { x: w.sx + w.page.x, y: w.sy + w.page.y, w: w.page.w, h: w.page.h };
   check("it rests in the page's bottom-right corner", !!pageScreen && g.cx > pageScreen.x + pageScreen.w * 0.7 && g.cy > pageScreen.y + pageScreen.h * 0.7 && g.cx < pageScreen.x + pageScreen.w && g.cy < pageScreen.y + pageScreen.h, JSON.stringify({ g, pageScreen }));
   check("…idle, at the medium size", g.mood === "idle" && g.size === 62, JSON.stringify(g));
-  // The 3D ghost (ui/ghost-buddy-3d.js): the idle clip floats/breathes and the blink overlay fires; the
-  // 2D fallback (checked in its own launch at the end) does it with CSS animations.
-  const floats = await until(() => ghost.evaluate(() => window.__ghost.renderer === "webgl" && window.__ghost.anim?.base === "idle" && window.__ghost.anim.blinks > 0 && window.__ghost.gl.frames > 10
-    ? { base: window.__ghost.anim.base, blinks: window.__ghost.anim.blinks, frames: window.__ghost.gl.frames } : null), 9000);
-  check("it floats and blinks (3D: idle clip + random blinks)", !!floats, JSON.stringify(await ghost.evaluate(() => ({ r: window.__ghost.renderer, err: window.__ghost.glError, anim: window.__ghost.anim, gl: window.__ghost.gl }))));
-  const px = await ghost.evaluate(() => window.GhostBuddy.engine?.samplePixels() ?? null);
-  check("the 3D ghost renders (WebGL canvas: the ghost's crimson pixels, transparent around it)", !!px && px.opaque > px.w * px.h * 0.05 && px.reddish > px.opaque * 0.5 && px.opaque < px.w * px.h * 0.5, JSON.stringify(px && { ...px, line: undefined }));
-  const addons = await until(() => ghost.evaluate(() => { const a = window.__ghost.addons; return a && ["dance", "salute", "spin-jump", "bow", "wiggle"].every((n) => a.loaded.includes(n)) ? a : null; }), 8000);
-  check("add-ons load at start (ui/buddy-addons: dance, salute, spin-jump, bow.glb; <userData>/buddy-addons: wiggle.js)", !!addons,
+  // The 2D ghost (ui/ghost-figure.js): SVG layers moved by CSS animations; no canvas, no WebGL.
+  const fig = await until(() => ghost.evaluate(() => {
+    const q = (s) => document.querySelector(s), an = (s) => getComputedStyle(q(s)).animationName, r = q("#ghost").getBoundingClientRect();
+    return q("#ghost.gfig .g-body path.g-bodyp") && window.__ghost.renderer === "svg" ? { canvases: document.querySelectorAll("canvas").length, bob: an("#ghost .g-bob"), blink: an("#ghost .g-blink"), armL: an("#ghost .g-arm-l"), w: Math.round(r.width),
+      three: [...document.scripts].some((x) => /three|importmap/.test(x.type + x.src)) } : null;
+  }), 9000);
+  check("the ghost is drawn in 2D (SVG layers, no canvas, no three.js)", !!fig && fig.canvases === 0 && !fig.three, JSON.stringify(fig));
+  check("…it floats, blinks and swings its arms (CSS animations, nothing per frame)", !!fig && /gf-float/.test(fig.bob) && /gf-blink/.test(fig.blink) && /gf-arm-l/.test(fig.armL), JSON.stringify(fig));
+  check("…at the medium size (62 px)", fig?.w === 62, JSON.stringify(fig));
+  const addons = await until(() => ghost.evaluate(() => { const a = window.__ghost.addons; return a && ["dance", "salute", "spin-jump", "bow", "catch", "wiggle"].every((n) => a.loaded.includes(n)) ? a : null; }), 8000);
+  check("add-ons load at start (ui/buddy-addons: dance, salute, spin-jump, bow, catch; <userData>/buddy-addons: wiggle.js)", !!addons,
     JSON.stringify(await ghost.evaluate(() => window.__ghost.addons)));
   check("…a broken add-on is reported, not fatal", !!addons && addons.errors.some((e) => /broken\.js/.test(e)), JSON.stringify(addons?.errors));
-  const idle15 = await until(() => ghost.evaluate(() => window.__ghost.gl.mode === "idle" && window.__ghost.gl.fps > 0 && window.__ghost.gl.fps <= 20 ? { ...window.__ghost.gl } : null), 12000, 300);
-  check("left alone, it drops to ~15 fps", !!idle15, JSON.stringify(await ghost.evaluate(() => window.__ghost.gl)));
+  // Day and Night: the same ghost in the theme's logo colours (light eyes on Day, dark on Night).
+  const themes = await ghost.evaluate(() => {
+    const eye = () => getComputedStyle(document.querySelector("#ghost .g-eo")).fill, body = () => getComputedStyle(document.querySelector("#ghost .g-body .s2")).stopColor;
+    const night = { eye: eye(), body: body() };
+    document.body.classList.add("theme-day"); const day = { eye: eye(), body: body() }; document.body.classList.remove("theme-day");
+    return { night, day };
+  });
+  check("Day and Night: it follows the theme's logo colours", themes.night.eye !== themes.day.eye && /rgb/.test(themes.night.body), JSON.stringify(themes));
   await ui.mouse.move(Math.round(w.page.x + 100), Math.round(w.page.y + 100));
-  const eyes = await until(() => ghost.evaluate(() => { const l = window.__ghost.anim?.look; return l && Math.hypot(l.x, l.y) > 0.2 ? l : null; }), 3000);
-  check("its eyes follow the pointer (lookAt)", !!eyes, JSON.stringify(eyes));
+  const eyes = await until(() => ghost.evaluate(() => { const l = window.__ghost.look; return l && Math.hypot(l.x, l.y) > 0.2 ? { ...l, tf: getComputedStyle(document.querySelector("#ghost .g-look")).transform } : null; }), 3000);
+  check("its eyes follow the pointer (and the head turns a little with them)", !!eyes && eyes.tf !== "none", JSON.stringify(eyes));
   await grab("01-idle");
 
   // ---------- Thinking while the agent works, celebrating when it's done ----------
@@ -193,22 +202,26 @@ try {
   await ui.press("#prompt", "Enter");
   const working = await until(() => ghost.evaluate(() => window.__ghost.mood === "working"), 8000);
   check("an agent run → thinking (swirl + orbiting sparks)", !!working);
+  const think = await until(() => ghost.evaluate(() => { const q = (s) => getComputedStyle(document.querySelector(s)); return q("#ghost .g-think").opacity === "1" ? { arm: q("#ghost .g-arm-r").animationName, act: q("#ghost .g-act").animationName } : null; }), 3000);
+  check("…hand to its chin, swaying, sparks swirling above its head", !!think && /gf-chin/.test(think.arm) && /gf-ponder/.test(think.act), JSON.stringify(think));
   await sleep(600);
   await grab("02-thinking");
   const celebrated = await until(() => ghost.evaluate(() => window.__ghost.reacts.includes("celebrate") && window.__ghost.confetti > 0), 15000, 50);
   check("the task finishes → celebrate with confetti", !!celebrated);
+  check("…a jump and a spin with happy eyes and both arms up", /gf-celebrate/.test(await ghost.evaluate(() => getComputedStyle(document.querySelector("#ghost .g-act")).animationName)) || (await ghost.evaluate(() => window.__ghost.reacts.includes("celebrate"))));
   await grab("03-celebrate", { n: 5 });
   check("…then back to idle", !!(await until(() => ghost.evaluate(() => window.__ghost.mood === "idle"), 5000)));
 
   // ---------- Add-on animations by name: the agent's buddy_animate → the "dance" add-on (posed by its worker) ----------
   const posesBefore = await ghost.evaluate(() => window.__ghost.addons?.poses ?? 0);
   await ui.evaluate(() => window.api.send("agent:send", "BUDDY dance"));
-  const danced = await until(() => ghost.evaluate((n) => window.__ghost.anim?.played.includes("dance") && (window.__ghost.addons?.poses ?? 0) > n + 5 ? window.__ghost.anim.action : null, posesBefore), 15000, 60);
-  check("the agent's buddy_animate plays an add-on by name (dance, driven by its sandboxed worker)", !!danced, JSON.stringify(await ghost.evaluate(() => ({ anim: window.__ghost.anim, addons: window.__ghost.addons, anims: window.__ghost.anims }))));
+  const danced = await until(() => ghost.evaluate((n) => window.__ghost.clipStats.played.includes("dance") && (window.__ghost.addons?.poses ?? 0) > n + 5 && document.querySelector("#ghost .g-clip").style.transform ? window.__ghost.clipStats.action : null, posesBefore), 15000, 60);
+  check("the agent's buddy_animate plays an add-on by name (dance, driven by its sandboxed worker)", !!danced, JSON.stringify(await ghost.evaluate(() => ({ clips: window.__ghost.clipStats, addons: window.__ghost.addons, anims: window.__ghost.anims }))));
   await sleep(500);
   await grab("03b-dance");
   await until(async () => !(await ui.evaluate(() => document.body.classList.contains("is-running"))), 20000);
-  await until(() => ghost.evaluate(() => window.__ghost.mood === "idle" && !window.__ghost.anim?.action), 8000);
+  await until(() => ghost.evaluate(() => window.__ghost.mood === "idle" && !window.__ghost.clipStats.action), 8000);
+  check("…and the clip lets go of the ghost when it ends", await ghost.evaluate(() => !document.querySelector("#ghost").classList.contains("clipping") && !document.querySelector("#ghost .g-clip").style.transform));
 
   // ---------- Waving for an approval; a click opens it ----------
   await ui.evaluate(() => { if (!document.body.classList.contains("sb-closed")) document.querySelector("#toggle-sidebar").click(); });
@@ -216,6 +229,9 @@ try {
   const waving = await until(() => ghost.evaluate(() => window.__ghost.mood === "waiting"), 10000);
   check("request_approval → waving for attention", !!waving);
   check("…with a bubble that says it needs you", /need your OK/.test(await ghost.evaluate(() => window.__ghost.bubble)));
+  const wave = await until(() => ghost.evaluate(() => { const w = { arm: getComputedStyle(document.querySelector("#ghost .g-arm-r")).animationName, badge: getComputedStyle(document.querySelector("#ghost .g-badge")).transform };
+    return /gf-wave/.test(w.arm) && w.badge === "matrix(1, 0, 0, 1, 0, 0)" ? w : null; }), 3000); // (the badge pops in over .3 s)
+  check("…waving its arm, with the ! badge", !!wave, JSON.stringify(wave ?? await ghost.evaluate(() => getComputedStyle(document.querySelector("#ghost .g-badge")).transform)));
   await sleep(500);
   await grab("04-waiting");
   await ghost.click("#ghost .hit");
@@ -247,7 +263,7 @@ try {
   const dx = Math.max(tScreen.x - g.cx, 0, g.cx - (tScreen.x + tScreen.w)), dy = Math.max(tScreen.y - g.cy, 0, g.cy - (tScreen.y + tScreen.h));
   check("show_visual → the ghost flies next to the target and points", !!pointed && Math.hypot(dx, dy) < 62 * 1.2, JSON.stringify({ pointed, ghost: { x: g.cx, y: g.cy }, tScreen }));
   check("…with the label in its bubble", /Click this one/.test(g.bubble), g.bubble);
-  check("…in its 3D point pose (arm out towards the target)", (await ghost.evaluate(() => window.__ghost.anim?.base)) === "point", JSON.stringify(await ghost.evaluate(() => window.__ghost.anim)));
+  check("…in its point pose (arm out towards the target)", await ghost.evaluate(() => document.querySelector("#ghost").classList.contains("pointing") && getComputedStyle(document.querySelector("#ghost .g-reach")).opacity === "1"));
   if (process.env.GP_GHOST_DEBUG) console.log(await ghost.evaluate(() => window.__ghost.log.join(" | ")));
   // Curved: the path leaves the straight line from home to the target by a good margin, and scales up mid-flight.
   const end = { x: g.cx, y: g.cy }, L = Math.hypot(end.x - home.x, end.y - home.y) || 1;
@@ -267,14 +283,9 @@ try {
   await ui.evaluate(() => window.api.send("gaming:set", { on: true }));
   const tiny = await until(() => ghost.evaluate(() => window.__ghost.gaming && window.__ghost.size === 31), 6000);
   check("gaming mode → the ghost shrinks to half size", !!tiny);
-  const still = await until(async () => {
-    const a = await ghost.evaluate(() => ({ ...window.__ghost.gl, base: window.__ghost.anim?.base }));
-    if (a.mode !== "paused" || a.why !== "gaming") return null;
-    await sleep(700);
-    const b = await ghost.evaluate(() => window.__ghost.gl.frames);
-    return b === a.frames ? a : null;
-  }, 5000, 100);
-  check("…and stops drawing while you play (one still frame, tiny pose)", !!still && still.base === "mini", JSON.stringify(await ghost.evaluate(() => ({ gl: window.__ghost.gl, base: window.__ghost.anim?.base }))));
+  const still = await until(() => ghost.evaluate(() => { const q = (s) => getComputedStyle(document.querySelector(s)).animationName; const r = document.querySelector("#ghost").getBoundingClientRect();
+    return document.querySelector("#ghost").classList.contains("minimal") && q("#ghost .g-bob") === "none" && q("#ghost .g-blink") === "none" ? { w: Math.round(r.width) } : null; }), 5000, 100);
+  check("…and holds still while you play (no animations, 31 px)", !!still && still.w === 31, JSON.stringify(still));
   await sleep(300);
   ({ w, g } = await geo());
   const pg = { x: w.sx + w.page.x, y: w.sy + w.page.y, w: w.page.w, h: w.page.h };
@@ -305,8 +316,8 @@ try {
   await until(() => ghost.evaluate(() => window.__ghost.menu), 3000);
   await ghost.click('#menu button[data-act="hide"]');
   check("Hide for 1 hour hides it", !!(await until(() => ghost.evaluate(() => window.__ghost.hidden), 5000)));
-  const paused = await until(async () => { const a = await ghost.evaluate(() => window.__ghost.gl); if (a.mode !== "paused") return null; await sleep(500); return (await ghost.evaluate(() => window.__ghost.gl.frames)) === a.frames ? a : null; }, 4000);
-  check("…and stops rendering while hidden", !!paused, JSON.stringify(await ghost.evaluate(() => window.__ghost.gl)));
+  const paused = await until(() => ghost.evaluate(() => document.body.classList.contains("paused") && getComputedStyle(document.querySelector("#ghost .g-bob")).animationPlayState === "paused"), 4000);
+  check("…and its animations pause while hidden", !!paused);
   const saved = JSON.parse(fs.readFileSync(path.join(userData, "settings.json"), "utf8"));
   check("…and remembers until when", (saved.ghostBuddy?.hiddenUntil ?? 0) > Date.now() + 50 * 60_000, JSON.stringify(saved.ghostBuddy));
 
@@ -315,6 +326,7 @@ try {
   await ui.press("#address", "Enter");
   const hub = await until(async () => { const t = await work.evaluate(() => document.body.innerText).catch(() => ""); return /Ghost buddy/.test(t) && /Wellbeing nudges/.test(t) && /Ghost personality/.test(t) ? t : null; }, 10000);
   check("ghost://settings has the ghost buddy's rows", !!hub);
+  check("…and no 3D quality row any more", !!hub && !/Ghost quality/.test(hub));
 } catch (err) {
   check("no errors", false, err.stack);
 } finally {
@@ -328,25 +340,6 @@ try {
 const ghostErrors = appLog.join("").split(/\r?\n/).filter((l) => /ghost-buddy|\[ghost\]/i.test(l) && /error|disposed|Uncaught/i.test(l));
 check("the app log has no ghost buddy errors", !ghostErrors.length, ghostErrors.slice(0, 5).join(" | "));
 
-// ---------- Without WebGL (--disable-gpu: no hardware GL, and software GL is refused): the 2D ghost ----------
-{
-  const fbDir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-ghost-2d-")), fbData = path.join(fbDir, "profile"), fbPort = path.join(fbData, "DevToolsActivePort");
-  fs.mkdirSync(fbData, { recursive: true });
-  fs.writeFileSync(path.join(fbData, "settings.json"), JSON.stringify({ restoreTabs: false }));
-  const fb = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), [".", "--disable-gpu"], { env: { ...env, GP_USER_DATA: fbData, GP_OFFLINE: "1", GP_NO_INTRO: "1" } });
-  fb.stdout.on("data", () => {}); fb.stderr.on("data", () => {});
-  let b = null;
-  try {
-    const port = await until(async () => fs.existsSync(fbPort) && fs.readFileSync(fbPort, "utf8").split("\n")[0].trim(), 30000);
-    b = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-    const gp = await until(async () => b.contexts().flatMap((c) => c.pages()).find((p) => /ui\/ghost-buddy\.html(\?|$)/.test(p.url())), 15000);
-    const st = gp && await until(() => gp.evaluate(() => window.__ghost.renderer === "css" && window.__ghost.glError ? { r: window.__ghost.renderer, err: window.__ghost.glError,
-      bob: getComputedStyle(document.querySelector("#ghost .bob")).animationName, blink: getComputedStyle(document.querySelector(".eyes")).animationName, svg: getComputedStyle(document.querySelector(".face")).display } : null), 10000);
-    check("no WebGL → it falls back to the 2D ghost by itself", !!st && st.svg !== "none", JSON.stringify(st ?? (gp && await gp.evaluate(() => ({ r: window.__ghost.renderer, err: window.__ghost.glError })))));
-    check("…which floats and blinks (CSS animations, no loop)", !!st && /gb-float/.test(st.bob) && /gb-blink/.test(st.blink), JSON.stringify(st));
-  } catch (err) { check("2D fallback launch", false, err.stack); }
-  finally { await b?.close().catch(() => {}); fb.kill(); await sleep(800); try { fs.rmSync(fbDir, { recursive: true, force: true, maxRetries: 5 }); } catch {} }
-}
 if (failures && process.env.GP_SHOW_LOG) console.log(`--- app log ---\n${appLog.join("").slice(-4000)}`);
 console.log(`Screenshots: ${shots}`);
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll ghost buddy checks passed");

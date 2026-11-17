@@ -1,10 +1,9 @@
-/* Companion ghosts (ui/ghost-crew.html). The 3D canvas draws the ghosts; this is the name tags, the
-   bubbles, the waiting dots and the flat fallback ghosts (no WebGL). */
+/* Companion ghosts (ui/ghost-crew.html): where each ghost sits (the ghost itself is ui/ghost-figure.js),
+   the name tags, the bubbles and the waiting dots. */
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
 body.gp { background: transparent !important; min-height: 0; user-select: none; -webkit-user-select: none; cursor: default; font: 500 12px/1.35 var(--gp-ui); }
 body.gp::before, body.gp::after { display: none !important; }
 body.paused *, body.paused *::before, body.paused *::after { animation-play-state: paused !important; }
-canvas.crew-gl { position: absolute; left: 0; top: 0; pointer-events: none; }
 
 .slot { --gs: 40px; --cc: #e5484d; position: absolute; width: 0; height: 0; transition: left .55s cubic-bezier(.3, 1.2, .5, 1), opacity .5s ease; }
 .slot .hitbox { position: absolute; left: calc(var(--gs) * -0.42); top: calc(var(--gs) * -0.55); width: calc(var(--gs) * 0.84); height: calc(var(--gs) * 1.05); border-radius: 45% 45% 30% 30%; cursor: pointer; }
@@ -22,17 +21,10 @@ canvas.crew-gl { position: absolute; left: 0; top: 0; pointer-events: none; }
 .slot .bubble[hidden] { display: none; }
 .slot.waiting .bubble { cursor: pointer; }
 
-/* The flat ghost when there's no WebGL */
-.slot .g { position: absolute; left: calc(var(--gs) * -0.36); top: calc(var(--gs) * -0.45); width: calc(var(--gs) * 0.72); height: calc(var(--gs) * 0.9); display: none;
-  border-radius: 50% 50% 22% 22% / 58% 58% 18% 18%; background: linear-gradient(180deg, var(--c1, #fff), var(--cc) 55%, var(--c3, #300)); box-shadow: 0 4px 10px rgba(0,0,0,.35);
-  animation: gc-float 2.6s ease-in-out infinite alternate; }
-.slot .g::before, .slot .g::after { content: ""; position: absolute; top: 38%; width: 14%; height: 22%; background: #fff; border-radius: 2px; transform: skewX(-18deg); }
-.slot .g::before { left: 28%; } .slot .g::after { right: 28%; }
-body:not(.gl) .slot .g { display: block; }
-body:not(.gl) .slot.working .g { animation: gc-think 1.4s ease-in-out infinite; }
-body:not(.gl) .slot.done .g { animation: gc-hop .6s ease-in-out 2; }
-body:not(.gl) .slot.entering .g { animation: gc-in .5s cubic-bezier(.3, 1.6, .5, 1); }
-body:not(.gl) .slot.leaving .g { transform: translateY(-50px) scale(.4); transition: transform 1s ease-in; }
+/* The ghost (a figure centred on the slot), popping in with a bounce and floating away up and out */
+.slot .g.gfig { position: absolute; left: calc(var(--s) / -2); top: calc(var(--s) / -2); transition: transform 1s ease-in, opacity .9s ease-in; }
+.slot.entering .g.gfig { animation: gc-in .55s cubic-bezier(.3, 1.6, .5, 1); }
+.slot.leaving .g.gfig { transform: translate(calc(var(--lean, -1) * 18px), -54px) scale(.45); opacity: 0; }
 
 #dots { position: absolute; display: flex; flex-direction: column; gap: 5px; align-items: center; }
 #dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--cc); box-shadow: 0 0 8px var(--cc), inset 0 0 0 1px rgba(255,255,255,.35); animation: gc-pop .3s cubic-bezier(.3, 1.6, .5, 1), gc-blink 2.4s ease-in-out infinite; }
@@ -40,9 +32,6 @@ body:not(.gl) .slot.leaving .g { transform: translateY(-50px) scale(.4); transit
 @keyframes gc-pop { from { transform: translateX(var(--bx, -50%)) scale(.6); opacity: 0; } }
 #dots i, .slot .tag { --bx: -50%; }
 #dots i { --bx: 0; }
-@keyframes gc-float { to { transform: translateY(-3px); } }
-@keyframes gc-think { 50% { transform: rotate(-6deg) translateY(-2px); } }
-@keyframes gc-hop { 50% { transform: translateY(-10px); } }
 @keyframes gc-in { from { transform: scale(0) translateY(16px); } }
 @keyframes gc-blink { 50% { opacity: .55; } }
-.gp-rm .slot, .gp-rm .slot * { animation: none !important; transition: none !important; }
+.gp-rm .slot, .gp-rm .slot .tag, .gp-rm .slot .bubble, .gp-rm .slot .g.gfig { animation: none !important; transition: opacity .3s !important; }

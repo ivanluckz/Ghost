@@ -4,20 +4,23 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { internalKit as K } from "./internal.js";
 import { setupAppAgent } from "./app-agent.js"; // ghostApp.ai / agent / schedule / notify / save, consent and limits
+import { AppVersions, MAX_HTML, MAX_VERSIONS, checkHtml, replaceOnce, numbered } from "./mini-app-edit.js"; // read_app / edit_app / undo_app
 
 // Make an app (like Opera Neon's Make): you describe a small tool ("a tracker for my shifts") and
 // the AI writes it as one self-contained HTML page, opened as a tab at ghost://app-<id>/. Each app
 // is its own origin, gets a strict CSP (no network, no frames, no outside files), runs in a
 // sandboxed tab with no Node, and saves its data through window.ghostApp (electron/mini-app-preload.cjs)
 // into a JSON file of its own, so it survives restarts and clearing site data. Listed, renamed,
-// changed with the AI ("add a weekly total") and deleted on ghost://apps. The agent has make_app.
+// changed with the AI ("add a weekly total") and deleted on ghost://apps. The agent has make_app for new
+// apps, and list_apps / read_app / edit_app / write_app / undo_app / rename_app / open_app to work on the
+// document itself (src/tools.js, through creations.app({ op })); every change keeps the version it
+// replaced (the last 10), so "Undo last change" on ghost://apps and undo_app go back.
 //
-// Files, in Ghost-Prime's folder: apps.json (the list), apps/<id>.html, apps/<id>.data.json
+// Files, in Ghost-Prime's folder: apps.json (the list), apps/<id>.html, apps/<id>.data.json, apps/<id>.versions.json
 
 export const APP_HOST = /^app-([a-f0-9]{10})$/;
 export const appUrl = (id) => `ghost://app-${id}/`;
 const MAX_DATA = 2_000_000; // bytes of saved data per app
-const MAX_HTML = 400_000;
 
 export const APP_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; "
   + "connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
@@ -63,6 +66,7 @@ export class MiniApps {
     for (const a of this.items) if (a.status === "building") Object.assign(a, this.hasHtml(a.id) ? { status: "ready" } : { status: "error", error: "It was still being made when Ghost-Prime closed." });
     this.data = new Map(); // id -> saved data, loaded on first use
     this.timers = new Map();
+    this.versions = new AppVersions(this.dir); // earlier documents, for undo
   }
 
   #save() { try { fs.writeFileSync(this.file, JSON.stringify(this.items, null, 1)); } catch {} }
@@ -81,13 +85,24 @@ export class MiniApps {
     return a;
   }
   update(id, patch) { const a = this.get(id); if (a) { Object.assign(a, patch); this.#save(); } return a; }
-  setHtml(id, html) { fs.writeFileSync(this.#path(id, "html"), html); }
+  /** Writes the app's document; the one it replaces is kept as a version (note: what the change was). */
+  setHtml(id, html, note = "") {
+    const old = this.html(id);
+    if (old != null && old !== html) this.versions.push(id, old, note);
+    fs.writeFileSync(this.#path(id, "html"), html);
+  }
+  /** Back to the previous version: the restored entry, or null when there's none. */
+  undo(id) {
+    const v = this.versions.pop(id);
+    if (v) fs.writeFileSync(this.#path(id, "html"), v.html);
+    return v;
+  }
 
   remove(id) {
     this.items = this.items.filter((a) => a.id !== id);
     this.#save();
     clearTimeout(this.timers.get(id)); this.timers.delete(id); this.data.delete(id);
-    for (const ext of ["html", "data.json"]) fs.rmSync(this.#path(id, ext), { force: true });
+    for (const ext of ["html", "data.json", "versions.json"]) fs.rmSync(this.#path(id, ext), { force: true });
   }
 
   // ---------- Each app's own storage (window.ghostApp) ----------
@@ -157,7 +172,7 @@ export function setupMiniApps({ session, root, ipcMain, tabs, dir, llm, store, o
     const job = (async () => {
       try {
         const html = extractHtml(await llm({ system: SYSTEM, prompt, maxTokens: 16000 }));
-        apps.setHtml(a.id, html);
+        apps.setHtml(a.id, html, change ? String(change).slice(0, 200) : "");
         apps.update(a.id, { status: "ready", name: titleOf(html) || a.name, updated: Date.now(), ...(change ? { changes: [...(a.changes ?? []), String(change).slice(0, 500)].slice(-20) } : {}) });
       } catch (err) {
         // A failed change keeps the app as it was.
@@ -172,7 +187,99 @@ export function setupMiniApps({ session, root, ipcMain, tabs, dir, llm, store, o
   const make = (request) => { const a = apps.create(request); return { app: a, done: build(a) }; };
   const change = (id, request) => { const a = apps.get(id); return a && !building.has(id) ? build(a, request) : null; };
 
-  async function fromAgent({ request, app: which }) {
+  // ---------- Changing an app's document directly (the agent's read_app / edit_app / write_app / undo_app) ----------
+  // No AI call: the agent reads the page with line numbers and makes exact replacements. Every change is
+  // checked (still a whole HTML document, its scripts still parse) and keeps the version it replaced.
+  // The app's saved data (apps/<id>.data.json) is never touched, so an open tab just reloads with it.
+  const reloadTabs = (id) => { for (const wc of tabsOn(id)) wc.reload(); };
+  const appNames = () => apps.list().map((x) => `"${x.name}"`).join(", ") || "none yet";
+  const activeId = (url) => { try { const u = new URL(url ?? ""); return u.protocol === "ghost:" ? u.hostname.match(APP_HOST)?.[1] ?? null : null; } catch { return null; } };
+  const ago = (ts) => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  /** The app meant: a name or id, else the one in the active tab, else the only one. A string says why not. */
+  function pick(which, active) {
+    if (which) return apps.find(which) ?? `There's no app called "${which}". Apps: ${appNames()}.`;
+    const id = activeId(active);
+    if (id && apps.get(id)) return apps.get(id);
+    if (apps.list().length === 1) return apps.list()[0];
+    return apps.list().length ? `Which app? The active tab isn't one of the user's apps; pass app (a name or id). Apps: ${appNames()}.` : "The user has no apps yet; make one with make_app.";
+  }
+  function commit(a, html, note, verb) {
+    if (building.has(a.id)) return `Not changed: "${a.name}" is being rewritten by the AI right now; wait for that to finish, then read_app again.`;
+    const before = apps.html(a.id);
+    const bad = checkHtml(html, before);
+    if (bad) return `Not changed: that would break "${a.name}". ${bad} The app is as it was; fix the edit and try again.`;
+    if (html === before) return `Nothing changed: "${a.name}" is already like that.`;
+    apps.setHtml(a.id, html, note);
+    apps.update(a.id, { status: "ready", error: null, updated: Date.now(), changes: [...(a.changes ?? []), note].slice(-20) });
+    const open = tabsOn(a.id).length;
+    reloadTabs(a.id);
+    const consent = agent.needsConsent(a.id) ? ` It now declares capabilities the user hasn't allowed (${agent.access(a.id).requested.join(", ")}), so opening it shows the permission card first.` : "";
+    return `${verb} "${a.name}" (${appUrl(a.id)})${open ? `; its open tab${open > 1 ? "s" : ""} reloaded with the change` : ""}. Its saved data is kept. undo_app goes back (${apps.versions.count(a.id)} earlier version${apps.versions.count(a.id) === 1 ? "" : "s"} kept).${consent}`;
+  }
+  const note = (s, fallback) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 200) || fallback;
+  const ops = {
+    list({ active }) {
+      if (!apps.list().length) return "The user has no apps yet.";
+      const here = activeId(active);
+      return apps.list().map((a) => {
+        const h = apps.html(a.id) ?? "";
+        return `- "${a.name}" · id ${a.id} · ${appUrl(a.id)} · ${(h.length / 1024).toFixed(1)} KB, ${h ? h.split("\n").length : 0} lines · ${a.status}`
+          + ` · last change: ${a.changes?.length ? `"${String(a.changes.at(-1)).slice(0, 80)}"` : "made"} ${ago(a.updated ?? a.at)} · ${apps.versions.count(a.id)} earlier version(s)`
+          + `${a.id === here ? " · OPEN IN THE ACTIVE TAB (\"this app\")" : ""}${a.error ? ` · error: ${a.error}` : ""}`;
+      }).join("\n");
+    },
+    read({ app: which, active, from, to }) {
+      const a = pick(which, active);
+      if (typeof a === "string") return a;
+      const h = apps.html(a.id);
+      if (h == null) return `"${a.name}" has no page yet (${a.status === "building" ? "it's still being made" : a.error ?? "it wasn't made"}).`;
+      const r = numbered(h, from, to);
+      return `App "${a.name}" (id ${a.id}, ${appUrl(a.id)}), lines ${r.from}-${r.to} of ${r.total}${r.to < r.total ? ` (read on with from=${r.to + 1})` : ""}. `
+        + "Change it with edit_app (old_text copied exactly, without the line numbers). Keep its ghostApp storage keys and data format.\n" + r.text;
+    },
+    edit({ app: which, active, old_text, new_text, summary }) {
+      const a = pick(which, active);
+      if (typeof a === "string") return a;
+      const h = apps.html(a.id);
+      if (h == null) return `"${a.name}" has no page yet, so there's nothing to edit.`;
+      const r = replaceOnce(h, old_text, new_text);
+      if (r.error) return `Not changed: ${r.error}`;
+      return commit(a, r.html, note(summary, `Edited: ${note(new_text, "removed some text").slice(0, 80)}`), "Changed");
+    },
+    write({ app: which, active, html, summary }) {
+      const a = pick(which, active);
+      if (typeof a === "string") return a;
+      return commit(a, String(html ?? "").trim(), note(summary, "Rewrote the whole app"), "Rewrote");
+    },
+    undo({ app: which, active }) {
+      const a = pick(which, active);
+      if (typeof a === "string") return a;
+      if (building.has(a.id)) return `"${a.name}" is being changed by the AI right now; wait for it to finish.`;
+      const v = apps.undo(a.id);
+      if (!v) return `"${a.name}" has no earlier version to go back to.`;
+      apps.update(a.id, { status: "ready", error: null, updated: Date.now(), changes: [...(a.changes ?? []), `Undid: ${v.note || "the last change"}`].slice(-20) });
+      reloadTabs(a.id);
+      return `Undid the last change to "${a.name}"${v.note ? ` (${v.note})` : ""}: it's back to the version from ${ago(v.at)}${tabsOn(a.id).length ? ", and its open tab reloaded" : ""}. Saved data is kept. ${apps.versions.count(a.id)} earlier version(s) left.`;
+    },
+    rename({ app: which, active, name }) {
+      const a = pick(which, active);
+      if (typeof a === "string") return a;
+      const n = String(name ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+      if (!n) return "Give the new name.";
+      const old = a.name;
+      apps.update(a.id, { name: n });
+      return `Renamed "${old}" to "${n}".`;
+    },
+    open({ app: which, active }) {
+      const a = pick(which, active);
+      if (typeof a === "string") return a;
+      open(a.id);
+      return `Opened "${a.name}" (${appUrl(a.id)}) in its tab.`;
+    },
+  };
+
+  async function fromAgent({ op, request, app: which, ...rest }) {
+    if (op) return ops[op] ? ops[op]({ app: which, ...rest }) : `Unknown app operation: ${op}.`;
     if (which) {
       const a = apps.find(which);
       if (!a) return `There's no app called "${which}". Apps: ${apps.list().map((x) => `"${x.name}"`).join(", ") || "none yet"}.`;
@@ -206,6 +313,11 @@ export function setupMiniApps({ session, root, ipcMain, tabs, dir, llm, store, o
       return K.back(appUrl(a.id));
     }
     if (a && ["consent", "revoke", "review", "limits"].includes(action)) return agent.act(action, a.id, form) ?? K.back("ghost://apps");
+    if (action === "undo" && a) {
+      const v = building.has(a.id) ? null : apps.undo(a.id);
+      if (v) { apps.update(a.id, { status: "ready", error: null, updated: Date.now(), changes: [...(a.changes ?? []), `Undid: ${v.note || "the last change"}`].slice(-20) }); reloadTabs(a.id); }
+      return K.back(`ghost://apps?n=${v ? "undone" : "noundo"}`);
+    }
     if (action === "rename" && form && a) { const name = String(form.get("name") ?? "").trim().slice(0, 60); if (name) apps.update(a.id, { name }); return K.back("ghost://apps?n=renamed"); }
     if (action === "delete" && a) {
       for (const wc of tabsOn(a.id)) { const t = [...tabs.tabs.values()].find((x) => x.wc === wc); if (t) tabs.close(t.id); }
@@ -232,18 +344,28 @@ export function setupMiniApps({ session, root, ipcMain, tabs, dir, llm, store, o
     return new Response(apps.html(id), { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": APP_CSP, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
   }
 
+  // "Versions": the kept earlier documents, newest first, with what replaced each.
+  function versionsLine(a) {
+    const v = apps.versions.list(a.id);
+    if (!v.length) return "";
+    const items = v.slice().reverse().map((x) => `<li>${K.esc(new Date(x.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}, before: ${K.esc(x.note || "a change")}</li>`).join("");
+    return `<details class="versions" style="margin-top:4px"><summary><small>Versions: ${v.length} earlier (up to ${MAX_VERSIONS} kept)</small></summary><ul style="margin:4px 0 0 18px;font-size:12px;color:var(--gp-text-3)">${items}</ul></details>`;
+  }
+
   function galleryPage(url) {
     const { esc, token } = K;
     const doomed = apps.get(url.searchParams.get("confirm") ?? "");
     const asking = apps.get(url.searchParams.get("consent") ?? "");
-    const notice = { revoked: "Access revoked: its agent tasks were stopped and its schedules paused.", limits: "Limits saved." }[url.searchParams.get("n")];
+    const notice = { revoked: "Access revoked: its agent tasks were stopped and its schedules paused.", limits: "Limits saved.", undone: "Undid the last change: the app is back to its previous version, with its saved data.", noundo: "There's no earlier version of that app." }[url.searchParams.get("n")];
     const fmt = (ts) => new Date(ts).toLocaleDateString([], { month: "short", day: "numeric" });
     const field = (name, ph, value = "") => `<label class="search"><input name="${name}" value="${esc(value)}" placeholder="${esc(ph)}" autocomplete="off" required></label>`;
     const cards = apps.list().map((a) => `<div class="card app" data-id="${a.id}"><div class="row" style="align-items:flex-start">
         <div class="main"><a href="${appUrl(a.id)}" class="open">${esc(a.name)}</a>
           <small style="white-space:normal">“${esc(a.prompt.slice(0, 200))}”${a.changes?.length ? ` · ${a.changes.length} change${a.changes.length === 1 ? "" : "s"}` : ""} · ${fmt(a.updated ?? a.at)}${a.status === "building" ? " · <b>being made…</b>" : ""}</small>
+          ${versionsLine(a)}
           ${a.error ? `<small class="err" style="white-space:normal">${esc(a.error)}</small>` : ""}</div>
         <div class="actions"><a class="gp-btn gp-btn-primary sm" href="${appUrl(a.id)}">Open</a>
+          ${apps.versions.count(a.id) && a.status !== "building" ? `<a class="gp-btn gp-btn-ghost sm undo" title="Back to the version before: ${esc(apps.versions.list(a.id).at(-1)?.note ?? "")}" href="ghost://apps/undo?id=${a.id}&t=${token}">Undo last change</a>` : ""}
           <a class="gp-ibtn sm del" title="Delete" aria-label="Delete" href="ghost://apps?confirm=${a.id}">${K.ICON.x}</a></div></div>
       ${a.status === "ready" ? agent.panel(a.id) : ""}
       <form method="post" action="ghost://apps/change" class="bar" style="margin:4px 8px 8px"><input type="hidden" name="t" value="${token}"><input type="hidden" name="id" value="${a.id}">

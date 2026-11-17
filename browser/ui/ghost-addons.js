@@ -6,12 +6,9 @@
 //           (the page's CSP and the buddy's session block it), no eval, no access to the buddy's IPC. It
 //           calls registerAnimation(name, { duration, loop, fadeIn, fadeOut, update(t, rig, ctx) }) and
 //           its update() is run there every frame on a copy of the pose (the rig documented in
-//           ui/ghost-anim.js); the changed rig comes back and is drawn (one frame later). An add-on that
-//           throws is reported and stopped; one that hangs (> 1.5 s without an answer) is terminated.
-//   *.glb   a glTF animation file. Every animation in it becomes a clip (named after the file, or
-//           file-animation when it has several); tracks on nodes named body, head, arm_l / arm_r and
-//           eyes are mapped onto the rig (position → body.x/y/z or eyes.x/y; rotation → body/head rot,
-//           arm raise (Z) and swing (X); scale → body.scale and squash).
+//           ui/ghost-clips.js); the changed rig comes back and is drawn on the 2D ghost (one frame later).
+//           An add-on that throws is reported and stopped; one that hangs (> 1.5 s without an answer) is
+//           terminated. Files that only call registerAccessory (3D accessories from older builds) are skipped.
 //
 // window.GhostBuddy.registerAnimation(name, clip) also works from the page itself (tests, built-ins).
 
@@ -27,7 +24,7 @@ function registerAnimation(name, clip) {
   __clips[name] = clip;
   postMessage({ type: "register", name: String(name), duration: Number(clip.duration) || 2, loop: !!clip.loop, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut });
 }
-function registerAccessory() {} // (the wardrobe's worker runs those: ui/ghost-accessories.js)
+function registerAccessory() {} // (3D accessories from older builds: ignored in 2D)
 self.GhostBuddy = Object.freeze({ registerAnimation });
 self.onmessage = (e) => {
   const m = e.data, clip = __clips[m.name];
@@ -42,18 +39,17 @@ let __onces = {};
 `;
 
 const MAX_SOURCE = 256 * 1024;
-const NODE_MAP = { body: "body", root: "body", ghost: "body", head: "head", arm_l: "armL", arml: "armL", left_arm: "armL", leftarm: "armL", arm_r: "armR", armr: "armR", right_arm: "armR", rightarm: "armR", eyes: "eyes" };
 
 export async function loadAddons(GB, anim) {
   GB.registerAnimation = (name, clip) => { const err = anim.register(name, clip, "page"); if (err) throw new Error(err); GB.clipsChanged?.(); return true; };
-  const list = await GB.addonsReady; // [{ file, kind: "js" | "glb", source? , data? (base64), origin: "builtin" | "user" }]
+  const list = await GB.addonsReady; // [{ file, kind: "js", source, origin: "builtin" | "user" }]
   const report = GB.test.addons = { loaded: [], errors: [] };
   for (const a of list ?? []) {
     try {
-      // Accessory add-ons (registerAccessory only) are the wardrobe's (ui/ghost-accessories.js).
-      if (a.kind === "js" && /\bregisterAccessory\s*\(/.test(a.source ?? "") && !/\bregisterAnimation\s*\(/.test(a.source ?? "")) continue;
-      if (a.kind === "js") await loadCode(a, anim, report);
-      else if (a.kind === "glb") await loadGlb(a, anim, report);
+      if (a.kind !== "js") continue;
+      // registerAccessory-only files were 3D accessories (older builds): nothing to draw in 2D.
+      if (/\bregisterAccessory\s*\(/.test(a.source ?? "") && !/\bregisterAnimation\s*\(/.test(a.source ?? "")) continue;
+      await loadCode(a, anim, report);
     } catch (err) { report.errors.push(`${a.file}: ${err?.message ?? err}`); console.warn(`[ghost] add-on ${a.file}:`, err?.message ?? err); }
   }
   GB.clipsChanged?.();
@@ -111,41 +107,5 @@ function deepAssign(into, from) {
     const v = from?.[k];
     if (typeof into[k] === "object") deepAssign(into[k], v);
     else if (typeof v === "number" && Number.isFinite(v)) into[k] = v;
-  }
-}
-
-async function loadGlb(a, anim, report) {
-  const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
-  const THREE = await import("three");
-  const bin = Uint8Array.from(atob(a.data), (c) => c.charCodeAt(0)).buffer;
-  const gltf = await new Promise((res, rej) => new GLTFLoader().parse(bin, "", res, rej));
-  const base = a.file.replace(/\.glb$/i, "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 24);
-  const q = new THREE.Quaternion(), e = new THREE.Euler();
-  for (const clip of gltf.animations ?? []) {
-    const name = gltf.animations.length > 1 ? `${base}-${clip.name.toLowerCase().replace(/[^a-z0-9_-]+/g, "-")}`.slice(0, 32) : base;
-    const tracks = clip.tracks.map((tr) => {
-      const [node, prop] = tr.name.split(/\.(?=[^.]+$)/);
-      const part = NODE_MAP[node.toLowerCase()];
-      return part && ["position", "quaternion", "scale"].includes(prop) ? { part, prop, interp: tr.createInterpolant() } : null;
-    }).filter(Boolean);
-    if (!tracks.length) { report.errors.push(`${a.file}: animation "${clip.name}" has no tracks on body/head/arm_l/arm_r/eyes`); continue; }
-    const err = anim.register(name, {
-      duration: clip.duration, loop: false,
-      update(t, r) {
-        for (const tk of tracks) {
-          const v = tk.interp.evaluate(Math.min(t, clip.duration));
-          if (tk.prop === "position") {
-            if (tk.part === "body") { r.body.x += v[0]; r.body.y += v[1]; r.body.z += v[2]; }
-            else if (tk.part === "eyes") { r.eyes.x += v[0] * 10; r.eyes.y -= v[1] * 10; }
-          } else if (tk.prop === "quaternion") {
-            e.setFromQuaternion(q.set(v[0], v[1], v[2], v[3]), "ZXY");
-            if (tk.part === "body") { r.body.rotX += e.x; r.body.rotY += e.y; r.body.rotZ += e.z; }
-            else if (tk.part === "head") { r.head.rotX += e.x; r.head.rotY += e.y; r.head.rotZ += e.z; }
-            else { const arm = tk.part === "armL" ? r.arms.left : r.arms.right; arm.raise += tk.part === "armL" ? -e.z : e.z; arm.swing += -e.x; }
-          } else if (tk.prop === "scale" && tk.part === "body") { r.body.scale *= (v[0] + v[2]) / 2; r.body.squash *= v[1] / Math.max(0.01, (v[0] + v[2]) / 2); }
-        }
-      },
-    }, a.origin === "user" ? "user" : "addon");
-    if (err) report.errors.push(`${a.file}: ${err}`); else report.loaded.push(name);
   }
 }

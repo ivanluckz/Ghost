@@ -6,6 +6,9 @@
   const $ = (s) => document.querySelector(s);
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k != null)); return n; };
   if (B.theme === "day") document.documentElement.classList.add("theme-day");
+  // The browser gradient (electron/browser-colours.js): its classes and tokens, mapped by fx-accent.css.
+  for (const [k, v] of Object.entries(B.grad?.vars ?? {})) if (/^--gp[gf]-/.test(k)) document.documentElement.style.setProperty(k, v);
+  for (const c of B.grad?.cls ?? []) if (/^(gp-grad|gp-follow|gpf-[a-z]+)$/.test(c)) document.documentElement.classList.add(c);
 
   // Every request: a POST to ghost://studio/<action> with the page's token.
   async function api(action, params = {}) {
