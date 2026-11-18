@@ -888,3 +888,51 @@ The media island left the title bar: a small **now-playing pill** floats over th
 music plays on Spotify (play/pause, previous, next; click the title to go to the tab; it stays 15 s after a pause).
 Settings → "Now playing": Spotify only · any tab · the old title-bar island · off. `electron/now-playing.js`,
 `ui/now-playing.html`, `src/now-playing-rules.js`, `test/now-playing.js`.
+
+## Agent modes: PLAN, AUTO, FULL
+The sidebar agent has three modes (Shift+Tab in the composer cycles them; also the composer's Mode row and
+Settings → AI & agent → Agent mode):
+- **PLAN** only looks: it may open and read pages, but nothing that clicks, types, sends or saves runs. It answers
+  with a numbered plan; switch to AUTO or FULL and ask again to do it.
+- **AUTO** (the default): risky steps (buying, sending, posting, deleting) ask you first with an approval card.
+- **FULL** is full auto: every approval card is answered yes by itself and shown as a line in the sidebar. Questions
+  the agent asks you still wait, and blocked permission rules stay blocked.
+Only the sidebar uses the mode; background tasks, mini apps, duels and Claude over MCP keep AUTO.
+
+## A chat per tab
+Each tab has its own sidebar chat; switching tabs shows that tab's chat, plan and waiting cards. Up to 3 chats run at
+the same time (more wait in a queue). Stop, Esc and Take over act on the tab you're looking at. A tab waiting for
+your approval gets an amber dot and the island says "Ghost-Prime needs you".
+
+## Incognito windows
+Ctrl+Shift+N (also the app menu and Ctrl+K → incognito) opens an incognito window: its whole data folder is a
+throwaway one, deleted when it closes, so history, cookies and logins, cache, the downloads list, chats, the agent's
+memory and settings changed there are not kept (downloaded files stay in Downloads). It has its own violet look and a
+new-tab page saying what is and isn't kept. The agent works there with your usual AI sign-in but starts with no memory,
+chats or skills. Right-click a link → Open link in incognito window; the normal window can close every incognito
+window it opened. Settings → Privacy → "Ghost-Prime in incognito windows" turns the agent off there.
+
+## Ghost Studio (ghost://studio) and the ghost CLI
+ghost://studio is a code editor inside the browser: open a folder, browse and search its files, edit them (Monaco),
+run a real shell in the terminal, see git status, and ask Ghost-Prime about the code. The sidebar agent can list,
+read and search the open project, and writes a file or runs a command only after you approve that exact change. The
+`ghost` command-line tool talks to the running browser: `ghost ask "<task>"` runs a task in the active tab's chat,
+`ghost stop` stops it, and the CLI and Studio share the same agent.
+
+## Chromebook keys
+On a Chromebook the top-row keys work as they're labelled (Back, Refresh, Fullscreen, Overview, Screenshot; the
+older layout has Forward too). Settings → General → "Chromebook top row" picks your keyboard layout; brightness and
+volume keys are left to ChromeOS.
+
+## Mini apps: making and editing them
+"Make an app" (the agent's make_app) builds a small app that opens as a ghost:// page. The sidebar can then change
+it directly: list_apps, read_app, edit_app (one exact change), write_app (the whole app), undo_app, rename_app and
+open_app; with no app named it uses the app in the active tab. A change that would break the app is refused. The last
+10 versions are kept; each app's card on ghost://apps has Undo last change and Versions.
+
+## The agent can pause itself
+"Wait 4 minutes, then check again", "at 15:30, download the report", or a step that needs time (a page
+processing, an email or code arriving): the agent calls pause_for, a card in its chat counts down (what it's waiting
+for, what it does next), and when the time is up it carries on with the same task. **Continue now** on the card ends
+the wait early; Stop ends the task. Up to 3 hours (minutes, seconds, or a time like 15:30); for later or repeating
+work it schedules a task instead. Pauses work in every tab's chat at once, and in background tasks. `test/e2e-pause.js`.

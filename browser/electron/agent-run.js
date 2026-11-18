@@ -36,6 +36,7 @@ export function toolsFor(session, tabsAdapter, { askUser, requestApproval, contr
     connectorTools: S.builds?.connectorTools ?? null, // find_connector, propose_connector, list_connectors (electron/ghost-builds.js)
     negotiation: { start: (o) => S.negotiator?.toolsApi.start({ ...o, tabId: tabsAdapter.activeId() }) ?? "The Negotiator isn't ready yet." }, // start_negotiation (electron/negotiator.js)
     research: { start: ({ question }) => S.research?.startText(question, "agent") ?? "Research isn't available yet." }, // start_research
+    pause: holder ? (o) => pauseRun(o, holder) : null, // pause_for: a countdown card in this chat (background tasks just sleep)
     history: { search: (q, o) => S.historyIndex.search(q, o) },
     archive: archiveApi,
     notes: { search: (q) => S.highlights.search(q) },
@@ -520,6 +521,20 @@ export function askUI(kind, payload, slot = shownChat()) {
   return answer;
 }
 
+/**
+ * The agent pausing itself ("wait 4 minutes, then carry on"): a card with a countdown in its tab's chat.
+ * Continue now ends it early ("skip"), Stop ends it with the run (stopTask resolves every pending card).
+ * → "done" | "skip" | "The user stopped the task."
+ */
+export function pauseRun({ ms, reason = "", then = "" }, slot) {
+  const id = `q${++S.seq}`, until = Date.now() + ms;
+  const answer = new Promise((resolve) => pending.set(id, { resolve, kind: "timer", slot }));
+  agentEvent({ type: "timer", id, until, ms, reason: String(reason).slice(0, 200), then: String(then).slice(0, 200) }, slot);
+  const t = setTimeout(() => resolvePending(id, "done"), ms);
+  status();
+  return answer.finally(() => clearTimeout(t));
+}
+
 export function resolvePending(id, value) {
   const p = pending.get(id);
   if (!p) return;
@@ -529,7 +544,7 @@ export function resolvePending(id, value) {
   if (slot && !slot.pending.size && (slot.attention === "approval" || slot.attention === "ask")) slot.attention = null;
   p.resolve(value);
   // Never save what was typed into a question card (it may be a password or code).
-  const saved = { type: "answered", id, value: typeof value === "boolean" ? value : "••••••" };
+  const saved = { type: "answered", id, value: typeof value === "boolean" || p.kind === "timer" ? value : "••••••" };
   if (slot) S.chats.record(saved, slot); else S.chats.record(saved);
   if (!slot || S.tabChats.isShown(slot)) send("agent:event", { type: "answered", id, value });
   status();

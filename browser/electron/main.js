@@ -53,7 +53,7 @@ import { TabNames } from "./tab-names.js";
 import { downloadNamer } from "./download-names.js";
 import { ResourceLimits, performancePage } from "./resource-limits.js";
 import { appOf } from "../src/message-filter.js";
-import { ChatStore } from "./chats.js";
+import { ChatStore, profileChatsDir } from "./chats.js";
 import { Vault } from "./vault.js";
 import { GhostLink } from "./ghost-link.js";
 import { AdBlocker } from "./adblock.js";
@@ -132,7 +132,9 @@ import { isChromebook, topRowAction, topRowOn } from "./chromebook-keys.js"; // 
 import { setupStudio } from "./studio.js"; // ghost://studio: a code editor, terminal and the agent on a project folder
 import { setupAgentMode } from "./agent-mode.js"; // PLAN / AUTO / FULL for the sidebar agent
 import { mcpCommands, setMcp, setupMcp } from "./mcp-setup.js";
-import { setupNowPlaying } from "./now-playing.js"; // the floating Spotify pill over the page (replaces the title-bar island)
+import { setupNowPlaying } from "./now-playing.js";
+import { setManualLive } from "../src/ghost-manual.js"; // what Ghost-Prime can do, for the agents (ghost_help, research)
+import { manualRows } from "./settings-hub.js"; // the floating Spotify pill over the page (replaces the title-bar island)
 import { setCli, setupCli } from "./cli-setup.js"; // the ghost CLI drives Studio and the agent over a private socket // Claude controls this browser over MCP
 import { answerPermission, setupPermissions, setupUiPermissions } from "./permissions-flow.js";
 import { omniClose, omniInput, preconnect } from "./omnibox.js";
@@ -973,7 +975,8 @@ function createWindow() {
   S.historyIndex = new HistoryIndex(S.account.dir);
   S.tabArchive = new TabArchive(S.account.dir);
   S.highlights = new Highlights(S.account.dir);
-  S.chats = new ChatStore(S.account.dir);
+  // Each profile's chats are its own (electron/chats.js); the default profile keeps the chats from before.
+  S.chats = new ChatStore(profileChatsDir(profile.dir, { isDefault: profile.id === "default" && !INCOGNITO, sharedDir: S.account.dir }));
   S.vault = new Vault(app.getPath("userData"));
   S.permissions = new Permissions({ dir: app.getPath("userData") }); // the agent's permission rules
   // Before the ghost:// pages, which manage them; they load into the tabs' session in the background.
@@ -1357,6 +1360,12 @@ function createWindow() {
     triggerCommands: () => [...(S.triggers?.commands() ?? []), ...(S.ghostMode?.commands() ?? []), ...(S.twin?.commands() ?? [])], // electron/triggers-ui.js, ghost-mode.js
     researchCommands: () => S.research?.commands() ?? [], // Deep research… (electron/research.js)
     prefill: (text) => { S.win?.webContents.focus(); send("ui:ask", { text, prefill: true }); } });
+  // Ghost-Prime's manual for the agents (src/ghost-manual.js): the README plus what the app reports live.
+  setManualLive(() => ({
+    settings: manualRows({ settings, saveSettings, send }),
+    commands: (S.overlays?.palette?.sources?.commands?.() ?? []).map((c) => ({ title: c.title, sub: c.sub, keys: c.keys, keywords: c.keywords })),
+    shortcuts: SHORTCUTS.map(([k, action]) => ({ keys: [k.ctrl && "Ctrl", k.alt && "Alt", k.shift && "Shift", k.key].filter(Boolean).join("+"), action })),
+  }));
   S.minimap = new MiniMap(S.win, { preload: path.join(ROOT, "electron/preload.cjs"), file: path.join(ROOT, "ui/fx-minimap.html") });
   S.tabs.on("created", () => setImmediate(() => S.minimap.raise())); // "created" fires before the view is added
   setupUiPermissions(session.defaultSession);
@@ -1629,6 +1638,16 @@ ipcMain.on("ah:cover", async (_e, on) => {
   if (seq === S.ahSeq) send("ah:cover-shots", { seq, shots });
 });
 ipcMain.on("ah:cover-ready", (_e, seq) => { if (seq === S.ahSeq) { S.ahCover = true; S.tabs.setPeek(true); } });
+// The pointer left the bars: the page has the keyboard again. A click on the still: the live page gets it.
+ipcMain.on("ah:focus-page", () => { if (!S.ahCover) S.tabs?.active?.wc?.focus(); });
+ipcMain.on("ah:click", (_e, { x, y, button = "left" } = {}) => {
+  endAhCover();
+  const t = [...(S.tabs?.tabs.values() ?? [])].find((t) => t.visible && !t.wc.isDestroyed() && (() => { const b = t.view.getBounds(); return x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height; })());
+  if (!t || !["left", "middle", "right"].includes(button)) return;
+  const b = t.view.getBounds(), at = { x: Math.round(x - b.x), y: Math.round(y - b.y), button, clickCount: 1 };
+  t.wc.focus();
+  setTimeout(() => { if (t.wc.isDestroyed()) return; t.wc.sendInputEvent({ type: "mouseMove", ...at }); t.wc.sendInputEvent({ type: "mouseDown", ...at }); t.wc.sendInputEvent({ type: "mouseUp", ...at }); }, 30);
+});
 ipcMain.on("vt:peek", async (_e, on) => {
   if (!on) return endPeek();
   const seq = ++S.peekSeq;
