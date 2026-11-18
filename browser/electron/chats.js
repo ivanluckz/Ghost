@@ -14,6 +14,25 @@ import crypto from "node:crypto";
 
 const MAX_EVENTS = 4000;
 
+/**
+ * Each profile keeps its own chats, in <profile folder>/chats (other profiles never see them).
+ * They used to live in the shared account folder; the default profile takes those over, once.
+ */
+export function profileChatsDir(profileDir, { isDefault = false, sharedDir = null } = {}) {
+  const dir = path.join(profileDir, "chats");
+  const old = sharedDir && path.join(sharedDir, "chats");
+  if (isDefault && old && old !== dir) {
+    try {
+      if (fs.existsSync(old)) {
+        fs.mkdirSync(dir, { recursive: true });
+        for (const f of fs.readdirSync(old)) { const to = path.join(dir, f); if (!fs.existsSync(to)) fs.renameSync(path.join(old, f), to); }
+        if (!fs.readdirSync(old).length) fs.rmdirSync(old);
+      }
+    } catch (err) { console.warn("[chats] couldn't move the old chats:", err?.message ?? err); }
+  }
+  return profileDir; // ChatStore adds "chats"
+}
+
 export class ChatStore {
   constructor(dir) {
     this.dir = path.join(dir, "chats");

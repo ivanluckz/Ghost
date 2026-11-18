@@ -1,3 +1,4 @@
+import { aboutGhostPrime, searchManual } from "../src/ghost-manual.js";
 import { BrowserWindow, dialog } from "electron";
 import fs from "node:fs";
 import path from "node:path";
@@ -202,8 +203,21 @@ export class Research {
       r.plan = { queries, subquestions: (Array.isArray(plan.subquestions) ? plan.subquestions : []).map(String).slice(0, 6) };
       if (plan.title) r.title = clip(String(plan.title), 120);
 
+      // About Ghost-Prime itself (its features, settings, how to do something in it): the web knows nothing
+      // about this browser, so the sources are its own manual (src/ghost-manual.js), not search results.
+      const manual = aboutGhostPrime(r.question) ? searchManual([r.question, ...r.plan.subquestions].join(" "), { limit: 10, maxChars: 40000 }).hits : [];
+      const read = [], extracting = new Set();
+      if (manual.length) {
+        stepTo("read", `Reading Ghost-Prime's own manual (${manual.length} sections)`);
+        for (const h of manual) read.push({ url: `ghost://settings#manual`, title: clip(`Ghost-Prime manual: ${h.title.replace(/^Ghost-Prime Browser > /, "")}`, 160), site: "Ghost-Prime manual",
+          icon: "", snippet: clip(h.text, 300), text: `${h.title}\n\n${h.text}`, facts: [], flagged: false });
+        r.progress.found = r.progress.read = read.length;
+      }
+
       // 2. Search, in the job's tab.
       const lists = [];
+      let picked = [];
+      if (!manual.length) {
       for (const q of queries) {
         stepTo("search", `Searching: ${clip(q, 60)}`);
         lists.push(await this.#search(wc, q, signal));
@@ -211,7 +225,7 @@ export class Research {
         r.progress.found = new Set(lists.flat().map((x) => x.url)).size;
       }
       // Round-robin across the searches, at most two pages a site.
-      const picked = [], seen = new Set(), perHost = new Map();
+      const seen = new Set(), perHost = new Map();
       for (let i = 0; picked.length < MAX_READ && lists.some((l) => l[i]); i++) {
         for (const l of lists) {
           const c = l[i];
@@ -225,9 +239,9 @@ export class Research {
         }
       }
       if (!picked.length) throw new Error("The search found no pages to read. Try wording the question differently.");
+      }
 
       // 3. Read each page; the AI pulls facts out while the next one loads (three at a time).
-      const read = [], extracting = new Set();
       const extract = async (src) => {
         const prompt = `Research question: ${r.question}${r.plan.subquestions.length ? `\nSub-questions:\n${r.plan.subquestions.map((s) => `- ${s}`).join("\n")}` : ""}\n\n${wrap(src.url, src.text.slice(0, TEXT_LIMIT))}`;
         let out;
@@ -241,7 +255,8 @@ export class Research {
         if (src.relevant) r.progress.useful++;
         this.#save(r);
       };
-      for (const c of picked) {
+      for (const src of manual.length ? read.slice() : []) { const p = extract(src).finally(() => extracting.delete(p)); extracting.add(p); if (extracting.size >= 3) await abortable(Promise.race(extracting), signal); }
+      for (const c of manual.length ? [] : picked) {
         if (r.progress.useful >= TARGET) break;
         if (signal.aborted) throw new Error("Stopped.");
         stepTo("read", `Reading ${hostOf(c.url)} · ${r.progress.read} of ${Math.min(picked.length, TARGET)} read`);

@@ -14,6 +14,7 @@
     right: { panels: () => [document.querySelector(".gp-sbslot")] },
   };
   const LEAVE_MS = 550;
+  const INTENT_MS = 160;
   const SLIDE_MS = 240; // matches the CSS transition
   const timers = {};
   let on = false;
@@ -28,7 +29,10 @@
     const hot = document.createElement("div");
     hot.className = `ah-hot ah-hot-${side}`;
     hot.setAttribute("aria-hidden", "true");
-    hot.addEventListener("mouseenter", () => reveal(side));
+    // Hover intent: brushing the edge on the way to a scrollbar doesn't freeze the page.
+    let t = null;
+    hot.addEventListener("mouseenter", () => { clearTimeout(t); t = setTimeout(() => reveal(side), INTENT_MS); });
+    hot.addEventListener("mouseleave", () => clearTimeout(t));
     document.body.append(hot);
   }
   const shotsLayer = document.createElement("div");
@@ -89,9 +93,22 @@
       if (state !== "closing") return;
       state = "closed";
       ipc.send("ah:cover", false);
+      if (!typing()) ipc.send("ah:focus-page");
       frames(3, () => { if (state === "closed") shotsLayer.replaceChildren(); });
     }, still() ? 0 : SLIDE_MS);
   }
+
+  // A click on the still of the page (outside the parts): everything goes at once and the click is
+  // sent on to the live page, so it is never lost. The page also gets the keyboard back.
+  const inPart = (el) => !!el?.closest?.(".gp-tabs, .gp-toolbar, #vtabs, .gp-sbslot, .ah-topbg, .ah-hot, .gp-menu, .gp-omni-pop, #omni-pop, .gp-wpstrip, .gp-wppanel");
+  const onStill = (x, y) => [...shotsLayer.querySelectorAll("img")].some((i) => { const r = i.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+  document.addEventListener("pointerdown", (e) => {
+    if (!on || state === "closed" || inPart(e.target) || !onStill(e.clientX, e.clientY)) return;
+    e.preventDefault(); e.stopPropagation();
+    closeAll(true);
+    ipc.send("ah:click", { x: e.clientX, y: e.clientY, button: ["left", "middle", "right"][e.button] ?? "left" });
+  }, true);
+  const typing = () => { const a = document.activeElement; return !!a && a !== document.body && (a.matches("input, textarea, [contenteditable=''], [contenteditable='true']") || inPart(a)); };
 
   // Stays out while the pointer is on it, focus is inside it, or (sidebar) the agent needs the user.
   // By pointer position, not :hover: hiding the page view makes Chromium think the pointer left.

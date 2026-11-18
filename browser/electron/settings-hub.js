@@ -562,3 +562,21 @@ export function handleHub({ action, url, ctx, kit }) {
   if (action) return kit.back("ghost://settings");
   return kit.html(kit.page({ title: "Settings", theme: kit.theme, style: HUB_STYLE, wrapClass: "hub", body: hubBody({ ctx, deps, controls, token: kit.token }) }));
 }
+
+/** Every Settings row as plain text, for Ghost-Prime's manual (src/ghost-manual.js): [{ title, desc, group, options }]. */
+export function manualRows(d) {
+  let controls = {};
+  try { controls = hubControls(d); } catch {}
+  const out = [];
+  for (const g of GROUPS) {
+    let head = "";
+    for (const row of ROWS[g.id] ?? []) {
+      if (row.h) { head = row.h; continue; }
+      const where = `${g.title}${head ? ` → ${head}` : ""}`;
+      if (row.c) { const c = controls[row.c]; if (c?.title) out.push({ title: c.title, desc: c.desc ?? "", group: where, options: Array.isArray(c.options) ? c.options.map((o) => o[1]).join(" · ") : "" }); }
+      else if (row.p) { const p = PAGES[row.p]; if (p || row.title) out.push({ title: row.title ?? p?.title ?? row.p, desc: `${row.desc ?? p?.desc ?? ""} (page ghost://${row.p})`.trim(), group: where }); }
+      else if (row.i) out.push({ title: row.i, desc: row.d ?? "", group: where });
+    }
+  }
+  return out;
+}

@@ -3,6 +3,7 @@ import { z } from "zod";
 import path from "node:path";
 import { showPointer, showClick } from "./overlay.js";
 import { siteOf } from "./site-notes.js";
+import { searchManual } from "./ghost-manual.js";
 import { RunGuard } from "./untrusted.js";
 import { readerScript, readingMinutes } from "./reader.js";
 
@@ -68,6 +69,7 @@ export function createBrowserServer(browser, {
   visuals = true,
   typingDelay = () => 15, // typingDelay(url) → ms between the `type` tool's keystrokes (src/typing-speed.js)
   stopped = () => false, // the run was stopped: a slow `type` ends at once instead of typing on
+  pause = null, // pause_for's host: ({ ms, reason, then }) → "done" | "skip" | stopped text, with a countdown card; else a plain sleep
   memory = null, // { remember(fact), forget(text) → count removed } — the agent's GHOST.md
   // The Vault (saved passwords), when the host has one: logins(url) → [{ id, username, origin, exact }]
   // or null when locked; fill(id, url) → true once the login is filled into the agent's tab.
@@ -576,6 +578,11 @@ export function createBrowserServer(browser, {
         return text(`Tabs (* = active):\n${(await listTabs()).join("\n")}`);
       }),
 
+    t("ghost_help",
+      "Look something up in Ghost-Prime's own manual: every feature of this browser, its ghost:// pages, every Settings row, every Ctrl+K command and the keyboard shortcuts, kept current by the running app. Use it for any question about what Ghost-Prime can do or how to do something in it, before answering; never search the web for Ghost-Prime.",
+      { question: z.string().describe("What to look up, in plain words (e.g. 'incognito', 'auto-hide the bars', 'make a mini app')") },
+      async ({ question }) => text(searchManual(question, { limit: 8, maxChars: 14000 }).text)),
+
     t("read_tabs",
       "Read the text of several open tabs at once, without switching to them. Use it for questions across the user's tabs: compare them, summarize them, find which one has something, pull details from each into a table. Indexes come from the tabs list; leave them out to read every open web page.",
       { indexes: z.array(z.number()).optional().describe("Tab indexes from the tabs list; default: all open web pages"),
@@ -960,6 +967,33 @@ export function createBrowserServer(browser, {
         { step: z.number().describe("The step's number in the plan (1 = first)"), note: z.string().optional().describe("A few words on what happened") },
         async ({ step, note }) => text(plan.progress(step, note))),
     ] : []),
+
+    t("pause_for",
+      "Pause yourself, then carry on with the same task: 'wait 4 minutes, then check again', 'come back at 15:30 and…', or when you need to let something happen first (a page to finish processing, an email or code to arrive, a timer the user asked for). The user sees a countdown card and can end it early or stop. Give minutes and/or seconds, or until (HH:MM, today or tomorrow, local time). At most 3 hours; for later or repeating work use schedule_task instead. When it returns, continue the task from where you were.",
+      { minutes: z.number().optional(), seconds: z.number().optional(), until: z.string().optional().describe("HH:MM local time, e.g. 15:30"),
+        reason: z.string().describe("What you're waiting for, shown on the card (e.g. 'Waiting for the export to finish')"),
+        then: z.string().optional().describe("What you'll do when the wait is over") },
+      async ({ minutes = 0, seconds = 0, until, reason, then = "" }) => {
+        let ms = (Number(minutes) || 0) * 60_000 + (Number(seconds) || 0) * 1000;
+        if (until) {
+          const m = String(until).match(/^(\d{1,2})[:.h](\d{2})/);
+          if (!m) return text(`"${until}" isn't a time. Use HH:MM, e.g. 15:30.`);
+          const at = new Date(); at.setHours(Number(m[1]), Number(m[2]), 0, 0);
+          if (at <= new Date()) at.setDate(at.getDate() + 1);
+          ms = at - Date.now();
+        }
+        if (!(ms >= 1000)) return text("Give a wait of at least 1 second (minutes, seconds or until).");
+        if (ms > 3 * 3600_000) return text(`That's ${Math.round(ms / 60_000)} minutes away: longer than 3 hours. Use schedule_task for it instead (it runs the task at that time on its own).`);
+        const started = Date.now();
+        let how;
+        if (pause) how = await pause({ ms, reason, then });
+        else { while (Date.now() - started < ms && !stopped()) await new Promise((r) => setTimeout(r, Math.min(1000, ms - (Date.now() - started)))); how = stopped() ? "The user stopped the task." : "done"; }
+        const took = Math.round((Date.now() - started) / 1000), mmss = `${Math.floor(took / 60)}:${String(took % 60).padStart(2, "0")}`;
+        const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        if (how === "done") return text(`The wait is over (${mmss}). It's now ${now}. Carry on with the task${then ? `: ${then}` : ""}. Take a fresh snapshot first: the page may have changed.`);
+        if (how === "skip") return text(`The user ended the wait early, after ${mmss}. It's now ${now}. Carry on with the task${then ? `: ${then}` : ""}. Take a fresh snapshot first.`);
+        return text(String(how));
+      }),
 
     t("ask_user",
       "Ask the user a question and wait for their reply: credentials, 2FA codes, CAPTCHAs, or choices only they can make.",

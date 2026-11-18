@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import http from "node:http";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-compact-"));
 const userData = path.join(dir, "profile");
@@ -15,6 +16,11 @@ const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
 fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, sidebarAtStart: "open", verticalTabs: true, planMode: "never", showMeMuted: true }));
 
+// A page that counts clicks and says whether it has the keyboard.
+const server = http.createServer((req, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end(`<!doctype html><title>Clicks</title><body style="margin:0;height:100vh;background:#123">
+<script>window.clicks=0;addEventListener("mousedown",()=>window.clicks++);</script></body>`); });
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const web = `http://127.0.0.1:${server.address().port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn().catch(() => null); if (v) return v; await sleep(120); } return null; };
 let failures = 0;
@@ -98,6 +104,23 @@ try {
   await ui.evaluate(() => document.activeElement?.blur()); await moveTo(600, 500);
   await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "closed", 5000);
 
+  // A click on the page while a bar is out is not lost: it reaches the live page, which gets the keyboard.
+  await ui.evaluate((u) => window.api.send("nav", { action: "go", value: u }), `${web}/clicks`);
+  const target = await until(async () => browser.contexts().flatMap((c) => c.pages()).find((x) => x.url().startsWith(web)), 10000);
+  await until(async () => (await target.evaluate(() => document.readyState)) === "complete", 5000);
+  await sleep(800);
+  await moveTo(Math.round(p.W / 2), 3);
+  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "open", 6000);
+  await sleep(500);
+  const before = await target.evaluate(() => window.clicks);
+  await moveTo(600, 500); await ui.mouse.down(); await ui.mouse.up();
+  check("a click on the page while a bar is out reaches the live page", !!(await until(async () => (await target.evaluate(() => window.clicks)) > before, 3000)), `clicks ${await target.evaluate(() => window.clicks)}`);
+  check("…the bars went at once", (await ui.evaluate(() => window.gpAutoHide.state)) === "closed" && !(await has("ah-top")));
+  check("…and the page has the keyboard", !!(await until(() => target.evaluate(() => document.hasFocus()), 3000)));
+  // Brushing the edge on the way past doesn't bring a bar out.
+  await moveTo(p.W - 2, 400); await sleep(40); await moveTo(700, 400); await sleep(500);
+  check("brushing an edge doesn't slide anything in", !(await has("ah-right")) && (await ui.evaluate(() => window.gpAutoHide.state)) === "closed");
+
   // Ctrl+Shift+F: show all (the normal layout), and again: back to auto-hide.
   await ui.evaluate(() => window.api.send("shortcut", { key: "F", control: true, meta: false, shift: true, alt: false }));
   check("Ctrl+Shift+F shows all the bars", !!(await until(async () => !(await has("ah")), 3000)));
@@ -115,6 +138,7 @@ try {
   await browser?.close().catch(() => {});
   app.kill();
   await sleep(800);
+  server.close();
   fs.rmSync(dir, { recursive: true, force: true });
 }
 const uncaught = appLog.join("").match(/Uncaught[^\n]*|Error occurred in handler[^\n]*|TypeError[^\n]*/g);

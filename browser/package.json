@@ -44,6 +44,9 @@
     "test:mini-apps-edit": "node test/mini-apps-edit.js",
     "test:chromebook-keys": "node test/chromebook-keys.js",
     "test:now-playing": "node test/now-playing.js",
+    "test:ghost-manual": "node test/ghost-manual.js",
+    "test:profile-chats": "node test/profile-chats.js",
+    "e2e:pause": "node test/e2e-pause.js",
     "e2e:compact": "node test/e2e-compact.js",
     "test:visual-claude": "node test/visual-claude.js",
     "test:typing-speed": "node test/typing-speed.js",
@@ -169,6 +172,7 @@
       "scripts/market-items/apps/_myp.js",
       "scripts/market-items/apps/command-terms.html",
       "package.json",
+      "README.md",
       "!node_modules/@anthropic-ai/claude-agent-sdk-linux-x64-musl/**"
     ],
     "linux": {

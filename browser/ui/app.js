@@ -716,9 +716,13 @@ function onAgentEvent(e) {
     closeStepGroup();
     pendingCards++;
     add(e.type === "ask" ? askCard(e) : approvalCard(e));
+  } else if (e.type === "timer") {
+    closeStepGroup();
+    add(timerCard(e));
   } else if (e.type === "answered") {
     const card = document.querySelector(`[data-qid="${e.id}"]`);
-    if (card && !card.dataset.resolved) resolveCard(card, e.value);
+    if (card?.classList.contains("gp-timer")) endTimerCard(card, e.value);
+    else if (card && !card.dataset.resolved) resolveCard(card, e.value);
   } else if (e.type === "result") {
     for (const row of document.querySelectorAll(".gp-step.is-run")) {
       row.className = "gp-step is-fail";
@@ -823,6 +827,40 @@ function resolveCard(card, value) {
   updateThinking();
   renderStatus();
   $("#prompt").focus();
+}
+
+// The agent pausing itself (pause_for, electron/agent-run.js pauseRun): a countdown, then it carries on.
+const mmss = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+function timerCard(e) {
+  const left = el("span", { className: "gp-timer-left", textContent: mmss(e.until - Date.now()) });
+  const bar = el("i");
+  const skip = el("button", { className: "gp-btn gp-btn-ghost gp-timer-skip", type: "button", textContent: "Continue now" });
+  const card = el("section", { className: "gp-timer", role: "timer", "aria-live": "off" },
+    el("div", { className: "gp-timer-head" }, icon("update"), el("p", { className: "gp-kicker", textContent: "Ghost-Prime is waiting" }), left),
+    el("p", { className: "gp-timer-why", textContent: e.reason || `Waiting ${mmss(e.ms)}` }),
+    e.then ? el("p", { className: "gp-timer-then", textContent: `Then: ${e.then}` }) : null,
+    el("div", { className: "gp-timer-bar" }, bar), skip);
+  card.dataset.qid = e.id;
+  const tick = () => {
+    if (card.dataset.resolved || !card.isConnected) return clearInterval(card._t);
+    const rest = e.until - Date.now();
+    left.textContent = mmss(rest);
+    bar.style.width = `${Math.min(100, Math.max(0, 100 - (rest / e.ms) * 100))}%`;
+  };
+  tick();
+  card._t = setInterval(tick, 1000);
+  skip.onclick = () => { ipc.send("agent:answer", { id: e.id, value: "skip" }); endTimerCard(card, "skip"); };
+  return card;
+}
+function endTimerCard(card, value) {
+  if (card.dataset.resolved) return;
+  card.dataset.resolved = "1";
+  clearInterval(card._t);
+  card.classList.add("is-done");
+  card.querySelector(".gp-timer-skip")?.remove();
+  card.querySelector(".gp-kicker").textContent = value === "done" ? "Waited · carrying on" : value === "skip" ? "Ended early · carrying on" : "Stopped";
+  card.querySelector(".gp-timer-left").textContent = "";
+  card.querySelector(".gp-timer-bar i").style.width = value === "done" ? "100%" : card.querySelector(".gp-timer-bar i").style.width;
 }
 
 function askCard(e) {
