@@ -2,6 +2,11 @@
 
 Not promises, just a list so ideas don't live only in chat. Move items to `CHANGELOG.md` when built.
 
+## Open findings from the review
+`docs/review-2026-11-19.md` lists every open finding from the 19 November 2026 repo review (342, 7 of them
+high: the agent's `evaluate` and Enter-to-send gating, the extension's side-panel agent, the phone app's
+pairing and launch crash), with the file, line and suggested fix.
+
 ## Next up
 - **Homework and assignment tracker** (school use). Read the school calendar page and the MYP tasks the
   browser already gets, then plan the week and feed the daily check-in. Details to decide: where the
