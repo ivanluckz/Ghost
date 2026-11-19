@@ -111,7 +111,7 @@
     async function save() { const send = dirty; dirty = {}; if (!Object.keys(send).length) return; const r = await post("save", { id: rec.id, answers: send }).catch(() => null); const el = document.getElementById("tu-saved"); if (el && r?.ok) { el.textContent = `Saved ${new Date(r.savedAt).toLocaleTimeString()}`; el.dataset.saved = String(r.savedAt); } }
     async function submit(auto) {
       if (submitting) return; submitting = true;
-      clearTimeout(saveT);
+      clearTimeout(saveT); saveT = null;
       await post("submit", { id: rec.id, answers }).catch(() => null);
       paint({ ...rec, phase: "marking" });
       poll();
@@ -139,7 +139,7 @@
         H("button", { class: "gp-btn gp-btn-primary sm", id: "tu-submit", type: "button", text: "Submit", onclick: () => { if (confirm("Submit your answers for marking?")) submit(false); } }), H("div", { class: "tu-progress" }, bar));
       const qs = ex.questions.map((q) => {
         const ta = H("textarea", { class: "tu-answer", "data-n": q.n, rows: Math.min(14, 3 + q.marks), placeholder: "Your answer, in your own words", spellcheck: "true" }, answers[q.n] ?? "");
-        ta.addEventListener("input", () => { answers[q.n] = ta.value; dirty[q.n] = ta.value; clearTimeout(saveT); saveT = setTimeout(save, 700); });
+        ta.addEventListener("input", () => { answers[q.n] = ta.value; dirty[q.n] = ta.value; if (!saveT) saveT = setTimeout(() => { saveT = null; save(); }, 700); }); // at most every 0.7 s while typing, not only after a pause
         return H("article", { class: "card tu-q", id: `q${q.n}` }, H("div", { class: "tu-qhead" }, H("span", { class: "tu-qn", text: `${q.n}` }), H("span", { class: "tu-crit", text: `Criterion ${q.criterion}` }), H("span", { class: "tu-marks", text: `[${q.marks}]` })),
           H("p", { class: "tu-prompt" }, rich(q.prompt)), stimulus(q.stimulus), ta);
       });
