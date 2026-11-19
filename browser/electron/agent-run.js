@@ -254,7 +254,7 @@ export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEv
   const own = !!pinned && !privateAuth(settings) && authReady(pinned); // private mode always wins
   const auth = own ? pinned : currentAuth();
   const ownModel = own ? pinnedModel : null;
-  t.newTask();
+  t.newTask({ prompt }); // a prompt quoting an email, a DM or a selected passage starts the run tainted
   if (isProvider(auth)) {
     // Gemini, OpenAI, OpenRouter, Ollama…: same tools and events, our own loop.
     const rt = { ...S.aiProviders.runtime(auth), ...(ownModel ? { model: ownModel } : {}) };

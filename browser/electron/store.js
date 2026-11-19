@@ -17,7 +17,8 @@ export class Store {
     this.bookmarks = this.#load("bookmarks.json", []);   // { url, title, ts }
     // { "origin|permission": "allow" | "block" }. Its own file: permissions.json holds the agent's rules
     // (electron/permissions.js), and each of the two used to overwrite the other there.
-    this.permissions = this.#load(SITE_PERMS, null) ?? this.#legacyPermissions();
+    // (Only when it doesn't exist yet: a damaged site-permissions.json must not bring old decisions back.)
+    this.permissions = fs.existsSync(path.join(dir, SITE_PERMS)) ? (this.#load(SITE_PERMS, {}) ?? {}) : this.#legacyPermissions();
   }
 
   // The site decisions saved in permissions.json before they had their own file: taken over once.

@@ -248,7 +248,9 @@ export function setupAppAgent({ dir, apps, appUrl, tabsOn, llm, aiReady = () => 
     const input = item && typeof item === "object" ? item : { content: String(item ?? "") };
     // File items point at a path on disk that ghost://library opens with the system: only the browser's own
     // download capture makes them (electron/library-ui.js), never an app.
-    if (input.kind === "file" || input.file) refuse("Apps can save notes, tables, lists and links to the Library, not files.");
+    // The kind as library.js normalize() reads it: any case or spacing, and "download" is a file too.
+    const kind = String(input.kind ?? "").toLowerCase().trim();
+    if (kind === "file" || kind === "download" || input.file || input.path) refuse("Apps can save notes, tables, lists and links to the Library, not files.");
     let saved;
     try { saved = library.add({ ...input, source: { kind: "app", id, title: nameOf(id) } }); } catch (err) { refuse(err.message); }
     u.save.push(Date.now());

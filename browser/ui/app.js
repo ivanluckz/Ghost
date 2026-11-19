@@ -961,6 +961,8 @@ function approvalCard(e) {
 // A card that needs a decision takes focus only when the user isn't typing somewhere else, and for its
 // first moment ignores Enter and Space: a key meant for the composer or the address bar must never
 // approve a purchase, a send or a delete the user hasn't read. Clicks work at once.
+let lastKeyAt = 0; // the last key pressed anywhere in this window (focusDecision)
+document.addEventListener("keydown", () => { lastKeyAt = Date.now(); }, true);
 function focusDecision(card, button) {
   const shown = Date.now();
   const early = (ev) => (ev.key === "Enter" || ev.key === " ") && Date.now() - shown < 700;
@@ -968,7 +970,10 @@ function focusDecision(card, button) {
   card.addEventListener("keyup", (ev) => { if (early(ev)) { ev.preventDefault(); ev.stopPropagation(); } }, true);
   setTimeout(() => {
     const a = document.activeElement;
-    const typing = a && a !== document.body && a.matches?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])");
+    // Typing: a text field that has something in it, or a key pressed in the last moment. An empty composer
+    // (where focus sits after sending) doesn't count, so the card's Enter / Esc keys still work there.
+    const field = a && a !== document.body && a.matches?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])");
+    const typing = field && (String(a.value ?? a.textContent ?? "").trim() !== "" || Date.now() - lastKeyAt < 1200);
     if (!typing && button?.isConnected) button.focus({ preventScroll: true });
   }, 60);
 }

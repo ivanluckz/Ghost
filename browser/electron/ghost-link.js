@@ -102,6 +102,9 @@ function hostMatches(host, pattern) {
 const WEB_URL = /^(https?:|about:blank$)/i;
 export const OFF_LIMITS = "That's one of Ghost-Prime Browser's own pages or a local file: the desktop app can't open or work in it. Use a web page (http or https).";
 export const linkMayOpen = (url) => WEB_URL.test(String(url ?? "").trim());
+const NEW_TAB_OK = new Set(["reloadTab", "getPage", "getText", "screenshot", "find", "waitFor", "waitForNavigation", "scroll"]); // reading only
+// The new-tab page's URL carries a key that unlocks its data routes (electron/newtab-data.js): never handed out.
+const hideKeys = (out) => { try { return JSON.parse(JSON.stringify(out).replace(/(newtab\.html[^"\s]*?[?&]k=)[0-9a-f-]+/gi, "$1…")); } catch { return out; } };
 export const linkMayActOn = (url) => !/^(ghost|file|chrome|devtools|view-source):/i.test(String(url ?? ""));
 function siteCheck(policy, url) {
   if (!policy || !url) return { ok: true };
@@ -377,7 +380,9 @@ export class GhostLink extends EventEmitter {
     }
   }
 
-  async run(cmd, args) {
+  async run(cmd, args) { return hideKeys(await this.#run(cmd, args)); }
+
+  async #run(cmd, args) {
     if (typeof args.dialogs === "string") this.#dialogs = args.dialogs.toLowerCase() === "dismiss" ? "dismiss" : "accept";
     if (cmd === "reload") return { ok: true }; // the extension's live reload: nothing to reload here
     if (cmd === "readPages") {
@@ -397,10 +402,12 @@ export class GhostLink extends EventEmitter {
     const tab = this.#tab(args);
     const wc = tab.wc;
     if (cmd === "navigate" && !linkMayOpen(args.url)) throw new Error(OFF_LIMITS);
-    // The new-tab page is a local file too, but an empty start page, not settings: it stays usable.
+    // The new-tab page is a local file too: the link may open a page from it and read it, but not type or
+    // click there (its search box and Ask send text to the browser's own agent and open any scheme).
     const newTab = String(this.tabs.newTabUrl ?? "").split(/[?#]/)[0];
     const here = wc.getURL();
-    if (!["navigate", "goBack", "goForward", "closeTab"].includes(cmd) && !linkMayActOn(here) && !(newTab && here.startsWith(newTab))) throw new Error(OFF_LIMITS);
+    const onNewTab = !!newTab && here.startsWith(newTab);
+    if (!["navigate", "goBack", "goForward", "closeTab"].includes(cmd) && !linkMayActOn(here) && !(onNewTab && NEW_TAB_OK.has(cmd))) throw new Error(OFF_LIMITS);
     this.emit("activity", tab.id);
     if (cmd !== "goBack" && cmd !== "goForward" && cmd !== "closeTab") {
       const gate = siteCheck(args.policy, cmd === "navigate" ? args.url : wc.getURL());
