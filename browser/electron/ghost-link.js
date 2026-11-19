@@ -96,6 +96,13 @@ function hostMatches(host, pattern) {
   if (p.startsWith("*.")) p = p.slice(2);
   return !!p && (host === p || host.endsWith("." + p));
 }
+// The browser's own pages (ghost://: settings, connectors, the vault…) and local files are off limits
+// to the desktop app, as they are to the browser's own agent (src/tools.js OWN_PAGE_REFUSAL): its agent
+// works on web pages. Only http(s) and about:blank can be opened through the link.
+const WEB_URL = /^(https?:|about:blank$)/i;
+export const OFF_LIMITS = "That's one of Ghost-Prime Browser's own pages or a local file: the desktop app can't open or work in it. Use a web page (http or https).";
+export const linkMayOpen = (url) => WEB_URL.test(String(url ?? "").trim());
+export const linkMayActOn = (url) => !/^(ghost|file|chrome|devtools|view-source):/i.test(String(url ?? ""));
 function siteCheck(policy, url) {
   if (!policy || !url) return { ok: true };
   let host;
@@ -376,6 +383,7 @@ export class GhostLink extends EventEmitter {
     if (cmd === "readPages") {
       const urls = (args.urls || []).slice(0, 8);
       return { pages: await Promise.all(urls.map((u) => {
+        if (!linkMayOpen(u)) return { url: u, title: "", text: "", error: OFF_LIMITS };
         const g = siteCheck(args.policy, u);
         return g.ok ? this.#readOne(u, args.keepOpen !== false) : { url: u, title: "", text: "", error: g.reason };
       })) };
@@ -388,6 +396,11 @@ export class GhostLink extends EventEmitter {
     if (!TAB_COMMANDS.has(cmd)) throw new Error(`unknown command "${cmd}"`);
     const tab = this.#tab(args);
     const wc = tab.wc;
+    if (cmd === "navigate" && !linkMayOpen(args.url)) throw new Error(OFF_LIMITS);
+    // The new-tab page is a local file too, but an empty start page, not settings: it stays usable.
+    const newTab = String(this.tabs.newTabUrl ?? "").split(/[?#]/)[0];
+    const here = wc.getURL();
+    if (!["navigate", "goBack", "goForward", "closeTab"].includes(cmd) && !linkMayActOn(here) && !(newTab && here.startsWith(newTab))) throw new Error(OFF_LIMITS);
     this.emit("activity", tab.id);
     if (cmd !== "goBack" && cmd !== "goForward" && cmd !== "closeTab") {
       const gate = siteCheck(args.policy, cmd === "navigate" ? args.url : wc.getURL());

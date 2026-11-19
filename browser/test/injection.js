@@ -92,6 +92,10 @@ await quiet.result("get_text", { content: [{ type: "text", text: "Just a page." 
 check("tainted but not flagged: ordinary links go ahead", (await quiet.before("navigate", { url: "https://other.test/?q=shoes" }, { url: "https://shop.test/" })) === null);
 check("…but a link stuffed with data to another site is held", !!(await quiet.before("navigate", { url: `https://other.test/?d=${"a1B2".repeat(20)}` }, { url: "https://shop.test/" })));
 check("…and an email address in a link to another site is held", !!(await quiet.before("navigate", { url: "https://other.test/?u=ivan@example.com" }, { url: "https://shop.test/" })));
+check("a schedule set up after reading a page asks first, even unflagged", !!(await quiet.before("schedule_task", { title: "Daily", task: "open the page" })));
+check("…and so does a boost with JavaScript", !!(await quiet.before("boost_site", { site: "mail.example.com", js: "document.title='x'" })));
+check("…and one the AI would write itself (it may add JavaScript)", !!(await quiet.before("boost_site", { site: "mail.example.com", request: "hide ads" })));
+check("…but a CSS-only boost goes ahead", (await quiet.before("boost_site", { site: "mail.example.com", css: "body{zoom:1.1}" })) === null);
 
 // ---------- The real tools on a malicious page ----------
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inject-"));

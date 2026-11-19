@@ -148,7 +148,8 @@ export function connectorsUi({ connectors: c, theme = () => "night", auth = () =
       note: [prop.why && `Ghost-Prime suggested this: ${prop.why}`, prop.note].filter(Boolean).join(" "), docs: prop.docs ?? "", proposal: true } : null);
     const s = editId ? c.get(editId) : null;
     if (!s && !url.searchParams.has("new") && !prop) return "";
-    const type = url.searchParams.get("type") ?? s?.type ?? from?.type ?? "stdio";
+    const asked = url.searchParams.get("type");
+    const type = TYPE_LABEL[asked] ? asked : TYPE_LABEL[s?.type] ? s.type : TYPE_LABEL[from?.type] ? from.type : "stdio"; // never echo the query string into the page
     const v = s ? { ...s, env: pairsText(s, "env"), headers: pairsText(s, "headers"), args: (s.args ?? []).join("\n") }
       : from ? { name: from.name, command: from.command, args: (from.args ?? []).join("\n"), url: from.url,
         env: Object.entries(from.env ?? {}).map(([k, x]) => `${k}=${x}`).join("\n"),

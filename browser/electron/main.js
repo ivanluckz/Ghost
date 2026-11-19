@@ -904,6 +904,9 @@ function createWindow() {
   Menu.setApplicationMenu(null);
   S.win.on("page-title-updated", (e) => { e.preventDefault(); S.win.setTitle(windowTitle()); }); // the taskbar names the profile
   S.win.loadFile(path.join(ROOT, "ui/index.html"));
+  // The UI page holds window.api: it never navigates away or opens a window (links open as tabs).
+  S.win.webContents.on("will-navigate", (e) => e.preventDefault());
+  S.win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) S.tabs?.create(url); return { action: "deny" }; }); // target=_blank links (ui/fx-appchat.js) open as tabs
   handleShortcuts(S.win.webContents);
   const winState = () => send("win:state", { maximized: S.win.isMaximized(), fullscreen: S.win.isFullScreen() });
   for (const ev of ["maximize", "unmaximize", "enter-full-screen", "leave-full-screen"]) S.win.on(ev, winState);

@@ -305,6 +305,13 @@ try {
   await login.goto(`${web}/login`);
   await login.focus("#user");
   check("clicking the sign-in field shows the Vault menu", await until(async () => login.evaluate(() => !!document.querySelector("ghost-prime-vault"))));
+  // The page itself can fire keydown events at its field: they must not pick a login (it would read the password).
+  await login.evaluate(() => {
+    const f = document.querySelector("#user");
+    for (const key of ["ArrowDown", "Enter"]) f.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+  await ui.waitForTimeout(400);
+  check("the page's own synthetic keys don't fill the password", (await login.inputValue("#pass")) === "", await login.inputValue("#pass"));
   await login.keyboard.press("ArrowDown");
   await login.keyboard.press("Enter");
   check("picking the saved login fills username and password",
