@@ -4,5 +4,10 @@ dist/
 .DS_Store
 *.log
 
+# Keys and tokens, in any app folder (pc-app/.gitignore had the only rule).
+.env
+.env.*
+!.env.example
+
 # The extension's local bridge config holds a token for talking to the PC app on this machine.
 extension/bridge-config.json

@@ -1,7 +1,8 @@
 # Ghost
 
 Ghost-Prime is an AI agent that does tasks for you: it clicks, types, reads pages, runs commands and
-taps your phone, and it asks before anything risky (buying, sending, deleting). This repo holds the
+taps your phone. In AUTO mode it asks before anything risky (buying, sending, deleting); FULL mode skips
+those questions (see the safety model in ARCHITECTURE.md). This repo holds the
 four apps that make it up. See [ARCHITECTURE.md](ARCHITECTURE.md) for how they fit together.
 
 | Folder | What it is | Start here |
