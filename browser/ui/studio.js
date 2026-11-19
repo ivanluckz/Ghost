@@ -41,8 +41,10 @@
     refreshGit();
     status(`Opened ${info.root}`);
   }
-  const pick = () => api("pick").then(afterOpen).catch(fail);
-  const openDir = (dir) => api("open", { dir }).then(afterOpen).catch(fail);
+  // Opening a folder closes every editor tab: unsaved changes would be lost without a word, so ask first.
+  const keepUnsaved = () => { const d = dirty(); return d.length > 0 && !confirm(`${d.length === 1 ? `${d[0]} has` : `${d.length} files have`} unsaved changes. Open another folder and drop them?`); };
+  const pick = () => { if (keepUnsaved()) return; api("pick").then(afterOpen).catch(fail); };
+  const openDir = (dir) => { if (keepUnsaved()) return; api("open", { dir }).then(afterOpen).catch(fail); };
   $("#project").onclick = pick;
   $("#welcome-open").onclick = pick;
 
