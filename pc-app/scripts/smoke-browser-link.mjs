@@ -148,6 +148,11 @@ try {
   check('site policy blocks', /blocked-sites/.test(r.err || ''), r.err)
   r = await cmd('navigate', { url: 'http://127.0.0.1:1/' }, 35000).catch((e) => ({ err: e.message }))
   check('navigate failure is reported', /Couldn't open/.test(r.err || ''), r.err)
+  // The browser's own pages and local files are off limits to the desktop app (electron/ghost-link.js).
+  r = await cmd('navigate', { url: 'ghost://connectors?new=1' }).catch((e) => ({ err: e.message }))
+  check("the link won't open the browser's own pages (ghost://)", /own pages or a local file/.test(r.err || ''), r.err || JSON.stringify(r))
+  r = await cmd('readPages', { urls: ['file:///etc/hostname'], keepOpen: false }, 30000)
+  check('…or read local files', /own pages or a local file/.test(r.pages?.[0]?.error || ''), JSON.stringify(r.pages))
   r = await cmd('closeTab', {}, 15000)
   check('closeTab', r.ok)
   r = await cmd('nope', {}).catch((e) => ({ err: e.message }))
