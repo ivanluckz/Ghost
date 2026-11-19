@@ -96,6 +96,7 @@ check("a schedule set up after reading a page asks first, even unflagged", !!(aw
 check("…and so does a boost with JavaScript", !!(await quiet.before("boost_site", { site: "mail.example.com", js: "document.title='x'" })));
 check("…and one the AI would write itself (it may add JavaScript)", !!(await quiet.before("boost_site", { site: "mail.example.com", request: "hide ads" })));
 check("…but a CSS-only boost goes ahead", (await quiet.before("boost_site", { site: "mail.example.com", css: "body{zoom:1.1}" })) === null);
+check("forgetting notes after reading a page asks first", !!(await quiet.before("forget", { text: "bank" })) && !!(await quiet.before("forget_site", { text: "login" })));
 
 // ---------- The real tools on a malicious page ----------
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inject-"));

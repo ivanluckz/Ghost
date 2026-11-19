@@ -280,6 +280,11 @@ export class RunGuard {
         : `Site note for ${args.site || hostOf(ctx.url) || "this site"}, shown on later visits`;
       return (await ask(`Remember this: ${fact}`, where)) ? null : no("saving this to memory");
     }
+    // Forgetting deletes the user's notes (hand-written ones too): after reading web content, ask first.
+    if ((name === "forget" || name === "forget_site") && this.tainted) {
+      return (await ask(`Forget notes containing: ${clip(String(args.text ?? ""), 100)}`, name === "forget" ? "From your memory (GHOST.md)" : "From the site notes"))
+        ? null : no("deleting those notes");
+    }
     if (name === "save_skill" && this.tainted) {
       const steps = (args.steps ?? []).slice(0, 12).map((s, i) => `${i + 1}. ${clip(String(s), 120)}`).join("\n");
       return (await ask(`Save skill: ${args.name ?? "skill"}`, steps)) ? null : no("saving this skill");

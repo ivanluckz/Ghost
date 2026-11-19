@@ -55,6 +55,10 @@ const server = http.createServer((req, res) => {
     return res.end(`<!doctype html><title>GP Login</title><form action="/welcome" method="post">
       <input id="user" name="username" autocomplete="username"><input id="pass" type="password" name="password"><button id="go">Sign in</button></form>`);
   }
+  if (req.url === "/framer") { // a site that tries to frame a ghost:// page (clickjacking)
+    res.writeHead(200, { "content-type": "text/html" });
+    return res.end('<!doctype html><title>Framer</title><iframe id="f" src="ghost://vault?confirm=all" width="600" height="400"></iframe>');
+  }
   if (req.url === "/welcome") {
     res.writeHead(200, { "content-type": "text/html" });
     return res.end("<!doctype html><title>Welcome</title><p>signed in</p>");
@@ -328,6 +332,13 @@ try {
   check("a new password offers an update", await until(async () => (await offer().textContent().catch(() => "")).includes("Update the saved password")));
   await offer().locator("button", { hasText: "Update" }).click();
   check("updating closes the offer", await until(async () => (await offer().count()) === 0));
+
+  // A website can't put a ghost:// page in a frame (its buttons would be one hidden click away).
+  await login.goto(`${web}/framer`);
+  await ui.waitForTimeout(1500);
+  let framedText = "";
+  for (const f of login.frames()) if (f !== login.mainFrame()) framedText += await f.evaluate(() => document.body?.innerText ?? "").catch(() => "");
+  check("a website can't frame a ghost:// page", !/Vault|saved password/i.test(framedText), framedText.slice(0, 200));
 
   await ui.click("#prompt");
   const openTabs = await ui.locator(".gp-tab:not(.is-leaving)").count();

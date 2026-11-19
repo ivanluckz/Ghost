@@ -230,7 +230,7 @@ out = await call("tabs", { action: "list" });
 
 // Pure logic behind the features.
 const { nextRun, describeWhen } = await import("../electron/schedules.js");
-const { parseNumber, test: meets } = await import("../src/watch-conditions.js");
+const { parseNumber, signature, test: meets } = await import("../src/watch-conditions.js");
 const mon = new Date(2026, 10, 2, 8, 0); // Monday 2 Nov 2026, 08:00
 const fmt = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
 check("schedules: later today, else tomorrow", fmt(nextRun({ every: "day", at: "09:30" }, mon)) === "2026-11-2 9:30" && fmt(nextRun({ every: "day", at: "07:00" }, mon)) === "2026-11-3 7:00");
@@ -240,6 +240,34 @@ check("schedules read like a person wrote them", describeWhen({ every: "week", a
 check("prices parse in either style", parseNumber("$1,299.00") === 1299 && parseNumber("1.299,50 €") === 1299.5 && parseNumber("Now only £89!") === 89 && parseNumber("no price") === null);
 check("watch conditions", meets({ kind: "number", op: "below", value: 50 }, { text: "$40" }) && !meets({ kind: "number", op: "below", value: 50 }, { text: "$80" })
   && meets({ kind: "text", op: "missing", value: "Out of stock" }, { text: "In stock, ships today" }) && meets({ kind: "number", op: "changes" }, { text: "$5" }, { value: 6 }));
+{
+  const long = "Prices and stock for every model. ".repeat(20), w = { kind: "text", op: "changes" };
+  const saved = { ok: true, value: long.slice(0, 200), sig: signature(long) };
+  check("'changes' on a long page: the same text is no change (the whole text is compared, not the saved 200 characters)", !meets(w, { text: long }, saved) && meets(w, { text: long + " New!" }, saved));
+  check("…and a reading saved before signatures existed doesn't fire on every check", !meets(w, { text: long }, { ok: true, value: long.slice(0, 200) }));
+}
+// Site decisions (camera, mic…) and the agent's rules live in different files: each used to wipe the other.
+{
+  const { Store } = await import("../electron/store.js");
+  const sd = fs.mkdtempSync(path.join(os.tmpdir(), "gp-store-"));
+  fs.writeFileSync(path.join(sd, "permissions.json"), JSON.stringify({ "https://meet.example|media:audio": "allow", rules: [] }));
+  const st = new Store(sd);
+  st.setPermission("https://cam.example", "media:video", "block");
+  await new Promise((r) => setTimeout(r, 600));
+  fs.writeFileSync(path.join(sd, "permissions.json"), JSON.stringify({ rules: [], irreversibleAsk: true, log: [] })); // the agent's Permissions saving
+  const st2 = new Store(sd);
+  check("site permissions survive the agent saving its rules (and old ones are taken over)", st2.permission("https://cam.example", "media:video") === "block" && st2.permission("https://meet.example", "media:audio") === "allow");
+}
+// JSON stores: a damaged file is set aside, never read as empty and then overwritten (electron/json-file.js).
+{
+  const { readJson, writeJsonAtomic } = await import("../electron/json-file.js");
+  const jd = fs.mkdtempSync(path.join(os.tmpdir(), "gp-json-"));
+  const jf = path.join(jd, "library.json");
+  fs.writeFileSync(jf, '[{"id":"a","title":"My notes"');
+  const back = readJson(jf, []);
+  writeJsonAtomic(jf, [{ id: "b" }]);
+  check("a damaged store file is kept aside (.corrupt-…) and the new one is written whole", Array.isArray(back) && !back.length && fs.readdirSync(jd).some((f) => f.startsWith("library.json.corrupt-")) && readJson(jf, null)?.[0]?.id === "b" && !fs.existsSync(`${jf}.tmp`));
+}
 // Messages in the island: which app, who and where, and the filters.
 const mf = await import("../src/message-filter.js");
 check("message apps by address", mf.appOf("https://discord.com/channels/1/2") === "discord" && mf.appOf("https://mail.google.com/mail/u/0/") === "gmail"

@@ -870,7 +870,10 @@ export function createBrowserServer(browser, {
         async ({ fact }) => text(memory.remember(fact) ? `Remembered: ${fact}` : "That looks like a secret (password, code or card number), so it was not saved.")),
       t("forget", "Remove facts from your long-term memory (GHOST.md) that contain the given text.",
         { text: z.string() },
-        async ({ text: needle }) => { const n = memory.forget(needle); return text(n ? `Forgot ${n} fact(s).` : "Nothing in memory matched."); }),
+        async ({ text: needle }) => {
+          if (String(needle).trim().length < 3) return text("Give at least 3 characters of the fact to forget (a shorter text would match almost every note).");
+          const n = memory.forget(needle); return text(n ? `Forgot ${n} fact(s).` : "Nothing in memory matched.");
+        }),
     ] : []),
 
     ...(siteNotes ? [
@@ -886,6 +889,7 @@ export function createBrowserServer(browser, {
       t("forget_site", "Remove site notes that contain the given text, on one site or (without site) on any site.",
         { text: z.string(), site: z.string().optional() },
         async ({ text: needle, site }) => {
+          if (String(needle).trim().length < 3) return text("Give at least 3 characters of the note to forget (a shorter text would match almost every note).");
           const n = siteNotes.forget(site ? siteOf(withScheme(site.trim())) : null, needle);
           return text(n ? `Forgot ${n} site note(s).` : "No site note matched.");
         }),

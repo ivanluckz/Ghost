@@ -265,7 +265,10 @@ export function prewarm({ system, env, model, fast = false } = {}) {
 const sdkOptions = ({ system, model, env, abortController, fast = false }) => ({ model: model ?? FAST_CLAUDE, systemPrompt: system, tools: [], allowedTools: [], maxTurns: 1, settingSources: [], includePartialMessages: true,
   ...claudeQuick(model ?? FAST_CLAUDE), // a visual needs little thought: the first token comes sooner
   ...(fast && { settings: { fastMode: true } }), // Claude's fast mode (Opus): the Agent SDK's setting for it
-  permissionMode: "dontAsk", executable: "node", abortController, ...(env && { env }) });
+  permissionMode: "dontAsk", executable: "node", abortController,
+  // Fast mode refused (its own limit): one retry, then streamSee asks again at normal speed. The CLI's
+  // default back-off waited about two minutes first; the API-key route already uses maxRetries: 0.
+  ...(fast ? { env: { ...(env ?? process.env), CLAUDE_CODE_MAX_RETRIES: "1" } } : env && { env }) });
 
 // The Claude login: the Agent SDK with partial messages, no tools, one turn.
 async function agentSdk({ system, prompt, image, env, model, fast = false, signal, warm }, onText) {

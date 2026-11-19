@@ -173,7 +173,7 @@ export function setupTriggers(ctx) {
           <a class="gp-btn gp-btn-ghost sm" href="ghost://triggers?confirm=${t.id}">Delete</a></span></summary>
         ${t.history?.length ? `<ol class="hist">${t.history.map((h) => `<li><time>${esc(fmt(h.at))}</time> ${esc(h.summary)}${h.test ? " (test)" : ""} → <span class="${h.ok ? "" : "err"}">${esc(h.result)}</span></li>`).join("")}</ol>`
           : '<p class="desc">No runs yet.</p>'}</details>`).join("");
-    const opt = (v, l, sel = "") => `<option value="${v}"${v === sel ? " selected" : ""}>${esc(l)}</option>`;
+    const opt = (v, l, sel = "") => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(l)}</option>`;
     const field = (name, ph, extra = "") => `<label class="tf"><span>${esc(ph)}</span><input class="msg-field" name="${name}" ${extra} spellcheck="false"></label>`;
     const skillOpts = skills.list().map((s) => opt(s.name, s.name)).join("");
     const confirm = doomed ? `<div class="confirm"><p>Delete the trigger <b>${esc(doomed.name)}</b>?</p>
