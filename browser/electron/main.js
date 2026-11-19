@@ -1306,7 +1306,8 @@ function createWindow() {
     shortcuts: SHORTCUTS.map(([k, action]) => ({ keys: [k.ctrl && "Ctrl", k.alt && "Alt", k.shift && "Shift", k.key].filter(Boolean).join("+"), action })),
   }));
   S.minimap = new MiniMap(S.win, { preload: path.join(ROOT, "electron/preload.cjs"), file: path.join(ROOT, "ui/fx-minimap.html") });
-  S.tabs.on("created", () => setImmediate(() => S.minimap.raise())); // "created" fires before the view is added
+  // "created" fires before the view is added; a new tab view is drawn on top of every layer added before it.
+  S.tabs.on("created", () => setImmediate(() => { S.minimap.raise(); S.ghostBuddy?.raise?.(); S.ghostCrew?.raise?.(); }));
   setupUiPermissions(session.defaultSession);
   S.win.on("resize", omniClose);
   S.tabs.on("created", handleShortcuts);

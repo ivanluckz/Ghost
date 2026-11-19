@@ -141,6 +141,8 @@ ${code}` : code }]);
   }
 
   function press() {
+    // Listening (started from the box's mic button, which is hidden while it listens): Alt+S stops and sends.
+    if (S?.phase === "listening" && !holding) { toStage("showme:record", { cmd: "stop" }); setPhase("transcribing"); return; }
     const voice = voiceFirst();
     if (!begin("key")) return;
     if (!aiReady()) return;
@@ -883,7 +885,7 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
 ${screenPrompt}`;
     const { text: out } = await llmSee({ system, prompt: buildScreenPrompt(base), blindPrompt: buildScreenPrompt({ ...base, capture: null }), image: capture?.image ?? null, maxTokens: 8000, signal });
     try { return normalize(parseJson(out), { screen: true }); }
-    catch { return { speech: String(out ?? "").replace(/s+/g, " ").trim().slice(0, 600), mode: "replace", visuals: [] }; }
+    catch { return { speech: String(out ?? "").replace(/\s+/g, " ").trim().slice(0, 600), mode: "replace", visuals: [] }; }
   }
   const setScreenMode = (on) => {
     settings.screenMode = !!on;

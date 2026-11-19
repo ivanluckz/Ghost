@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 // Show me's scene history (electron/showme.js): every finished Ghost Render scene's raw GRS lines and
 // the question, kept on this computer in showme-history.json (the newest 100). It is also the answer
@@ -43,9 +44,10 @@ export class SceneHistory {
     this.max = max;
     this.now = now;
     this.items = [];
-    try { const j = JSON.parse(fs.readFileSync(this.file, "utf8")); if (Array.isArray(j)) this.items = j.filter((x) => x && x.id && typeof x.grs === "string"); } catch {}
+    const j = readJson(this.file, []); // a damaged file is set aside, never overwritten (electron/json-file.js)
+    if (Array.isArray(j)) this.items = j.filter((x) => x && x.id && typeof x.grs === "string");
   }
-  #save() { if (this.file) try { fs.writeFileSync(this.file, JSON.stringify(this.items)); } catch {} }
+  #save() { if (this.file) try { writeJsonAtomic(this.file, this.items); } catch (err) { console.warn("[showme-history] save:", err.message); } }
 
   /** Keeps a finished scene: { grs (raw lines), question, title, speech, url, key, model, id? } → the entry. */
   add(e = {}) {

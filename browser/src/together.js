@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { readJson, writeJsonAtomic } from "../electron/json-file.js";
 
 // "Together": Ghost-Prime's relationship memory. A local, private, deletable journal of the
 // meaningful things you did with it (tasks finished, assignments, flashcards, focus sessions,
@@ -41,11 +42,11 @@ export class Journal {
   constructor(dir) {
     this.file = path.join(dir, "together.json");
     let data = null;
-    try { data = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch {}
+    data = readJson(this.file, {}) ?? {}; // a damaged file is set aside, never overwritten (electron/json-file.js)
     this.events = Array.isArray(data?.events) ? data.events : [];
     this.meta = data?.meta && typeof data.meta === "object" ? data.meta : {};
   }
-  #save() { try { fs.writeFileSync(this.file, JSON.stringify({ version: 1, events: this.events, meta: this.meta })); } catch {} }
+  #save() { try { writeJsonAtomic(this.file, { version: 1, events: this.events, meta: this.meta }); } catch (err) { console.warn("[together] save:", err.message); } }
 
   /**
    * Records one event. key: a dedupe key (the same key is recorded once). → the event, or null.

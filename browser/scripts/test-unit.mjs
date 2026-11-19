@@ -15,7 +15,8 @@ const only = process.argv[2] || "";
 if (!SUITES.some((n) => n.includes(only))) { console.log(`no suite matches "${only}"`); process.exit(1); }
 const failures = [];
 for (const name of SUITES.filter((n) => n.includes(only))) {
-  const r = spawnSync("npm", ["run", "-s", `test:${name}`], { cwd: root, encoding: "utf8", timeout: 120000 });
+  const r = spawnSync("npm", ["run", "-s", `test:${name}`], { cwd: root, encoding: "utf8", timeout: 120000, shell: process.platform === "win32" }); // npm is npm.cmd on Windows
+  if (r.error) console.log(`   (could not start: ${r.error.message})`);
   const ok = r.status === 0;
   console.log(`${ok ? "ok  " : "FAIL"} test:${name}`);
   if (!ok) { failures.push(name); console.log((r.stdout || "").split("\n").slice(-12).join("\n"), r.stderr || ""); } // keep going: one run shows every failing suite

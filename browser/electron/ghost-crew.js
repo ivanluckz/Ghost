@@ -253,6 +253,7 @@ export function setupGhostCrew({ win, root, settings, saveSettings, look = () =>
     get window() { return cw; },
     /** For tests: who's on screen and who's waiting. */
     get state() { return { on: on(), visible: visibleIds(), queued: queuedIds(), entries: [...entries.values()].map(({ id, status, via, leaving }) => ({ id, status, via, leaving })) }; },
+    raise: () => { if (cw && !cw.isDestroyed() && cw.isVisible()) cw.raise(); }, // back on top after a tab view is added (main.js)
   };
   ghostLive.crew = api;
   return api;

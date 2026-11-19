@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { tokens } from "./history-index.js";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 // Highlights and notes: text you marked on a page (with an optional note), shown again when you
 // come back to it (electron/page-tools-preload.cjs) and listed on ghost://notes. Pages are matched
@@ -12,10 +13,11 @@ export const pageKey = (url) => { try { const u = new URL(url); u.hash = ""; ret
 export class Highlights {
   constructor(dir) {
     this.file = path.join(dir, "highlights.json");
-    try { this.items = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch { this.items = []; }
+    this.items = readJson(this.file, []); // a damaged file is set aside, never overwritten (electron/json-file.js)
+    if (!Array.isArray(this.items)) this.items = [];
   }
 
-  #save() { try { fs.writeFileSync(this.file, JSON.stringify(this.items, null, 1)); } catch {} }
+  #save() { try { writeJsonAtomic(this.file, this.items, 1); } catch (err) { console.warn("[highlights] save:", err.message); } }
 
   forUrl(url) { const k = pageKey(url); return this.items.filter((h) => h.page === k); }
 

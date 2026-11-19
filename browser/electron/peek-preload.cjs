@@ -18,8 +18,9 @@ if (/^(https?|file):/.test(location.protocol)) {
   const peek = (url) => ipcRenderer.send("peek:open", { url });
 
   // Shift+click (Shift alone: Ctrl/Alt/Meta keep their meaning).
+  // Real clicks and presses only: a page (or an ad frame) firing synthetic events must not open peeks.
   addEventListener("click", (e) => {
-    if (e.button !== 0 || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!e.isTrusted || e.button !== 0 || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     const url = linkOf(e);
     if (!url || !can()) return;
     e.preventDefault();
@@ -32,7 +33,7 @@ if (/^(https?|file):/.test(location.protocol)) {
   const cancel = () => { if (hold) { clearTimeout(hold.timer); hold = null; } };
   addEventListener("pointerdown", (e) => {
     cancel();
-    if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!e.isTrusted || e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     const url = linkOf(e);
     if (!url) return;
     hold = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
@@ -56,7 +57,7 @@ if (/^(https?|file):/.test(location.protocol)) {
   // Inside a peek: Esc and Ctrl+Enter, for keys that reach the page without passing main's
   // input hook (main eats real key presses first, so these don't double up).
   addEventListener("keydown", (e) => {
-    const key = e.key === "Escape" ? "escape" : e.key === "Enter" && (e.ctrlKey || e.metaKey) ? "promote" : null;
+    const key = !e.isTrusted ? null : e.key === "Escape" ? "escape" : e.key === "Enter" && (e.ctrlKey || e.metaKey) ? "promote" : null;
     if (key && window.top === window) ipcRenderer.send("peek:key", key);
   }, true);
 }
