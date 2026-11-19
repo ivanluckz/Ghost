@@ -77,6 +77,7 @@ const server = http.createServer(async (req, res) => {
         subquestions: ["How hot is a ghost pepper?", "How hot is a habanero?"], queries: ["ghost pepper heat", "habanero heat scoville"] }) + "\n```" });
     }
     if (/You extract facts/.test(system)) {
+      if (/Ghost-Prime manual|Incognito windows/.test(user) && /incognito/i.test(user)) return reply(res, { content: JSON.stringify({ relevant: true, facts: [{ claim: "Incognito windows delete their data folder when they close.", quote: "" }] }) });
       const fact = user.match(/FACT: [^.]*\./)?.[0];
       return reply(res, { content: JSON.stringify(fact ? { relevant: true, facts: [{ claim: fact.replace("FACT: ", ""), quote: fact }] } : { relevant: false, facts: [] }) });
     }
@@ -283,6 +284,16 @@ try {
     await work.goto(`ghost://research/${slow.id}`).catch(() => {});
     return (await work.textContent("body")).includes("Stopped before it finished");
   }, 15000, 1000)), await work.textContent("body").catch(() => ""));
+
+  // ---------- About Ghost-Prime itself: its own manual, not the web ----------
+  const searchesBefore = searches.length;
+  await ui.fill("#prompt", "Research how incognito windows work in Ghost-Prime");
+  await ui.press("#prompt", "Enter");
+  const own = (await until(async () => (await reportIds()).find((r) => /incognito/i.test(r.text)), 15000)) ?? {};
+  const ownDone = own.id ? await waitDone(own.id) : null;
+  check("research about Ghost-Prime itself finishes", !!ownDone, JSON.stringify(own));
+  check("…without searching the web", searches.length === searchesBefore, JSON.stringify(searches.slice(searchesBefore)));
+  check("…reading Ghost-Prime's own manual (its incognito section)", seen.some((x) => /You extract facts/.test(x.system) && /Ghost-Prime Browser > Incognito windows/.test(x.user)));
 
   // ---------- Open all sources in a tab group (last: it switches to a new space) ----------
   await go(`ghost://research/${first.id}`);

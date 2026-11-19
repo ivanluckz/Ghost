@@ -28,8 +28,9 @@ app.whenReady().then(async () => {
     const results = await win.webContents.executeJavaScript("window.__galleryResults");
     const checks = await win.webContents.executeJavaScript("Promise.resolve(window.__galleryChecks ?? [])");
     const frames = await win.webContents.executeJavaScript("[...document.querySelectorAll('iframe')].map(f => { try { return f.contentDocument?.body?.dataset.status ?? 'cross-origin'; } catch { return 'blocked'; } })");
+    const reals = await win.webContents.executeJavaScript("[...document.querySelectorAll('iframe')].map(f => { try { return f.contentDocument?.body?.dataset.real === '1'; } catch { return false; } })");
     const h = await win.webContents.executeJavaScript("Math.ceil(document.documentElement.scrollHeight)");
-    log(`RESULTS ${JSON.stringify({ results, checks, frames, errors, height: h })}`);
+    log(`RESULTS ${JSON.stringify({ results, checks, frames, reals, errors, height: h })}`);
     // The full-height screenshot goes through the DevTools protocol, not capturePage(): on Wayland a
     // hidden window has no surface to copy, so capturePage() waited ~50 s and then threw
     // UnknownVizError (the test's 90 s kill then ate the rest). This draws the page off screen instead.

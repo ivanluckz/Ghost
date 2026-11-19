@@ -47,7 +47,7 @@ import { TabNames } from "./tab-names.js";
 import { downloadNamer } from "./download-names.js";
 import { ResourceLimits, performancePage } from "./resource-limits.js";
 import { appOf } from "../src/message-filter.js";
-import { ChatStore } from "./chats.js";
+import { ChatStore, profileChatsDir } from "./chats.js";
 import { Vault } from "./vault.js";
 import { GhostLink } from "./ghost-link.js";
 import { AdBlocker } from "./adblock.js";
@@ -64,9 +64,9 @@ import { BrowserSession } from "../src/browser.js";
 import { createBrowserServer } from "../src/tools.js";
 import { typingDelay, withTypingSpeed, cleanTyping, wpmLabel, TYPING_CHOICES } from "../src/typing-speed.js";
 import { siteOf } from "../src/site-notes.js";
-import { Control } from "../src/control.js";
 import { setPointerAccent, setPointerMotion, HIDE_POINTER } from "../src/overlay.js";
 import { accentForWallpaper } from "./accent-from-wallpaper.js";
+import { setupBrowserColours, gradientHash, overlayGradient } from "./browser-colours.js"; // Browser colours: the editable gradient and "Match the current tab" (ghost://appearance)
 import { runAgent, DEFAULT_MODEL, MODELS } from "../src/runner.js";
 import { runGemini } from "../src/gemini-runner.js";
 import { runOpenAI } from "../src/openai-runner.js";
@@ -107,28 +107,40 @@ import { randomUUID } from "node:crypto";
 import { Permissions, permissionsPage } from "./permissions.js";
 
 import { S } from "./state.js"; // shared mutable state: see state.js
-import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, saveGradient, setAccent, setBackdrop, setDarkPages, setFx, setReduceMotion, setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
+import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, liveAccent, saveGradient, setAccent, setBackdrop, setDarkPages, setFx, setReduceMotion, setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
 import { islandAct, islandState, refreshIsland, setupGaming, setupMessages, setupTidyAndLimits, stepText, tidyCommands } from "./island.js";
-import { agentEvent, askUI, authReady, companion, currentAuth, llm, llmSee, llmStream, resolvePending, runTask, setAgentAuth, stopTask } from "./agent-run.js";
+import { agentEvent, anyRunning, askUI, authReady, companion, currentAuth, llm, llmSee, llmStream, resetSessions, resolvePending, runTask, setAgentAuth, shownChat, stopAll, stopTask, syncTabChats, visualClaude } from "./agent-run.js";
+import { MAX_RUNS, TabChats } from "./tab-chats.js"; // a sidebar chat per tab, running side by side
 import { askAboutTabs, cleanUpTabs, notify, pickSkillFile, runSkillFlow, saveRecording, saveSkillFile, setupTasks, startRecording } from "./tasks-flow.js";
 import { answerVault, offerSave, vaultChanged, vaultExport, vaultImport } from "./vault-flow.js";
 import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, toggleReader, viewSource } from "./page-actions.js";
 import { modelItems, pageMenuItems, showAdblockMenu, showAppMenu, showExtensionsMenu, showGroupMenu, showProfileMenu, showTabMenu, typingSuggestions } from "./menus.js";
 import { sendLinkStatus, setAppLink, startAppChat } from "./app-link.js";
+import { cleanStale as cleanIncognito, closeAll as closeIncognito, isIncognito, openCount as incognitoCount, openIncognito, prepare as prepareIncognito, startUrl as incognitoStartUrl, wipe as wipeIncognito, wipeAfterExit } from "./incognito.js"; // incognito windows: a throwaway data folder
+import { isChromebook, topRowAction, topRowOn } from "./chromebook-keys.js"; // the Chromebook top row does what its icons say
 import { setupStudio } from "./studio.js"; // ghost://studio: a code editor, terminal and the agent on a project folder
 import { setupAgentMode } from "./agent-mode.js"; // PLAN / AUTO / FULL for the sidebar agent
 import { mcpCommands, setMcp, setupMcp } from "./mcp-setup.js";
+import { setupNowPlaying } from "./now-playing.js";
+import { setManualLive } from "../src/ghost-manual.js"; // what Ghost-Prime can do, for the agents (ghost_help, research)
+import { manualRows } from "./settings-hub.js"; // the floating Spotify pill over the page (replaces the title-bar island)
 import { setCli, setupCli } from "./cli-setup.js"; // the ghost CLI drives Studio and the agent over a private socket // Claude controls this browser over MCP
 import { answerPermission, setupPermissions, setupUiPermissions } from "./permissions-flow.js";
 import { omniClose, omniInput, preconnect } from "./omnibox.js";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const NEW_TAB_URL = pathToFileURL(path.join(ROOT, "ui/newtab.html")).href;
+// An incognito window's new tab says what is and isn't kept (ui/incognito.html, electron/incognito.js).
+export const NEW_TAB_URL = pathToFileURL(path.join(ROOT, isIncognito() ? "ui/incognito.html" : "ui/newtab.html")).href;
 export const PARTITION = "persist:claude";
 
 app.setName("Ghost-Prime Browser");
 // Profiles (electron/profiles.js): this process runs one of them, in its own data folder; the
 // base folder holds the list and Ghost-Prime's shared account. Tests use a throwaway base.
-export const profiles = new Profiles(process.env.GP_USER_DATA || app.getPath("userData"));
+// An incognito window (electron/incognito.js) runs on a throwaway data folder instead, deleted when it closes.
+export const INCOGNITO = isIncognito();
+const incognitoDir = INCOGNITO ? prepareIncognito(process.env.GP_USER_DATA || app.getPath("userData")) : null;
+if (INCOGNITO) { wipeAfterExit(incognitoDir); app.on("will-quit", () => wipeIncognito(incognitoDir)); }
+else cleanIncognito(); // folders an incognito window left behind when it crashed
+export const profiles = new Profiles(incognitoDir || process.env.GP_USER_DATA || app.getPath("userData"));
 export const profile = profiles.pick();
 app.setPath("userData", profile.dir);
 // One window per profile: opening a profile that's already open just brings its window up.
@@ -143,6 +155,9 @@ app.commandLine.appendSwitch("remote-debugging-port", "0");
 // In the ChromeOS Linux container the GPU process occasionally fails to start;
 // keep retrying (falling back to software rendering) instead of quitting.
 app.commandLine.appendSwitch("disable-gpu-process-crash-limit");
+// GP_SOFTWARE_GL=1 (tests on a virtual display, scripts/run-e2e.sh): WebGL through Chromium's own software
+// renderer, so the 3D ghost and Show me's 3D scenes draw without a graphics card.
+if (process.env.GP_SOFTWARE_GL === "1") { app.commandLine.appendSwitch("use-gl", "angle"); app.commandLine.appendSwitch("use-angle", "swiftshader"); app.commandLine.appendSwitch("enable-unsafe-swiftshader"); app.commandLine.appendSwitch("ignore-gpu-blocklist"); }
 setupIdentity(); // present as standard Chrome, so sites like Google let you sign in
 registerInternalScheme(); // ghost://history, ghost://bookmarks, ghost://downloads
 
@@ -151,7 +166,6 @@ export const reader = new Reader(); // reader mode (electron/reader.js)
 // Conversations on providers other than Claude live here, keyed by a "mem:…" session id, so the
 // rest of the app treats them like Agent SDK sessions (they last until the app quits).
 export const providerConvs = new Map();
-export const control = new Control();
 export const updater = new Updater(); // an installed build that `npm run build` replaced offers a restart
 export const pending = new Map(); // question/approval id -> { resolve, kind }
 
@@ -205,14 +219,14 @@ export const saveSettings = () => { try { fs.writeFileSync(settingsFile, JSON.st
 export const newTabUrl = () => {
   const look = accentLook();
   const accent = look.name === "custom" ? `.c${look.hex.slice(1)}` : look.name !== "crimson" ? `.${look.name}` : "";
-  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${settings.reduceMotion ? ".rm" : ""}`;
+  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${settings.reduceMotion ? ".rm" : ""}${gradientHash(settings)}`; // .g…: the browser gradient (ui/gradient-theme.js)
 };
 
 // Theme for the views drawn above the page (palette, tab preview), like the suggestion popup's.
 export function overlayLook() {
   const look = accentLook();
   const accent = look.name !== "crimson" ? `accent-${look.name}` : null; // ui/fx-accent.css
-  return { theme: settings.theme, accentClass: accent, vars: look.vars ?? null, reduced: !!settings.reduceMotion };
+  return { theme: settings.theme, accentClass: accent, vars: look.vars ?? null, reduced: !!settings.reduceMotion, grad: overlayGradient() }; // grad: the browser gradient (ui/overlay-look.js)
 }
 
 function sendTabLayout() {
@@ -236,9 +250,10 @@ export const hostOf = (url) => { try { return new URL(url).hostname; } catch { r
 
 
 
-export const ACCENTS = [["crimson", "Crimson"], ["violet", "Violet"], ["cyan", "Cyan"], ["mint", "Mint"], ["amber", "Amber"], ["rose", "Rose"]];
+export const ACCENTS = [["sage", "Sage Slate"], ["crimson", "Crimson"], ["violet", "Violet"], ["cyan", "Cyan"], ["mint", "Mint"], ["amber", "Amber"], ["rose", "Rose"]];
 // Hex values the in-page agent cursor uses (src/overlay.js), per accent.
 export const ACCENT_POINTER = {
+  sage: { a: "#86c5a4", b: "#4f8f70", e: "#a9d8bf", ink: "#9fd3b7" },
   crimson: { a: "#ff1a3c", b: "#d0001f", e: "#ff4d2e", ink: "#ff8a9a" },
   violet: { a: "#9b5cff", b: "#6a2ae0", e: "#c86bff", ink: "#c9a8ff" },
   cyan: { a: "#18c8ff", b: "#0083c4", e: "#3df0ff", ink: "#8fe4ff" },
@@ -252,27 +267,24 @@ export const ACCENT_POINTER = {
 
 // ---------- Agent ----------
 
+// The sidebar's state: the shown chat's (the active tab's), and every tab's chat for the tab strip
+// (chats: [{ tab, state: running | waiting | paused | queued, attention: approval | ask | done }]).
 export function status() {
-  if (!S.abortController) S.lastStep = null;
+  const slot = S.tabChats?.shown() ?? null;
+  S.lastStep = slot?.abortController ? slot.lastStep : null;
   S.gaming?.refresh();
   refreshIsland();
-  send("agent:status", { running: !!S.abortController, paused: control.paused, agentTab: S.abortController ? S.agentTab : null });
+  send("agent:status", { tab: slot?.tabId ?? null, running: !!(slot?.abortController || slot?.queued), queued: !!slot?.queued, paused: !!slot?.control.paused,
+    agentTab: slot?.abortController ? slot.tabId : null, chats: S.tabChats?.summary() ?? [], max: MAX_RUNS });
 }
+/** A tab a sidebar chat or a background job is working in. */
+const agentWorksIn = (id) => !!S.tabChats?.running().some((s) => s.tabId === id) || S.jobs.running.some((j) => j.tabId === id);
 
 
 
 
 
-// What the agent's tools see: tabs, with "active" meaning the agent's tab.
-export const agentTabs = {
-  activeId: () => (S.tabs.tabs.has(S.agentTab) ? S.agentTab : (S.agentTab = S.tabs.activeId)),
-  // readable: what read_tabs reads by default (web pages, not the new-tab page or ghost:// pages).
-  list: () => S.tabs.list().map((t) => ({ ...t, active: t.id === agentTabs.activeId(),
-    readable: /^(https?|file):/.test(t.url) && !t.url.startsWith(NEW_TAB_URL) })),
-  create: (url) => (S.agentTab = S.tabs.create(url)),
-  activate: (id) => { S.tabs.activate(id); S.agentTab = id; status(); },
-  close: (id) => S.tabs.close(id),
-};
+// What the agent's tools see of the tabs: each sidebar chat's own adapter (agent-run.js tabsFor), MCP's (mcpTabs).
 
 
 
@@ -302,7 +314,7 @@ export const aiLabel = (auth) => (isProvider(auth) ? `${PROVIDERS[auth].short} (
 llmStream.warm = ({ system }) => {
   const auth = smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID));
   if (settings.visualModel === "local" || !authReady(auth) || isProvider(auth) || auth === "key") return null;
-  try { return prewarm({ system, env: envFor(auth), model: settings.visualModel === "main" ? currentModel() : undefined }); } catch { return null; }
+  try { return prewarm({ system, env: envFor(auth), ...visualClaude() }); } catch { return null; }
 };
 
 // ---------- Background tasks, schedules, watchers (jobs.js, schedules.js, watchers.js) ----------
@@ -339,7 +351,7 @@ export const tasksApi = {
 export const archiveApi = {
   archive: (entries) => {
     // Never the tab someone is looking at, the agent is working in, or one playing sound.
-    const keep = new Set([S.tabs.activeId, S.agentTab, ...[...S.tabs.tabs.values()].filter((t) => t.wc.isCurrentlyAudible()).map((t) => t.id)]);
+    const keep = new Set([S.tabs.activeId, ...(S.tabChats?.running().map((c) => c.tabId) ?? []), ...[...S.tabs.tabs.values()].filter((t) => t.wc.isCurrentlyAudible()).map((t) => t.id)]);
     const items = S.tabArchive.add(entries.filter((e) => !keep.has(e.id)));
     for (const e of entries) if (!keep.has(e.id)) S.tabs.close(e.id);
     if (items.length) send("archive:done", { batch: items[0].batch, count: items.length, group: items[0].group });
@@ -527,6 +539,8 @@ export const ACTIONS = {
   reopenTab: () => S.tabs.reopenClosed(),
   closeWindow: () => S.win.close(),
   focusAddress: () => send("ui:focus-address"),
+  incognito: () => openIncognito(), // a new incognito window (electron/incognito.js)
+  closeIncognito: () => closeIncognito(), // every incognito window this one opened
   toggleSidebar: () => send("ui:toggle-sidebar"),
   reload: () => navigate("reload"),
   hardReload: () => navigate("hardReload"),
@@ -565,6 +579,7 @@ export const ACTIONS = {
   pageDevTools: () => S.tabs.active?.wc.toggleDevTools(),
   appDevTools: () => S.win.webContents.toggleDevTools(),
   focusMode: () => setFocusMode(!S.focusMode),
+  autoHide: () => setAutoHide(!(settings.autoHideChrome ?? !!settings.verticalTabs)), // Ctrl+Shift+F: show all the bars / auto-hide them
   togglePanel: () => S.panels?.toggle(),
   quit: () => app.quit(),
   lock: () => S.lock?.lockNow("manual"), // Ctrl+Alt+L (electron/lock.js)
@@ -575,6 +590,7 @@ for (let i = 1; i <= 9; i++) ACTIONS[`space${i}`] = () => S.spaces?.switchIndex(
 const SHORTCUTS = [
   [{ ctrl: true, key: "t" }, "newTab"],
   [{ ctrl: true, key: "n" }, "newTab"],
+  [{ ctrl: true, shift: true, key: "n" }, "incognito"],
   [{ ctrl: true, key: "w" }, "closeTab"],
   [{ ctrl: true, key: "F4" }, "closeTab"],
   [{ ctrl: true, shift: true, key: "t" }, "reopenTab"],
@@ -630,6 +646,7 @@ const SHORTCUTS = [
   [{ alt: true, key: "f" }, "appMenu"],
   [{ key: "F12" }, "pageDevTools"],
   [{ key: "F9" }, "focusMode"],
+  [{ ctrl: true, shift: true, key: "f" }, "autoHide"],
   [{ ctrl: true, shift: true, key: "p" }, "togglePanel"], // web panels: the last one
   [{ ctrl: true, shift: true, key: "i" }, "appDevTools"],
   [{ ctrl: true, shift: true, key: "j" }, "pageDevTools"],
@@ -637,7 +654,11 @@ const SHORTCUTS = [
   [{ ctrl: true, key: "q" }, "quit"],
 ];
 
+const CHROMEBOOK = isChromebook();
 function matchShortcut({ key, control, meta, shift, alt }) {
+  // Chromebook top-row keys first (electron/chromebook-keys.js): null leaves a brightness/volume key to ChromeOS.
+  const top = topRowAction({ key, control, meta, shift, alt }, { on: topRowOn(settings, CHROMEBOOK), layout: settings.chromebookLayout });
+  if (top !== undefined) return top;
   const k = key.length === 1 ? key.toLowerCase() : key;
   return SHORTCUTS.find(([s]) => s.key.toLowerCase() === k.toLowerCase()
     && !!s.ctrl === !!(control || meta) && !!s.shift === !!shift && !!s.alt === !!alt)?.[1];
@@ -723,7 +744,7 @@ ipcMain.on("tab:pin", (_e, id) => { const t = S.tabs.tabs.get(id); if (t) S.tabs
 
 setInterval(() => {
   if (!S.tabs || !(settings.sleepAfter > 0)) return;
-  S.tabs.sleepIdle(settings.sleepAfter, (t) => (S.abortController && t.id === S.agentTab) || t.id === S.media?.current || t.id === S.linkActive);
+  S.tabs.sleepIdle(settings.sleepAfter, (t) => !!S.tabChats?.busy(t.id) || t.id === S.media?.current || t.id === S.linkActive);
 }, Number(process.env.GP_SLEEP_CHECK_MS) || 60_000);
 
 ipcMain.on("reader:toggle", () => toggleReader());
@@ -731,6 +752,7 @@ ipcMain.on("reader:toggle", () => toggleReader());
 // ---------- Profiles ----------
 
 // Opens a profile in its own window (its own process); if it's already open, that window comes up.
+export { incognitoCount, openIncognito };
 export function openProfile(id) {
   if (!profiles.get(id)) return;
   if (id === profile.id) { S.win?.show(); S.win?.focus(); return; }
@@ -741,7 +763,8 @@ export function openProfile(id) {
   child.on("error", (e) => console.warn("[profiles] couldn't open:", e.message));
   child.unref();
 }
-const profileInfo = () => ({ id: profile.id, name: profile.name, color: profile.color, count: profiles.list.length });
+const profileInfo = () => (INCOGNITO ? { id: "incognito", name: "Incognito", color: "incognito", count: 1, incognito: true }
+  : { id: profile.id, name: profile.name, color: profile.color, count: profiles.list.length });
 ipcMain.on("profile:menu", (_e, pos = {}) => showProfileMenu({ x: Math.round(Number(pos.x) || 0), y: Math.round(Number(pos.y) || 0) }));
 
 
@@ -751,7 +774,7 @@ ipcMain.on("profile:menu", (_e, pos = {}) => showProfileMenu({ x: Math.round(Num
 
 // Tabs come back after the restart (session restore); a running task is stopped first.
 export function restartToUpdate() {
-  stopTask();
+  stopAll();
   saveSession(true);
   S.closing = true;
   updater.restart();
@@ -884,7 +907,7 @@ function createWindow() {
   handleShortcuts(S.win.webContents);
   const winState = () => send("win:state", { maximized: S.win.isMaximized(), fullscreen: S.win.isFullScreen() });
   for (const ev of ["maximize", "unmaximize", "enter-full-screen", "leave-full-screen"]) S.win.on(ev, winState);
-  S.win.on("blur", () => { if (S.tabs?.peeking) { endPeek(); send("vt:peek-end"); } });
+  S.win.on("blur", () => { if (S.ahCover) { endAhCover(); send("ah:end"); } if (S.tabs?.peeking) { endPeek(); send("vt:peek-end"); } });
   // In the background or minimised, the UI's ambient animations (and new-tab pages') hold still.
   let asleepTimer = null;
   const setAsleep = (on) => {
@@ -909,6 +932,9 @@ function createWindow() {
   S.store.theme = settings.theme;
   S.store.reduceMotion = !!settings.reduceMotion;
   setPointerMotion({ reduced: !!settings.reduceMotion });
+  // Browser colours (electron/browser-colours.js): the gradient, before the first accent (a custom one suggests it).
+  S.colours = setupBrowserColours({ settings, saveSettings, send, store: S.store, kit: internalKit, liveAccent, accentNow: accentPayload, reduced: () => !!settings.reduceMotion,
+    isNewTab: (url) => url.startsWith(NEW_TAB_URL), setTheme: (t) => setTheme(t), openInternal: (name) => openInternal(name) });
   applyAccent(); // store.accent, the cursor's colours (no tabs yet, so nothing to re-skin)
   // The lock screen goes up now, before any tab exists, when "Lock Ghost-Prime at startup" is on (electron/lock.js).
   try { S.lock = setupLock({ win: S.win, root: ROOT, userData: app.getPath("userData"), look: overlayLook, theme: () => settings.theme, openInternal: (name) => openInternal(name) }); }
@@ -929,7 +955,8 @@ function createWindow() {
   S.historyIndex = new HistoryIndex(S.account.dir);
   S.tabArchive = new TabArchive(S.account.dir);
   S.highlights = new Highlights(S.account.dir);
-  S.chats = new ChatStore(S.account.dir);
+  // Each profile's chats are its own (electron/chats.js); the default profile keeps the chats from before.
+  S.chats = new ChatStore(profileChatsDir(profile.dir, { isDefault: profile.id === "default" && !INCOGNITO, sharedDir: S.account.dir }));
   S.vault = new Vault(app.getPath("userData"));
   S.permissions = new Permissions({ dir: app.getPath("userData") }); // the agent's permission rules
   // Before the ghost:// pages, which manage them; they load into the tabs' session in the background.
@@ -937,10 +964,10 @@ function createWindow() {
   S.extensions.on("change", sendExtensions);
   S.extensions.loadAll().catch((err) => console.warn("[extensions]", err.message));
   // A new key starts a new conversation: sessions belong to the account.
-  const onKeyChange = () => { if (!S.abortController) S.sessionId = undefined; send("agent:account", { hasKey: S.account.hasKey() }); };
+  const onKeyChange = () => { resetSessions(); send("agent:account", { hasKey: S.account.hasKey() }); };
   // ghost://local-ai: Ollama / LM Studio and the privacy options (electron/local-ai.js).
   const localAi = setupLocalAi({ kit: internalKit, store: S.store, settings, saveSettings, providers: () => S.aiProviders, getAuth: currentAuth, setAuth: setAgentAuth,
-    onRouteChange: (agentChanged) => { if (agentChanged && !S.abortController) { S.sessionId = undefined; S.chats.startNew(); } send("agent:model", modelInfo()); } });
+    onRouteChange: (agentChanged) => { if (agentChanged) resetSessions({ newChat: true }); send("agent:model", modelInfo()); } });
   S.studio = setupStudio({ settings, saveSettings, kit: internalKit, uiDir: path.join(ROOT, "ui"), nodeModules: path.join(ROOT, "node_modules"),
     win: () => S.win, theme: () => S.store.theme, ask: (text) => { S.win?.webContents.focus(); send("ui:ask", { text, run: true }); } });
   app.on("will-quit", () => S.studio?.stop()); // its terminals end with the browser
@@ -951,8 +978,8 @@ function createWindow() {
     importSkillFile: pickSkillFile, exportSkillFile: saveSkillFile, highlightsChanged: () => S.pageTools?.highlightsChanged(),
     messages: () => S.messages,
     // ghost://settings: the hub's switches call the same functions as the palette and app menu (electron/settings-hub.js).
-    hub: () => ({ settings, saveSettings, send, typingSuggestions, setTheme, setAccent, setReduceMotion, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink, setMcp, setCli,
-      tabNames: S.tabNames, gaming: S.gaming, messages: () => S.messages, limits: S.limits, showme: S.showme, localAi, modelLabel: () => modelInfo().label, voice: () => S.voice, voiceInput: () => S.voiceInput, lock: () => S.lock, everyday: () => S.everyday, 
+    hub: () => ({ settings, saveSettings, send, nowPlaying: S.nowPlaying, typingSuggestions, setTheme, setAccent, setReduceMotion, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink, setMcp, setCli,
+      tabNames: S.tabNames, gaming: S.gaming, messages: () => S.messages, limits: S.limits, showme: S.showme, localAi, modelLabel: () => modelInfo().label, voice: () => S.voice, voiceInput: () => S.voiceInput, lock: () => S.lock, everyday: () => S.everyday, colours: () => S.colours,
       counts: () => ({ boosts: S.boosts?.boosts?.list().length, userscripts: S.userscripts?.store.list().length, apps: S.miniApps?.apps?.list().length,spaces: S.spaces?.list?.length, routing: S.routing?.rules?.length,
         triggers: S.triggers?.triggers.list().length, companions: S.companions?.companions.list().length, library: S.library?.items?.length,
         connectors: S.connectors?.all().length, permissions: S.permissions?.rules().length, research: S.research?.list().length }) }),
@@ -979,6 +1006,7 @@ function createWindow() {
         () => S.knowledge?.page(url, o), // ghost://concepts (electron/knowledge.js)
         () => S.tutor?.page(url, o), // ghost://exam, ghost://explain (electron/tutor.js)
         () => S.studio?.page(url, o), // ghost://studio (electron/studio.js)
+        () => S.colours?.page(url, o), // ghost://appearance (electron/browser-colours.js)
       ];
       for (const page of pages) {
         const out = await page();
@@ -1033,10 +1061,12 @@ function createWindow() {
         if (css) wc.insertCSS(css).catch(() => {});
       },
     } });
+  S.colours.attachTabs(S.tabs); // "Match the current tab" listens to tab switches and pages' theme colours
   // The media island: what's playing, shown in the title bar (electron/media.js). Before any
   // tab exists, so restored tabs get its preload too.
   S.media = new MediaIsland({ tabs: S.tabs, session: ses, root: ROOT });
   S.media.on("state", (s) => { S.lastMedia = s; send("media:state", s); refreshIsland(); });
+  S.nowPlaying = setupNowPlaying({ win: S.win, root: ROOT, media: S.media, settings, look: overlayLook, openTab: (id) => S.tabs.activate(id) });
   S.islandPanel = new IslandPanel(S.win, { preload: path.join(ROOT, "electron/overlay-preload.cjs"), file: path.join(ROOT, "ui/island-panel.html"),
     onAct: islandAct, onToggle: (open) => send("island:open", { open }) });
   // The pill itself: a click on the countdown pauses or resumes it.
@@ -1050,7 +1080,7 @@ function createWindow() {
   });
   // Teach by showing: records the user's clicks and typing in every tab while it's on. Not
   // while Ghost-Prime works, since its clicks are real input too.
-  S.recorder = new Recorder({ tabs: S.tabs, session: ses, root: ROOT, ipcMain, paused: () => !!S.abortController,
+  S.recorder = new Recorder({ tabs: S.tabs, session: ses, root: ROOT, ipcMain, paused: () => anyRunning(),
     isInternal: (url) => url.startsWith(NEW_TAB_URL) });
   S.recorder.on("change", (s) => send("recorder:ui", { ...s, last: s.last ? describeSteps([s.last])[0] ?? null : null }));
   // Selection toolbar, highlights, translation, history text (electron/page-tools.js).
@@ -1080,12 +1110,12 @@ function createWindow() {
   setupTasks();
   // The Library: what the agents made, on ghost://library (electron/library-ui.js). After the tasks: it keeps their results.
   S.library = setupLibrary({ dir: S.account.dir, ipcMain, session: ses, tabs: S.tabs, downloads: S.downloads, jobs: S.jobs, chats: S.chats, store: S.store, send, win: () => S.win, openInternal,
-    agentTabId: () => (S.abortController ? S.agentTab : null),
-    openChat: (id) => { if (S.abortController) return false; ipcMain.emit("chats:open", { sender: S.win?.webContents }, id); S.win?.webContents.focus(); send("fx:open-sidebar"); return true; } });
+    agentChats: () => S.tabChats?.running() ?? [],
+    openChat: (id) => { if (S.tabChats?.busy(S.tabs.activeId)) return false; ipcMain.emit("chats:open", { sender: S.win?.webContents }, id); S.win?.webContents.focus(); send("fx:open-sidebar"); return true; } });
   S.miniApps.agent.attach({ jobs: S.jobs, schedules: S.schedules, library: S.library }); // agentic apps' background tasks, schedules and Library saves (electron/app-agent.js)
-  S.plans = setupPlans({ win: () => S.win, settings, saveSettings, send, llm, aiReady: () => authReady(currentAuth()), runTask });
+  S.plans = setupPlans({ win: () => S.win, settings, saveSettings, send, llm, aiReady: () => authReady(currentAuth()), runTask, isShown: (h) => !S.tabChats || S.tabChats.isShown(h) });
   // Run timelines and "Redo from here" / "Copy as skill" on ghost://runs (electron/rewind.js).
-  S.rewind = setupRewind({ dir: S.account.dir, tabs: S.tabs, settings, skills: S.skills, chats: S.chats, send, stepText, openInternal, theme: () => S.store.theme, busy: () => !!S.abortController,
+  S.rewind = setupRewind({ dir: S.account.dir, tabs: S.tabs, settings, skills: S.skills, chats: S.chats, send, stepText, openInternal, theme: () => S.store.theme, busy: () => !!S.tabChats?.busy(S.tabs.activeId),
     newChat: () => ipcMain.emit("agent:new", { sender: S.win?.webContents }), focusUI: () => S.win?.webContents.focus() });
   setupMessages(ses);
   setupGaming();
@@ -1104,7 +1134,7 @@ function createWindow() {
   // The ghost designs companions and proposes connectors, always as a card you confirm (electron/ghost-builds.js).
   try {
     S.builds = setupGhostBuilds({ dir: S.account.dir, companions: () => S.companions, triggers: () => S.triggers, connectors: () => S.connectors, skills: S.skills, schedules: S.schedules, llm, openInternal,
-      aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID))), running: () => !!S.abortController,
+      aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID))), running: () => !!S.tabChats?.busy(S.tabs.activeId),
       ask: (payload) => { S.win?.webContents.focus(); send("ui:ask", payload); }, offer: (payload) => askUI("approval", payload), // the offer is a card in the sidebar
       quiet: () => S.shadow?.prefs?.()?.on === false || !!S.gaming?.isOn || !!S.lock?.locked, // Shadow's off switch, gaming mode, the lock
       senders: () => [S.win?.webContents].filter(Boolean) });
@@ -1115,7 +1145,7 @@ function createWindow() {
   try {
     S.project = setupProject({ dir: S.account.dir, root: ROOT, tabs: S.tabs, highlights: S.highlights, library: S.library, downloads: S.downloads, downloadsDir: () => app.getPath("downloads"), llm,
       aiReady: () => authReady(currentAuth()), send, notify, openInternal, refreshIsland, win: () => S.win, store: S.store, copy: (text) => clipboard.writeText(text),
-      agentTab: (id) => (!!S.abortController && id === S.agentTab) || S.jobs.running.some((j) => j.tabId === id) });
+      agentTab: agentWorksIn });
   } catch (err) { console.warn("[project]", err.message); }
   if (process.env.GP_PERF === "1") logPerf(); // per-process CPU and memory, every 5 s
   for (const em of [S.jobs, S.recorder, S.downloads]) em.on("change", refreshIsland);
@@ -1154,9 +1184,9 @@ function createWindow() {
   // Voice input: speech-to-text (local Whisper, else OpenAI/Gemini), push-to-talk in any app, calls (electron/voice-input.js).
   try {
     S.voiceInput = setupVoiceInput({ root: ROOT, userData: app.getPath("userData"), settings, saveSettings, providers: S.aiProviders, gaming: S.gaming, lock: S.lock, send, openInternal,
-      theme: () => S.store.theme, look: overlayLook, win: () => S.win, tabs: S.tabs, agentReady: () => authReady(currentAuth()), agentBusy: () => !!S.abortController,
+      theme: () => S.store.theme, look: overlayLook, win: () => S.win, tabs: S.tabs, agentReady: () => authReady(currentAuth()), agentBusy: () => !!S.tabChats?.busy(S.tabs.activeId), // a spoken request goes to the active tab's chat
       openSidebar: () => send("fx:open-sidebar"),
-      runAgent: (text, { hint } = {}) => { send("agent:event", { type: "user", text }); return runTask(text, { hint }); } }); // the bubble in the sidebar (ui/app.js)
+      runAgent: (text, { hint } = {}) => { send("agent:event", { type: "user", text }); return runTask(text, { hint, via: "voice" }); } }); // the bubble in the sidebar (ui/app.js)
   } catch (err) { console.warn("[voice-input] not available:", err?.message ?? err); }
   // The sidebar's mic button (ui/fx-voice.js): 16 kHz mono PCM in, text out, through the same speech-to-text.
   ipcMain.handle("stt:dictate", async (e, pcm) => {
@@ -1181,11 +1211,11 @@ function createWindow() {
   } catch (err) { console.warn("[screen] Show me on the screen isn't available:", err?.message ?? err); }
   // The ghost buddy: reacts to the agent, timers, gaming and messages; flies to what Show me points at (electron/ghost-buddy.js).
   try {
-    S.ghostBuddy = setupGhostBuddy({ win: S.win, tabs: S.tabs, root: ROOT, settings, saveSettings, look: overlayLook, timer, gaming: S.gaming, showme: S.showme,
-      actions: { openSidebar: () => send("fx:open-sidebar"), openTasks: () => send("tasks:open"), openSettings: () => openInternal("settings"), openWardrobe: () => openInternal("wardrobe"), paused: () => !!control.paused,
+    S.ghostBuddy = setupGhostBuddy({ win: S.win, tabs: S.tabs, root: ROOT, settings, saveSettings, look: overlayLook, timer, gaming: S.gaming, showme: S.showme, downloads: S.downloads,
+      actions: { openSidebar: () => send("fx:open-sidebar"), openTasks: () => send("tasks:open"), openSettings: () => openInternal("settings"), openWardrobe: () => openInternal("wardrobe"), paused: () => !!shownChat()?.control.paused,
         chat: () => { if (S.win.isMinimized()) S.win.restore(); S.win.show(); S.win.focus(); send("fx:open-sidebar"); }, // a click on the ghost opens the sidebar
         lock: () => S.lock?.lockNow("manual"), locked: () => !!S.lock?.locked, canLock: () => !!S.lock?.store.hasPassword, // "Lock Ghost-Prime" in its menu; hidden while locked (electron/lock.js)
-        togglePause: () => { if (!S.abortController) return; if (control.paused) control.resume(); else { control.pause(); S.tabs?.tabs.get(S.agentTab)?.wc.executeJavaScript(HIDE_POINTER).catch(() => {}); } status(); } } });
+        togglePause: () => { const c = shownChat(); if (!c?.abortController) return; if (c.control.paused) c.control.resume(); else { c.control.pause(); S.tabs?.tabs.get(c.tabId)?.wc.executeJavaScript(HIDE_POINTER).catch(() => {}); } status(); } } }); // the active tab's run
   } catch (err) { console.warn("[ghost] The ghost buddy isn't available:", err?.message ?? err); }
   try { S.wardrobe = setupWardrobe({ settings, saveSettings, root: ROOT, theme: () => S.store.theme, openInternal }); } // ghost://wardrobe (electron/ghost-wardrobe.js)
   catch (err) { console.warn("[ghost] The wardrobe isn't available:", err?.message ?? err); }
@@ -1251,10 +1281,10 @@ function createWindow() {
   } catch (err) { console.warn("[everyday] not available:", err?.message ?? err); }
   S.suggest = new SuggestPopup(S.win, { preload: path.join(ROOT, "electron/preload.cjs"), file: path.join(ROOT, "ui/suggest.html") });
   S.overlays = setupOverlays({ win: S.win, tabs: S.tabs, store: S.store, settings, saveSettings, send, root: ROOT, dataDir: app.getPath("userData"), newTabBase: NEW_TAB_URL,
-    actions: ACTIONS, matchShortcut, look: overlayLook, isBookmarked: (url) => S.store.isBookmarked(url), openInternal,
+    actions: ACTIONS, incognitoCount, matchShortcut, look: overlayLook, isBookmarked: (url) => S.store.isBookmarked(url), openInternal,
     setTheme, setAdblock, setDarkPages, setBackdrop,
     skills: () => S.skills.list(), runSkill: (s) => runSkillFlow(s), startRecording, recording: () => S.recorder.recording, askAboutTabs,
-    creations: { commands: (web) => [...mcpCommands(), ...S.boosts.commands(web), ...S.miniApps.commands(), ...(S.market?.commands() ?? []), ...(S.project?.commands() ?? []), ...(S.companions?.commands() ?? []), ...(S.library?.commands() ?? []), ...(S.showme?.commands() ?? []), ...(S.voice?.commands() ?? []), ...(S.voiceInput?.commands() ?? []),...(S.ghostBuddy?.commands() ?? []), ...(S.ghostPet?.commands() ?? []), ...(S.ghostCrew?.commands() ?? []), ...(S.wardrobe?.commands() ?? []), ...(S.knowledge?.commands(web) ?? []), ...(S.tutor?.commands() ?? []), ...(S.lock?.commands() ?? []), ...(S.everyday?.commands() ?? []), ...(S.watchAlong?.commands() ?? []), ...(S.rewind?.commands() ?? []), ...(S.shadow?.commands() ?? []),
+    creations: { commands: (web) => [...mcpCommands(), ...S.boosts.commands(web), ...S.miniApps.commands(), ...(S.market?.commands() ?? []), ...(S.project?.commands() ?? []), ...(S.companions?.commands() ?? []), ...(S.library?.commands() ?? []), ...(S.showme?.commands() ?? []), ...(S.voice?.commands() ?? []), ...(S.voiceInput?.commands() ?? []),...(S.ghostBuddy?.commands() ?? []), ...(S.ghostPet?.commands() ?? []), ...(S.ghostCrew?.commands() ?? []), ...(S.wardrobe?.commands() ?? []), ...(S.knowledge?.commands(web) ?? []), ...(S.tutor?.commands() ?? []), ...(S.lock?.commands() ?? []), ...(S.colours?.commands() ?? []), ...(S.everyday?.commands() ?? []), ...(S.watchAlong?.commands() ?? []), ...(S.rewind?.commands() ?? []), ...(S.shadow?.commands() ?? []),
       ...(S.builds?.commands() ?? []), // Ask the ghost to connect an app… / to make a companion… (electron/ghost-builds.js)
       { id: "connectors", title: "Manage connectors", sub: "MCP servers Ghost-Prime can use", group: "Agent & tasks", icon: "code", run: () => openInternal("connectors"), keywords: "connectors mcp server tools github notion slack integrations plugins" },
       ...(S.userscripts?.commands() ?? [])] }, // Manage userscripts (electron/userscripts-page.js) + Companions, Ask <name>…
@@ -1266,6 +1296,12 @@ function createWindow() {
     triggerCommands: () => S.triggers?.commands() ?? [], // electron/triggers-ui.js
     researchCommands: () => S.research?.commands() ?? [], // Deep research… (electron/research.js)
     prefill: (text) => { S.win?.webContents.focus(); send("ui:ask", { text, prefill: true }); } });
+  // Ghost-Prime's manual for the agents (src/ghost-manual.js): the README plus what the app reports live.
+  setManualLive(() => ({
+    settings: manualRows({ settings, saveSettings, send }),
+    commands: (S.overlays?.palette?.sources?.commands?.() ?? []).map((c) => ({ title: c.title, sub: c.sub, keys: c.keys, keywords: c.keywords })),
+    shortcuts: SHORTCUTS.map(([k, action]) => ({ keys: [k.ctrl && "Ctrl", k.alt && "Alt", k.shift && "Shift", k.key].filter(Boolean).join("+"), action })),
+  }));
   S.minimap = new MiniMap(S.win, { preload: path.join(ROOT, "electron/preload.cjs"), file: path.join(ROOT, "ui/fx-minimap.html") });
   S.tabs.on("created", () => setImmediate(() => S.minimap.raise())); // "created" fires before the view is added
   setupUiPermissions(session.defaultSession);
@@ -1279,6 +1315,9 @@ function createWindow() {
     const ok = await reader.check(wc);
     if (tab.wc === wc && tab.readerable !== ok) { tab.readerable = ok; S.tabs.notify(); }
   }));
+  // Each tab's sidebar chat (electron/tab-chats.js): the sidebar follows the active tab; a closed tab's run stops.
+  S.tabChats = new TabChats({ tabs: S.tabs });
+  S.tabs.on("change", syncTabChats);
   S.tabs.on("change", (list) => {
     send("tabs", { list: S.spaces.strip(list).map((t) => ({ ...t, ...S.tabNames?.decorate(t), ...S.limits?.decorate(t), ...S.meetings?.decorate(t), bookmarked: S.store.isBookmarked(t.url), blocked: adblockCount(t.id) })), groups: S.tabs.groupList(), newTabUrl: NEW_TAB_URL });
     const active = list.find((t) => t.active);
@@ -1292,9 +1331,10 @@ function createWindow() {
   S.tabs.on("change", () => { for (const [id, o] of vaultOffers) if (!S.tabs.tabs.has(o.tabId) && !S.panels?.views.has(o.tabId)) answerVault(id, "dismiss"); });
   S.tabs.on("title", (url, title) => S.store.updateTitle(url, title));
   S.tabs.on("found", (id, r) => { if (id === S.tabs.activeId) send("find:result", { active: r.activeMatchOrdinal, matches: r.matches }); });
-  // When the agent's click opens a popup in the foreground, the agent follows it.
+  // When a run's click opens a popup in the foreground, the run (and its chat) follows it.
   S.tabs.on("popup", (newId, openerId) => {
-    if (S.abortController && openerId === S.agentTab && S.tabs.activeId === newId) S.agentTab = newId;
+    const c = S.tabChats?.of(openerId);
+    if (c?.abortController && S.tabs.activeId === newId && S.tabChats.move(c, newId)) { syncTabChats(); status(); }
   });
   S.downloads.on("change", (summary) => send("downloads", summary));
   S.downloads.on("done", (d) => { send("download:done", d); if (d.state === "completed") companion("download", { name: d.name }); });
@@ -1308,6 +1348,9 @@ function createWindow() {
     send("fx:settings", fxSettings());
     send("agent:model", modelInfo());
     send("ui:profile", profileInfo());
+    // Auto-hide the bars and sidebar (ui/fx-compact.js): on by default with vertical tabs; the island floats (electron/now-playing.js).
+    send("ui:autohide", settings.autoHideChrome ?? !!settings.verticalTabs);
+    send("ui:np-float", settings.nowPlaying !== "island");
     sendExtensions();
     startAppChat(); // the sidebar's chat source (its own AI, or the PC app's chat)
     if (updater.ready) send("update:ready", {});
@@ -1315,7 +1358,8 @@ function createWindow() {
     winState();
     // Locked at startup: no tab (and no restored page) is created until it's unlocked (electron/lock.js).
     const openTabs = () => {
-      if (!restoreSession()) {
+      if (INCOGNITO && incognitoStartUrl()) S.tabs.create(incognitoStartUrl()); // "Open link in incognito window"
+      else if (!restoreSession()) {
         S.tabs.create();
         send("ui:focus-address");
       }
@@ -1327,7 +1371,7 @@ function createWindow() {
   });
   // Freeze the session as the window closes, before its tabs shut down one by one.
   S.win.on("close", () => { saveSession(true); S.closing = true; });
-  S.win.on("closed", () => { stopTask(); S.link?.stop(); S.win = null; });
+  S.win.on("closed", () => { stopAll(); S.link?.stop(); S.win = null; });
 }
 
 ipcMain.on("layout", (_e, rect) => {
@@ -1380,27 +1424,43 @@ ipcMain.on("agent:send", (_e, text) => {
   if (settings.chatSource !== "app") return runTask(text);
   S.link.sendTask(text).catch((err) => send("appchat:note", { error: `Couldn't reach the Ghost-Prime PC app: ${err.message} Is it running?` }));
 });
-ipcMain.on("agent:stop", stopTask);
+// Stop, pause, take over, new chat and the history act on the active tab's chat; other tabs' runs go on.
+ipcMain.on("agent:stop", () => stopTask());
 ipcMain.on("agent:pause", () => {
-  control.pause();
+  const c = shownChat();
+  if (!c?.abortController) return;
+  c.control.pause();
   status();
   // The in-page cursor fades out with the energy frame (Motion spec: paused transition).
-  S.tabs?.tabs.get(S.agentTab)?.wc.executeJavaScript(HIDE_POINTER).catch(() => {});
+  S.tabs?.tabs.get(c.tabId)?.wc.executeJavaScript(HIDE_POINTER).catch(() => {});
 });
-ipcMain.on("agent:resume", () => { control.resume(); status(); });
-ipcMain.on("agent:new", () => { if (!S.abortController) { S.sessionId = undefined; S.chats.startNew(); } });
+ipcMain.on("agent:resume", () => { shownChat()?.control.resume(); status(); });
+ipcMain.on("agent:new", () => {
+  const c = shownChat();
+  if (!c || c.abortController || c.queued) return;
+  c.sessionId = undefined;
+  c.attention = null;
+  S.chats.startNew(c);
+  status();
+});
 // Chat history: list, reopen (continuing the SDK session when it ran on the same account), delete.
+// A chat opens in the active tab; one that is already open in another tab is shown there instead.
 ipcMain.handle("chats:list", () => S.chats.list());
 ipcMain.on("chats:open", (_e, id) => {
-  if (S.abortController) return;
-  const chat = S.chats.open(id);
+  const c = shownChat();
+  if (!c || c.abortController || c.queued) return;
+  const other = [...S.tabChats.slots.values()].find((s) => s !== c && s.chat?.id === id);
+  if (other) { S.tabs.activate(other.tabId); return; }
+  const chat = S.chats.open(id, c);
   if (!chat) return;
   const resumable = !!chat.sessionId && chat.auth === currentAuth() && (!chat.sessionId.startsWith("mem:") || providerConvs.has(chat.sessionId));
-  S.sessionId = resumable ? chat.sessionId : undefined;
+  c.sessionId = resumable ? chat.sessionId : undefined;
   send("chat:load", { id: chat.id, title: chat.title, events: chat.events, resumable });
 });
 ipcMain.on("chats:delete", (_e, id) => {
-  if (S.chats.current?.id === id && !S.abortController) S.sessionId = undefined;
+  const open = [...(S.tabChats?.slots.values() ?? [])].filter((s) => s.chat?.id === id);
+  if (open.some((s) => s.abortController || s.queued)) return; // its run is still going in a tab
+  for (const s of open) { s.chat = null; s.sessionId = undefined; }
   S.chats.delete(id);
 });
 ipcMain.on("agent:answer", (_e, { id, value }) => resolvePending(id, value));
@@ -1500,8 +1560,30 @@ ipcMain.on("tabs:collapse", (_e, collapsed) => { endPeek(); setTabLayout({ verti
 // late answer for a hover that already ended is dropped.
 function endPeek() {
   S.peekSeq++;
-  S.tabs?.setPeek(false);
+  S.tabs?.setPeek(!!S.ahCover);
 }
+// Auto-hide (ui/fx-compact.js): the same stills, while a bar or panel slides in over the page.
+function endAhCover() { S.ahSeq = (S.ahSeq ?? 0) + 1; S.ahCover = false; S.tabs?.setPeek(false); }
+function setAutoHide(on) { settings.autoHideChrome = !!on; saveSettings(); send("ui:autohide", !!on); if (!on) endAhCover(); }
+ipcMain.on("autohide:set", (_e, on) => setAutoHide(on));
+ipcMain.on("ah:cover", async (_e, on) => {
+  if (!on) return endAhCover();
+  const seq = S.ahSeq = (S.ahSeq ?? 0) + 1;
+  if (S.win.isFullScreen() || S.tabs.fullscreenId || S.focusMode) return send("ah:cover-shots", { seq, shots: null });
+  const shots = await S.tabs.peekShots();
+  if (seq === S.ahSeq) send("ah:cover-shots", { seq, shots });
+});
+ipcMain.on("ah:cover-ready", (_e, seq) => { if (seq === S.ahSeq) { S.ahCover = true; S.tabs.setPeek(true); } });
+// The pointer left the bars: the page has the keyboard again. A click on the still: the live page gets it.
+ipcMain.on("ah:focus-page", () => { if (!S.ahCover) S.tabs?.active?.wc?.focus(); });
+ipcMain.on("ah:click", (_e, { x, y, button = "left" } = {}) => {
+  endAhCover();
+  const t = [...(S.tabs?.tabs.values() ?? [])].find((t) => t.visible && !t.wc.isDestroyed() && (() => { const b = t.view.getBounds(); return x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height; })());
+  if (!t || !["left", "middle", "right"].includes(button)) return;
+  const b = t.view.getBounds(), at = { x: Math.round(x - b.x), y: Math.round(y - b.y), button, clickCount: 1 };
+  t.wc.focus();
+  setTimeout(() => { if (t.wc.isDestroyed()) return; t.wc.sendInputEvent({ type: "mouseMove", ...at }); t.wc.sendInputEvent({ type: "mouseDown", ...at }); t.wc.sendInputEvent({ type: "mouseUp", ...at }); }, 30);
+});
 ipcMain.on("vt:peek", async (_e, on) => {
   if (!on) return endPeek();
   const seq = ++S.peekSeq;
@@ -1518,23 +1600,19 @@ ipcMain.on("shortcut", (_e, keys) => {
 // Spotify, Netflix and other protected media need Google's Widevine module. castLabs'
 // Electron build (castlabs/electron-releases, "+wvcus") has a `components` API that
 // downloads it on first run and keeps it updated; stock Electron has none, and these
-// sites then say playback of protected content isn't enabled. Wait a moment for it, then
-// open the window either way: waiting longer (it was 8 s) held up every start whenever the
-// download or update check was slow. If it's ready only later, tabs on those sites reload.
+// sites then say playback of protected content isn't enabled. The window doesn't wait for it (waiting held up
+// every start, profiles and incognito windows by up to 1.5 s): when it's ready, tabs on those sites reload.
 const DRM_SITES = /(^|\.)(spotify|netflix|primevideo|amazon|disneyplus|hulu|max|hbomax|tidal|deezer|apple|crunchyroll|paramountplus|peacocktv)\.(com|tv)$/;
 async function widevineReady() {
   const components = electronApi.components;
   if (!components?.whenReady) return;
-  const ready = components.whenReady().then(() => true, (err) => { console.warn("[widevine] not available:", err?.message ?? err); return false; });
-  const inTime = await Promise.race([ready, new Promise((r) => setTimeout(() => r(null), 1500))]);
-  if (inTime === null) S.widevineLate = ready; // finishes in the background (createWindow follows up)
-  else console.log("[widevine]", JSON.stringify(components.status?.() ?? {}));
+  S.widevineLate = components.whenReady().then(() => true, (err) => { console.warn("[widevine] not available:", err?.message ?? err); return false; }); // createWindow follows up
 }
 
 app.whenReady().then(widevineReady).then(createWindow).then(() => {
   S.widevineLate?.then((ok) => {
     if (!ok || !S.tabs) return;
-    console.log("[widevine] ready after the window opened; reloading protected-media tabs");
+    console.log("[widevine]", JSON.stringify(electronApi.components?.status?.() ?? {}));
     for (const t of S.tabs.tabs.values()) { try { if (DRM_SITES.test(new URL(t.wc.getURL()).hostname)) t.wc.reload(); } catch {} }
   });
 });

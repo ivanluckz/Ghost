@@ -78,3 +78,28 @@
   background: var(--gp-warn); box-shadow: 0 0 0 1.5px var(--gp-void), 0 0 6px var(--gp-warn);
   animation: gp-badge-in var(--gp-d-4) var(--gp-ease-spring) both;
 }
+
+/* Every tab's own sidebar chat (electron/tab-chats.js, ui/app.js renderTabs): an amber dot on a tab whose run
+   needs you (an approval or a question waits there), a quiet grey one while its request is queued, and an
+   accent one when it finished while you were in another tab (gone once you look). */
+.gp-tab.needs-you .gp-fav, .gp-tab.chat-queued .gp-fav, .gp-tab.chat-done .gp-fav { position: relative; }
+.gp-tab.needs-you .gp-fav::after, .gp-tab.chat-queued .gp-fav::after, .gp-tab.chat-done .gp-fav::after {
+  content: ""; position: absolute; right: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; z-index: 1;
+  background: var(--gp-warn); box-shadow: 0 0 0 1.5px var(--gp-void), 0 0 6px var(--gp-warn);
+  animation: gp-badge-in var(--gp-d-4) var(--gp-ease-spring) both;
+}
+.gp-tab.chat-queued:not(.needs-you) .gp-fav::after { background: var(--gp-text-3); box-shadow: 0 0 0 1.5px var(--gp-void); }
+.gp-tab.chat-done:not(.needs-you):not(.chat-queued) .gp-fav::after { background: var(--gp-accent); box-shadow: 0 0 0 1.5px var(--gp-void), 0 0 6px var(--gp-accent); }
+
+/* The agent pausing itself (pause_for, ui/app.js timerCard): a countdown card, then it carries on. */
+.gp-timer { margin: 8px 0; padding: 12px 14px; border-radius: 14px; background: var(--gp-sheen), var(--gp-glass-2); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2); }
+.gp-timer-head { display: flex; align-items: center; gap: 8px; color: var(--gp-accent); }
+.gp-timer-head .gp-kicker { flex: 1; margin: 0; }
+.gp-timer-left { font: 650 15px/1 var(--gp-mono, ui-monospace, monospace); color: var(--gp-text-1); font-variant-numeric: tabular-nums; }
+.gp-timer-why { margin: 8px 0 2px; color: var(--gp-text-1); font-size: 13px; }
+.gp-timer-then { margin: 0 0 4px; color: var(--gp-text-3); font-size: 12px; }
+.gp-timer-bar { height: 4px; margin: 8px 0 10px; border-radius: 2px; background: var(--gp-line-2); overflow: hidden; }
+.gp-timer-bar i { display: block; height: 100%; width: 0; background: var(--gp-accent); transition: width 1s linear; }
+.gp-timer.is-done { opacity: .75; }
+.gp-timer.is-done .gp-timer-bar { margin-bottom: 0; }
+.gp.gp-rm .gp-timer-bar i { transition: none; }

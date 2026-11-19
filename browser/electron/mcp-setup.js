@@ -14,7 +14,9 @@ export const proxyPath = () => path.join(ROOT, "mcp", "ghost-browser-mcp.mjs");
 export function setupMcp() {
   S.mcpHost = new McpHost({
     appData: process.env.GP_MCP_APPDATA || app.getPath("appData"), userData: app.getPath("userData"), // GP_MCP_APPDATA: tests keep the connection file out of the real one
-    getTools: mcpTools, isBusy: () => !!S.abortController, // the browser's own agent has the active tab
+    // Refused only while the tab it acts on (the active one) has a sidebar run: runs in other tabs don't
+    // block it, and it can't switch to or close their tabs (agent-run.js mcpTabs).
+    getTools: mcpTools, isBusy: () => !!S.tabChats?.busy(S.tabs?.activeId),
     port: process.env.GP_MCP_PORT !== undefined ? Number(process.env.GP_MCP_PORT) : DEFAULT_PORT, version: app.getVersion(),
     onEvent: (e) => { if (e.type === "call") S.lastMcpCall = { name: e.name, ok: e.ok, at: Date.now() }; },
   });

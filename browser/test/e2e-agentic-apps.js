@@ -176,7 +176,7 @@ try {
   await clickTo(`.agentic[data-id="${id}"] .review`, (h) => h.includes("consent="));
   await clickTo("#consent-allow", (h) => h.startsWith(appHref));
   await until(() => work.evaluate(() => document.body.dataset.ready === "1"));
-  check("Allow stores the grant", grants()[id]?.status === "granted" && grants()[id].caps.includes("agent") && grants()[id].sites.join() === "127.0.0.1", JSON.stringify(grants()[id]));
+  check("Allow stores the grant", !!(await until(async () => grants()[id]?.status === "granted" && grants()[id].caps.includes("agent") && grants()[id].sites.join() === "127.0.0.1", 3000)), JSON.stringify(grants()[id])); // saved 200 ms later
   const r1 = await inApp(() => ghostApp.ai("What is a good price?", { system: "Be brief." }));
   check("allowed: ghostApp.ai returns the scripted answer", r1.ok && r1.value === "SCRIPTED-ANSWER", JSON.stringify(r1));
   const asked = seen.findLast((s) => /You are the AI inside "Price Tracker"/.test(s.system));

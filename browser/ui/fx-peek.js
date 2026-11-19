@@ -29,7 +29,7 @@
   let activeAtOpen = null;
   let activeId = null;
 
-  const canPeek = () => body.classList.contains("tabs-vertical") && body.classList.contains("vt-collapsed")
+  const canPeek = () => body.classList.contains("tabs-vertical") && body.classList.contains("vt-collapsed") && !body.classList.contains("ah")
     && !body.classList.contains("focus-mode") && !body.classList.contains("is-fullscreen");
 
   function clearShots() { layer.replaceChildren(); }

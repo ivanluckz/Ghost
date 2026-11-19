@@ -35,7 +35,7 @@ export const DEFAULT_RULES = [
 // Tools that don't touch a site at all (the agent's own memory, tasks, notes…), and the ones that
 // already are the user's say (request_approval, ask_user): never gated.
 const UNGATED = new Set(["request_approval", "ask_user", "remember", "forget", "remember_site", "forget_site", "get_skill", "save_skill",
-  "list_tasks", "cancel_task", "search_history", "search_archive", "search_notes", "run_in_background", "schedule_task", "save_to_library", "plan_progress", "buddy_animate"]);
+  "list_tasks", "cancel_task", "search_history", "search_archive", "search_notes", "run_in_background", "schedule_task", "save_to_library", "plan_progress", "buddy_animate", "ghost_help", "pause_for"]); // ghost_help: the manual, no site
 // Any other tool (ones added later: research, triggers, companions…) counts as click/type.
 const READS = new Set(["snapshot", "screenshot", "get_text", "read_tabs", "wait", "scroll", "hover", "watch_page"]);
 

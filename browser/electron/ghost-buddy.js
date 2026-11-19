@@ -13,12 +13,12 @@
 //              (wellbeing nudge after hours of gaming) · point (Show me / the agent's show_visual)
 //   pointing   flies along a curved Bézier path (~60 fps, scales up mid-flight) next to the target,
 //              points at it with the label, then floats home.
-//   drawing    a real-time 3D character (ui/ghost-buddy-3d.js, three.js) driven by an animation engine
-//              with clips, a state machine and crossfades (ui/ghost-anim.js); the CSS/SVG ghost is the
-//              automatic fallback without WebGL. Quality High / Balanced / Low (settings).
-//   add-ons    extra animations from ui/buddy-addons/ and <userData>/buddy-addons/ (*.js run in a worker
-//              in the buddy page; *.glb glTF animations), read here and sent to the page at start
-//              (ui/ghost-addons.js, README "Buddy add-ons"). play(name) / the agent's buddy_animate /
+//   drawing    2D: SVG layers moved by CSS animations (ui/ghost-figure.js, shared with the companion
+//              ghosts, the wardrobe and the memory palace). Nothing is drawn per frame; it all pauses
+//              while the layer is hidden.
+//   add-ons    extra animations from ui/buddy-addons/ and <userData>/buddy-addons/ (*.js, each run in a
+//              worker in the buddy page), read here and sent to the page at start (ui/ghost-addons.js,
+//              ui/ghost-clips.js, README "Buddy add-ons"). play(name) / the agent's buddy_animate /
 //              Ctrl+K "Play buddy animation: …" trigger any clip by name.
 //
 // INTEGRATION (main.js): ghostBuddy = setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
@@ -32,7 +32,6 @@ import { InAppLayer } from "./in-app-layer.js";
 import fs from "node:fs";
 import path from "node:path";
 import { ghostOptions, ghostLive, GHOST_SIZES } from "./ghost-buddy-settings.js";
-import { ensureThreeExamples } from "./three-files.js";
 
 const PARTITION = "gp-ghost-buddy"; // in memory, no network
 const HOUR = Number(process.env.GP_GHOST_HOUR_MS) || 3_600_000;
@@ -46,10 +45,10 @@ const dbg = (...a) => { if (process.env.GP_GHOST_DEBUG) console.log("[ghost]", .
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const DONE = ["Done!", "All done!", "Ta-da!", "Finished!"];
 const CHAT_START = ["On it…", "Let me see…", "Working on it!", "Leave it to me."];
-const ADDON_MAX_JS = 256 * 1024, ADDON_MAX_GLB = 5 * 1024 * 1024, ADDON_MAX = 40;
+const ADDON_MAX_JS = 256 * 1024, ADDON_MAX = 40;
 const userAddonDir = () => path.join(app.getPath("userData"), "buddy-addons");
 
-/** The add-on files, built-in examples first: [{ file, kind: "js" | "glb", origin, source | data (base64) }]. */
+/** The add-on files, built-in examples first: [{ file, kind: "js", origin, source }]. */
 export function readBuddyAddons(root) {
   const out = [];
   for (const [dir, origin] of [[path.join(root, "ui", "buddy-addons"), "builtin"], [userAddonDir(), "user"]]) {
@@ -61,7 +60,6 @@ export function readBuddyAddons(root) {
         const full = path.join(dir, file), st = fs.statSync(full);
         if (!st.isFile()) continue;
         if (/\.js$/i.test(file) && st.size <= ADDON_MAX_JS) out.push({ file, kind: "js", origin, source: fs.readFileSync(full, "utf8") });
-        else if (/\.glb$/i.test(file) && st.size <= ADDON_MAX_GLB) out.push({ file, kind: "glb", origin, data: fs.readFileSync(full).toString("base64") });
       } catch {}
     }
   }
@@ -70,7 +68,7 @@ export function readBuddyAddons(root) {
 const TEMP_STATES = ["wave", "think", "doze", "sleep"]; // moods a trick can ask for by name; held for ~3 s
 const titleCase = (n) => n.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
-export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look, timer, gaming, showme, actions = {} }) {
+export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look, timer, gaming, showme, downloads, actions = {} }) {
   const ses = electronSession.fromPartition(PARTITION);
   ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: /^(https?|wss?|ftp):/i.test(d.url) }));
   ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
@@ -84,7 +82,6 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   let closing = false, anim = null, drag = null, pointHold = null, hideTimer = null, lastSig = "", lastCursor = "";
   let clips = []; // what the page can play by name (built-in reactions + add-ons), from "ghost:clips"
   let target = null; // where a pointing flight is headed (screen DIP), until it's home again
-  try { ensureThreeExamples(); } catch {} // running from source: the 3D ghost's three.js examples into electron/vendor
 
   const opts = () => ghostOptions(settings);
   const size = () => GHOST_SIZES[opts().size];
@@ -130,8 +127,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
     w.webContents.on("will-navigate", (e) => e.preventDefault());
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     ready = new Promise((r) => w.webContents.once("did-finish-load", r));
-    // q: the 3D quality to start with; gl=0 (GP_GHOST_2D=1): the flat CSS ghost only.
-    w.webContents.loadFile(path.join(root, "ui/ghost-buddy.html"), { query: { q: opts().quality, ...(process.env.GP_GHOST_2D === "1" ? { gl: "0" } : {}) } });
+    w.webContents.loadFile(path.join(root, "ui/ghost-buddy.html"));
     w.on("closed", () => { if (gw === w) { gw = null; stopAnim(); } });
     lastSig = "";
     return w;
@@ -163,7 +159,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   const mood = () => (st.agent === "waiting" || st.jobsWaiting ? "waiting" : st.agent === "working" ? "working" : st.focus ? "doze" : st.asleep ? "sleep" : "idle");
   function payload() {
     const o = opts(), d = pos ? dockAt(pos) : null, b = base();
-    return { size: S(), personality: o.personality, quality: o.quality, mood: mood(), gaming: st.gaming, off: !!(st.gaming && home().off), look: look(),
+    return { size: S(), personality: o.personality, mood: mood(), gaming: st.gaming, off: !!(st.gaming && home().off), look: look(),
       running: st.agent !== "idle", paused: !!actions.paused?.(), scope: "window", hidden: !wanted(), canLock: !!actions.canLock?.(),
       chat: !!actions.chat, // a click opens the sidebar; the menu is on right-click
       // The area the bubble/menu should stay inside, in the window's own px.
@@ -337,6 +333,30 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   const unhook = [];
   const hook = (em, ev, fn) => { em.on(ev, fn); unhook.push(() => em.removeListener(ev, fn)); };
   const quietNow = () => st.gaming || !wanted();
+  // ---------- The browser's own state (not only the agent's) ----------
+  // A finished or failed download and a crashed tab: the ghost says so in a short bubble, at most one
+  // every 4 s, nothing while gaming or hidden. (A page that didn't load is Shadow's "retry?" card,
+  // electron/shadow-core.js, which can act on it.)
+  let lastBrowserBubble = 0;
+  const browserSay = (type, text, kind = "done") => {
+    if (quietNow() || Date.now() - lastBrowserBubble < 4000) return;
+    lastBrowserBubble = Date.now();
+    react(type, { text, kind, ms: 4200 });
+  };
+  const watchTab = (wc) => {
+    if (!wc || wc.isDestroyed?.()) return;
+    const onGone = (_e, d) => { if (d?.reason !== "clean-exit" && d?.reason !== "killed") browserSay("oops", "A tab crashed. Reload it to bring it back.", "need"); };
+    wc.on("render-process-gone", onGone);
+    unhook.push(() => { if (!wc.isDestroyed?.()) wc.removeListener("render-process-gone", onGone); });
+  };
+  for (const t of tabs?.tabs?.values?.() ?? []) watchTab(t.wc);
+  if (tabs?.on) hook(tabs, "created", watchTab);
+  if (downloads?.on) hook(downloads, "done", (d = {}) => {
+    const name = d.name || "your file";
+    if (d.state === "completed") browserSay("celebrate", `Downloaded ${name}`);
+    else if (d.state === "interrupted") browserSay("oops", `The download of ${name} failed`);
+  });
+
   import("./ghost-events.js").then(({ ghostEvents: ge }) => {
     if (closing || !ge) return;
     feeling = ge.current?.mood ?? null;
@@ -473,10 +493,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   setTimeout(sync, 1200);
 
   function setOptions(patch) {
-    const before = opts();
     save(patch);
-    // A new quality: a fresh layer (quality picks the WebGL context's anti-aliasing at creation).
-    if (patch.quality && patch.quality !== before.quality && gw && !gw.isDestroyed()) { gw.destroy(); gw = null; }
     mode = "rest"; stopAnim();
     sync();
     push(true);
@@ -489,11 +506,11 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
         ? { id: "ghost-hide", title: "Hide the ghost buddy for an hour", sub: "It comes back by itself", group: g, icon: "eye", run: () => hideFor(3_600_000), keywords: `${k} hide away later` }
         : { id: "ghost-show", title: "Show the ghost buddy", sub: "The little ghost on screen", group: g, icon: "eye", run: () => setOptions({ on: true, hiddenUntil: 0 }), keywords: `${k} show on enable` },
       ...(o.on ? [{ id: "ghost-off", title: "Turn off the ghost buddy", sub: "Settings → General brings it back", group: g, icon: "eye", run: () => setOptions({ on: false }), keywords: `${k} off disable` }] : []),
-      { id: "ghost-settings", title: "Open ghost buddy settings", sub: "Size, personality, nudges, quality", group: g, icon: "settings", run: () => actions.openSettings?.(), keywords: `${k} settings size personality quiet chatty nudges quality 3d` },
+      { id: "ghost-settings", title: "Open ghost buddy settings", sub: "Size, personality, nudges", group: g, icon: "settings", run: () => actions.openSettings?.(), keywords: `${k} settings size personality quiet chatty nudges` },
       // "Play buddy animation…": one row per clip (type "play buddy animation" to list them all).
       ...(o.on && !hidden() && !st.gaming ? ["point", ...clips].map((n) => ({ id: `ghost-anim-${n}`, title: `Play buddy animation: ${titleCase(n)}`, sub: "Ghost buddy", group: g, icon: "eye",
         run: () => play(n), keywords: `${k} play buddy animation dance emote ${n}` })) : []),
-      { id: "ghost-addons", title: "Open the buddy add-ons folder", sub: "Your own animations (*.js, *.glb) — README: Buddy add-ons", group: g, icon: "folder",
+      { id: "ghost-addons", title: "Open the buddy add-ons folder", sub: "Your own animations (*.js) — README: Buddy add-ons", group: g, icon: "folder",
         run: () => { try { fs.mkdirSync(userAddonDir(), { recursive: true }); } catch {} shell.openPath(userAddonDir()); }, keywords: `${k} add-ons addons animations folder custom` },
     ];
   };

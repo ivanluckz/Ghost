@@ -27,6 +27,7 @@ for (const c of ["fx:settings", "fx:open-sidebar", "fx:minimap-data"]) RECEIVE.a
 // Accent, theme cross-fade origin and focus mode (ui/fx-theme.js).
 SEND.add("focus-mode:set");
 for (const c of ["ui:accent", "ui:theme-origin", "ui:focus-mode"]) RECEIVE.add(c);
+RECEIVE.add("ui:gradient"); INVOKE.add("gradient:get"); // Browser colours: the gradient (ui/fx-theme.js, electron/browser-colours.js)
 // Web panels: the strip and the open panel's header (ui/fx-panels.js, electron/panels.js).
 for (const c of ["panels:toggle", "panels:close", "panels:add", "panels:menu", "panels:act", "panels:width", "panels:rect"]) SEND.add(c);
 RECEIVE.add("panels:state");
@@ -62,6 +63,7 @@ SEND.add("companions:get"); SEND.add("companions:open"); RECEIVE.add("companions
 // "Save to library" on a reply (ui/fx-library.js, electron/library-ui.js).
 SEND.add("library:save"); RECEIVE.add("library:saved");
 // Plan preview & progress (ui/fx-plan.js, electron/plans.js).
+RECEIVE.add("ui:autohide"); RECEIVE.add("ui:np-float"); RECEIVE.add("ah:cover-shots"); RECEIVE.add("ah:end"); SEND.add("ah:cover"); SEND.add("ah:cover-ready"); SEND.add("ah:click"); SEND.add("ah:focus-page"); SEND.add("autohide:set"); // auto-hide bars, floating now-playing pill (ui/fx-compact.js)
 SEND.add("agent-mode:set"); INVOKE.add("agent-mode:get"); RECEIVE.add("agent:mode"); // PLAN / AUTO / FULL (electron/agent-mode.js)
 SEND.add("plan:run"); SEND.add("plan:menu"); INVOKE.add("plan:make"); INVOKE.add("plan:mode"); RECEIVE.add("plan:state"); RECEIVE.add("plan:mode");
 // Shadow agent's offer chip beside the island (ui/fx-shadow.js, electron/shadow.js).

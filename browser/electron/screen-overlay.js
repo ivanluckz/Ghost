@@ -145,7 +145,7 @@ export function createScreenOverlay({ root, onAsk, settings = {}, saveSettings =
   function setPhase(phase, extra = {}) {
     if (!S) return;
     S.phase = phase;
-    toStage("showme:state", { phase, area: area(), cursor: rel(S.cursor), voice: !!transcribe, muted: !!settings.showMeMuted, look: look?.() ?? null,
+    toStage("showme:state", { phase, area: area(), cursor: rel(S.cursor), voice: !!transcribe, voiceFirst: settings.showMeInput === "voice" && !!transcribe, muted: !!settings.showMeMuted, look: look?.() ?? null, style: settings.showMeStyle === "notebook" ? "notebook" : "glass",
       followUp: S.turns.length > 0, ...extra });
     if (phase === "typing") {
       setIgnore(false);
@@ -198,7 +198,9 @@ export function createScreenOverlay({ root, onAsk, settings = {}, saveSettings =
     if (S) return hide();
     if (locked()) return; // Ghost-Prime is locked (electron/lock.js): the global hotkey does nothing
     await begin();
-    setPhase("typing");
+    // Show me starts with typing unless the setting says voice (settings.showMeInput, electron/showme.js).
+    if (settings.showMeInput === "voice" && transcribe) { setPhase("listening"); toStage("showme:record", { cmd: "start" }); }
+    else setPhase("typing");
   }
 
   async function ask(text) {

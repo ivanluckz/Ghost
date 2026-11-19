@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <!-- No inline scripts: page code lives in newtab.js. Data comes from ghost://newtab (electron/newtab-data.js). -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src ghost: gp-wall:; img-src * data: blob: ghost: gp-wall:; media-src gp-wall:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src ghost: gp-wall:; img-src * data: blob: ghost: gp-wall:; media-src gp-wall:; style-src 'self' 'unsafe-inline'; font-src 'self'">
   <title>New tab</title>
   <!-- The web fonts (Bodoni Moda, Geist) are added by newtab.js, so a slow or blocked network never holds the page back. -->
+  <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
   <link rel="stylesheet" href="fx-wallpaper.css">
@@ -197,6 +198,7 @@
   <script src="fx-live.js"></script>
   <script src="fx-gradient.js"></script>
   <script src="accent-palette.js"></script>
+  <script src="gradient-theme.js"></script>
   <script src="newtab-clock.js"></script>
   <script src="nt-companion.js"></script>
   <script src="newtab.js"></script>

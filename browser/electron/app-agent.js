@@ -28,7 +28,8 @@ const NOTIFY_PER_DAY = 40, SAVES_PER_DAY = 60;
 // triggers, the user's history and saved logins, files on disk).
 const OFF_FOR_APPS = new Set(["remember", "forget", "remember_site", "forget_site", "save_skill", "run_in_background", "schedule_task", "cancel_task",
   "create_trigger", "delete_trigger", "create_companion", "ask_companion", "start_research", "make_app", "boost_site",
-  "archive_tabs", "restore_tabs", "search_history", "search_archive", "search_notes", "use_saved_login", "upload_file", "watch_page"]);
+  "archive_tabs", "restore_tabs", "search_history", "search_archive", "search_notes", "use_saved_login", "upload_file", "watch_page",
+  "list_apps", "read_app", "edit_app", "write_app", "undo_app", "rename_app", "open_app"]); // an app's task never changes the user's apps
 
 class Refusal extends Error {}
 const refuse = (msg) => { throw new Refusal(msg); };

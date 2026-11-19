@@ -130,3 +130,169 @@
 /* The derived ink may be dark (light accents) in either theme. */
 .gp.accent-custom :is(.gp-send:not(.is-stop), .gp-approve-icon) { color: var(--gp-text-on-accent); }
 .gp.accent-custom .gp-btn-primary { text-shadow: none; }
+
+/* ---------- Sage Slate: a calm full theme (2026-11-12) ----------
+   Unlike the other accents it also re-points the neutrals: the kit's greys carry a
+   crimson tint, so surfaces, glass, lines and text move to cool graphite here.
+   Glows are kept low and the energy frame quiet, for a clean, still look. */
+.gp.accent-sage {
+  --gp-void: #0c0f0e; --gp-bg-0: #0e1211; --gp-bg-1: #111514; --gp-bg-2: #141918; --gp-bg-3: #1a201e;
+  --gp-glass-1: rgba(26, 32, 30, .55); --gp-glass-2: rgba(24, 30, 28, .70); --gp-glass-3: rgba(30, 37, 35, .78);
+  --gp-glass-4: rgba(24, 30, 28, .94); --gp-glass-solid: #171c1b;
+  --gp-hover: rgba(214, 236, 226, .06); --gp-press: rgba(214, 236, 226, .10);
+  --gp-sheen: linear-gradient(180deg, rgba(230,240,235,.05) 0%, rgba(230,240,235,.015) 40%, rgba(230,240,235,0) 64%);
+  --gp-spec: rgba(220, 236, 228, .12); --gp-spec-hot: rgba(236, 244, 240, .40);
+  --gp-rim: linear-gradient(145deg, rgba(160,210,186,.22) 0%, rgba(255,255,255,.05) 30%, rgba(255,255,255,0) 55%, rgba(255,255,255,.04) 100%);
+  --gp-inner-glow: inset 0 -16px 28px -22px color-mix(in srgb, var(--gp-accent) 18%, transparent);
+  --gp-text-1: #e6ece8; --gp-text-2: #b7c2bc; --gp-text-3: #8c9993; --gp-text-on-accent: #0d1512;
+  --gp-accent: #86c5a4; --gp-accent-2: #4f8f70; --gp-ember: #a9d8bf; --gp-accent-ink: #9fd3b7;
+  --gp-focus: #a9d8bf; --gp-fr-dim: #0f1614; --gp-hot: #dff2e7;
+  --gp-danger: #e8837f; --gp-danger-tint: rgba(232, 131, 127, .10); --gp-warn: #e0bc7a; --gp-success: #86c5a4; --gp-success-tint: rgba(134, 197, 164, .10);
+  --gp-line-1: rgba(214, 236, 226, .07); --gp-line-2: rgba(214, 236, 226, .12); --gp-line-3: rgba(214, 236, 226, .20);
+  --gp-glow-1: 0 0 10px color-mix(in srgb, var(--gp-accent) 18%, transparent);
+  --gp-glow-2: 0 0 16px color-mix(in srgb, var(--gp-accent) 20%, transparent);
+  --gp-glow-3: 0 0 30px color-mix(in srgb, var(--gp-accent) 18%, transparent);
+  --gp-au-base: #0e1211; --gp-au-1: #1f3a2e; --gp-au-2: #2c5241; --gp-au-3: #3d6b57; --gp-au-4: #121c19;
+  --gp-au-blend: normal; --gp-au-op: .55;
+  --gp-smoke: linear-gradient(180deg, rgba(14,18,17,.35) 0%, rgba(14,18,17,.60) 55%, rgba(14,18,17,.75) 100%);
+  --gp-mk-1: #cfeadb; --gp-mk-2: #86c5a4; --gp-mk-3: #3f7a5e; --gp-mk-4: #10201a; --gp-mk-eye: #0d1512; --gp-mk-eye-hot: #f1faf5;
+}
+.gp.theme-day.accent-sage {
+  --gp-void: #e8ece9; --gp-bg-0: #eef1ee; --gp-bg-1: #f4f6f4; --gp-bg-2: #ffffff; --gp-bg-3: #e2e8e4;
+  --gp-glass-1: rgba(255, 255, 255, .62); --gp-glass-2: rgba(250, 252, 250, .74); --gp-glass-3: rgba(255, 255, 255, .84);
+  --gp-glass-4: rgba(255, 255, 255, .96); --gp-glass-solid: #f8faf8;
+  --gp-hover: rgba(20, 50, 38, .05); --gp-press: rgba(20, 50, 38, .09);
+  --gp-sheen: linear-gradient(180deg, rgba(255,255,255,.6) 0%, rgba(255,255,255,.15) 40%, rgba(255,255,255,0) 66%);
+  --gp-spec: rgba(255, 255, 255, .9); --gp-spec-hot: #ffffff;
+  --gp-rim: linear-gradient(145deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.3) 30%, rgba(255,255,255,0) 55%, rgba(47,125,93,.10) 100%);
+  --gp-inner-glow: inset 0 -16px 28px -22px color-mix(in srgb, var(--gp-accent) 10%, transparent);
+  --gp-text-1: #1b2220; --gp-text-2: #3e4a45; --gp-text-3: #5f6b66; --gp-text-on-accent: #ffffff;
+  --gp-accent: #2f7d5d; --gp-accent-2: #1f5c43; --gp-ember: #4a9a77; --gp-accent-ink: #256b4f;
+  --gp-focus: #256b4f; --gp-fr-dim: #dce6e0; --gp-hot: #cfe8db;
+  --gp-danger: #b8403a; --gp-danger-tint: rgba(184, 64, 58, .07); --gp-warn: #8a5f12; --gp-success: #2f7d5d; --gp-success-tint: rgba(47, 125, 93, .08);
+  --gp-line-1: rgba(20, 50, 38, .08); --gp-line-2: rgba(20, 50, 38, .13); --gp-line-3: rgba(20, 50, 38, .22);
+  --gp-glow-1: 0 0 10px color-mix(in srgb, var(--gp-accent) 12%, transparent);
+  --gp-shadow-1: 0 1px 2px rgba(20,40,32,.07), 0 6px 14px -6px rgba(20,40,32,.12);
+  --gp-shadow-2: 0 2px 6px rgba(20,40,32,.06), 0 16px 36px -14px rgba(20,40,32,.18);
+  --gp-shadow-3: 0 4px 14px rgba(20,40,32,.07), 0 32px 70px -20px rgba(20,40,32,.24);
+  --gp-au-base: #eef1ee; --gp-au-1: #d3e4da; --gp-au-2: #c3d8cb; --gp-au-3: #dde9e1; --gp-au-4: #e6ede8;
+  --gp-au-blend: normal; --gp-au-op: .7;
+  --gp-smoke: linear-gradient(180deg, rgba(238,241,238,.30) 0%, rgba(238,241,238,.50) 60%, rgba(238,241,238,.60) 100%);
+  --gp-mk-4: #1f5c43; --gp-mk-eye: #ffffff;
+}
+.gp.accent-sage:not(.theme-day) :is(.gp-send:not(.is-stop), .gp-approve-icon) { color: var(--gp-text-on-accent); }
+.gp.accent-sage .gp-btn-primary { text-shadow: none; }
+.gp.accent-sage .gp-tab.is-active::after { box-shadow: none; }
+.gp.accent-sage .gp-tab.is-active { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-1); }
+.gp.accent-sage .gp-pagewrap::before { filter: none; }
+
+/* ---------- Browser colours: the user's gradient and "Match the current tab" ----------
+   ui/gradient-theme.js turns settings.gradient into tokens; pages carry them as custom properties
+   on the .gp element (--gpg-* Night, --gpg-day-* Day; --gpf-* / --gpf-day-* when the active tab
+   tints the browser) with the classes gp-grad, gp-follow and gpf-<scope>. A default gradient sets
+   no class, so the kit's own Night/Day values (today's red→black and red→white) stay untouched.
+   Gaming mode keeps its neon look. The tokens are registered colours so a tab switch glides
+   (.gp-grad-anim, set by ui/fx-theme.js; reduced motion: no glide). */
+@property --gp-void { syntax: "<color>"; inherits: true; initial-value: #050505; }
+@property --gp-bg-0 { syntax: "<color>"; inherits: true; initial-value: #070708; }
+@property --gp-bg-1 { syntax: "<color>"; inherits: true; initial-value: #0a0a0c; }
+@property --gp-bg-2 { syntax: "<color>"; inherits: true; initial-value: #0d0d0f; }
+@property --gp-bg-3 { syntax: "<color>"; inherits: true; initial-value: #16141a; }
+@property --gp-glass-1 { syntax: "<color>"; inherits: true; initial-value: rgba(22,10,13,.44); }
+@property --gp-glass-2 { syntax: "<color>"; inherits: true; initial-value: rgba(26,11,15,.58); }
+@property --gp-glass-3 { syntax: "<color>"; inherits: true; initial-value: rgba(34,13,18,.66); }
+@property --gp-glass-4 { syntax: "<color>"; inherits: true; initial-value: rgba(30,12,16,.84); }
+@property --gp-glass-solid { syntax: "<color>"; inherits: true; initial-value: #170b0e; }
+@property --gp-hover { syntax: "<color>"; inherits: true; initial-value: rgba(255,226,231,.065); }
+@property --gp-press { syntax: "<color>"; inherits: true; initial-value: rgba(255,226,231,.11); }
+@property --gp-text-1 { syntax: "<color>"; inherits: true; initial-value: #f6f0f1; }
+@property --gp-text-2 { syntax: "<color>"; inherits: true; initial-value: #c4b8bb; }
+@property --gp-text-3 { syntax: "<color>"; inherits: true; initial-value: #918689; }
+@property --gp-line-1 { syntax: "<color>"; inherits: true; initial-value: rgba(255,228,233,.08); }
+@property --gp-line-2 { syntax: "<color>"; inherits: true; initial-value: rgba(255,228,233,.14); }
+@property --gp-line-3 { syntax: "<color>"; inherits: true; initial-value: rgba(255,228,233,.24); }
+@property --gp-au-base { syntax: "<color>"; inherits: true; initial-value: #050505; }
+@property --gp-au-1 { syntax: "<color>"; inherits: true; initial-value: #c0001a; }
+@property --gp-au-2 { syntax: "<color>"; inherits: true; initial-value: #ff1a3c; }
+@property --gp-au-3 { syntax: "<color>"; inherits: true; initial-value: #ff4d2e; }
+@property --gp-au-4 { syntax: "<color>"; inherits: true; initial-value: #4a0012; }
+@property --gp-au-wash { syntax: "<color>"; inherits: true; initial-value: #050505; }
+@property --gp-shade { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --gp-smoke-c { syntax: "<color>"; inherits: true; initial-value: #050505; }
+@property --gp-au-op { syntax: "<number>"; inherits: true; initial-value: .95; }
+@property --gp-au-angle { syntax: "<angle>"; inherits: true; initial-value: 160deg; }
+.gp.gp-grad.gp-grad:not(.gaming) {
+  --gp-void: var(--gpg-void); --gp-bg-0: var(--gpg-bg-0); --gp-bg-1: var(--gpg-bg-1); --gp-bg-2: var(--gpg-bg-2); --gp-bg-3: var(--gpg-bg-3);
+  --gp-glass-1: var(--gpg-glass-1); --gp-glass-2: var(--gpg-glass-2); --gp-glass-3: var(--gpg-glass-3); --gp-glass-4: var(--gpg-glass-4); --gp-glass-solid: var(--gpg-glass-solid);
+  --gp-hover: var(--gpg-hover); --gp-press: var(--gpg-press); --gp-text-1: var(--gpg-text-1); --gp-text-2: var(--gpg-text-2); --gp-text-3: var(--gpg-text-3);
+  --gp-line-1: var(--gpg-line-1); --gp-line-2: var(--gpg-line-2); --gp-line-3: var(--gpg-line-3); --gp-au-base: var(--gpg-au-base); --gp-au-1: var(--gpg-au-1);
+  --gp-au-2: var(--gpg-au-2); --gp-au-3: var(--gpg-au-3); --gp-au-4: var(--gpg-au-4); --gp-au-op: var(--gpg-au-op); --gp-au-blend: var(--gpg-au-blend);
+  --gp-au-wash: var(--gpg-au-wash); --gp-au-angle: var(--gpg-au-angle); --gp-shade: var(--gpg-shade); --gp-smoke-c: var(--gpg-smoke); --gp-rim: var(--gpg-rim);
+}
+.gp.theme-day.gp-grad.gp-grad:not(.gaming) {
+  --gp-void: var(--gpg-day-void); --gp-bg-0: var(--gpg-day-bg-0); --gp-bg-1: var(--gpg-day-bg-1); --gp-bg-2: var(--gpg-day-bg-2); --gp-bg-3: var(--gpg-day-bg-3);
+  --gp-glass-1: var(--gpg-day-glass-1); --gp-glass-2: var(--gpg-day-glass-2); --gp-glass-3: var(--gpg-day-glass-3); --gp-glass-4: var(--gpg-day-glass-4); --gp-glass-solid: var(--gpg-day-glass-solid);
+  --gp-hover: var(--gpg-day-hover); --gp-press: var(--gpg-day-press); --gp-text-1: var(--gpg-day-text-1); --gp-text-2: var(--gpg-day-text-2); --gp-text-3: var(--gpg-day-text-3);
+  --gp-line-1: var(--gpg-day-line-1); --gp-line-2: var(--gpg-day-line-2); --gp-line-3: var(--gpg-day-line-3); --gp-au-base: var(--gpg-day-au-base); --gp-au-1: var(--gpg-day-au-1);
+  --gp-au-2: var(--gpg-day-au-2); --gp-au-3: var(--gpg-day-au-3); --gp-au-4: var(--gpg-day-au-4); --gp-au-op: var(--gpg-day-au-op); --gp-au-blend: var(--gpg-day-au-blend);
+  --gp-au-wash: var(--gpg-day-au-wash); --gp-au-angle: var(--gpg-day-au-angle); --gp-shade: var(--gpg-day-shade); --gp-smoke-c: var(--gpg-day-smoke); --gp-rim: var(--gpg-day-rim);
+}
+.gp.gp-grad.gp-follow.gp-follow:not(.gaming) {
+  --gp-void: var(--gpf-void); --gp-bg-0: var(--gpf-bg-0); --gp-bg-1: var(--gpf-bg-1); --gp-bg-2: var(--gpf-bg-2); --gp-bg-3: var(--gpf-bg-3);
+  --gp-glass-1: var(--gpf-glass-1); --gp-glass-2: var(--gpf-glass-2); --gp-glass-3: var(--gpf-glass-3); --gp-glass-4: var(--gpf-glass-4); --gp-glass-solid: var(--gpf-glass-solid);
+  --gp-hover: var(--gpf-hover); --gp-press: var(--gpf-press); --gp-text-1: var(--gpf-text-1); --gp-text-2: var(--gpf-text-2); --gp-text-3: var(--gpf-text-3);
+  --gp-line-1: var(--gpf-line-1); --gp-line-2: var(--gpf-line-2); --gp-line-3: var(--gpf-line-3); --gp-au-base: var(--gpf-au-base); --gp-au-1: var(--gpf-au-1);
+  --gp-au-2: var(--gpf-au-2); --gp-au-3: var(--gpf-au-3); --gp-au-4: var(--gpf-au-4); --gp-au-op: var(--gpf-au-op); --gp-au-blend: var(--gpf-au-blend);
+  --gp-au-wash: var(--gpf-au-wash); --gp-au-angle: var(--gpf-au-angle); --gp-shade: var(--gpf-shade); --gp-smoke-c: var(--gpf-smoke); --gp-rim: var(--gpf-rim);
+}
+.gp.theme-day.gp-grad.gp-follow.gp-follow:not(.gaming) {
+  --gp-void: var(--gpf-day-void); --gp-bg-0: var(--gpf-day-bg-0); --gp-bg-1: var(--gpf-day-bg-1); --gp-bg-2: var(--gpf-day-bg-2); --gp-bg-3: var(--gpf-day-bg-3);
+  --gp-glass-1: var(--gpf-day-glass-1); --gp-glass-2: var(--gpf-day-glass-2); --gp-glass-3: var(--gpf-day-glass-3); --gp-glass-4: var(--gpf-day-glass-4); --gp-glass-solid: var(--gpf-day-glass-solid);
+  --gp-hover: var(--gpf-day-hover); --gp-press: var(--gpf-day-press); --gp-text-1: var(--gpf-day-text-1); --gp-text-2: var(--gpf-day-text-2); --gp-text-3: var(--gpf-day-text-3);
+  --gp-line-1: var(--gpf-day-line-1); --gp-line-2: var(--gpf-day-line-2); --gp-line-3: var(--gpf-day-line-3); --gp-au-base: var(--gpf-day-au-base); --gp-au-1: var(--gpf-day-au-1);
+  --gp-au-2: var(--gpf-day-au-2); --gp-au-3: var(--gpf-day-au-3); --gp-au-4: var(--gpf-day-au-4); --gp-au-op: var(--gpf-day-au-op); --gp-au-blend: var(--gpf-day-au-blend);
+  --gp-au-wash: var(--gpf-day-au-wash); --gp-au-angle: var(--gpf-day-au-angle); --gp-shade: var(--gpf-day-shade); --gp-smoke-c: var(--gpf-day-smoke); --gp-rim: var(--gpf-day-rim);
+}
+/* "Chrome only": the sidebar keeps the user's own gradient */
+.gp.gp-follow.gpf-chrome:not(.gaming) .gp-sbslot {
+  --gp-void: var(--gpg-void); --gp-bg-0: var(--gpg-bg-0); --gp-bg-1: var(--gpg-bg-1); --gp-bg-2: var(--gpg-bg-2); --gp-bg-3: var(--gpg-bg-3);
+  --gp-glass-1: var(--gpg-glass-1); --gp-glass-2: var(--gpg-glass-2); --gp-glass-3: var(--gpg-glass-3); --gp-glass-4: var(--gpg-glass-4); --gp-glass-solid: var(--gpg-glass-solid);
+  --gp-hover: var(--gpg-hover); --gp-press: var(--gpg-press); --gp-text-1: var(--gpg-text-1); --gp-text-2: var(--gpg-text-2); --gp-text-3: var(--gpg-text-3);
+  --gp-line-1: var(--gpg-line-1); --gp-line-2: var(--gpg-line-2); --gp-line-3: var(--gpg-line-3); --gp-au-base: var(--gpg-au-base); --gp-au-1: var(--gpg-au-1);
+  --gp-au-2: var(--gpg-au-2); --gp-au-3: var(--gpg-au-3); --gp-au-4: var(--gpg-au-4); --gp-au-op: var(--gpg-au-op); --gp-au-blend: var(--gpg-au-blend);
+  --gp-au-wash: var(--gpg-au-wash); --gp-au-angle: var(--gpg-au-angle); --gp-shade: var(--gpg-shade); --gp-smoke-c: var(--gpg-smoke); --gp-rim: var(--gpg-rim);
+}
+.gp.theme-day.gp-follow.gpf-chrome:not(.gaming) .gp-sbslot {
+  --gp-void: var(--gpg-day-void); --gp-bg-0: var(--gpg-day-bg-0); --gp-bg-1: var(--gpg-day-bg-1); --gp-bg-2: var(--gpg-day-bg-2); --gp-bg-3: var(--gpg-day-bg-3);
+  --gp-glass-1: var(--gpg-day-glass-1); --gp-glass-2: var(--gpg-day-glass-2); --gp-glass-3: var(--gpg-day-glass-3); --gp-glass-4: var(--gpg-day-glass-4); --gp-glass-solid: var(--gpg-day-glass-solid);
+  --gp-hover: var(--gpg-day-hover); --gp-press: var(--gpg-day-press); --gp-text-1: var(--gpg-day-text-1); --gp-text-2: var(--gpg-day-text-2); --gp-text-3: var(--gpg-day-text-3);
+  --gp-line-1: var(--gpg-day-line-1); --gp-line-2: var(--gpg-day-line-2); --gp-line-3: var(--gpg-day-line-3); --gp-au-base: var(--gpg-day-au-base); --gp-au-1: var(--gpg-day-au-1);
+  --gp-au-2: var(--gpg-day-au-2); --gp-au-3: var(--gpg-day-au-3); --gp-au-4: var(--gpg-day-au-4); --gp-au-op: var(--gpg-day-au-op); --gp-au-blend: var(--gpg-day-au-blend);
+  --gp-au-wash: var(--gpg-day-au-wash); --gp-au-angle: var(--gpg-day-au-angle); --gp-shade: var(--gpg-day-shade); --gp-smoke-c: var(--gpg-day-smoke); --gp-rim: var(--gpg-day-rim);
+}
+/* Tokens built from the ones above: re-declared wherever those change, since a custom
+   property's var() is resolved where it's declared. */
+.gp.gp-grad.gp-grad:not(.gaming), .gp.gp-follow.gpf-chrome:not(.gaming) .gp-sbslot {
+  --gp-smoke: linear-gradient(180deg, color-mix(in srgb, var(--gp-smoke-c) 30%, transparent) 0%, color-mix(in srgb, var(--gp-smoke-c) 52%, transparent) 55%, color-mix(in srgb, var(--gp-smoke-c) 66%, transparent) 100%);
+}
+.gp.theme-day.gp-grad.gp-grad:not(.gaming), .gp.theme-day.gp-follow.gpf-chrome:not(.gaming) .gp-sbslot {
+  --gp-shadow-1: 0 1px 2px color-mix(in srgb, var(--gp-shade) 8%, transparent), 0 6px 14px -6px color-mix(in srgb, var(--gp-shade) 14%, transparent);
+  --gp-shadow-2: 0 2px 6px color-mix(in srgb, var(--gp-shade) 7%, transparent), 0 16px 36px -14px color-mix(in srgb, var(--gp-shade) 22%, transparent);
+  --gp-shadow-3: 0 4px 14px color-mix(in srgb, var(--gp-shade) 8%, transparent), 0 32px 70px -20px color-mix(in srgb, var(--gp-shade) 30%, transparent);
+}
+/* The gradient itself: a wash of the main glow at the chosen angle, under the glowing blobs. */
+.gp.gp-grad.gp-grad:not(.gaming) .gp-aurora, .gp.gp-grad.gp-grad:not(.gaming).gp-aurora { background: linear-gradient(var(--gp-au-angle), var(--gp-au-wash), var(--gp-au-base) 75%); }
+.gp.gp-grad-anim { --gp-grad-ms: 700ms; }
+.gp.gp-grad-anim:not(.gp-rm) {
+  transition:
+    --gp-void var(--gp-grad-ms) var(--gp-ease-io), --gp-bg-0 var(--gp-grad-ms) var(--gp-ease-io), --gp-bg-1 var(--gp-grad-ms) var(--gp-ease-io), --gp-bg-2 var(--gp-grad-ms) var(--gp-ease-io),
+    --gp-bg-3 var(--gp-grad-ms) var(--gp-ease-io), --gp-glass-1 var(--gp-grad-ms) var(--gp-ease-io), --gp-glass-2 var(--gp-grad-ms) var(--gp-ease-io), --gp-glass-3 var(--gp-grad-ms) var(--gp-ease-io),
+    --gp-glass-4 var(--gp-grad-ms) var(--gp-ease-io), --gp-glass-solid var(--gp-grad-ms) var(--gp-ease-io), --gp-hover var(--gp-grad-ms) var(--gp-ease-io), --gp-press var(--gp-grad-ms) var(--gp-ease-io),
+    --gp-text-1 var(--gp-grad-ms) var(--gp-ease-io), --gp-text-2 var(--gp-grad-ms) var(--gp-ease-io), --gp-text-3 var(--gp-grad-ms) var(--gp-ease-io), --gp-line-1 var(--gp-grad-ms) var(--gp-ease-io),
+    --gp-line-2 var(--gp-grad-ms) var(--gp-ease-io), --gp-line-3 var(--gp-grad-ms) var(--gp-ease-io), --gp-au-base var(--gp-grad-ms) var(--gp-ease-io), --gp-au-1 var(--gp-grad-ms) var(--gp-ease-io),
+    --gp-au-2 var(--gp-grad-ms) var(--gp-ease-io), --gp-au-3 var(--gp-grad-ms) var(--gp-ease-io), --gp-au-4 var(--gp-grad-ms) var(--gp-ease-io), --gp-au-wash var(--gp-grad-ms) var(--gp-ease-io),
+    --gp-shade var(--gp-grad-ms) var(--gp-ease-io), --gp-smoke-c var(--gp-grad-ms) var(--gp-ease-io), --gp-au-op var(--gp-grad-ms) var(--gp-ease-io), --gp-au-angle var(--gp-grad-ms) var(--gp-ease-io),
+    --gp-accent var(--gp-grad-ms) var(--gp-ease-io), --gp-accent-2 var(--gp-grad-ms) var(--gp-ease-io), --gp-ember var(--gp-grad-ms) var(--gp-ease-io), --gp-accent-ink var(--gp-grad-ms) var(--gp-ease-io),
+    --gp-focus var(--gp-grad-ms) var(--gp-ease-io), --gp-hot var(--gp-grad-ms) var(--gp-ease-io);
+}
+@media (prefers-reduced-motion: reduce) { .gp.gp-grad-anim { transition: none; } }

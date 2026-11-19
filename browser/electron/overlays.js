@@ -91,6 +91,8 @@ function paletteCommands(ctx) {
   const cmds = [
     ...section("Tabs & spaces", [
       { id: "new-tab", title: "New tab", keys: "Ctrl+T", icon: "plus", run: actions.newTab, keepFocus: true },
+      ...(actions.closeIncognito && ctx.incognitoCount?.() ? [{ id: "close-incognito", title: `Close all incognito windows (${ctx.incognitoCount()})`, icon: "x", keywords: "private incognito close windows", run: actions.closeIncognito }] : []),
+      ...(actions.incognito ? [{ id: "incognito", title: "New incognito window", keys: "Ctrl+Shift+N", icon: "eye", sub: "Nothing is kept: history, cookies and logins are gone when it closes", keywords: "private incognito window browsing secret guest", run: actions.incognito }] : []),
       { id: "mini-window", title: "New mini window", icon: "plus", run: () => mini?.open(), when: !!mini, keywords: "little small floating popup window", keepFocus: true },
       { id: "reopen", title: "Reopen closed tab", keys: "Ctrl+Shift+T", icon: "reopen", run: actions.reopenTab, when: tabs.closed.length > 0 },
       { id: "pin", title: tabs.active?.pinned ? "Unpin this tab" : "Pin this tab", icon: "plus", run: () => tabs.pin(tabs.activeId, !tabs.active?.pinned), keywords: "keep first" },
@@ -159,6 +161,7 @@ function paletteCommands(ctx) {
     ]),
     ...section("Performance", [
       { id: "gaming", title: `${turn(!ctx.gaming())} gaming mode`, keys: "Ctrl+Alt+G", icon: "full", run: actions.gaming, keywords: "gaming mode game boost performance fps freeze tabs speed" },
+      { id: "autohide", title: "Auto-hide the bars / show all", keys: "Ctrl+Shift+F", icon: "full", run: actions.autoHide, when: !!actions.autoHide, keywords: "auto hide show all bars toolbar pin sidebar tabs overlay" },
       { id: "focus-mode", title: "Toggle focus mode", keys: "F9", icon: "full", run: actions.focusMode, when: !!actions.focusMode, keywords: "focus mode hide toolbar distraction" },
       ...(ctx.tidyCommands?.() ?? []), // hot tabs, resource limits, tab and download names (main.js)
     ]),

@@ -74,6 +74,7 @@ export const PAGES = {
   performance: { group: "performance", title: "Performance", desc: "Hot tabs, and RAM and CPU limits.", k: "ram cpu memory hot tabs task manager limits sleep" },
   // Everyday AI (electron/everyday.js): tricks, the together journal and the daily check-in.
   tricks: { group: "ai", title: "Ghost tricks", desc: "Say a phrase, run a routine: grind mode, game time, wind down, code mode, and your own.", k: "tricks trick macro routine phrase hotkey grind mode game time wind down code mode" },
+    appearance: { group: "general", title: "Browser colours", desc: "Edit the gradient behind the whole browser, Night and Day, or let it match the tab you're on.", k: "gradient colours colors theme background red black white match tab page tint appearance" }, // electron/browser-colours.js
   together: { group: "ai", title: "Together", desc: "Our journal, streaks, the ghost's mood and personality, the daily check-in, and Forget everything.", k: "together journal streak mood personality check-in checkin daily recap week calendar managebac toddle" },
 };
 
@@ -90,9 +91,10 @@ export const GROUPS = [
 // The hub's rows, per group: a page ("p"), a switch or choice ("c"), or a note ("i").
 const ROWS = {
   general: [
-    { h: "Appearance" }, { c: "theme" }, { c: "accent" }, { c: "reduceMotion" }, { c: "startupAnimation" }, { c: "sounds" },
-    { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" }, { c: "buddyQuality" }, { c: "buddyCrew" }, { p: "wardrobe" },
-    { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "sidebarOpen" },{ c: "verticalTabs" }, { c: "tidyTabs" }, { c: "miniWindows" }, { p: "spaces" }, { p: "routing" },
+      { c: "chromebookKeys" }, { c: "chromebookLayout" },
+      { h: "Appearance" }, { c: "theme" }, { p: "appearance" }, { c: "followTab" }, { c: "accent" }, { c: "reduceMotion" }, { c: "startupAnimation" }, { c: "sounds" }, { c: "showMeStyle" },
+      { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" }, { c: "buddyCrew" }, { p: "wardrobe" },
+      { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "sidebarOpen" },{ c: "verticalTabs" }, { c: "autoHideChrome" }, { c: "nowPlaying" }, { c: "tidyTabs" }, { c: "miniWindows" }, { p: "spaces" }, { p: "routing" },
     { h: "Address bar & files" }, { c: "searchSuggestions" }, { c: "downloadNames" }, { p: "downloads" },
   ],
   ai: [
@@ -104,7 +106,7 @@ const ROWS = {
     { h: "What it knows and makes" }, { p: "skills" }, { p: "companions" }, { p: "triggers" }, { p: "project" }, { p: "studio" }, { p: "library" }, { p: "research" }, { p: "runs" }, { c: "rewindShots" },
   ],
   privacy: [
-    { p: "permissions" }, { c: "localPrivate" }, { c: "adblock" }, { p: "project" },
+      { p: "permissions" }, { c: "localPrivate" }, { c: "incognitoAgent" }, { c: "adblock" }, { p: "project" },
     { i: "Prompt-injection warnings", d: "Pages can't give Ghost-Prime orders. Once a page tries, risky steps and forms always ask you first, and the approval card says why.", s: "Always on", k: "injection untrusted taint attack hidden instructions" },
     { p: "vault" }, { p: "history", title: "Clear browsing data", desc: "History, cookies and site data, cache and site permissions." },
     // Lock Ghost-Prime (electron/lock.js): rows from its hubControls(), the password and greeting on ghost://lock.
@@ -127,10 +129,10 @@ const ROWS = {
     { c: "sttEngine" }, { c: "sttSize" }, { c: "sttLanguage" }, { c: "pttOn" }, { c: "pttKey" }, { c: "pttGaming" }, { c: "talkSpeak" }, { p: "voice-input" }, // electron/voice-input.js
   ],
   messages: [{ p: "messages" }, { c: "msgEnabled" }, { c: "msgWindows" }, { p: "drop" }],
-  performance: [{ p: "performance" }, { c: "limitsOn" }, { c: "tidyTabs" }, { c: "downloadNames" }, { c: "videoPauseBattery" }],
+  performance: [{ p: "performance" }, { c: "limitsOn" }, { c: "tidyTabs" }, { c: "downloadNames" }],
 };
 
-const ACCENTS = [["crimson", "Crimson"], ["violet", "Violet"], ["cyan", "Cyan"], ["mint", "Mint"], ["amber", "Amber"], ["rose", "Rose"], ["auto", "Match wallpaper"]];
+const ACCENTS = [["sage", "Sage Slate"], ["crimson", "Crimson"], ["violet", "Violet"], ["cyan", "Cyan"], ["mint", "Mint"], ["amber", "Amber"], ["rose", "Rose"], ["auto", "Match wallpaper"]];
 
 // The typing speeds as a choice, with a hand-edited value (settings.json) first as "Custom".
 function speedOptions(ms) {
@@ -160,12 +162,13 @@ export function hubControls(d) {
   const local = (key) => ({ get: () => !!s.localAi?.[key], ready: () => !!d.localAi?.connected(), why: "Connect a local model first (Local AI).",
     set: (v) => { const la = s.localAi ?? {}; d.localAi?.setPrivacy({ small: la.small, private: la.private, [key]: v }); } });
   return {
-    ...ghostHubControls(d), // buddyOn, buddySize, buddyPersonality, buddyNudges, buddyQuality (electron/ghost-buddy-settings.js)
+      ...ghostHubControls(d), // buddyOn, buddySize, buddyPersonality, buddyNudges, buddyCrew (electron/ghost-buddy-settings.js)
     ...(d.voice?.()?.hubControls() ?? {}), // voiceEngine, voiceName, voiceSpeed (electron/voice.js)
     ...(d.voiceInput?.()?.hubControls() ?? {}), // sttEngine, sttSize, sttLanguage, pttOn, pttKey, pttGaming, talkSpeak (electron/voice-input.js)
     ...(d.lock?.()?.hubControls() ?? {}), // lockStartup, lockIdle, lockOnPcLock, lockKeepTasks, lockGreetSpeak (electron/lock.js)
     ...(d.everyday?.()?.hubControls() ?? {}), // ghostPersonality, checkinOn, checkinVoice (electron/together.js, checkin.js)
-    ...(d.showme?.hubControls?.() ?? {}), // showMeInput, ghostRender, visualModel, ghostRenderDebug (electron/showme.js: Ghost Render)
+      ...(d.colours?.()?.hubControls() ?? {}), // followTab (electron/browser-colours.js)
+      ...(d.showme?.hubControls?.() ?? {}), // showMeInput, showMeStyle, ghostRender, visualModel, ghostRenderDebug (electron/showme.js: Ghost Render)
     theme: { title: "Theme", desc: "Night or Day, for the browser and its pages.", k: "dark light appearance mode colour", options: [["night", "Night"], ["day", "Day"]],
       get: () => s.theme, set: (v) => d.setTheme(v) },
     accent: { title: "Accent colour", desc: "The colour of buttons, highlights and the ghost.", k: "color colour appearance theme wallpaper", options: ACCENTS,
@@ -177,6 +180,11 @@ export function hubControls(d) {
       get: () => s.sidebarAtStart === "open", set: (v) => { s.sidebarAtStart = v ? "open" : "closed"; save(); } },
     restoreTabs: { title: "Restore tabs on startup", desc: "Reopen last session's tabs when the browser starts.", k: "session startup reopen", ...flag("restoreTabs", true) },
     searchSuggestions: { title: "Search suggestions", desc: "Suggestions from your search engine as you type in the address bar.", k: "omnibox address bar autocomplete", ...flag("searchSuggestions", true) },
+    autoHideChrome: { title: "Auto-hide the bars and sidebar", desc: "The address bar, the tab panel and the sidebar slide away and the page keeps the whole window; point at an edge and that part slides in over the page. Ctrl+Shift+F or the pin in the address bar shows all. On by default with vertical tabs.", k: "auto hide autohide bars toolbar address sidebar tabs compact minimal fullscreen edge hover",
+      get: () => s.autoHideChrome ?? !!s.verticalTabs, set: (v) => { s.autoHideChrome = !!v; save(); d.send?.("ui:autohide", !!v); } },
+    nowPlaying: { title: "Now playing", desc: "A small player floats over the page, bottom left, while music plays: on Spotify only, any tab, or the old island in the title bar.", k: "media island now playing spotify music player floating",
+      options: [["spotify", "Spotify only"], ["any", "Any tab playing"], ["island", "Title-bar island"], ["off", "Off"]], get: () => (["spotify", "any", "island", "off"].includes(s.nowPlaying) ? s.nowPlaying : "spotify"),
+      set: (v) => { s.nowPlaying = v; save(); d.send?.("ui:np-float", v !== "island"); d.nowPlaying?.update?.(); } },
     verticalTabs: { title: "Vertical tabs", desc: "Tabs in a column on the left instead of along the top. Ctrl+Shift+,", k: "sidebar tab layout", ...flag("verticalTabs", false), set: (v) => d.setTabLayout({ verticalTabs: v }) },
     tidyTabs: { title: "Tidy tab names", desc: "Short, clear names for long tab titles. Sends tab titles to your AI.", k: "short ai titles rename arc tab names", ...flag("tidyTabs", false),
       set: (v) => (d.tabNames ? d.tabNames.set(v) : (s.tidyTabs = v, save())) },
@@ -193,9 +201,13 @@ export function hubControls(d) {
       get: () => !!s.shadow?.smart, set: (v) => { s.shadow = { ...(s.shadow ?? {}), smart: v }; save(); }, ready: () => !!d.localAi?.connected(), why: "Connect a local model first (Local AI)." },
     localSmall: { title: "Local model for small features", desc: "Summaries, link peeks, tab names and translations run on your local model.", k: "ollama local private offline", ...local("small") },
     // PLAN / AUTO / FULL (electron/agent-mode.js); Shift+Tab in the composer cycles it.
-    agentMode: { title: "Agent mode", desc: "Plan only looks and answers with a plan. Auto asks before risky steps (buying, sending, posting, deleting). Full does those without asking, except saved logins, memory and anything a web page asked for. Shift+Tab in the sidebar switches.", k: "agent mode plan auto full approve ask risky autonomous yolo shift tab",
+    agentMode: { title: "Agent mode", desc: "Plan only looks and answers with a plan. Auto asks before risky steps (buying, sending, posting, deleting). Full auto approves everything by itself (each one is listed in the sidebar); only blocked sites stay blocked. Shift+Tab in the sidebar switches.", k: "agent mode plan auto full approve ask risky autonomous yolo shift tab",
       options: [["plan", "Plan (only looks)"], ["auto", "Auto (asks first)"], ["full", "Full (doesn't ask)"]],
       get: () => (["plan", "auto", "full"].includes(s.agentMode) ? s.agentMode : "auto"), set: (v) => { s.agentMode = v; save(); d.send?.("agent:mode", v); } },
+    chromebookKeys: { title: "Chromebook top-row keys", desc: "Back, Forward, Refresh, Fullscreen and Overview do what their icons say, also when ChromeOS sends them as F1–F5; the brightness and volume keys are left to ChromeOS. Auto: on when this is a Chromebook.", k: "chromebook keyboard top row function f1 f2 f3 f4 f5 keys back refresh fullscreen overview chromeos",
+      options: [["auto", "Auto"], ["on", "On"], ["off", "Off"]], get: () => (["auto", "on", "off"].includes(s.chromebookKeys) ? s.chromebookKeys : "auto"), set: (v) => { s.chromebookKeys = v; save(); } },
+    chromebookLayout: { title: "Chromebook top row", desc: "Which keyboard you have. Newer: Back, Refresh, Fullscreen, Overview, Screenshot. Older (with a Forward key): Back, Forward, Refresh, Fullscreen, Overview.", k: "chromebook keyboard layout top row forward fullscreen screenshot",
+      options: [["newer", "Back · Refresh · Fullscreen · Overview · Screenshot"], ["older", "Back · Forward · Refresh · Fullscreen · Overview"]], get: () => (s.chromebookLayout === "older" ? "older" : "newer"), set: (v) => { s.chromebookLayout = v; save(); } },
     planMode: { title: "Plan preview", desc: "Show Ghost-Prime's plan as an editable card before it runs a task.", k: "plan steps preview approve", options: [["always", "Always"], ["auto", "Long tasks only"], ["never", "Never"]],
       get: () => (["always", "auto", "never"].includes(s.planMode) ? s.planMode : "auto"), set: (v) => { s.planMode = v; save(); d.send?.("plan:mode", v); } },
     // The default for every site, then a picker that gives a site its own speed (a row per site below it).
@@ -211,6 +223,7 @@ export function hubControls(d) {
     rewindShots: { title: "Screenshots in run timelines", desc: "A small screenshot after each step that changes the page, kept on this computer (ghost://runs).", k: "rewind redo timeline screenshots runs privacy", ...flag("rewindShots", true) },
     voiceAutoSend: { title: "Send voice prompts automatically", desc: "A dictated prompt sends when you stop talking, without Enter.", k: "voice dictation microphone speech", ...flag("voiceAutoSend", false), set: (v) => d.setFx({ voiceAutoSend: v }) },
     appLink: { title: "Let the Ghost-Prime PC app use this browser", desc: "The desktop app can work in your tabs.", k: "pc app link desktop ghost link", ...flag("appLink", false), set: (v) => d.setAppLink?.(v) },
+    incognitoAgent: { title: "Ghost-Prime in incognito windows", desc: "The sidebar agent works in incognito windows with your usual AI sign-in, but no memory, chats or skills, and nothing it learns there is kept.", k: "incognito private agent ai sidebar memory claude token", ...flag("incognitoAgent", true) },
     cliServer: { title: "Let the ghost CLI use this browser", desc: "The ghost command in a terminal can ask the agent, open folders and files in Studio, and open tabs, through a private socket only you can use. Risky steps still ask you first.", k: "cli terminal ghost command studio socket ask attach", ...flag("cliServer", true), set: (v) => d.setCli?.(v) },
     mcpServer: { title: "Let Claude control this browser", desc: "Starts a local MCP server (this computer only, with a token) so Claude Code or Claude Desktop can see and drive your tabs. Risky steps still ask you first. Connect with Ctrl+K → \"Copy the Claude Code command\".", k: "claude mcp control browser server code desktop connect ai agent", ...flag("mcpServer", false), set: (v) => d.setMcp?.(v) },
     localPrivate: { title: "Private mode", desc: "Never send page content to the cloud: everything, including the agent, runs on the local model.", k: "private local ai offline ollama cloud privacy", ...local("private") },
@@ -525,4 +538,22 @@ export function handleHub({ action, url, ctx, kit }) {
   }
   if (action) return kit.back("ghost://settings");
   return kit.html(kit.page({ title: "Settings", theme: kit.theme, style: HUB_STYLE, wrapClass: "hub", body: hubBody({ ctx, deps, controls, token: kit.token }) }));
+}
+
+/** Every Settings row as plain text, for Ghost-Prime's manual (src/ghost-manual.js): [{ title, desc, group, options }]. */
+export function manualRows(d) {
+  let controls = {};
+  try { controls = hubControls(d); } catch {}
+  const out = [];
+  for (const g of GROUPS) {
+    let head = "";
+    for (const row of ROWS[g.id] ?? []) {
+      if (row.h) { head = row.h; continue; }
+      const where = `${g.title}${head ? ` → ${head}` : ""}`;
+      if (row.c) { const c = controls[row.c]; if (c?.title) out.push({ title: c.title, desc: c.desc ?? "", group: where, options: Array.isArray(c.options) ? c.options.map((o) => o[1]).join(" · ") : "" }); }
+      else if (row.p) { const p = PAGES[row.p]; if (p || row.title) out.push({ title: row.title ?? p?.title ?? row.p, desc: `${row.desc ?? p?.desc ?? ""} (page ghost://${row.p})`.trim(), group: where }); }
+      else if (row.i) out.push({ title: row.i, desc: row.d ?? "", group: where });
+    }
+  }
+  return out;
 }

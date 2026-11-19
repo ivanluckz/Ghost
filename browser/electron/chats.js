@@ -5,59 +5,86 @@ import crypto from "node:crypto";
 // Ghost-Prime's past conversations, one JSON file each in its private folder.
 // A chat stores the sidebar events (so it can be redrawn exactly) and the Agent
 // SDK session id plus which account it ran on (so it can be continued).
+//
+// Each tab can have its own sidebar chat (electron/tab-chats.js). A tab's slot is a "holder": an
+// object with a `chat` property (the conversation, or null before the first message). The methods
+// below act on the holder they are given, or on `this.holder`, the chat the sidebar shows (the active
+// tab's, set by agent-run.js syncTabChats). `current` is that holder's chat, for code that only knows
+// "the sidebar's chat" (rewind, the library).
 
 const MAX_EVENTS = 4000;
+
+/**
+ * Each profile keeps its own chats, in <profile folder>/chats (other profiles never see them).
+ * They used to live in the shared account folder; the default profile takes those over, once.
+ */
+export function profileChatsDir(profileDir, { isDefault = false, sharedDir = null } = {}) {
+  const dir = path.join(profileDir, "chats");
+  const old = sharedDir && path.join(sharedDir, "chats");
+  if (isDefault && old && old !== dir) {
+    try {
+      if (fs.existsSync(old)) {
+        fs.mkdirSync(dir, { recursive: true });
+        for (const f of fs.readdirSync(old)) { const to = path.join(dir, f); if (!fs.existsSync(to)) fs.renameSync(path.join(old, f), to); }
+        if (!fs.readdirSync(old).length) fs.rmdirSync(old);
+      }
+    } catch (err) { console.warn("[chats] couldn't move the old chats:", err?.message ?? err); }
+  }
+  return profileDir; // ChatStore adds "chats"
+}
 
 export class ChatStore {
   constructor(dir) {
     this.dir = path.join(dir, "chats");
     fs.mkdirSync(this.dir, { recursive: true });
-    this.current = null;
-    this.timer = null;
+    this.holder = { chat: null };
   }
+
+  get current() { return this.holder.chat; }
+  set current(chat) { this.holder.chat = chat; }
 
   #file(id) {
     return path.join(this.dir, `${id.replace(/[^\w-]/g, "")}.json`);
   }
 
   /** The chat new events go to, created on first use. */
-  ensure() {
-    if (!this.current) {
+  ensure(h = this.holder) {
+    if (!h.chat) {
       const now = Date.now();
-      this.current = { id: crypto.randomUUID(), title: "New chat", created: now, updated: now, sessionId: null, auth: null, events: [] };
+      h.chat = { id: crypto.randomUUID(), title: "New chat", created: now, updated: now, sessionId: null, auth: null, events: [] };
     }
-    return this.current;
+    return h.chat;
   }
 
-  record(event) {
+  record(event, h = this.holder) {
     // Setup cards are about connecting, not part of the conversation.
     if (!event || /^setup/.test(event.type)) return;
-    const chat = this.ensure();
+    const chat = this.ensure(h);
     if (event.type === "user" && chat.title === "New chat") chat.title = event.text.replace(/\s+/g, " ").trim().slice(0, 80) || "New chat";
     chat.events.push(event);
     if (chat.events.length > MAX_EVENTS) chat.events.splice(0, chat.events.length - MAX_EVENTS);
     chat.updated = Date.now();
-    this.save();
+    this.save(false, h);
   }
 
-  setSession(sessionId, auth) {
-    const chat = this.ensure();
+  setSession(sessionId, auth, h = this.holder) {
+    const chat = this.ensure(h);
     chat.sessionId = sessionId ?? chat.sessionId;
     chat.auth = auth;
-    this.save(true);
+    this.save(true, h);
   }
 
-  save(now = false) {
-    const chat = this.current;
+  save(now = false, h = this.holder) {
+    const chat = h.chat;
     if (!chat || !chat.events.length) return;
-    clearTimeout(this.timer);
+    clearTimeout(h.saveTimer);
     const write = () => { try { fs.writeFileSync(this.#file(chat.id), JSON.stringify(chat)); } catch {} };
-    if (now) write(); else this.timer = setTimeout(write, 500);
+    if (now) write(); else h.saveTimer = setTimeout(write, 500);
   }
 
-  startNew() {
-    this.save(true);
-    this.current = null;
+  startNew(h = this.holder) {
+    this.save(true, h);
+    h.chat = null;
   }
 
   list() {
@@ -72,11 +99,11 @@ export class ChatStore {
     return out.sort((a, b) => b.updated - a.updated);
   }
 
-  open(id) {
-    this.save(true);
+  open(id, h = this.holder) {
+    this.save(true, h);
     try {
-      this.current = JSON.parse(fs.readFileSync(this.#file(id), "utf8"));
-      return this.current;
+      h.chat = JSON.parse(fs.readFileSync(this.#file(id), "utf8"));
+      return h.chat;
     } catch { return null; }
   }
 

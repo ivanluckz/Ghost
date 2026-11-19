@@ -10,6 +10,24 @@ import { maxTokens as tokenLimit, deadline, slowOr } from "./providers.js";
 // screenshot. A model that refuses the image is asked again without it, and remembered.
 
 const FAST_CLAUDE = "claude-haiku-5-5";
+export const HAIKU_MODEL = FAST_CLAUDE; // the cheapest and quickest; also the fall-back when the visual model fails
+// Show me's default on Claude (electron/agent-run.js visualClaude): Opus 5.5 at low effort, normal speed — good
+// visuals, quick. Fast mode stays opt-in: on a Claude subscription it draws on paid usage credits.
+export const VISUAL_MODEL = "claude-opus-5-5";
+// The opt-in "Best": Opus with Claude's fast mode (up to 2.5x the output speed, at 2x Opus prices). The only current
+// models with fast mode are Opus 5.5 and Fable 5.2; Haiku has none (it's already the quickest).
+export const FAST_MODE_MODEL = "claude-opus-5-5";
+/**
+ * How much a Claude model thinks before drawing: as little as it accepts, so the first element comes sooner.
+ * Haiku: thinking off. Opus 5.5, Sonnet 5.5 and Fable refuse "off" (a 400), so they get low effort instead.
+ * Older models that don't think unless asked get nothing. → { thinking?, effort? }
+ */
+export function claudeQuick(model) {
+  const m = String(model ?? FAST_CLAUDE);
+  if (/haiku/.test(m)) return { thinking: { type: "disabled" } };
+  if (/fable|mythos|opus-5|sonnet-5|opus-4-[678]/.test(m)) return { effort: "low" };
+  return {};
+}
 const blind = new Set();
 const STREAM_MS = 150_000; // a whole streamed answer (Ghost Render's lines), longer than a one-shot
 
@@ -81,17 +99,34 @@ export async function streamSee(opts) {
     all += out;
     try { opts.onText?.(out, all); } catch (err) { console.warn("[llm-stream] onText:", err?.message ?? err); }
   };
-  const key = opts.provider ? `${opts.provider.kind}:${opts.provider.base}:${opts.provider.model}` : `claude:${opts.auth}:${opts.model ?? ""}`;
-  const withImage = !!opts.image?.data && !blind.has(key);
-  try {
-    await route({ ...opts, image: withImage ? opts.image : null, prompt: withImage || !opts.blindPrompt ? opts.prompt : opts.blindPrompt }, onText);
-    return { text: all, saw: withImage, firstTokenMs: first, ms: Date.now() - t0, usage: opts.meta.usage ?? null };
-  } catch (err) {
-    if (!withImage || opts.signal?.aborted || all || err.timedOut) throw err;
-    console.warn("[llm-stream] no image this time:", err?.message ?? err);
-    blind.add(key);
-    await route({ ...opts, image: null, prompt: opts.blindPrompt ?? opts.prompt }, onText);
-    return { text: all, saw: false, firstTokenMs: first, ms: Date.now() - t0, usage: opts.meta.usage ?? null };
+  // Claude: when the model fails before writing anything, the same request again — fast mode → normal speed
+  // (on the Agent SDK too: the API-key route already does it inside one call) → the fall-back model (Haiku).
+  const tries = [{}];
+  if (!opts.provider) {
+    if (opts.fast && opts.auth !== "key") tries.push({ fast: false });
+    if (opts.fallback && opts.fallback !== (opts.model ?? FAST_CLAUDE)) tries.push({ model: opts.fallback, fast: false });
+  }
+  for (let i = 0; ; i++) {
+    const o = { ...opts, ...tries[i], ...(i > 0 && { warm: null }) };
+    try { return await once(o); } catch (err) {
+      if (i >= tries.length - 1 || opts.signal?.aborted || all || err.timedOut) throw err;
+      console.warn(`[llm-stream] ${o.model ?? FAST_CLAUDE}${o.fast ? " (fast mode)" : ""} failed, trying ${tries[i + 1].model ?? o.model ?? FAST_CLAUDE}${tries[i + 1].fast === false && !tries[i + 1].model ? " at normal speed" : ""}:`, err?.message ?? err);
+      if (i === 0) o.warm?.dispose?.();
+    }
+  }
+  async function once(o) {
+    const key = o.provider ? `${o.provider.kind}:${o.provider.base}:${o.provider.model}` : `claude:${o.auth}:${o.model ?? ""}`;
+    const withImage = !!o.image?.data && !blind.has(key);
+    try {
+      await route({ ...o, image: withImage ? o.image : null, prompt: withImage || !o.blindPrompt ? o.prompt : o.blindPrompt }, onText);
+      return { text: all, saw: withImage, firstTokenMs: first, ms: Date.now() - t0, usage: o.meta.usage ?? null, model: o.provider?.model ?? o.model ?? FAST_CLAUDE, fast: !!o.fast };
+    } catch (err) {
+      if (!withImage || o.signal?.aborted || all || err.timedOut) throw err;
+      console.warn("[llm-stream] no image this time:", err?.message ?? err);
+      blind.add(key);
+      await route({ ...o, image: null, prompt: o.blindPrompt ?? o.prompt }, onText);
+      return { text: all, saw: false, firstTokenMs: first, ms: Date.now() - t0, usage: o.meta.usage ?? null, model: o.provider?.model ?? o.model ?? FAST_CLAUDE, fast: !!o.fast };
+    }
   }
 }
 
@@ -193,10 +228,20 @@ async function geminiOnce({ system, prompt, image, provider: p, maxTokens = 2000
   }
 }
 
-async function anthropicKey({ system, prompt, image, apiKey, model, maxTokens = 2000, signal }, onText) {
+async function anthropicKey({ system, prompt, image, apiKey, model, fast = false, maxTokens = 2000, signal }, onText) {
   const client = new Anthropic({ apiKey });
   const content = image ? [{ type: "image", source: { type: "base64", media_type: image.type || "image/jpeg", data: image.data } }, { type: "text", text: prompt }] : prompt;
-  const stream = await client.messages.create({ model: model ?? FAST_CLAUDE, max_tokens: maxTokens, system, stream: true, messages: [{ role: "user", content }] }, { signal });
+  const m = model ?? FAST_CLAUDE, q = claudeQuick(m);
+  const body = { model: m, max_tokens: maxTokens, system, stream: true, messages: [{ role: "user", content }],
+    ...(q.thinking && { thinking: q.thinking }), ...(q.effort && { output_config: { effort: q.effort } }) };
+  let stream;
+  try { stream = await client.messages.create({ ...body, ...(fast && { speed: "fast" }) }, { signal, ...(fast && { maxRetries: 0 }) }); } // fast: no waiting on its limit, straight to normal speed
+  catch (err) {
+    // Fast mode has its own rate limit (429) and isn't on every model or account: the same request at normal speed.
+    if (!fast || !(err instanceof Anthropic.RateLimitError || err instanceof Anthropic.BadRequestError)) throw err;
+    console.warn("[llm-stream] fast mode refused, normal speed:", err.message);
+    stream = await client.messages.create(body, { signal });
+  }
   for await (const ev of stream) if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta") onText(ev.delta.text);
 }
 
@@ -205,28 +250,29 @@ async function anthropicKey({ system, prompt, image, apiKey, model, maxTokens = 
  * waiting for its one message: Show me calls this when Alt+S opens, and the question that follows skips
  * the start-up. → a handle for streamSee({ warm }), or null. Unused handles close themselves after 90 s.
  */
-export function prewarm({ system, env, model } = {}) {
+export function prewarm({ system, env, model, fast = false } = {}) {
   let give;
   const msg = new Promise((r) => { give = r; });
   const abortController = new AbortController();
   async function* input() { const m = await msg; if (m) yield m; }
-  const q = query({ prompt: input(), options: sdkOptions({ system, model, env, abortController }) });
+  const q = query({ prompt: input(), options: sdkOptions({ system, model, env, abortController, fast }) });
   q.next().catch(() => {}); // start the process now (the first message waits for the question)
-  const h = { system, model: model ?? FAST_CLAUDE, used: false, q, abortController, give,
+  const h = { system, model: model ?? FAST_CLAUDE, fast, used: false, q, abortController, give,
     dispose() { if (!h.used) { h.used = true; give(null); } try { abortController.abort(); } catch {} clearTimeout(h.timer) } };
   h.timer = setTimeout(() => h.dispose(), 90_000);
   return h;
 }
-const sdkOptions = ({ system, model, env, abortController }) => ({ model: model ?? FAST_CLAUDE, systemPrompt: system, tools: [], allowedTools: [], maxTurns: 1, settingSources: [], includePartialMessages: true,
-  thinking: { type: "disabled" }, // a visual description needs no extended thinking: the first token comes sooner
+const sdkOptions = ({ system, model, env, abortController, fast = false }) => ({ model: model ?? FAST_CLAUDE, systemPrompt: system, tools: [], allowedTools: [], maxTurns: 1, settingSources: [], includePartialMessages: true,
+  ...claudeQuick(model ?? FAST_CLAUDE), // a visual needs little thought: the first token comes sooner
+  ...(fast && { settings: { fastMode: true } }), // Claude's fast mode (Opus): the Agent SDK's setting for it
   permissionMode: "dontAsk", executable: "node", abortController, ...(env && { env }) });
 
 // The Claude login: the Agent SDK with partial messages, no tools, one turn.
-async function agentSdk({ system, prompt, image, env, model, signal, warm }, onText) {
+async function agentSdk({ system, prompt, image, env, model, fast = false, signal, warm }, onText) {
   const content = image ? [{ type: "image", source: { type: "base64", media_type: image.type || "image/jpeg", data: image.data } }, { type: "text", text: prompt }] : prompt;
   const message = { type: "user", message: { role: "user", content }, parent_tool_use_id: null, session_id: "" };
   let q, abortController;
-  if (warm && !warm.used && warm.system === system && warm.model === (model ?? FAST_CLAUDE)) {
+  if (warm && !warm.used && warm.system === system && warm.model === (model ?? FAST_CLAUDE) && !!warm.fast === !!fast) {
     warm.used = true; clearTimeout(warm.timer);
     ({ q, abortController } = warm);
     warm.give(message);
@@ -234,7 +280,7 @@ async function agentSdk({ system, prompt, image, env, model, signal, warm }, onT
     warm?.dispose?.();
     abortController = new AbortController();
     async function* input() { yield message; }
-    q = query({ prompt: input(), options: sdkOptions({ system, model, env, abortController }) });
+    q = query({ prompt: input(), options: sdkOptions({ system, model, env, abortController, fast }) });
   }
   signal?.addEventListener("abort", () => abortController.abort());
   let streamed = false, whole = "";
@@ -243,7 +289,12 @@ async function agentSdk({ system, prompt, image, env, model, signal, warm }, onT
     else if (msg.type === "assistant") {
       if (msg.error) throw new Error(`The AI couldn't answer (${msg.error}).`);
       for (const b of msg.message.content) if (b.type === "text") whole += b.text;
-    } else if (msg.type === "result") break;
+    } else if (msg.type === "result") {
+      // A refused request (fast mode not available, no credit, an unknown model) ends in an error result: say so, so streamSee can try again.
+      if ((msg.is_error || (msg.subtype && msg.subtype !== "success")) && !streamed && !whole) throw new Error(`The AI couldn't answer (${String(msg.result ?? msg.subtype ?? "error").slice(0, 200)}).`);
+      break;
+    }
   }
+  if (!streamed && !whole) throw new Error("The AI sent nothing back.");
   if (!streamed && whole) onText(whole); // an SDK without partial messages: all at once
 }

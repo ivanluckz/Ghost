@@ -8,7 +8,7 @@
   const TITLE = {
     plan: "Plan: only looks and answers with a plan. Nothing is clicked, typed, sent or saved.",
     auto: "Auto: asks you before risky steps (buying, sending, posting, deleting).",
-    full: "Full: does risky steps without asking. Saved logins, memory and anything a web page asked for still ask.",
+    full: "Full auto: approves everything by itself, listed in the sidebar. Only blocked sites stay blocked.",
   };
   let mode = "auto";
 

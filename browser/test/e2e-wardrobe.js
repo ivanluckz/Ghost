@@ -1,10 +1,10 @@
-// End-to-end test of the ghost wardrobe (electron/ghost-wardrobe.js, ui/ghost-accessories*.js, ui/wardrobe-page.js)
-// in the real app:
+// End-to-end test of the ghost wardrobe (electron/ghost-wardrobe.js, ui/ghost-accessories-catalog.js,
+// ui/ghost-figure.js, ui/wardrobe-page.js) in the real app:
 //   ghost://wardrobe lists every category with nothing locked (no "locked"/"unlock" text, no disabled
-//   button) · a user accessory add-on (<userData>/buddy-addons/antenna.js, registerAccessory) loads on the
-//   page and on the buddy · clicking Wear puts a hat on the live buddy's head anchor, and it stays there
-//   through celebrate and point (world positions sampled every frame) · a held item follows the pointing
-//   arm · Take off disposes its geometries · the gaming auto-outfit adds the controller only while it's on ·
+//   button) · clicking Wear puts a hat on the live 2D buddy's head layer, and it moves with the ghost
+//   through celebrate (positions sampled) · a held item is in the hand and follows the waving arm · Take
+//   off removes its drawing · an old 3D accessory add-on (registerAccessory) is ignored, not an error ·
+//   the gaming auto-outfit adds the controller only while it's on ·
 //   a saved outfit survives a restart, Reset and Wear bring it back · the settings hub row, the palette
 //   command and the buddy's "Wardrobe" menu item.
 //   node test/e2e-wardrobe.js        (GP_SHOTS=<dir> keeps the screenshots there)
@@ -22,7 +22,7 @@ const portFile = path.join(userData, "DevToolsActivePort");
 const settingsFile = path.join(userData, "settings.json");
 fs.mkdirSync(path.join(userData, "buddy-addons"), { recursive: true });
 fs.writeFileSync(settingsFile, JSON.stringify({ restoreTabs: false, sidebarAtStart: "closed", showMeMuted: true }));
-// A user accessory add-on (README "Buddy add-ons"): an antenna with a glowing ball that bobs.
+// An accessory add-on from the 3D days (registerAccessory): the 2D ghost ignores it without an error.
 fs.writeFileSync(path.join(userData, "buddy-addons", "antenna.js"), `registerAccessory({
   id: "antenna", name: "Antenna", slot: "hat", anchor: "head-top",
   build(THREE) {
@@ -78,7 +78,7 @@ async function openWardrobe(s) {
   await s.ui.fill("#address", "ghost://wardrobe");
   await s.ui.press("#address", "Enter");
   const wp = await s.pageWhere((h) => h.startsWith("ghost://wardrobe"), 12000);
-  await until(() => wp.evaluate(() => window.__wardrobe?.ready && window.__wardrobe.gl), 15000);
+  await until(() => wp.evaluate(() => window.__wardrobe?.ready && !!window.__wardrobe.fig), 15000);
   return wp;
 }
 const buddyInfo = (s) => s.ghost.evaluate(() => window.__ghost.wardrobe ?? null);
@@ -90,13 +90,13 @@ try {
   // ---------- First launch ----------
   s = await launch();
   check("the app starts with the buddy window", !!s.ghost);
-  const gl = await until(() => s.ghost.evaluate(() => window.__ghost.renderer === "webgl" && window.__ghost.wardrobe ? window.__ghost.wardrobe : null), 15000);
-  check("the buddy's 3D ghost has the wardrobe attached", !!gl, JSON.stringify(await s.ghost.evaluate(() => ({ r: window.__ghost.renderer, err: window.__ghost.glError }))));
-  const addonOnBuddy = await until(async () => { const l = (await buddyInfo(s))?.addons.loaded ?? []; return ["antenna", "star-antenna", "d20-orbit"].every((id) => l.includes(id)); }, 8000);
-  check("accessory add-ons load on the buddy (ui/buddy-addons: star-antenna, d20-orbit; <userData>: antenna), each in its worker", !!addonOnBuddy, JSON.stringify((await buddyInfo(s))?.addons));
+  const fig = await until(() => s.ghost.evaluate(() => window.__ghost.renderer === "svg" && window.__ghost.wardrobe && window.__ghost.outfitAt ? window.__ghost.wardrobe : null), 15000);
+  check("the buddy's 2D ghost gets its outfit from the wardrobe", !!fig, JSON.stringify(await s.ghost.evaluate(() => ({ r: window.__ghost.renderer, w: window.__ghost.wardrobe }))));
+  const oldAddon = await until(() => s.ghost.evaluate(() => window.__ghost.addons ?? null), 8000);
+  check("an old 3D accessory add-on (registerAccessory) is skipped, not an error", !!oldAddon && !oldAddon.errors.some((e) => /antenna/.test(e)) && !oldAddon.loaded.includes("antenna"), JSON.stringify(oldAddon));
 
   const wp = await openWardrobe(s);
-  check("ghost://wardrobe opens with a live 3D preview", !!wp && (await wp.evaluate(() => window.__wardrobe.gl)), JSON.stringify(await wp?.evaluate(() => ({ err: window.__wardrobe?.error }))));
+  check("ghost://wardrobe opens with a live preview (the 2D figure, no canvas)", !!wp && (await wp.evaluate(() => !!document.querySelector("#ghost.gfig .g-bodyp") && !document.querySelector("canvas"))), JSON.stringify(await wp?.evaluate(() => ({ err: window.__wardrobe?.error }))));
   const tabs = await wp.locator(".wd-tab").allTextContents();
   check("…with every category as a tab", ["Hats", "Face", "Held items", "Neck & back", "Orbit & effects", "Colours"].every((t) => tabs.includes(t)), tabs.join("|"));
   let items = 0, locked = [], disabled = 0;
@@ -112,60 +112,45 @@ try {
   check("…nothing is locked: no locked/unlock/buy text on any tab", !locked.length, locked.join(", "));
   check("…and no disabled button anywhere", disabled === 0, String(disabled));
   await wp.locator('.wd-tab[data-tab="hats"]').click();
-  check("…the add-on accessory is listed with the hats", !!(await until(async () => (await wp.locator('.wd-item[data-id="antenna"]').count()) === 1, 14000)),
-    JSON.stringify(await wp.evaluate(() => ({ addons: window.__wardrobe.addons, err: window.__wardrobe.addonError, info: window.__wardrobe.wardrobe?.info().addons }))));
 
   // ---------- Wear a hat: it goes on the buddy's head anchor ----------
   await wp.locator('[data-equip="grad-cap"]').click();
   const saved = await until(async () => readSettings().ghostWardrobe?.outfit?.hat === "grad-cap", 5000);
   check("clicking Wear saves the outfit in settings", !!saved, JSON.stringify(readSettings().ghostWardrobe));
-  const onHead = await until(async () => (await buddyInfo(s))?.worn.find((w) => w.id === "grad-cap" && w.parent === "anchor:head"), 6000);
-  check("…and the live buddy wears it at once, on its head anchor", !!onHead, JSON.stringify(await buddyInfo(s)));
-  check("…the preview wears it too", await wp.evaluate(() => window.__wardrobe.wardrobe.info().worn.some((w) => w.id === "grad-cap")));
+  const onHead = await until(() => s.ghost.evaluate(() => !!document.querySelector('#ghost .g-head .g-hat [data-id="grad-cap"]')), 6000);
+  check("…and the live buddy wears it at once, in its head layer", !!onHead, JSON.stringify(await buddyInfo(s)));
+  check("…the preview wears it too", await wp.evaluate(() => window.__wardrobe.info().worn.some((w) => w.id === "grad-cap")));
 
-  // It stays attached through celebrate and point: sample world positions every frame.
-  const sample = (name, ms, start) => s.ghost.evaluate(async ({ name, ms, start }) => {
-    const GB = window.GhostBuddy, w = GB.wardrobe, out = [];
-    if (start === "celebrate") GB.engine.play("celebrate"); else if (start === "point") GB.engine.point({ side: "right" });
-    // One sample per rendered frame (a frame hook: timers and rAF are throttled in the background buddy window).
-    const hook = () => out.push({ item: w.worldOf(name), head: w.anchorWorld("head"), hand: w.anchorWorld("right-hand") });
-    GB.engine.frameHooks.push(hook);
-    await new Promise((res) => setTimeout(res, ms));
-    GB.engine.frameHooks.splice(GB.engine.frameHooks.indexOf(hook), 1);
-    if (start === "point") GB.engine.point(null);
+  // It moves with the ghost: sample where the hat and the body are while it celebrates (or waves).
+  const sample = (sel, ms, start) => s.ghost.evaluate(async ({ sel, ms, start }) => {
+    const GB = window.GhostBuddy, out = [], q = (x) => document.querySelector(x).getBoundingClientRect();
+    if (start === "celebrate") GB.fig.react("celebrate"); else if (start === "wave") GB.fig.mood("wave");
+    const t0 = performance.now();
+    while (performance.now() - t0 < ms) { const a = q(sel), b = q("#ghost .g-body"); out.push({ item: [a.x, a.y], body: [b.x, b.y] }); await new Promise((r) => setTimeout(r, 40)); }
+    if (start === "wave") GB.fig.mood(window.__ghost.mood);
     return out;
-  }, { name, ms, start });
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  const spread = (pts) => Math.max(...pts.map((p) => dist(p, pts[0])));
-  await wp.evaluate(() => window.__wardrobe.pause(true)); // (the buddy gets the GPU to itself while it's sampled)
-  const cel = await sample("grad-cap", 1500, "celebrate");
-  check(`during celebrate the hat moves with the ghost (${cel.length} samples, moved ${spread(cel.map((p) => p.item)).toFixed(3)})`, cel.length >= 4 && spread(cel.map((p) => p.item)) > 0.03, JSON.stringify(cel.slice(0, 3)));
-  check("…and never leaves the head anchor", cel.every((p) => p.item && dist(p.item, p.head) < 1e-6));
+  }, { sel, ms, start });
+  const spread = (pts) => Math.max(...pts.map((p) => Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1])));
+  const cel = await sample('#ghost .g-hat [data-id="grad-cap"]', 1400, "celebrate");
+  check(`during celebrate the hat moves with the ghost (${cel.length} samples, moved ${spread(cel.map((p) => p.item)).toFixed(1)} px)`, cel.length >= 4 && spread(cel.map((p) => p.item)) > 3, JSON.stringify(cel.slice(0, 3)));
+  check("…and stays on its head (follows the body)", cel.every((p) => Math.abs((p.item[1] - p.body[1]) - (cel[0].item[1] - cel[0].body[1])) < 12));
   await wp.locator('.wd-tab[data-tab="held"]').click();
   await wp.locator('[data-equip="pencil"]').click();
   await until(async () => (await wornIds(s)).includes("pencil"), 5000);
+  check("…a held item goes in the right hand (the arm's layer)", await s.ghost.evaluate(() => !!document.querySelector('#ghost .g-arm-r .g-held [data-id="pencil"]')));
   await sleep(400);
-  const pt = await sample("pencil", 1400, "point");
-  check(`pointing: the pencil follows the arm out (moved ${spread(pt.map((p) => p.item)).toFixed(3)})`, pt.length >= 4 && spread(pt.map((p) => p.item)) > 0.03 && pt.every((p) => p.item && dist(p.item, p.hand) < 1e-6), JSON.stringify(pt.slice(-2)));
-  await wp.evaluate(() => window.__wardrobe.pause(false));
+  const pt = await sample('#ghost .g-arm-r .g-held [data-id="pencil"]', 1400, "wave");
+  check(`waving: the pencil follows the arm (moved ${spread(pt.map((p) => p.item)).toFixed(1)} px)`, pt.length >= 4 && spread(pt.map((p) => p.item)) > 3, JSON.stringify(pt.slice(-2)));
   await sleep(500);
   await grabPreview(wp, "01-grad-cap-pencil");
 
-  // ---------- Take off: disposed ----------
-  const before = (await buddyInfo(s)).kit;
+  // ---------- Take off ----------
   await wp.locator('[data-equip="pencil"]').click();
   await wp.locator('.wd-tab[data-tab="hats"]').click();
   await wp.locator('[data-equip="grad-cap"]').click();
   const gone = await until(async () => { const i = await buddyInfo(s); return !i.worn.some((w) => w.id === "grad-cap" || w.id === "pencil") ? i : null; }, 5000);
   check("Take off removes them from the buddy", !!gone);
-  check(`…and disposes their geometries and materials (${before.geometries}→${gone?.kit.geometries} geometries, ${before.materials}→${gone?.kit.materials} materials)`,
-    !!gone && gone.kit.geometries < before.geometries && gone.kit.materials < before.materials && gone.kit.disposed >= before.disposed + 2, JSON.stringify({ before, after: gone?.kit }));
-
-  // ---------- The add-on accessory on the buddy ----------
-  await wp.locator('[data-equip="antenna"]').click();
-  const ant = await until(async () => { const i = await buddyInfo(s); return i.worn.find((w) => w.id === "antenna") && i.addons.frames > 3 ? i : null; }, 6000);
-  check("the add-on accessory goes on the buddy (head-top anchor) and its update() runs", !!ant && ant.worn.find((w) => w.id === "antenna").parent === "anchor:head-top", JSON.stringify(await buddyInfo(s)));
-  await wp.locator('[data-equip="antenna"]').click();
+  check("…and their drawings are gone (nothing left in the layers)", await s.ghost.evaluate(() => !document.querySelector('#ghost [data-id="grad-cap"], #ghost [data-id="pencil"]')));
 
   // ---------- Auto outfit: the controller in gaming mode ----------
   await wp.locator('[data-auto="gaming"]').check();
@@ -191,10 +176,6 @@ try {
   check("Save outfit stores it by name", !!savedOutfit && savedOutfit.outfit.hat === "wizard-hat" && savedOutfit.outfit.back === "cape" && savedOutfit.outfit.skin === "galaxy", JSON.stringify(readSettings().ghostWardrobe));
   await sleep(900);
   await grabPreview(wp, "02-exam-day");
-  await wp.evaluate(() => window.__wdYaw(Math.PI * 0.85));
-  await sleep(700);
-  await grabPreview(wp, "03-exam-day-back");
-  await wp.evaluate(() => window.__wdYaw(0.42));
 
   // ---------- Hub row, palette ----------
   await s.ui.fill("#address", "ghost://settings");
@@ -223,7 +204,7 @@ try {
   // ---------- Second launch: it all comes back ----------
   s = await launch();
   const back = await until(async () => { const i = await buddyInfo(s); const ids = (i?.worn ?? []).map((w) => w.id); return ids.includes("wizard-hat") && ids.includes("cape") && i.skin === "galaxy" ? i : null; }, 25000);
-  check("after a restart the buddy wears the outfit again (wizard hat, cape, galaxy)", !!back, JSON.stringify(await s.ghost.evaluate(() => ({ r: window.__ghost.renderer, err: window.__ghost.glError, hidden: window.__ghost.hidden, w: window.__ghost.wardrobe, at: window.__ghost.outfitAt })).catch((e) => e.message)));
+  check("after a restart the buddy wears the outfit again (wizard hat, cape, galaxy)", !!back, JSON.stringify(await s.ghost.evaluate(() => ({ r: window.__ghost.renderer, hidden: window.__ghost.hidden, w: window.__ghost.wardrobe, at: window.__ghost.outfitAt })).catch((e) => e.message)));
   const wp2 = await openWardrobe(s);
   check("…and the saved outfit is still listed", /Exam day/.test(await wp2.locator("#wd-saved").innerText()));
   await wp2.click("#wd-reset");
@@ -234,8 +215,8 @@ try {
   await grabPreview(wp2, "04-after-restart");
   // A few more looks for the screenshots.
   for (const [name, outfit] of [["05-gamer", { hat: "headphones", face: "headset-mic", held: "controller", orbit: ["code-brackets"], skin: "neon" }],
-    ["06-student", { hat: "beanie", face: "round-glasses", held: "book", neck: "scarf" }], ["08-addons", { hat: "star-antenna", orbit: ["d20-orbit"], face: "sunglasses", skin: "ice" }], ["07-royal", { hat: "crown", held: "trophy", neck: "bow-tie", back: "wings", skin: "gold" }]]) {
-    await wp2.evaluate((o) => window.__wardrobe.wardrobe.setOutfit(o, {}), outfit);
+    ["06-student", { hat: "beanie", face: "round-glasses", held: "book", neck: "scarf" }], ["08-cool", { hat: "cap-backward", orbit: ["pixel-hearts"], face: "sunglasses", feet: "skateboard", skin: "ice" }], ["07-royal", { hat: "crown", held: "trophy", neck: "bow-tie", back: "wings", skin: "gold" }]]) {
+    await wp2.evaluate((o) => window.__wardrobe.fig.setOutfit(o, {}, { music: true }), outfit);
     await sleep(1000);
     await grabPreview(wp2, name);
   }

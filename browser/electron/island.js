@@ -8,7 +8,7 @@ import { appOf } from "../src/message-filter.js";
 import { GamingMode } from "./gaming.js";
 import { Messages } from "./messages.js";
 import { S } from "./state.js";
-import { ROOT, hostOf, messageWhere, overlayLook, pending, saveSettings, send, settings, timer } from "./main.js";
+import { ROOT, hostOf, messageWhere, overlayLook, saveSettings, send, settings, timer } from "./main.js";
 import { openInternal } from "./page-actions.js";
 import { authReady, currentAuth, llm, releaseBrowserSoon } from "./agent-run.js";
 import { notify } from "./tasks-flow.js";
@@ -38,7 +38,7 @@ export function islandState() {
     muted: !!mt?.wc.audioMuted,
     others: [...S.tabs.tabs.values()].filter((t) => t.id !== m?.tabId && !t.wc.isDestroyed() && t.wc.isCurrentlyAudible())
       .map((t) => ({ tabId: t.id, title: t.title, host: hostOf(t.wc.getURL()), favicon: t.favicon })),
-    agent: S.abortController ? { running: true, waiting: pending.size > 0, step: S.lastStep } : null,
+    agent: agentIsland(),
     jobs: S.jobs.running.map((j) => { const last = j.steps.filter((x) => x.kind === "tool").at(-1); return { id: j.id, title: j.title, status: j.status, step: last ? stepText(last.name, last.input) : null }; }),
     recording: S.recorder.recording ? { count: S.recorder.steps.filter((x) => x.kind !== "page").length } : null,
     downloads: S.downloads.summary(),
@@ -50,6 +50,23 @@ export function islandState() {
     meetings: S.meetings?.islandState() ?? null, // meeting notes (electron/meetings.js)
     everyday: S.everyday?.islandState() ?? null, // the daily check-in card (electron/checkin.js, ui/checkin-island.js)
   };
+}
+
+// The sidebar's runs on the island: the active tab's (or one that needs you), how many tabs are working,
+// and whether any of them waits for an answer (electron/tab-chats.js).
+function agentIsland() {
+  const runs = S.tabChats?.running() ?? [];
+  if (!runs.length) return null;
+  const shown = S.tabChats.shown();
+  const main = runs.find((s) => s.pending.size) ?? (runs.includes(shown) ? shown : runs[0]);
+  const step = main.lastStep;
+  return { running: true, waiting: runs.some((s) => s.pending.size > 0), step: runs.length > 1 ? `${step || "Thinking…"} · ${runs.length} tabs` : step, tabs: runs.length };
+}
+/** The island's agent button: a tab that needs you first, else the active tab's run, else any. */
+function agentToShow() {
+  const runs = S.tabChats?.running() ?? [];
+  const shown = S.tabChats?.shown();
+  return runs.find((s) => s.pending.size) ?? (runs.includes(shown) ? shown : runs[0]) ?? null;
 }
 
 export function refreshIsland() {
@@ -85,7 +102,7 @@ export function islandAct({ action, arg }) {
     case "volume": if (id) S.volume.set(id, Number(arg)); return refreshIsland();
     case "mute": { const t = id && S.tabs.tabs.get(id); if (t) { t.wc.setAudioMuted(!t.wc.audioMuted); S.tabs.notify(); } return refreshIsland(); }
     case "follow": return S.media.follow(String(arg));
-    case "agent": S.islandPanel.hide(); if (S.agentTab && S.tabs.tabs.has(S.agentTab)) S.tabs.activate(S.agentTab); send("fx:open-sidebar"); return;
+    case "agent": { S.islandPanel.hide(); const c = agentToShow(); if (c && S.tabs.tabs.has(c.tabId)) S.tabs.activate(c.tabId); send("fx:open-sidebar"); return; }
     case "tasks": S.islandPanel.hide(); S.win?.webContents.focus(); return send("tasks:open");
     case "recording": S.islandPanel.hide(); return S.win?.webContents.focus();
     case "downloads": S.islandPanel.hide(); return openInternal("downloads");
@@ -120,7 +137,7 @@ export function setupTidyAndLimits() {
   S.tabNames = new TabNames({ win: S.win, tabs: S.tabs, settings, saveSettings, send, llm, aiReady, dir: app.getPath("userData") });
   S.downloads.namer = downloadNamer({ enabled: () => settings.downloadNames !== false, ai: () => !!settings.tidyTabs && aiReady(), llm });
   S.limits = new ResourceLimits({ tabs: S.tabs, settings, saveSettings, gaming: S.gaming,
-    spare: (t) => t.id === S.agentTab || appOf(t.wc.getURL()) === "discord" || S.jobs.running.some((j) => j.tabId === t.id) });
+    spare: (t) => !!S.tabChats?.busy(t.id) || appOf(t.wc.getURL()) === "discord" || S.jobs.running.some((j) => j.tabId === t.id) });
   // A limit kicking in pops a line in the island (a click there opens its panel).
   S.limits.on("limit", ({ kind, text }) => send("island:message", { id: null, label: kind === "ram" ? "Memory limit" : "CPU limit", sender: "Ghost-Prime", where: "Performance", preview: text }));
 }
@@ -143,7 +160,7 @@ export function tidyCommands() {
 // Gaming mode: freezes background tabs, holds background work, quiets the island but for Discord.
 export function setupGaming() {
   S.gaming = new GamingMode({ tabs: S.tabs, settings, saveSettings, downloads: S.downloads,
-    busy: () => !!S.abortController || S.jobs.running.length > 0,
+    busy: () => !!S.tabChats?.running().length || S.jobs.running.length > 0,
     keep: (t) => appOf(t.wc.getURL()) === "discord" }); // Discord keeps talking to you
   S.jobs.isPaused = S.schedules.isPaused = S.watchers.isPaused = () => S.gaming.isOn && S.gaming.options.pauseTasks;
   let running = 0;

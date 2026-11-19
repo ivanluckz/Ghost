@@ -464,6 +464,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 /* Previews for the built-ins that aren't plain CSS gradients */
 .nt-sw[data-id="ghost"] { background: radial-gradient(70% 70% at 25% 20%, var(--gp-au-2), transparent 70%), radial-gradient(70% 70% at 80% 90%, var(--gp-au-3), transparent 70%), var(--gp-au-base); }
 .nt-sw[data-id="image"] { background: linear-gradient(135deg, #3a3a48, #12121a); }
+.nt-sw[data-id="live-drift"] { background: repeating-radial-gradient(ellipse 140% 60% at 30% 120%, transparent 0 7px, rgba(134, 197, 164, .45) 7px 8px), linear-gradient(135deg, #131a18, #22332c); }
 .nt-sw[data-id="live-hills"] { background: linear-gradient(#3c1f5a, #ff7a4a 55%, #2a1420 56%, #0c0710); }
 .nt-sw[data-id="live-stars"] { background: radial-gradient(1px 1px at 30% 30%, #fff, transparent), radial-gradient(1px 1px at 70% 60%, #fff, transparent), radial-gradient(60% 60% at 30% 40%, var(--gp-au-2), transparent 70%), #03030a; }
 .nt-sw[data-id="live-embers"] { background: radial-gradient(3px 3px at 30% 70%, #ffb070, transparent), radial-gradient(3px 3px at 65% 40%, #ff6040, transparent), linear-gradient(#050303, #3a0808); }
