@@ -15,7 +15,7 @@
 //
 // INTEGRATION (main.js): slash = setupSlash({ ... }); runTask: const r = slash.fromPrompt(prompt) —
 //   true: handled; a string: run that request instead; false: not a slash command.
-//   ipcMain.handle("slash:list") answers the sidebar and the ghost chat.
+//   ipcMain.handle("slash:list") answers the sidebar.
 
 import { ipcMain } from "electron";
 import { tutorLive } from "./tutor.js";

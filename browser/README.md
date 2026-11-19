@@ -737,7 +737,7 @@ electron/ghost-drop.js drag anything onto the ghost buddy: the drag across windo
 electron/showme.js   "Show me" (Alt+S): voice/typed questions answered by voice and visuals over the page (showme-page.js, showme-ai.js, ui/showme.*, src/llm-vision.js)
 electron/voice.js    the voice every feature speaks with: IPC, settings, ghost://voice (tts.js the utilityProcess service, tts-worker.js, tts-engine.js Kokoro; ui/gp-voice.js is window.gpVoice)
 electron/watchalong.js Watch-along (Alt+W): live notes beside a video, "Wait, what?" via Show me, flashcards to the Library (watchalong-page.js, watchalong-ai.js, ui/watchalong.*)
-electron/knowledge.js the study knowledge graph: watchers, concept extraction, ghost://concepts, knowledgeApi() for other modules (store: src/knowledge.js; pages: ui/concepts-page.js, ui/palace-page.js)
+electron/knowledge.js the study knowledge graph: watchers, concept extraction, ghost://concepts, knowledgeApi() for other modules (store: src/knowledge.js; page: ui/concepts-page.js)
 electron/screen-overlay.js "Show me" over the whole screen: a global hotkey, screen capture, ui/showme.html in an always-on-top click-through window, screen annotations (ui/screen-layer.*)
 electron/ghost-buddy.js the ghost buddy: an animated ghost in a small click-through window, moods from the agent/timer/gaming/messages, flights to Show me's targets (ghost-buddy-settings.js, ui/ghost-buddy.*; the 2D ghost: ui/ghost-figure.js)
 electron/model-library.js real 3D models: NASA, Smithsonian, Khronos samples (Poly Pizza with a free key), cached with their licences
@@ -821,7 +821,7 @@ Settings → AI & agent → Agent mode):
 - **AUTO** (the default): risky steps (buying, sending, posting, deleting) ask you first with an approval card.
 - **FULL** is full auto: every approval card is answered yes by itself and shown as a line in the sidebar. Questions
   the agent asks you still wait, and blocked permission rules stay blocked.
-Only the sidebar uses the mode; background tasks, mini apps, duels and Claude over MCP keep AUTO.
+Only the sidebar uses the mode; background tasks, mini apps and Claude over MCP keep AUTO.
 
 ## A chat per tab
 Each tab has its own sidebar chat; switching tabs shows that tab's chat, plan and waiting cards. Up to 3 chats run at

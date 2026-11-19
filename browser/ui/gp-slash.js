@@ -1,4 +1,4 @@
-// "/" commands: an autocomplete popover for a text box (the sidebar's composer, the ghost chat).
+// "/" commands: an autocomplete popover for a text box (the sidebar's composer).
 // The list comes from electron/slash.js ("slash:list"): built-ins (/flash, /research, /show…), installed
 // skills, companions (/@name) and tricks, grouped, each with a description and an argument hint.
 // Fuzzy match on the name (then the description); ↑/↓ move, Tab completes, Enter runs a command that

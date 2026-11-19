@@ -1,6 +1,6 @@
 // The ghost, drawn in 2D (SVG + CSS): Ghost-Prime's logo as a little character. One module for every
-// place a ghost shows: the ghost buddy (ui/ghost-buddy.js), the companion ghosts (ui/ghost-crew.js), the
-// wardrobe's preview (ui/wardrobe-page.js) and the memory palace's guide (ui/palace-page.js).
+// place a ghost shows: the ghost buddy (ui/ghost-buddy.js), the companion ghosts (ui/ghost-crew.js) and the
+// wardrobe's preview (ui/wardrobe-page.js).
 //
 //   layers     every part is its own element with the same 52-unit box (viewBox -10 -10 52 52; the
 //              body spans 5.5..26.5 × 2.5..29.3), stacked: back accessories · left arm · body (neck,

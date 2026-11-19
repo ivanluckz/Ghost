@@ -96,7 +96,7 @@ import { setupKnowledge } from "./knowledge.js"; // the study knowledge graph: g
 import { setupTutor } from "./tutor.js"; // MYP study tutors: the exam simulator (ghost://exam) and Explain it back (ghost://explain)
 import { setupGhostDrop } from "./ghost-drop.js"; // drag anything onto the ghost
 import { setupGhostSuggest } from "./ghost-suggest.js"; // Shadow's offers on the ghost
-import { setupSlash } from "./slash.js"; // "/" commands in the sidebar and the ghost chat (electron/slash.js)
+import { setupSlash } from "./slash.js"; // "/" commands in the sidebar (electron/slash.js)
 import { setupGhostCrew } from "./ghost-crew.js"; // companion ghosts: each companion's own little ghost beside the buddy while it works
 import { setupLock } from "./lock.js"; // "Lock Ghost-Prime": Windows Hello or a password before any tab shows (electron/lock.js)
 import { setupEveryday } from "./everyday.js"; // ghost tricks, the "together" journal & moods, the daily check-in (electron/everyday.js)

@@ -1,4 +1,4 @@
-// window.gpVoice: the one way UI pages speak (Show me, the Ghost Mode recap, the ghost buddy…).
+// window.gpVoice: the one way UI pages speak (Show me, the ghost buddy…).
 //
 //   const h = gpVoice.speak(text, { onStart, onBoundary({ charIndex, charLength }), onWord(i, word), onEnd({ engine, cancelled }), lang, rate, volume, voice })
 //   h.cancel(); gpVoice.cancel(); gpVoice.warm(); gpVoice.speaking; gpVoice.engine (of the last utterance: "natural" | "windows")

@@ -10,7 +10,7 @@ import { setupTricks } from "./tricks.js";
 // "mood", "celebrate", "line", "checkin"); none of these files import the buddy.
 //
 // ctx (main.js): { dir, userData, settings, saveSettings, tabs, spaces(), panels(), timer, gaming(), messages(), skills,
-//   companions(), rewind(), library(), jobs, schedules, watchers, research(), ghostMode(), sidekick(), lock, llm, aiReady(),
+//   companions(), rewind(), library(), jobs, schedules, watchers, research(), lock, llm, aiReady(),
 //   send, win(), openInternal, theme(), runSkill(skill), ask(text), openTasks(), showIsland(), hideIsland(), refreshIsland() }
 // → { tricks, together, checkin, fromPrompt(text), hotkey(input), page(url, o), commands(), islandState(), act(action, arg), hubControls() }
 export function setupEveryday(ctx) {

@@ -1,5 +1,5 @@
-// The ghost's proposals as cards (electron/ghost-builds.js), in the sidebar (ui/app.js approvalCard) and the ghost chat
-// : a companion preview (its little ghost in its colours with its emoji, accessories and voice, its
+// The ghost's proposals as cards (electron/ghost-builds.js), in the sidebar (ui/app.js approvalCard):
+// a companion preview (its little ghost in its colours with its emoji, accessories and voice, its
 // instructions, schedule and triggers: Create / Edit / Cancel), a connector proposal (the exact command or address,
 // downloads, expected tools, the secrets you'll type yourself: Open connector page to finish / Cancel) and the
 // "want a companion for that?" offer (Yes / Not now / Never suggest this).
