@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { SECRET } from "./memory.js";
+import { wrapUntrusted } from "./untrusted.js";
 
 // Companions: named, persistent specialists ("Inbox Iris", "Study Sam") that Ghost-Prime
 // becomes for a task. A companion is a name, an emoji and colour, a role, standing
@@ -128,7 +129,8 @@ export function companionPrompt(c, task, { event = null, via = "sidebar" } = {})
   lines.push("To remember something for your next run (a preference, where something lives, what's already done), end your reply with lines that start with \"REMEMBER: \". Never remember passwords, codes or card numbers.",
     "Approvals work as usual: call request_approval before anything irreversible (sending, posting, buying, deleting).");
   if (via !== "sidebar") lines.push("You're running in the background: the user isn't watching, so finish with a clear summary of what you found or did.");
-  if (event) lines.push("", "This run was started by a trigger:", typeof event === "string" ? event : JSON.stringify(event).slice(0, 2000));
+  // The event (a message, a page) was written by someone else: marked as untrusted data (src/untrusted.js).
+  if (event) lines.push("", "This run was started by a trigger:", wrapUntrusted("the trigger's event", typeof event === "string" ? event : JSON.stringify(event).slice(0, 2000)));
   lines.push("", `Task: ${String(task ?? "").trim() || c.task || "Do your usual job."}`);
   return lines.join("\n");
 }

@@ -23,7 +23,7 @@ const isOwnPage = (url) => /^ghost:/i.test(url ?? "");
 // Opening one to look is fine; its action links (a path, or the page token t=) are not.
 const ownPageAction = (url) => { try { const u = new URL(url); return isOwnPage(url) && ((u.pathname && u.pathname !== "/") || u.searchParams.has("t")); } catch { return isOwnPage(url); } };
 // ghost:// action links carry a per-launch token (electron/internal.js); the model never sees it.
-const OWN_TOKEN = /(ghost:\/\/[^\s"'<>]*?[?&](?:t|k)=)[0-9a-f-]{36}/gi;
+const OWN_TOKEN = /((?:ghost:|file:)[^\s"'<>]*?(?:[?&]|&amp;|%26|%3F)(?:t|k)(?:=|%3D))[0-9a-f-]{4,}/gi; // a cut-off token too
 const hideOwnTokens = (result) => { for (const c of result?.content ?? []) if (c?.type === "text" && typeof c.text === "string") c.text = c.text.replace(OWN_TOKEN, "$1…"); return result; };
 const OWN_PAGE_REFUSAL = "That's one of Ghost-Prime's own pages (ghost://). The agent can read it but can't click, type or change anything there: settings, connectors, userscripts and permissions are only the user's to change. This was NOT done. Tell the user what to change and where.";
 
@@ -990,7 +990,8 @@ export function createBrowserServer(browser, {
     toolNames: tools.map((x) => `mcp__browser__${x.name}`),
     // Call at the start of each task: site notes are given again the first time it's on each site,
     // and the run's taint starts over.
-    newTask: () => { shownSites.clear(); guard.reset(); },
+    // prompt: a prompt that quotes outside text (wrapUntrusted) starts the run tainted.
+    newTask: ({ prompt } = {}) => { shownSites.clear(); guard.reset(); if (prompt) guard.fromPrompt(prompt); },
     // This run's id for src/untrusted.js isTainted(runId) / taintOf(runId).
     runId: guard.runId,
     taint: () => guard.summary(),

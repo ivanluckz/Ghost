@@ -33,6 +33,8 @@ export function setupPermissions(ses) {
     if (!label) return callback(false); // device APIs and unknown requests
     const origin = originOf(details.requestingUrl || wc.getURL());
     const keys = permissionKeys(permission, details);
+    // Saved before external-app links were kept per scheme: a site the user blocked stays blocked.
+    if (permission === "openExternal" && S.store.permission(origin, "openExternal") === "block") return callback(false);
     const decisions = keys.map((k) => S.store.permission(origin, k));
     if (decisions.every((d) => d === "allow")) return callback(true);
     if (decisions.some((d) => d === "block")) return callback(false);

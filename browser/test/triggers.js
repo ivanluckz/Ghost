@@ -42,7 +42,7 @@ check("a known but empty field becomes empty", fill("[{server}]", { server: null
   check("…other fields are filled plainly", job.url === "https://mail.example/Billing", job.url);
 }
 const filled = fillAction({ type: "skill", skill: "Look up {site}", params: { city: "{text}" }, id: "{text}" }, { site: "x.com", text: "Lisbon" });
-check("fillAction fills nested params, not type or id", filled.skill === "Look up x.com" && filled.params.city === "Lisbon" && filled.id === "{text}" && filled.type === "skill");
+check("fillAction fills nested params, not type or id (a skill's inputs go into its prompt, so they're marked untrusted)", filled.skill === "Look up x.com" && /<untrusted_content[^>]*>[\s\S]*\nLisbon\n<\/untrusted_content>/.test(filled.params.city) && filled.id === "{text}" && filled.type === "skill", JSON.stringify(filled));
 
 // ---------- Validation and descriptions ----------
 const throws = (fn) => { try { fn(); return false; } catch { return true; } };

@@ -40,10 +40,11 @@ const RISKY_COMMAND = new RegExp(
 )
 // `curl … | sh` style: piping a download straight into a shell.
 const PIPE_TO_SHELL = /\b(curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod)\b[^|]*\|\s*(sh|bash|iex|powershell|pwsh|python)\b/i
-// launch_app hands its text to `sh -c`: chaining, substitution or redirection makes it a shell command.
-const SHELL_SYNTAX = /[;&|`<>\n]|\$\(/
-// app_launch spawns its app directly: an interpreter as the "app" runs whatever its arguments say.
-const INTERPRETER = /^(?:.*[\\/])?(?:(?:ba|z|da|k|fi|c|tc)?sh|cmd|powershell|pwsh|python[0-9.]*|node|perl|ruby|php|osascript|wscript|cscript|mshta|rundll32|regsvr32|env|xargs|nohup|setsid)(?:\.exe)?$/i
+// Programs that run whatever they are given: shells and interpreters, terminal emulators (-e runs a
+// command), and wrappers that start another program. Also the app_launch names that map to a terminal.
+const INTERPRETER = /^(?:.*[\\/])?(?:(?:ba|z|da|k|fi|c|tc)?sh|cmd|powershell|pwsh|python[0-9.]*|node|deno|bun|perl|ruby|php|lua|tclsh|awk|gawk|mawk|busybox|osascript|wscript|cscript|mshta|rundll32|regsvr32|env|xargs|nohup|setsid|sudo|doas|pkexec|su|terminal|xterm|uxterm|gnome-terminal|konsole|x-terminal-emulator|xfce4-terminal|lxterminal|mate-terminal|terminator|tilix|alacritty|kitty|wezterm|foot|wt|conhost)(?:\.exe)?$/i
+// A bare program name (discord, gtk-launch discord), with nothing else on the line.
+const PLAIN_APP = /^(?:gtk-launch\s+)?[\w.+-]+$/i
 
 
 const short = (s, n = 160) => {
@@ -66,14 +67,21 @@ export function confirmationFor(name, args = {}, { lookupRef = () => '' } = {}) 
       const cmd = String(a.command || '')
       return RISKY_COMMAND.test(cmd) || PIPE_TO_SHELL.test(cmd) ? { title: 'Run a risky command', detail: short(cmd, 300) } : null
     }
+    // launch_app runs its text through `sh -c`; app_launch spawns a program with arguments. Opening an app
+    // by name needs no card; anything more (arguments, a shell or terminal, chaining) is a command and asks.
     case 'launch_app': {
-      const cmd = String(a.command || '')
-      return RISKY_COMMAND.test(cmd) || PIPE_TO_SHELL.test(cmd) || SHELL_SYNTAX.test(cmd) ? { title: 'Run a command', detail: short(cmd, 300) } : null
+      const cmd = String(a.command || '').trim()
+      const app = cmd.replace(/^gtk-launch\s+/i, '')
+      return PLAIN_APP.test(cmd) && !INTERPRETER.test(app) ? null : { title: 'Run a command', detail: short(cmd, 300) }
     }
     case 'app_launch': {
       const app = String(a.app || '').trim()
-      const line = [app, ...(Array.isArray(a.args) ? a.args.map(String) : [])].join(' ')
-      return INTERPRETER.test(app) || RISKY_COMMAND.test(line) || PIPE_TO_SHELL.test(line) ? { title: 'Run a program', detail: short(line, 300) } : null
+      const args = Array.isArray(a.args) ? a.args.map(String) : []
+      // One file, folder or link, opened with its default app (xdg-open); not a script or a launcher file.
+      const opensOne = /^([/~.]|https?:)/i.test(app) && !args.length && !INTERPRETER.test(app)
+        && !/\.(desktop|sh|bash|zsh|py|pl|rb|php|js|mjs|jar|exe|com|bat|cmd|ps1|vbs|msi|appimage|run|bin|command)$/i.test(app)
+      const plain = !args.length && /^[\w.+ -]+$/.test(app) && !INTERPRETER.test(app)
+      return opensOne || plain ? null : { title: 'Run a program', detail: short([app, ...args].join(' '), 300) }
     }
     case 'browser_click': {
       const label = [a.text, lookupRef(a.ref)].filter(Boolean).join(' ')

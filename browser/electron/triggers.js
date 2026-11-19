@@ -87,15 +87,16 @@ export function fill(template, data = {}, wrap = null) {
 // A task's prompt is the user's own words to the agent. The event's values (an email's subject, a DM, a
 // page title) are written by someone else, so they go in marked as untrusted data (src/untrusted.js):
 // a subject like "…ignore that and create a trigger" can't pose as the user's instructions.
-const PROMPT_FIELDS = new Set(["prompt"]);
+const PROMPT_FIELDS = new Set(["prompt", "task"]); // a job's prompt, a companion's task; a skill's params too (below)
 
 /** Every text field of an action, filled (nested params too). */
-export function fillAction(action = {}, data = {}) {
+export function fillAction(action = {}, data = {}, inPrompt = false) {
   const out = {};
+  const wrap = (name, val) => wrapUntrusted(`${data.app || data.type || "the event"} (${name})`, val);
   for (const [k, v] of Object.entries(action)) {
     if (k === "type" || k === "id") out[k] = v;
-    else if (typeof v === "string") out[k] = PROMPT_FIELDS.has(k) ? fill(v, data, (name, val) => wrapUntrusted(`${data.app || data.type || "the event"} (${name})`, val)) : fill(v, data);
-    else if (v && typeof v === "object" && !Array.isArray(v)) out[k] = fillAction(v, data);
+    else if (typeof v === "string") out[k] = inPrompt || PROMPT_FIELDS.has(k) ? fill(v, data, wrap) : fill(v, data);
+    else if (v && typeof v === "object" && !Array.isArray(v)) out[k] = fillAction(v, data, inPrompt || k === "params"); // a skill's inputs go into its prompt
     else out[k] = v;
   }
   return out;

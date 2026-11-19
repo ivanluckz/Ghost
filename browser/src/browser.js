@@ -43,7 +43,8 @@ const SNAPSHOT_SCRIPT = () => {
     else if ("value" in el && el.value && tag !== "button") bits.push(`value="${clean(String(el.value), 60)}"`);
     if (el.checked) bits.push("checked");
     if (el.disabled) bits.push("disabled");
-    if (tag === "a") bits.push(`-> ${clean(el.getAttribute("href"), 100)}`);
+    // Ghost-Prime's own links carry a per-launch token (t=) or key (k=): removed before the link is cut short.
+    if (tag === "a") { const h = String(el.getAttribute("href") ?? ""); bits.push(`-> ${clean(/^(ghost|file):/i.test(h) ? h.replace(/([?&]|&amp;)(t|k)=[0-9a-f-]+/gi, "$1$2=…") : h, 100)}`); } // web links (a video's &t=42) stay as they are
     const inView = r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
     bits.push(inView ? `@(${Math.round(r.x + r.width / 2)},${Math.round(r.y + r.height / 2)})` : "(offscreen)");
     out.push(bits.join(" "));

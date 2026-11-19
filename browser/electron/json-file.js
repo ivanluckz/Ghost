@@ -6,8 +6,17 @@ import fs from "node:fs";
 /** Writes data as JSON to file through a temp file and a rename. */
 export function writeJsonAtomic(file, data, space) {
   const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, space));
-  fs.renameSync(tmp, file);
+  const text = JSON.stringify(data, null, space);
+  fs.writeFileSync(tmp, text);
+  // On Windows a virus scanner or the indexer can hold the old file open for a moment: retry the rename,
+  // then fall back to writing it in place rather than dropping the save.
+  for (let i = 0; ; i++) {
+    try { fs.renameSync(tmp, file); return; } catch (err) {
+      if (!["EPERM", "EBUSY", "EACCES"].includes(err.code)) throw err; // not a lock: a real error
+      if (i >= 4) { fs.writeFileSync(file, text); try { fs.rmSync(tmp, { force: true }); } catch {} return; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (i + 1)); // 50, 100, 150, 200 ms
+    }
+  }
 }
 
 /** The parsed file; fallback when it's missing, or (after setting it aside) when it can't be parsed. */

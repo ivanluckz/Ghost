@@ -182,6 +182,20 @@ export class RunGuard {
 
   get flagged() { return this.injections.size > 0; }
 
+  /**
+   * A task whose own prompt quotes outside text (a trigger's email or DM, a selected passage): the run
+   * starts tainted from it, and flagged when that text tries to instruct the AI.
+   */
+  fromPrompt(text) {
+    const re = new RegExp(`<${TAG} source="([^"]*)">([\\s\\S]*?)</${TAG}>`, "g");
+    for (const m of String(text ?? "").matchAll(re)) {
+      this.tainted = true;
+      this.sources.add(m[1]);
+      const hits = detectInjection(m[2]);
+      if (hits.length) this.#flag(m[1], [...new Set(hits.map((h) => h.kind))], hits);
+    }
+  }
+
   summary() {
     return { runId: this.runId, tainted: this.tainted, flagged: this.flagged, sources: [...this.sources],
       injections: [...this.injections].map(([source, kinds]) => ({ source, kinds: [...kinds] })) };
@@ -335,7 +349,7 @@ export class RunGuard {
     // Query and fragment: long tokens count too. The path is held only for what's clearly personal data
     // (an email address, a secret's shape) or sheer size: long ids in paths (a commit hash) are normal.
     return payload.length + pathData.length > 200 || values.some((v) => /[A-Za-z0-9+/_-]{32,}/.test(v) || /\S+@\S+\.\w+/.test(v) || SECRET.some((re) => re.test(v)))
-      || segments.some((v) => /\S+@\S+\.\w+/.test(v) || SECRET.some((re) => re.test(v)));
+      || segments.some((v) => /\S+@\S+\.\w+/.test(v) || /\bsk-ant-[\w-]+/i.test(v) || (/\s/.test(v) && v.length > 40)); // an email, an API key, or prose (spaces) of some length
   }
 
   /** Stops tracking the run (its tools are gone). */
