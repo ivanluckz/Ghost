@@ -7,6 +7,7 @@
 # never the real screen (GP_E2E_VISIBLE=1 shows it), with software WebGL (GP_SOFTWARE_GL). Logs: $OUT.<suite>.log when OUT is set, else /tmp/gp-e2e-<suite>.log.
 cd "$(dirname "$0")/.." || exit 1
 out="${OUT:-}"
+failed=0
 [ -n "$out" ] && : > "$out"
 for s in "$@"; do
   d=$(mktemp -d); start=$(date +%s)
@@ -20,9 +21,10 @@ for s in "$@"; do
       GP_USER_DATA=$d GP_OFFLINE=1 GP_NO_INTRO=1 timeout "${GP_E2E_TIMEOUT:-170}" xvfb-run -a node "test/$s.js" > "$log" 2>&1
   fi
   rc=$?
+  [ "$rc" -ne 0 ] && failed=1
   line="$s rc=$rc $(( $(date +%s)-start ))s $(grep -cE '^(PASS|✓)' "$log") pass $(grep -cE '^(FAIL|✗)' "$log") fail"
   echo "$line"; [ -n "$out" ] && echo "$line" >> "$out"
   rm -rf "$d"
 done
 [ -n "$out" ] && echo DONE >> "$out"
-exit 0
+exit "$failed" # 1 when any suite failed or timed out (every line is printed first)

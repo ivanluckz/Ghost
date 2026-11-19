@@ -109,4 +109,5 @@ try {
   server.close()
   fs.rmSync(prof, { recursive: true, force: true })
   console.log(`${pass} passed, ${fail} failed`)
+  process.exitCode = fail ? 1 : 0
 }

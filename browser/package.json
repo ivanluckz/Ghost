@@ -116,6 +116,8 @@
     "e2e:mcp": "node test/e2e-mcp.js",
     "test:own-pages": "node test/own-pages.js",
     "test:gradient": "node test/gradient.js",
+    "test:showme-history": "node test/showme-history.js",
+    "test:showme-timing": "node test/showme-timing.js",
     "e2e:gradient": "node test/e2e-gradient.js"
   },
   "author": "",
