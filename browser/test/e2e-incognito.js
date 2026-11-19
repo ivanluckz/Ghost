@@ -45,7 +45,9 @@ try {
   check("…its own look (night, violet), the layout copied over", settings?.theme === "night" && settings?.accent === "violet" && settings?.tabLayout === "vertical", JSON.stringify(settings));
   const ia = path.join(idir, "ghost-prime-agent");
   check("with the agent allowed: the AI's key files go in", fs.existsSync(path.join(ia, "api-key.bin")) && fs.existsSync(path.join(ia, "claude", ".credentials.json")));
-  check("…but never the agent's memory or past chats", !fs.existsSync(path.join(ia, "GHOST.md")) && !fs.existsSync(path.join(ia, "claude", "projects")));
+  // The incognito app writes its own blank memory file as it starts, so check what's in it, not whether it's there.
+  const mem = (() => { try { return fs.readFileSync(path.join(ia, "GHOST.md"), "utf8"); } catch { return ""; } })();
+  check("…but never the agent's memory or past chats", !mem.includes("MEMORY_FACT") && !fs.existsSync(path.join(ia, "claude", "projects")), mem.slice(0, 80));
   check("…owner-only", (fs.statSync(path.join(ia, "api-key.bin")).mode & 0o777) === 0o600 && (fs.statSync(idir).mode & 0o777) === 0o700);
   check("…and no connections or restore (CLI off, MCP off, no session restore)", settings?.cliServer === false && settings?.mcpServer === false && settings?.restoreTabs === false, JSON.stringify(settings));
   await sleep(1500);

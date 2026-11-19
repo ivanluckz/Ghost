@@ -126,9 +126,13 @@ try {
   // Every page the sidebar lists opens (no "Not found"), inside the chrome.
   const listed = await work.evaluate(() => [...document.querySelectorAll(".gp-side a.it")].map((a) => a.getAttribute("href")));
   const broken = [];
+  // ghost://studio is listed too but is a full-page editor with its own layout (electron/studio.js): it only has to load.
+  const STANDALONE = new Set(["ghost://studio"]);
   for (const h of listed) {
     await go(h);
-    const ok = await until(async () => (await work.locator(".gp-side").count()) === 1 && !/not found/i.test(await work.locator("h1").first().innerText()), 6000);
+    const ok = STANDALONE.has(h)
+      ? await until(async () => (await href()).startsWith(h) && !/not found/i.test(await work.locator("body").innerText()), 6000)
+      : await until(async () => (await work.locator(".gp-side").count()) === 1 && !/not found/i.test(await work.locator("h1").first().innerText()), 6000);
     if (!ok) broken.push(h);
   }
   check(`every sidebar page opens (${listed.length})`, listed.length >= 30 && broken.length === 0, `broken: ${broken.join(", ")}`);

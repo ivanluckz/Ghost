@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs the browser's unit tests that need no display, no network and no model (the e2e:* ones launch
 // the real app and are run by hand). Used by CI and by `npm run check` at the repo root.
-//   node scripts/test-unit.mjs            run them all, stop at the first failure
+//   node scripts/test-unit.mjs            run them all (a failing suite does not stop the rest)
 //   node scripts/test-unit.mjs triggers   only the ones whose name contains "triggers"
 // Not in the list because they need something this machine may lack: test:ghost-render,
 // test:screen-overlay, test:tts and test:stt (models, GPU or a display).
@@ -10,8 +10,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SUITES = ["epipe-guard", "mcp-server", "mcp-proxy", "appchat", "providers", "local-models", "extensions", "injection", "permissions", "agent-mode", "mini-apps-edit", "ghost-manual", "profile-chats", "chromebook-keys", "visual-claude", "typing-speed", "jobs-chat", "library", "triggers", "project", "render-eval", "three-vendor", "knowledge", "tutor", "connectors", "market", "lock", "tricks", "together", "typing-interrupt", "connectors-oauth", "userscripts", "own-pages"];
+const SUITES = ["epipe-guard", "mcp-server", "mcp-proxy", "appchat", "providers", "local-models", "extensions", "injection", "permissions", "agent-mode", "mini-apps-edit", "ghost-manual", "profile-chats", "chromebook-keys", "visual-claude", "typing-speed", "gradient", "now-playing", "showme-history", "jobs-chat", "library", "triggers", "project", "render-eval", "three-vendor", "knowledge", "tutor", "connectors", "market", "lock", "tricks", "together", "typing-interrupt", "connectors-oauth", "userscripts", "own-pages"];
 const only = process.argv[2] || "";
+if (!SUITES.some((n) => n.includes(only))) { console.log(`no suite matches "${only}"`); process.exit(1); }
 const failures = [];
 for (const name of SUITES.filter((n) => n.includes(only))) {
   const r = spawnSync("npm", ["run", "-s", `test:${name}`], { cwd: root, encoding: "utf8", timeout: 120000 });
