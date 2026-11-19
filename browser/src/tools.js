@@ -22,6 +22,9 @@ const ACTS_ON_PAGE = new Set(["click", "type", "press_key", "select_option", "dr
 const isOwnPage = (url) => /^ghost:/i.test(url ?? "");
 // Opening one to look is fine; its action links (a path, or the page token t=) are not.
 const ownPageAction = (url) => { try { const u = new URL(url); return isOwnPage(url) && ((u.pathname && u.pathname !== "/") || u.searchParams.has("t")); } catch { return isOwnPage(url); } };
+// ghost:// action links carry a per-launch token (electron/internal.js); the model never sees it.
+const OWN_TOKEN = /(ghost:\/\/[^\s"'<>]*?[?&](?:t|k)=)[0-9a-f-]{36}/gi;
+const hideOwnTokens = (result) => { for (const c of result?.content ?? []) if (c?.type === "text" && typeof c.text === "string") c.text = c.text.replace(OWN_TOKEN, "$1…"); return result; };
 const OWN_PAGE_REFUSAL = "That's one of Ghost-Prime's own pages (ghost://). The agent can read it but can't click, type or change anything there: settings, connectors, userscripts and permissions are only the user's to change. This was NOT done. Tell the user what to change and where.";
 
 const RISKY = /\b(buy|place (your )?order|pay|purchase|check ?out|confirm (order|purchase|payment|booking)|submit order|book now|send|post|publish|tweet|reply|delete|remove account|close account|transfer|unsubscribe|subscribe)\b/i;
@@ -179,7 +182,11 @@ export function createBrowserServer(browser, {
     return async (args) => {
       let result, step = null;
       try {
-        if (ACTS_ON_PAGE.has(name) && isOwnPage(pageUrl())) return text(OWN_PAGE_REFUSAL);
+        if (ACTS_ON_PAGE.has(name)) {
+          // The page this action lands on: browser.page can still be the previous tab after tabs new/switch.
+          const live = await browser.active().then((p) => p.url(), () => pageUrl());
+          if (isOwnPage(live) || isOwnPage(pageUrl())) return text(OWN_PAGE_REFUSAL);
+        }
         if (control && (await control.gate()) && MUTATING.has(name)) {
           return text("The user took over the browser and may have changed the page, so this action was NOT performed. Take a fresh snapshot, then continue.");
         }
@@ -197,6 +204,7 @@ export function createBrowserServer(browser, {
       if (notes) result.content.push({ type: "text", text: notes });
       const said = inbox?.();
       if (said) result.content.push({ type: "text", text: said });
+      hideOwnTokens(result);
       if (step) await Promise.resolve(step(result)).catch(() => {}); // electron/rewind.js: the step, its page and a screenshot
       return result;
     };
@@ -549,6 +557,7 @@ export function createBrowserServer(browser, {
         if (tabs) {
           const ids = tabs.list().map((tab) => tab.id);
           if (action === "new") {
+            if (url && ownPageAction(withScheme(url))) return text(OWN_PAGE_REFUSAL);
             const id = tabs.create(url ? withScheme(url) : undefined);
             const page = await browser.pageForTab(id);
             if (url) await browser.settle(page);
@@ -562,6 +571,7 @@ export function createBrowserServer(browser, {
         } else {
           const pages = browser.context.pages();
           if (action === "new") {
+            if (url && ownPageAction(withScheme(url))) return text(OWN_PAGE_REFUSAL);
             const p = await browser.context.newPage();
             browser.drainEvents();
             browser.page = p;
@@ -628,6 +638,7 @@ export function createBrowserServer(browser, {
         "Start a task that runs on its own in a background tab, so the user can keep browsing (and you can carry on). Use it when the user asks for something 'in the background', or to run several independent tasks at once (one call each). Results show in the Tasks drawer.",
         { task: z.string().describe("The full instructions, as if the user had typed them"), title: z.string().optional().describe("A short name"), url: z.string().optional().describe("Where to start") },
         async ({ task, title, url }) => {
+          if (url && ownPageAction(withScheme(url))) return text(OWN_PAGE_REFUSAL);
           const job = tasks.background({ prompt: task, title, url: url ? withScheme(url) : null });
           return text(`Started "${job.title}" in the background. The user can follow it in the Tasks drawer; you don't need to wait for it.`);
         }),
@@ -647,6 +658,7 @@ export function createBrowserServer(browser, {
           value: z.union([z.number(), z.string()]).optional(), everyMinutes: z.number().optional().describe("How often to check (default 60, at least 5)"),
           url: z.string().optional().describe("Defaults to the active tab's page") },
         async ({ label, selector, kind, condition, value, everyMinutes, url }) => {
+          if (url && !/^https?:/i.test(withScheme(url))) return text("Only web pages (http or https) can be watched.");
           const page = await browser.active();
           const here = page.url();
           const sameHere = !url || withScheme(url) === here;

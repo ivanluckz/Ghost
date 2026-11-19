@@ -10,6 +10,11 @@ export function permissionKeys(permission, details) {
     const types = details.mediaTypes?.length ? details.mediaTypes : ["video", "audio"];
     return types.map((t) => `media:${t}`);
   }
+  // External apps: one decision per scheme, so allowing mailto: doesn't allow every other app.
+  if (permission === "openExternal") {
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(details?.externalURL ?? "")?.[1]?.toLowerCase();
+    return [scheme ? `openExternal:${scheme}` : "openExternal"];
+  }
   return [permission];
 }
 

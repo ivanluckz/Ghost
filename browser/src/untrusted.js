@@ -300,6 +300,12 @@ export class RunGuard {
       return (await ask(`${name.replace(/_/g, " ")}: ${clip(String(args.name ?? args.title ?? args.task ?? args.goal ?? args.when ?? ""), 100)}`,
         `Requested after reading content from ${[...this.sources].slice(0, 3).join(", ") || "the web"}`)) ? null : no("that");
     }
+    // A schedule runs again and again with no one watching, and a boost's JavaScript runs on every page of
+    // its site: set up by a run that has read web content, always the user's call (a CSS-only boost isn't).
+    if (name === "schedule_task" || (name === "boost_site" && (args.js || !args.css))) {
+      return (await ask(`${name.replace(/_/g, " ")}: ${clip(String(args.title ?? args.task ?? args.name ?? args.request ?? args.site ?? ""), 100)}`,
+        `Requested after reading content from ${[...this.sources].slice(0, 3).join(", ") || "the web"}`)) ? null : no("that");
+    }
     // Background work and schedules outlive the task: after a page tried to instruct the AI, ask.
     if (this.flagged && ["run_in_background", "schedule_task", "watch_page", "boost_site", "make_app"].includes(name)) {
       return (await ask(`${name.replace(/_/g, " ")}: ${clip(String(args.title ?? args.task ?? args.label ?? args.request ?? ""), 100)}`, "Requested after a page tried to instruct the AI")) ? null : no("that");

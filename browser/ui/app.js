@@ -556,8 +556,9 @@ function markdown(src) {
   const inline = (s) => escapeHtml(s)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" data-href="$2">$1</a>')
-    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" data-href="$2">$2</a>');
+    // One pass for both kinds of link, so a bare URL is never found again inside a link it made.
+    .replace(/\[([^\]]+)\]\((https?:[^)\s"]+)\)|(^|[\s(])(https?:\/\/[^\s<)"]+)/g, (m, label, url, pre, bare) =>
+      (label ? `<a href="${url}" data-href="${url}">${label}</a>` : `${pre}<a href="${bare}" data-href="${bare}">${bare}</a>`));
   return src.trim().split(/\n{2,}/).map((block) => {
     const lines = block.split("\n");
     if (lines.every((l) => /^\s*([-*]|\d+\.)\s/.test(l))) {
@@ -569,11 +570,13 @@ function markdown(src) {
 
 // Links in replies open in a new browser tab, not inside the UI.
 log.addEventListener("click", (e) => {
-  const a = e.target.closest("a[data-href]");
+  const a = e.target.closest("a[href]");
   if (!a) return;
   e.preventDefault();
+  const href = a.dataset.href ?? a.getAttribute("href");
+  if (!/^https?:/i.test(href ?? "")) return;
   ipc.send("tab:new"); // IPC is ordered, so the nav lands in the new tab
-  ipc.send("nav", { action: "go", value: a.dataset.href });
+  ipc.send("nav", { action: "go", value: href });
 });
 
 const host = (u) => { try { return new URL(/^[a-z]+:/i.test(u) ? u : `https://${u}`).host.replace(/^www\./, ""); } catch { return u; } };
@@ -1792,11 +1795,13 @@ function renderTasks() {
 }
 // Links in a task's answer or chat open in a new tab, not inside the UI.
 $("#tasks-list").addEventListener("click", (e) => {
-  const a = e.target.closest("a[data-href]");
+  const a = e.target.closest("a[href]");
   if (!a) return;
   e.preventDefault();
+  const href = a.dataset.href ?? a.getAttribute("href");
+  if (!/^https?:/i.test(href ?? "")) return;
   ipc.send("tab:new");
-  ipc.send("nav", { action: "go", value: a.dataset.href });
+  ipc.send("nav", { action: "go", value: href });
 });
 function showTasks(show = tasksPanel.hidden) {
   tasksPanel.hidden = !show;
