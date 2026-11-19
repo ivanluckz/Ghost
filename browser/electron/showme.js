@@ -325,7 +325,7 @@ ${code}` : code }]);
   const grsOn = () => settings.ghostRender !== "legacy" && !!llmStream;
   /** Starts the AI while the question is being asked (the Claude login's SDK boots in seconds: src/llm-stream.js prewarm). */
   const warmUp = () => { if (S && grsOn() && !S.warm && aiReady()) try { S.warm = llmStream.warm?.({ system: GRS_SYSTEM }) ?? null; } catch {} };
-  let lastStats = null; // the last answer's timings and sizes (debug line, tests, the ghost chat)
+  let lastStats = null; // the last answer's timings and sizes (debug line, tests)
   /** A run produced something worth showing: a drawable element, or at least a spoken answer. */
   const usable = (g) => g.els.some((e) => e.t !== "scene" && e.t !== "say") || g.els.some((e) => e.t === "scene" && e.speech) || g.els.some((e) => e.t === "say");
 

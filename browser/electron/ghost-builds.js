@@ -2,7 +2,7 @@
 // confirm (README "The ghost builds companions and connectors"). The checks are in electron/builds-core.js.
 //
 //   companions   create_companion / update_companion (src/tools.js) design a full companion and show a preview
-//                card in the sidebar and the ghost chat (ui/gp-build-card.js): its ghost (skin colours, emoji,
+//                card in the sidebar (ui/gp-build-card.js): its ghost (skin colours, emoji,
 //                accessories), voice, instructions, schedule and triggers, with Create / Edit / Cancel. Nothing is
 //                made without the click; Edit opens ghost://companions with the draft in the form. A new companion's
 //                ghost pops in next to the buddy and introduces itself (electron/ghost-crew.js via crewEmit).

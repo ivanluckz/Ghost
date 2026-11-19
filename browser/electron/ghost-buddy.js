@@ -14,7 +14,7 @@
 //   pointing   flies along a curved Bézier path (~60 fps, scales up mid-flight) next to the target,
 //              points at it with the label, then floats home.
 //   drawing    2D: SVG layers moved by CSS animations (ui/ghost-figure.js, shared with the companion
-//              ghosts, the wardrobe and the memory palace). Nothing is drawn per frame; it all pauses
+//              ghosts and the wardrobe). Nothing is drawn per frame; it all pauses
 //              while the layer is hidden.
 //   add-ons    extra animations from ui/buddy-addons/ and <userData>/buddy-addons/ (*.js, each run in a
 //              worker in the buddy page), read here and sent to the page at start (ui/ghost-addons.js,
