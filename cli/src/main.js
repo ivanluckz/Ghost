@@ -52,6 +52,8 @@ async function streamRun(studio, runId, { autoYes = false } = {}) {
   let col = 0
   return new Promise((resolve) => {
     const off = studio.on((f) => {
+      // The browser refused the ask (its chat is busy, no AI set up, unsaved files, a bad --cwd): say why and stop.
+      if (f.type === 'error' && f.id === runId) { off(); if (col) stdout.write('\n'); warn(f.message || 'The browser refused the request.'); resolve(1); return }
       if (f.type !== 'event' || f.id !== runId) return
       const d = describeEvent(f)
       if (!d) return
