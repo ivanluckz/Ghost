@@ -904,7 +904,7 @@ function approvalCard(e) {
       bc.classList.add("gp-approve");
       bc.dataset.qid = e.id;
       bc.dataset.what = String(e.action ?? "");
-      setTimeout(() => bc.querySelector("button.pri")?.focus({ preventScroll: true }), 60);
+      focusDecision(bc, bc.querySelector("button.pri"));
       return bc;
     }
   }
@@ -954,8 +954,23 @@ function approvalCard(e) {
   card.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") { ev.stopPropagation(); answer(false); }
   });
-  setTimeout(() => approve.focus({ preventScroll: true }), 60);
+  focusDecision(card, approve);
   return card;
+}
+
+// A card that needs a decision takes focus only when the user isn't typing somewhere else, and for its
+// first moment ignores Enter and Space: a key meant for the composer or the address bar must never
+// approve a purchase, a send or a delete the user hasn't read. Clicks work at once.
+function focusDecision(card, button) {
+  const shown = Date.now();
+  const early = (ev) => (ev.key === "Enter" || ev.key === " ") && Date.now() - shown < 700;
+  card.addEventListener("keydown", (ev) => { if (early(ev)) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  card.addEventListener("keyup", (ev) => { if (early(ev)) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  setTimeout(() => {
+    const a = document.activeElement;
+    const typing = a && a !== document.body && a.matches?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])");
+    if (!typing && button?.isConnected) button.focus({ preventScroll: true });
+  }, 60);
 }
 
 // Connecting Ghost-Prime: Claude (isolated login token or API key) or another provider.

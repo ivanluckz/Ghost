@@ -720,7 +720,10 @@ function vaultPage(store, vault, { q = "", n, confirm, reveal, edit, add }) {
     </div>` });
 }
 
-const html = (s) => new Response(s, { headers: { "content-type": "text/html; charset=utf-8" } });
+// No website may frame a ghost:// page: its buttons (delete all passwords, clear cookies, install a
+// userscript) would be one invisible click away. Pages built with the kit all go through html().
+export const NO_FRAMES = { "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY" };
+const html = (s) => new Response(s, { headers: { "content-type": "text/html; charset=utf-8", ...NO_FRAMES } });
 const back = (to) => new Response(null, { status: 302, headers: { location: to } });
 // For modules that draw their own ghost:// pages in the same look (electron/boosts.js, mini-apps.js).
 export const internalKit = { page: (o) => page(o), esc, html, back, emptyState, ICON, token: TOKEN };

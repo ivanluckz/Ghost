@@ -6,15 +6,27 @@ import path from "node:path";
 // every navigation.
 
 const HISTORY_LIMIT = 5000;
+const SITE_PERMS = "site-permissions.json";
 const strip = (url) => url.replace(/^https?:\/\/(www\.)?/i, "").toLowerCase();
 
 export class Store {
   constructor(dir) {
     this.dir = dir;
+    this.#timers = {};
     this.history = this.#load("history.json", []);       // newest first: { url, title, ts }
     this.bookmarks = this.#load("bookmarks.json", []);   // { url, title, ts }
-    this.permissions = this.#load("permissions.json", {}); // { "origin|permission": "allow" | "block" }
-    this.#timers = {};
+    // { "origin|permission": "allow" | "block" }. Its own file: permissions.json holds the agent's rules
+    // (electron/permissions.js), and each of the two used to overwrite the other there.
+    this.permissions = this.#load(SITE_PERMS, null) ?? this.#legacyPermissions();
+  }
+
+  // The site decisions saved in permissions.json before they had their own file: taken over once.
+  #legacyPermissions() {
+    const old = this.#load("permissions.json", {});
+    const out = {};
+    for (const [k, v] of Object.entries(old && typeof old === "object" ? old : {})) if (k.includes("|") && (v === "allow" || v === "block")) out[k] = v;
+    if (Object.keys(out).length) this.#save(SITE_PERMS, out);
+    return out;
   }
 
   #timers;
@@ -148,11 +160,11 @@ export class Store {
 
   setPermission(origin, name, decision) {
     this.permissions[`${origin}|${name}`] = decision;
-    this.#save("permissions.json", this.permissions);
+    this.#save(SITE_PERMS, this.permissions);
   }
 
   clearPermissions() {
     this.permissions = {};
-    this.#save("permissions.json", this.permissions);
+    this.#save(SITE_PERMS, this.permissions);
   }
 }

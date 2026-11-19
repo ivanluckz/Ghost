@@ -246,6 +246,9 @@ export function setupAppAgent({ dir, apps, appUrl, tabsOn, llm, aiReady = () => 
     const u = prune(id);
     if (u.save.length >= SAVES_PER_DAY) limitHit(id, `${SAVES_PER_DAY} Library items a day`);
     const input = item && typeof item === "object" ? item : { content: String(item ?? "") };
+    // File items point at a path on disk that ghost://library opens with the system: only the browser's own
+    // download capture makes them (electron/library-ui.js), never an app.
+    if (input.kind === "file" || input.file) refuse("Apps can save notes, tables, lists and links to the Library, not files.");
     let saved;
     try { saved = library.add({ ...input, source: { kind: "app", id, title: nameOf(id) } }); } catch (err) { refuse(err.message); }
     u.save.push(Date.now());

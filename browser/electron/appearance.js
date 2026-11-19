@@ -76,7 +76,9 @@ export function reskinPages({ newTabs = true } = {}) {
     for (const t of S.tabs.tabs.values()) {
       const url = t.wc.getURL();
       if (url.startsWith(NEW_TAB_URL)) { if (newTabs) t.wc.loadURL(newTabUrl()); }
-      else if (url.startsWith("ghost://")) t.wc.reload();
+      // Studio holds unsaved edits and a timed exam its answers in the page: a reload would lose them, so
+      // those two keep their look until they are next opened.
+      else if (url.startsWith("ghost://") && !/^ghost:\/\/(studio|exam)\b/.test(url)) t.wc.reload();
     }
   }
 }

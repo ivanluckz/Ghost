@@ -77,6 +77,16 @@ check("on a web page the tools work as usual", ran.includes("press Tab"), out);
   check("watch_page only watches web pages", /Only web pages/.test(o) && !watched.length, o);
 }
 
+// forget with a tiny text would remove nearly every note (each bullet line containing "-").
+{
+  let forgot = 0;
+  const memory = { read: () => "", forget: () => (forgot++, 3), remember: () => true, facts: () => [] };
+  const s5 = createBrowserServer(browser, { memory, askUser: async () => "yes", requestApproval: async () => true, visuals: false });
+  const f = s5.tools.find((t) => t.name === "forget");
+  const o = f ? (await f.handler({ text: "-" }, {})).content.map((c) => c.text ?? "").join("\n") : "(no forget tool)";
+  check("forget refuses a text shorter than 3 characters", /at least 3 characters/.test(o) && !forgot, o);
+}
+
 // The per-launch token in a ghost:// link never reaches the model.
 {
   const tok = "0f1e2d3c-4b5a-4968-8776-655443322110";

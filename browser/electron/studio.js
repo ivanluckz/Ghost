@@ -72,6 +72,10 @@ export function inside(root, rel = "") {
   if (!within(abs, root)) return null;
   try {
     const realRoot = fs.realpathSync(root);
+    // A symlink at the path itself must resolve inside the project; a dangling one (existsSync is false
+    // for it) would otherwise be written through to wherever it points.
+    const link = (() => { try { return fs.lstatSync(abs).isSymbolicLink(); } catch { return false; } })();
+    if (link && !within(fs.realpathSync(abs), realRoot)) return null; // realpathSync throws for a dangling link: refused too
     let probe = abs; // the nearest part that exists (a new file's folder)
     while (!fs.existsSync(probe) && probe !== root) probe = path.dirname(probe);
     if (!within(fs.realpathSync(probe), realRoot)) return null;
@@ -300,12 +304,12 @@ export function setupStudio({ settings, saveSettings, kit, uiDir, nodeModules, w
     if (action === "ui" || action === "vs" || action === "xterm") return asset(url);
     const P = (k) => (form ? form.get(k) : null) ?? url.searchParams.get(k) ?? "";
     if (!action) {
-      const dir = url.searchParams.get("dir");
-      if (dir) { try { openProject(dir); } catch {} }
+      // (A ?dir= parameter used to switch the project here on a plain GET: any web page could do it with an
+      // <img>. Opening a project is a tokened POST to /open, from the page or the CLI.)
       let htmlText = fs.readFileSync(path.join(uiDir, "studio.html"), "utf8");
       const boot = { token: kit.token, theme: theme() === "day" ? "day" : "night", grad: overlayGradient(), ...info() }; // grad: the browser gradient (electron/browser-colours.js)
       htmlText = htmlText.replace("/*BOOT*/null", JSON.stringify(boot).replace(/</g, "\\u003c"));
-      return new Response(htmlText, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      return new Response(htmlText, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY" } });
     }
     try {
       switch (action) {

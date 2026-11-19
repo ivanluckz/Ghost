@@ -1,5 +1,6 @@
 import path from "node:path";
 import { parseJson } from "../src/llm.js";
+import { wrapUntrusted } from "../src/untrusted.js";
 
 // The main-process side of electron/page-tools-preload.cjs: highlights (stored by
 // electron/highlights.js), the selection toolbar's actions, translation, and the text index of
@@ -44,8 +45,11 @@ export function setupPageTools({ session, root, ipcMain, tabs, highlights, histo
   ipcMain.on("pagetools:act", (e, { action, text = "", title = "" } = {}) => {
     const u = urlOf(e);
     if (!u || !text) return;
-    const quote = `"""\n${String(text).slice(0, 4000)}\n"""`;
-    const where = `${title ? `"${String(title).slice(0, 120)}" ` : ""}(${u})`;
+    // The page chose the selection's text and its title (hidden spans, a swapped selection): both go in as
+    // untrusted data (src/untrusted.js), never as the user's own words.
+    let host = u; try { host = new URL(u).host || u; } catch {}
+    const quote = wrapUntrusted(host, `${title ? `Page title: ${String(title).slice(0, 120)}\n` : ""}${String(text).slice(0, 4000)}`);
+    const where = `this page (${u})`;
     const prompts = {
       summarize: `Summarize this passage from ${where} in a few bullet points:\n${quote}`,
       explain: `Explain this in plain words, as if to a smart friend new to the topic (it's from ${where}):\n${quote}`,
