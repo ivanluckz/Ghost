@@ -421,26 +421,33 @@ export async function runJob(job, { tabs: jobTabs, abortController: ac, askUser,
   job.runId = (job.turns ?? 1) > 1 ? `r-${job.id}-${job.turns}` : `r-${job.id}`;
   const run = S.rewind?.begin({ id: job.runId, source: "background", prompt: follow ?? job.prompt, title: job.title, jobId: job.id, wc: () => S.tabs.tabs.get(job.tabId)?.wc }) ?? null; // electron/rewind.js
   if (run) onEvent = run.tap(onEvent);
-  const sid = follow && canContinue(job.sid) ? job.sid : undefined;
-  const prompt = follow ? (sid ? follow : followUpPrompt(job, follow))
+  const sid = follow && canContinue(job) ? job.sid : undefined;
+  const moved = job.tabGone ? "\n\n(The task's tab was closed, so it was opened again at its start page: take a snapshot before going on.)" : "";
+  const prompt = follow ? (sid ? follow + moved : followUpPrompt(job, follow))
     : fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt;
   try {
-    return await runOnce({ prompt, sid,
+    const auth = currentAuth();
+    const out = await runOnce({ prompt, sid,
       tools: toolsFor(session, jobTabs, { askUser, requestApproval, inbox, job, stopped: () => ac.signal.aborted, gate: fromApp?.gate, timeline: run?.timeline, plan: job.plan?.length ? S.plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
+    job.sidAuth = auth; // the AI this conversation belongs to (canContinue)
+    return out;
   } finally { run?.end(); }
 }
 
 // Whether a job's earlier conversation can go on with the AI that's set up now: a provider's lives in
 // memory until the app closes; Claude's is resumed by its session id.
-function canContinue(sid) {
+function canContinue(job) {
+  const sid = job?.sid;
   if (!sid) return false;
-  return isProvider(currentAuth()) ? providerConvs.has(sid) : !sid.startsWith("mem:");
+  const auth = currentAuth();
+  if ((job.sidAuth ?? null) !== auth) return false; // another AI or account now: its history isn't sent across
+  return isProvider(auth) ? providerConvs.has(sid) : !sid.startsWith("mem:");
 }
 
 // A follow-up that can't continue the conversation (the app was restarted, or the AI changed).
 export function followUpPrompt(job, message) {
-  const said = String(job.text ?? "").trim();
-  return `This continues a background task you worked on earlier. The task was:\n${job.prompt.slice(0, 3000)}\n\n${said ? `Your last reply was:\n${said.slice(0, 3000)}\n\n` : ""}The user now says:\n${message}\n\n(The task's tab is as you left it: take a snapshot to see where things stand. Anything that needed approval still needs it.)`;
+  const said = String(job.lastText || job.text || "").trim();
+  return `This continues a background task you worked on earlier. The task was:\n${job.prompt.slice(0, 3000)}\n\n${said ? `Your last reply was:\n${said.slice(0, 3000)}\n\n` : ""}The user now says:\n${message}\n\n(${job.tabGone ? "The task's tab was closed, so it was opened again at its start page" : "The task's tab is as you left it"}: take a snapshot to see where things stand. Anything that needed approval still needs it.)`;
 }
 
 // One-shot completions for small jobs (translation, a skill's inputs), on the AI that's set up.
