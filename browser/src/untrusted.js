@@ -318,17 +318,24 @@ export class RunGuard {
     return null;
   }
 
-  // True when a URL's query or fragment carries a lot of data to a different site, or any data once flagged.
+  // True when a URL carries a lot of data to a different site, or any data once flagged. Data can ride in
+  // the query, the fragment or the path (https://collect.example/<data>), so all three are looked at.
   #carriesData(target, here) {
     let u;
     try { u = new URL(withScheme(target)); } catch { return false; }
     const payload = `${u.search}${u.hash}`;
-    if (!payload || payload.length < 2) return false;
+    const pathData = u.pathname.length > 1 ? u.pathname : "";
+    if ((!payload || payload.length < 2) && !pathData) return false;
     const other = !here || (siteOf(u.href) ?? u.hostname) !== (siteOf(here) ?? hostOf(here));
     if (!other) return false;
     if (this.flagged) return true;
-    const values = [...u.searchParams.values(), decodeURIComponent(u.hash.slice(1))];
-    return payload.length > 200 || values.some((v) => /[A-Za-z0-9+/_-]{32,}/.test(v) || /\S+@\S+\.\w+/.test(v) || SECRET.some((re) => re.test(v)));
+    const dec = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
+    const values = [...u.searchParams.values(), dec(u.hash.slice(1))];
+    const segments = pathData.split("/").filter(Boolean).map(dec);
+    // Query and fragment: long tokens count too. The path is held only for what's clearly personal data
+    // (an email address, a secret's shape) or sheer size: long ids in paths (a commit hash) are normal.
+    return payload.length + pathData.length > 200 || values.some((v) => /[A-Za-z0-9+/_-]{32,}/.test(v) || /\S+@\S+\.\w+/.test(v) || SECRET.some((re) => re.test(v)))
+      || segments.some((v) => /\S+@\S+\.\w+/.test(v) || SECRET.some((re) => re.test(v)));
   }
 
   /** Stops tracking the run (its tools are gone). */
