@@ -524,6 +524,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
     get state() { return { ...st, mood: mood(), mode, pos, options: opts(), visible: !!gw && !gw.isDestroyed() && gw.isVisible() }; },
     react,
     reset: () => { if (gw && !gw.isDestroyed()) gw.destroy(); gw = null; mode = "rest"; stopAnim(); lastSig = ""; sync(); push(true); },
+    raise: () => { if (gw && !gw.isDestroyed() && gw.isVisible()) gw.raise(); }, // back on top after a tab view is added (main.js)
   };
   ghostLive.buddy = api;
   return api;
