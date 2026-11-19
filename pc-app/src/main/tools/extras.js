@@ -1,12 +1,13 @@
-import { exec, spawn } from 'node:child_process'
+import { exec, execFile, spawn } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { app } from 'electron'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { withModelLadder, TEXT_MODELS } from '../gemini-ladder.js'
 import Database from 'better-sqlite3'
 
 const execAsync = promisify(exec)
+const execFileAsync = promisify(execFile)
 
 // ---------------------------------------------------------------------------
 // 1. pdf_read — extract text from a PDF using pdftotext (poppler-utils)
@@ -18,8 +19,10 @@ export async function pdfRead({ path, pages } = {}) {
   const MAX_CHARS = 20_000
 
   try {
-    // Build args: optionally restrict pages (-f first -l last from "N-M")
-    const args = [path, '-']
+    // Build args: optionally restrict pages (-f first -l last from "N-M"). A name that starts with "-"
+    // would read as an option, so it goes in as an absolute path.
+    const file = path.startsWith('-') ? resolve(path) : path
+    const args = [file, '-']
     let firstPage = null
     let lastPage = null
     if (pages && typeof pages === 'string') {
@@ -33,7 +36,8 @@ export async function pdfRead({ path, pages } = {}) {
 
     let text
     try {
-      const { stdout } = await execAsync(`pdftotext ${args.map((a) => JSON.stringify(a)).join(' ')}`, { maxBuffer: 50 * 1024 * 1024 })
+      // execFile, not exec: the path goes to pdftotext as one argument and no shell ever sees it.
+      const { stdout } = await execFileAsync('pdftotext', args, { maxBuffer: 50 * 1024 * 1024, timeout: 60_000 })
       text = stdout
     } catch (pdftotextErr) {
       // Fallback: python pdfminer
@@ -45,10 +49,8 @@ try:
 except ImportError:
     print("__PDFMINER_MISSING__")
 `
-      const { stdout: pyOut } = await execAsync(
-        `python3 -c ${JSON.stringify(pyScript)} ${JSON.stringify(path)}`,
-        { maxBuffer: 50 * 1024 * 1024 }
-      ).catch(() => ({ stdout: '' }))
+      const { stdout: pyOut } = await execFileAsync('python3', ['-c', pyScript, file], { maxBuffer: 50 * 1024 * 1024, timeout: 60_000 })
+        .catch(() => ({ stdout: '' }))
       if (!pyOut || pyOut.includes('__PDFMINER_MISSING__')) {
         return { error: `pdftotext not found (${pdftotextErr.message.split('\n')[0]}). Install poppler-utils: sudo apt-get install poppler-utils` }
       }

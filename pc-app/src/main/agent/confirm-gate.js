@@ -40,6 +40,10 @@ const RISKY_COMMAND = new RegExp(
 )
 // `curl … | sh` style: piping a download straight into a shell.
 const PIPE_TO_SHELL = /\b(curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod)\b[^|]*\|\s*(sh|bash|iex|powershell|pwsh|python)\b/i
+// launch_app hands its text to `sh -c`: chaining, substitution or redirection makes it a shell command.
+const SHELL_SYNTAX = /[;&|`<>\n]|\$\(/
+// app_launch spawns its app directly: an interpreter as the "app" runs whatever its arguments say.
+const INTERPRETER = /^(?:.*[\\/])?(?:(?:ba|z|da|k|fi|c|tc)?sh|cmd|powershell|pwsh|python[0-9.]*|node|perl|ruby|php|osascript|wscript|cscript|mshta|rundll32|regsvr32|env|xargs|nohup|setsid)(?:\.exe)?$/i
 
 
 const short = (s, n = 160) => {
@@ -61,6 +65,15 @@ export function confirmationFor(name, args = {}, { lookupRef = () => '' } = {}) 
     case 'shell_run': {
       const cmd = String(a.command || '')
       return RISKY_COMMAND.test(cmd) || PIPE_TO_SHELL.test(cmd) ? { title: 'Run a risky command', detail: short(cmd, 300) } : null
+    }
+    case 'launch_app': {
+      const cmd = String(a.command || '')
+      return RISKY_COMMAND.test(cmd) || PIPE_TO_SHELL.test(cmd) || SHELL_SYNTAX.test(cmd) ? { title: 'Run a command', detail: short(cmd, 300) } : null
+    }
+    case 'app_launch': {
+      const app = String(a.app || '').trim()
+      const line = [app, ...(Array.isArray(a.args) ? a.args.map(String) : [])].join(' ')
+      return INTERPRETER.test(app) || RISKY_COMMAND.test(line) || PIPE_TO_SHELL.test(line) ? { title: 'Run a program', detail: short(line, 300) } : null
     }
     case 'browser_click': {
       const label = [a.text, lookupRef(a.ref)].filter(Boolean).join(' ')
@@ -150,7 +163,9 @@ const REFUSED = {
 // The one check both brains call before a tool runs. Returns null to go ahead, or the text to hand
 // back to the model as the (error) result of the call.
 export async function confirmGate(name, args, { mode = 'auto', signal, lookupRef } = {}) {
-  if (mode !== 'auto') return null
+  // FULL AUTO skips the card on purpose; PLAN never gets here (plan-gate.js). Any other value, a typo
+  // in DISCORD_MODE included, is treated as AUTO: fail closed, never open.
+  if (mode === 'full' || mode === 'plan') return null
   const need = confirmationFor(name, args, { lookupRef })
   if (!need) return null
   const outcome = await askUser(need, { signal })
