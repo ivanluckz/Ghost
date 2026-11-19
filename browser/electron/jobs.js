@@ -38,7 +38,7 @@ const slim = (input) => Object.fromEntries(Object.entries(input && typeof input 
   .map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, 5).map((x) => (typeof x === "string" ? clip(x, 120) : x)) : typeof v === "string" ? clip(v, 200) : v]));
 // Which jobs can be messaged and followed up: ordinary agent tasks. Research reports, mini apps'
 // tasks and the check-in's calendar read run on their own rules and prompts.
-export const canChat = (j) => !j.kind && !j.meta?.app && !j.meta?.checkin;
+export const canChat = (j) => !j.kind && !j.meta?.app && !j.meta?.checkin && j.source !== "companion"; // a companion's run is one job: its history and crew ghost follow that
 
 export class Jobs extends EventEmitter {
   jobs = []; // newest first
@@ -71,7 +71,7 @@ export class Jobs extends EventEmitter {
   start({ prompt, title, url = null, source = "sidebar", scheduleId = null, kind = null, meta = null, plan = null }) {
     const job = { id: randomUUID(), title: (title || prompt).replace(/\s+/g, " ").trim().slice(0, 80), prompt, url, source, scheduleId, kind, meta, plan, // plan: [{ text, done, note }] (plans.js)
       status: "queued", created: Date.now(), started: null, finished: null, steps: [], text: "", error: null, pending: null, tabId: null, cost: null,
-      chat: [], inbox: [], turns: 1, sid: null, followUp: null, runId: null };
+      chat: [], inbox: [], turns: 1, sid: null, followUp: null, runId: null, queuedAt: Date.now() };
     job.chat.push({ role: "you", task: true, text: this.#taskText(job), at: job.created });
     this.jobs.unshift(job);
     this.#changed();
@@ -136,7 +136,11 @@ export class Jobs extends EventEmitter {
 
   // Runs the job again with the user's follow-up: same conversation (when it can continue), same tab.
   #followUp(job, text) {
-    Object.assign(job, { followUp: text, status: "queued", finished: null, error: null, stopped: false, pending: null, turns: (job.turns ?? 1) + 1 });
+    // Behind tasks queued before it (queuedAt), told whether its tab is still there, and with the last answer
+    // kept aside: a turn that ends with no new text mustn't publish the old one again (Library, notifications).
+    const tabGone = !job.tabId || !this.tabs?.tabs?.has?.(job.tabId);
+    Object.assign(job, { followUp: text, status: "queued", finished: null, error: null, stopped: false, pending: null, turns: (job.turns ?? 1) + 1,
+      queuedAt: Date.now(), tabGone, lastText: job.text || job.lastText || "", text: "" });
     this.#changed();
     this.#pump();
   }
@@ -203,7 +207,8 @@ export class Jobs extends EventEmitter {
   #pump() {
     if (this.isPaused?.()) return;
     while (this.running.length < MAX_RUNNING) {
-      const next = this.jobs.findLast((j) => j.status === "queued");
+      // First queued, first run (a follow-up re-queues an older job: its place is when it was queued).
+      const next = this.jobs.filter((j) => j.status === "queued").sort((a, b) => (a.queuedAt ?? a.created) - (b.queuedAt ?? b.created))[0];
       if (!next) return;
       this.#exec(next);
     }

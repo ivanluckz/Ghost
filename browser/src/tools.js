@@ -191,7 +191,7 @@ export function createBrowserServer(browser, {
           return text("The user took over the browser and may have changed the page, so this action was NOT performed. Take a fresh snapshot, then continue.");
         }
         const held = await guard.before(name, args, { url: pageUrl() }); // memory writes, data-carrying links after reading pages
-        if (held) return held;
+        if (held) { const said = inbox?.(); if (said) held.content.push({ type: "text", text: said }); return hideOwnTokens(held); } // a "Send instead" note comes with the refusal
         if (timeline) step = await Promise.resolve(timeline.start(name, args, { page: () => browser.active() })).catch(() => null);
         result = (permissions && (await permissions.gate(name, args, { page: () => browser.active(), approve, lastApproval: () => lastApproval, runId: guard.runId, taint: () => guard.summary() }))) || (await fn(args));
       } catch (err) {

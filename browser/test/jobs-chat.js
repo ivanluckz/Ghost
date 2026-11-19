@@ -161,5 +161,24 @@ const old = new Jobs({ dir, tabs, run: async () => {} }).jobs[0];
 check("an old job gets a chat from its request and answer", old.chat.map((m) => `${m.role}:${m.text}`).join("|") === "you:compare laptops|agent:The ThinkPad.", JSON.stringify(old.chat));
 
 fs.rmSync(dir, { recursive: true, force: true });
+// ---------- Follow-ups and the queue, a companion's run, the old answer ----------
+{
+  check("a companion's background run takes no follow-ups (its history follows one run)", !canChat({ source: "companion" }) && canChat({ source: "agent" }));
+  const q = new Jobs({ dir: fs.mkdtempSync(path.join(os.tmpdir(), "gp-jobs-q-")), tabs: new FakeTabs(), run: async () => null });
+  q.isPaused = () => true; // hold the queue while it's set up
+  const older = q.start({ prompt: "OLDER" }), newer = q.start({ prompt: "NEWER" });
+  older.status = "done"; older.text = "the first answer";
+  await sleep(5);
+  q.message(older.id, "and one more thing");
+  check("a follow-up joins the back of the queue (after tasks queued before it)", newer.queuedAt < older.queuedAt, JSON.stringify([newer.queuedAt, older.queuedAt]));
+  const order = [];
+  q.run = async (job) => { order.push(job.prompt); return null; };
+  q.isPaused = () => false; q.pump();
+  await until(() => order.length === 2);
+  check("…and runs after them", order.join(",") === "NEWER,OLDER", order.join(","));
+  check("the old answer is kept aside, not shown again as the follow-up's result", older.lastText === "the first answer" && older.text === "", JSON.stringify([older.lastText, older.text]));
+  check("a follow-up whose tab was closed knows it", older.tabGone === true);
+}
+
 console.log(failures ? `\n${failures} failed` : "\nAll job chat checks passed");
 process.exit(failures ? 1 : 0);
