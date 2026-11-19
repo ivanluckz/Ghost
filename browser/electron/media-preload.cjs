@@ -22,8 +22,7 @@ const HOOK = `(() => {
   HTMLMediaElement.prototype.play = function () { els.add(this); scale(this); return play.apply(this, arguments); };
   document.addEventListener("play", (e) => { if (e.target instanceof HTMLMediaElement) { els.add(e.target); scale(e.target); } }, true);
 
-  // data-gp-wallpaper: the video wallpaper on our own pages (ui/fx-video-wall.js) isn't "now playing".
-  const all = () => [...new Set([...els, ...document.querySelectorAll("video, audio")])].filter((m) => (m.isConnected || els.has(m)) && !m.dataset?.gpWallpaper);
+  const all = () => [...new Set([...els, ...document.querySelectorAll("video, audio")])].filter((m) => (m.isConnected || els.has(m)));
   const main = () => {
     const list = all();
     return list.find((m) => !m.paused && !m.ended) || list.find((m) => m.currentTime > 0) || list[0] || null;

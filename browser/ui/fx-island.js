@@ -92,11 +92,9 @@
       $("isl-artist").textContent = [g.cpu != null ? `CPU ${g.cpu}%` : null, g.mb ? `RAM ${(g.mb / 1024).toFixed(1)} GB` : null, g.frozen ? `${g.frozen} tab${g.frozen === 1 ? "" : "s"} frozen` : null].filter(Boolean).join(" · ");
       $("isl-bar").hidden = true;
       island.setAttribute("aria-label", `Gaming mode: ${$("isl-title").textContent}, ${$("isl-artist").textContent}`);
-      island.title = g.played ? `Playing for ${Math.floor(g.played / 3600000) ? `${Math.floor(g.played / 3600000)} h ` : ""}${Math.floor(g.played / 60000) % 60} min · Ctrl+Alt+H asks the sidekick, Ctrl+Alt+C clips` : ""; // electron/sidekick.js
       return;
     }
     $("isl-title").classList.remove("gp-fps-low");
-    if (island.title.startsWith("Playing for")) island.title = ""; // the sidekick's play time (above)
     // A new message takes the pill for a moment: who, where and the first words.
     island.classList.toggle("is-message", !!popped);
     island.classList.toggle("is-done", !!popped?.done);

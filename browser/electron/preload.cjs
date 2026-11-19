@@ -16,15 +16,13 @@ for (const c of ["preview:show", "preview:hide", "split:ratio", "split:exit", "s
 RECEIVE.add("split:state");
 // Startup animation and wallpaper (ui/fx-intro.js, ui/fx-wallpaper.js).
 SEND.add("intro:done"); RECEIVE.add("ui:wallpaper"); INVOKE.add("intro:config"); INVOKE.add("wallpaper:get");
-// Video wallpaper: colours sampled for "Match wallpaper", playback errors, its toast (ui/fx-video-chrome.js, electron/video-wallpaper.js).
-SEND.add("videowall:colours"); SEND.add("videowall:error"); RECEIVE.add("videowall:toast");
 // Ghost mode mini-map, voice and sounds (ui/fx-*.js).
 for (const c of ["fx:minimap", "fx:minimap-click"]) SEND.add(c);
 for (const c of ["media:act", "media:focus"]) SEND.add(c);
 RECEIVE.add("media:state");
 for (const c of ["appchat:mode", "appchat:state", "appchat:note"]) RECEIVE.add(c);
-// Island lyrics, artwork colours and per-tab volume (ui/fx-lyrics.js, fx-artcolor.js, fx-volume.js).
-SEND.add("tab:volume"); RECEIVE.add("lyrics:data"); RECEIVE.add("volume:state"); INVOKE.add("island:art");
+// Island artwork colours and per-tab volume (ui/fx-artcolor.js, fx-volume.js).
+SEND.add("tab:volume"); RECEIVE.add("volume:state"); INVOKE.add("island:art");
 for (const c of ["fx:settings", "fx:open-sidebar", "fx:minimap-data"]) RECEIVE.add(c);
 // Accent, theme cross-fade origin and focus mode (ui/fx-theme.js).
 SEND.add("focus-mode:set");
@@ -39,6 +37,7 @@ SEND.add("ext:menu");
 for (const c of ["tasks:get", "jobs:start", "jobs:stop", "jobs:remove", "jobs:answer", "jobs:open", "schedules:toggle", "schedules:run", "schedules:remove",
   "watchers:remove", "watchers:check", "watchers:open", "archive:undo", "translate:accept", "translate:never"]) SEND.add(c);
 for (const c of ["tasks:state", "tasks:open", "tasks:attention", "skill:form", "recorder:inputs", "archive:done", "translate:offer"]) RECEIVE.add(c);
+SEND.add("jobs:watch"); SEND.add("jobs:message"); RECEIVE.add("jobs:chat"); // a background task's chat in its card (electron/jobs.js)
 // The media island in the middle of the title bar, and its expanded panel (ui/fx-island.js, electron/island-panel.js).
 RECEIVE.add("ui:asleep");
 RECEIVE.add("gaming:state"); RECEIVE.add("gaming:offer"); SEND.add("gaming:set"); // gaming mode (electron/gaming.js) // the window is in the background (main.js setAsleep)
@@ -70,12 +69,6 @@ SEND.add("plan:run"); SEND.add("plan:menu"); INVOKE.add("plan:make"); INVOKE.add
 // Shadow agent's offer chip beside the island (ui/fx-shadow.js, electron/shadow.js).
 SEND.add("shadow:tap"); SEND.add("shadow:dismiss"); RECEIVE.add("shadow:chip");
 SEND.add("ghostdrop:tab"); // a tab dragged from the strip toward the ghost buddy (ui/ghost-drop-tabs.js, electron/ghost-drop.js)
-// Agent duels: the split card in the Tasks drawer (ui/fx-duels.js, electron/duels.js).
-for (const c of ["duels:get", "duels:open", "duels:stop"]) SEND.add(c);
-RECEIVE.add("duels:state");
-// Negotiator cards in the sidebar (ui/fx-negotiator.js, electron/negotiator.js).
-for (const c of ["negotiator:get", "negotiator:start", "negotiator:act"]) SEND.add(c);
-for (const c of ["negotiator:state", "negotiator:result", "negotiator:focus"]) RECEIVE.add(c);
 // Ghost tricks: the drafted trick's card in the sidebar (ui/fx-tricks.js, electron/tricks.js).
 for (const c of ["tricks:save", "tricks:dismiss", "tricks:edit"]) SEND.add(c);
 SEND.add("builds:choice"); // Edit / Never on the ghost's proposal cards (ui/gp-build-card.js, electron/ghost-builds.js)

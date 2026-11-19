@@ -4,6 +4,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { randomUUID } from "node:crypto";
 import { tokens } from "./history-index.js";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 // The Library: everything Ghost-Prime's agents made, in one place (ghost://library). Tables the
 // agent pulled from pages, reports and summaries, files it downloaded, lists, code, link
@@ -76,7 +77,8 @@ export function normalize(input = {}) {
   if (kind === "file") {
     const f = i.file ?? {};
     const p = str(f.path ?? i.path, 1000);
-    item.file = { path: p, name: str(f.name ?? path.basename(p), 300), url: str(f.url, 2000), size: Number(f.size) || null, mime: str(f.mime, 100) };
+    const url = str(f.url, 2000);
+    item.file = { path: p, name: str(f.name ?? path.basename(p), 300), url: /^https?:\/\//i.test(url) ? url : "", size: Number(f.size) || null, mime: str(f.mime, 100) }; // a link on ghost://library: web addresses only
     if (!p && !item.file.url) throw new Error("A file item needs a path or a url.");
   }
   if (kind !== "table" && kind !== "list" && kind !== "links" && kind !== "file" && kind !== "scene" && !item.content.trim()) throw new Error("There's nothing to save: pass content.");
@@ -110,10 +112,11 @@ export class Library extends EventEmitter {
   constructor(dir) {
     super();
     this.file = path.join(dir, "library.json");
-    try { this.items = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch { this.items = []; }
+    this.items = readJson(this.file, []); // a damaged file is set aside, never overwritten (electron/json-file.js)
+    if (!Array.isArray(this.items)) this.items = [];
   }
 
-  #save() { try { fs.writeFileSync(this.file, JSON.stringify(this.items)); } catch {} }
+  #save() { try { writeJsonAtomic(this.file, this.items); } catch (err) { console.warn("[library] save:", err.message); } }
   #changed(type, item) { this.#save(); this.emit("change", { type, item }); }
   #wordsOf(item) {
     let w = this.#words.get(item.id);

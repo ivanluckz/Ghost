@@ -3,8 +3,6 @@
 import { Notification, dialog, ipcMain } from "electron";
 import { Jobs } from "./jobs.js";
 import { Research } from "./research.js";
-import { Duels } from "./duels.js";
-import { MODELS } from "../src/runner.js";
 import { Schedules } from "./schedules.js";
 import { Watchers, describeCondition } from "./watchers.js";
 import { parseJson } from "../src/llm.js";
@@ -33,11 +31,6 @@ export function notify(title, body, onClick) {
 export function setupTasks() {
   S.jobs = new Jobs({ dir: S.account.dir, tabs: S.tabs, run: runJob });
   S.research = new Research({ dir: S.account.dir, jobs: S.jobs, tabs: S.tabs, llm, store: S.store, send, partition: PARTITION, win: () => S.win, spaces: () => S.spaces, library: () => S.library });
-  try { // agent duels (electron/duels.js); models: the AIs a side can be pinned to
-    S.duels = new Duels({ dir: S.account.dir, jobs: S.jobs, tabs: S.tabs, llm, store: S.store, send, notify, win: () => S.win, library: () => S.library, permissions: () => S.permissions, openTab: (url) => S.tabs.create(url),
-      models: () => [...(S.account.hasKey() || S.account.hasToken() ? MODELS.filter((m) => m.group === "latest").map((m) => ({ id: `claude:${m.id}`, label: `Claude ${m.label}`, auth: S.account.hasKey() ? "key" : "token", model: m.id })) : []),
-        ...S.aiProviders.list().filter((p) => p.connected).map((p) => ({ id: p.id, label: `${p.short ?? p.label} · ${p.model}`, auth: p.id, model: p.model }))] });
-  } catch (err) { console.warn("[duels] not available:", err?.message ?? err); }
   S.schedules = new Schedules({ dir: S.account.dir, jobs: S.jobs });
   S.watchers = new Watchers({ dir: S.account.dir, partition: PARTITION });
   S.jobs.on("change", sendTasks);
@@ -67,6 +60,19 @@ export function setupTasks() {
   ipcMain.on("jobs:remove", (e, id) => { if (own(e)) S.jobs.remove(id); });
   ipcMain.on("jobs:answer", (e, { id, value } = {}) => { if (own(e)) S.jobs.answer(id, value); });
   ipcMain.on("jobs:open", (e, id) => { const j = S.jobs.jobs.find((x) => x.id === id); if (own(e) && j?.tabId) S.tabs.activate(j.tabId); });
+  // A task's chat in its card (ui/app.js): the drawer watches the chats it has open and gets each one
+  // as it changes (at most every 120 ms); the message box goes to jobs.message (answer, instead, note, follow-up).
+  const watched = new Set(), chatTimers = new Map();
+  const sendChat = (id) => { const chat = S.jobs.chat(id); if (chat) send("jobs:chat", { id, chat }); };
+  S.jobs.on("chat", (job) => {
+    if (!watched.has(job.id) || chatTimers.has(job.id)) return;
+    chatTimers.set(job.id, setTimeout(() => { chatTimers.delete(job.id); sendChat(job.id); }, 120));
+  });
+  ipcMain.on("jobs:watch", (e, { id, on } = {}) => {
+    if (!own(e) || typeof id !== "string") return;
+    if (on) { watched.add(id); sendChat(id); } else watched.delete(id);
+  });
+  ipcMain.on("jobs:message", (e, { id, text } = {}) => { if (own(e)) S.jobs.message(id, text); });
   ipcMain.on("schedules:toggle", (e, { id, on } = {}) => { if (own(e)) S.schedules.setEnabled(id, on); });
   ipcMain.on("schedules:run", (e, id) => { if (own(e)) S.schedules.runNow(id); });
   ipcMain.on("schedules:remove", (e, id) => { if (own(e)) S.schedules.remove(id); });

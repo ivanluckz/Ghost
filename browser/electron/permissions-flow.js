@@ -10,6 +10,11 @@ export function permissionKeys(permission, details) {
     const types = details.mediaTypes?.length ? details.mediaTypes : ["video", "audio"];
     return types.map((t) => `media:${t}`);
   }
+  // External apps: one decision per scheme, so allowing mailto: doesn't allow every other app.
+  if (permission === "openExternal") {
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(details?.externalURL ?? "")?.[1]?.toLowerCase();
+    return [scheme ? `openExternal:${scheme}` : "openExternal"];
+  }
   return [permission];
 }
 
@@ -28,6 +33,8 @@ export function setupPermissions(ses) {
     if (!label) return callback(false); // device APIs and unknown requests
     const origin = originOf(details.requestingUrl || wc.getURL());
     const keys = permissionKeys(permission, details);
+    // Saved before external-app links were kept per scheme: a site the user blocked stays blocked.
+    if (permission === "openExternal" && S.store.permission(origin, "openExternal") === "block") return callback(false);
     const decisions = keys.map((k) => S.store.permission(origin, k));
     if (decisions.every((d) => d === "allow")) return callback(true);
     if (decisions.some((d) => d === "block")) return callback(false);

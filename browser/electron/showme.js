@@ -11,8 +11,8 @@ import { WORLD, INSTALL, KEY_TOKEN, call } from "./showme-page.js";
 import { SceneHistory, cacheKey, sceneItem, sceneFromItem } from "./showme-history.js"; // kept scenes, the 10-minute cache, Library scenes
 import { GR, GRS_SYSTEM, GRS_SCREEN_NOTE, buildGrsPrompt, buildGrsScreenPrompt, grsToAnswer, describeGrs } from "./ghost-render-ai.js"; // Ghost Render: the fast path
 
-// "Show me": a visual answer instead of a chat. Hold Alt+S over a page and ask out loud (or tap
-// it and type); the AI answers by voice and draws over what you're looking at — labels, boxes,
+// "Show me": a visual answer instead of a chat. Press Alt+S over a page and type a question (or, with
+// "Alt+S opens: Hold to talk" in settings, hold it and ask out loud); the AI answers by voice and draws over what you're looking at — labels, boxes,
 // arrows and step numbers pinned to the page's real elements, explanation cards with animated
 // diagrams, and 3D models you can turn. Alt+S again asks a follow-up; Esc puts it all away.
 //
@@ -52,7 +52,7 @@ export function setupShowMe({ win, tabs, root, llmSee, aiReady, providers, setti
   let holding = null; // Alt+S held: { at, voice }
   let accent = "#ff1a3c";
   let pointed = null; // onPoint(fn): told what the annotations point at (the ghost buddy, electron/ghost-buddy.js)
-  let cardAnchor = null; // setCardAnchor(fn): () → a rect in screen DIP to put the cards beside, or null (the ghost chat presenting: electron/ghost-chat.js)
+  let cardAnchor = null; // setCardAnchor(fn): () → a rect in screen DIP to put the cards beside, or null
   let history;
   try { history = new SceneHistory(dir ?? app.getPath("userData")); } catch { history = new SceneHistory(null); } // showme-history.js
 
@@ -141,6 +141,8 @@ ${code}` : code }]);
   }
 
   function press() {
+    // Listening (started from the box's mic button, which is hidden while it listens): Alt+S stops and sends.
+    if (S?.phase === "listening" && !holding) { toStage("showme:record", { cmd: "stop" }); setPhase("transcribing"); return; }
     const voice = voiceFirst();
     if (!begin("key")) return;
     if (!aiReady()) return;
@@ -307,7 +309,7 @@ ${code}` : code }]);
     if (items.length && res?.boxes) try { pointed?.({ boxes: res.boxes.slice(-items.length), items, zoom, tab: tabBounds() }); } catch {} // the ghost buddy flies there (electron/ghost-buddy.js)
     let anchor = sc(res?.anchor);
     if (!anchor && boards.some((v) => v.anchor === "cursor") && s.cursor) anchor = { ...s.cursor, w: 0, h: 0 };
-    // Presented by the ghost (electron/ghost-chat.js): the cards go beside it, where it flies to point.
+    // A card anchor (setCardAnchor): the cards go beside it.
     try { const g = cardAnchor?.(); if (g) { const cb = win.getContentBounds(), tb = tabBounds(); anchor = { x: g.x - cb.x - tb.x, y: g.y - cb.y - tb.y, w: g.w ?? 0, h: g.h ?? 0 }; } } catch {}
     if (replace || res?.anchor) s.linkSpec = res?.anchor ? pinned.anchor : null;
     if (!s.linkSpec) page(s.wc, call("setLink", null, null), false).catch(() => {});
@@ -325,7 +327,7 @@ ${code}` : code }]);
   const grsOn = () => settings.ghostRender !== "legacy" && !!llmStream;
   /** Starts the AI while the question is being asked (the Claude login's SDK boots in seconds: src/llm-stream.js prewarm). */
   const warmUp = () => { if (S && grsOn() && !S.warm && aiReady()) try { S.warm = llmStream.warm?.({ system: GRS_SYSTEM }) ?? null; } catch {} };
-  let lastStats = null; // the last answer's timings and sizes (debug line, tests, the ghost chat)
+  let lastStats = null; // the last answer's timings and sizes (debug line, tests)
   /** A run produced something worth showing: a drawable element, or at least a spoken answer. */
   const usable = (g) => g.els.some((e) => e.t !== "scene" && e.t !== "say") || g.els.some((e) => e.t === "scene" && e.speech) || g.els.some((e) => e.t === "say");
 
@@ -394,7 +396,7 @@ ${code}` : code }]);
         const zoom = s.wc.getZoomFactor?.() || 1;
         let anchor = res?.anchor ? { x: res.anchor.x * zoom, y: res.anchor.y * zoom, w: res.anchor.w * zoom, h: res.anchor.h * zoom } : null;
         if (!anchor && a === "cursor" && s.cursor) anchor = { ...s.cursor, w: 0, h: 0 };
-        try { const g = cardAnchor?.(); if (g) { const cb = win.getContentBounds(), tb = tabBounds(); anchor = { x: g.x - cb.x - tb.x, y: g.y - cb.y - tb.y, w: g.w ?? 0, h: g.h ?? 0 }; } } catch {} // presented by the ghost (electron/ghost-chat.js)
+        try { const g = cardAnchor?.(); if (g) { const cb = win.getContentBounds(), tb = tabBounds(); anchor = { x: g.x - cb.x - tb.x, y: g.y - cb.y - tb.y, w: g.w ?? 0, h: g.h ?? 0 }; } } catch {} // a card anchor (setCardAnchor)
         s.linkSpec = res?.anchor && typeof a === "object" ? a : replace ? null : s.linkSpec;
         if (!s.linkSpec) page(s.wc, call("setLink", null, null), false).catch(() => {});
         if (!current()) return;
@@ -451,7 +453,7 @@ ${code}` : code }]);
 
   /**
    * Draws ready-made GRS (JSON Lines text or an array of elements) over the active tab: the agent's
-   * show_visual, the game sidekick, the ghost chat. → { shown, said, speech, stats } or { error }
+   * show_visual. → { shown, said, speech, stats } or { error }
    */
   async function renderGrs(grs, { question = "(Ghost-Prime explained something)", hid = null } = {}) { // hid: reopening a kept scene (no new history entry)
     if (!begin("none")) return { error: "There's no tab to draw on." };
@@ -799,7 +801,7 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
     try {
       const text = await transcribe(Buffer.from(a.wav));
       if (S !== s) return;
-      if (!text) return setPhase("typing", { hint: "Didn't catch that. Type it instead, or hold Alt+S and try again." });
+      if (!text) return setPhase("typing", { hint: "Didn't catch that. Type it instead, or press the mic and try again." });
       ask(text);
     } catch (err) {
       if (S === s) setPhase("typing", { hint: `Couldn't turn that into text (${err.message}). Type it instead.` });
@@ -819,7 +821,7 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
 
   /** The agent's show_visual tool (src/tools.js): draws an explanation it wrote over the active tab. */
   /**
-   * Asks without the question box, as if typed (the ghost chat presents it: electron/ghost-chat.js).
+   * Asks without the question box, as if typed.
    * → { speech } of the answer, or { error }.
    */
   async function askFrom(question) {
@@ -883,7 +885,7 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
 ${screenPrompt}`;
     const { text: out } = await llmSee({ system, prompt: buildScreenPrompt(base), blindPrompt: buildScreenPrompt({ ...base, capture: null }), image: capture?.image ?? null, maxTokens: 8000, signal });
     try { return normalize(parseJson(out), { screen: true }); }
-    catch { return { speech: String(out ?? "").replace(/s+/g, " ").trim().slice(0, 600), mode: "replace", visuals: [] }; }
+    catch { return { speech: String(out ?? "").replace(/\s+/g, " ").trim().slice(0, 600), mode: "replace", visuals: [] }; }
   }
   const setScreenMode = (on) => {
     settings.screenMode = !!on;
@@ -919,5 +921,5 @@ ${screenPrompt}`;
 
   return { start, dismiss, fromAgent, commands, ask, screenAsk, transcribe, voice: () => !!transcriber(), attachScreen: (o) => { screenOverlay = o; o?.on?.("shown", (d) => { if (d?.marks?.length) try { pointed?.({ screen: d }); } catch {} }); }, onPoint: (fn) => { pointed = fn; }, setScreenMode,
     askFrom, setCardAnchor: (fn) => { cardAnchor = typeof fn === "function" ? fn : null; }, get screen() { return screenOverlay; },
-    renderGrs, streamVisual, hubControls, reopen, history, /* kept scenes (electron/showme-history.js) */ get ghostRender() { return grsOn(); }, get renderStats() { return lastStats; }, /* Ghost Render (electron/ghost-render-ai.js) */ /* the ghost chat (electron/ghost-chat.js) */ get open() { return !!S; }, get phase() { return S?.phase ?? "idle"; }, get webContents() { return stage?.webContents ?? null; } };
+    renderGrs, streamVisual, hubControls, reopen, history, /* kept scenes (electron/showme-history.js) */ get ghostRender() { return grsOn(); }, get renderStats() { return lastStats; }, /* Ghost Render (electron/ghost-render-ai.js) */ get open() { return !!S; }, get phase() { return S?.phase ?? "idle"; }, get webContents() { return stage?.webContents ?? null; } };
 }

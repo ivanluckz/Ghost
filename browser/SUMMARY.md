@@ -28,7 +28,7 @@ Ghost-Prime is a real web browser with an AI agent built in. The agent can click
 | Feature | What it does | How to use it |
 |---|---|---|
 | The agent | Does real tasks in your tabs | `Ctrl+E`, then type |
-| Background tasks, schedules, watchers | Run several tasks at once; "every Monday…"; "tell me when the price drops" | Ctrl+K → **Run a task in the background…** / **Schedule a task…** / **Watch this page for changes…** |
+| Background tasks, schedules, watchers | Run several tasks at once; "every Monday…"; "tell me when the price drops". Each task has a small chat: what it said and did, its questions and approvals in context, and a box to answer, redirect it, send a note mid-run or ask a follow-up | Ctrl+K → **Run a task in the background…** / **Schedule a task…** / **Watch this page for changes…**; **Chat** on a task's card |
 | Triggers | "When Gmail gets an invoice, save the PDF" | Ctrl+K → **Manage triggers** |
 | Teach a skill | Do a task once and it learns to repeat it | Ctrl+K → **Teach Ghost-Prime a skill** |
 | Ghost tricks | Say a phrase and a routine runs: *grind mode* opens your study tabs, starts a 50-minute focus session, mutes Discord and turns on do-not-disturb. Comes with grind mode, game time, wind down and code mode | Type the phrase in the sidebar; *teach a trick: when I say … : …*; Ctrl+K → **Run trick…** (`ghost://tricks`) |
@@ -37,13 +37,9 @@ Ghost-Prime is a real web browser with an AI agent built in. The agent can click
 | Companions | Specialists (Study Sam, Deal Dan…) you can @mention | Ctrl+K → **Manage companions** |
 | The ghost builds them | Ask for a companion and the ghost designs it (instructions, schedule, triggers, its own ghost look and voice) and shows a preview card: Create, Edit or Cancel; the new ghost says hi. After 3 alike requests in a week it offers one, once. Ask it to connect an app and it finds the connector and shows the exact command; you finish it on `ghost://connectors` and type any secrets yourself | Type *make me a companion that…* or *connect my Notion*; **/companion**, **/connect**; Ctrl+K → **Ask the ghost to connect an app…** |
 | Deep research | Reads many sources and writes a report with citations | Type **Research …** or **Deep research …** |
-| Agent duels | Two agents race on a task and a judge picks the winner, with a leaderboard | Type **Duel: …** (`ghost://duels`) |
-| Negotiator | Haggles in a chat within your limit; you approve each message | Type **Negotiate …** (`ghost://negotiations`) |
 | Rewind | Replay any run step by step, redo it from a step, or save it as a skill | Ctrl+K → **Open run timelines** (`ghost://runs`) |
 | Shadow agent | Small offers on the ghost buddy (a bubble with one-tap buttons) or beside the island; it never acts on its own. Spots forms, cheaper tabs, errors, MYP rubrics, long lectures (watch along), GitHub threads, Stack Overflow errors, game store pages. On by default | `ghost://shadow`; Settings → AI & agent → **Where suggestions show**; Ctrl+K → **Turn off Shadow suggestions** |
-| Habit autopilot | Offers to automate your routines. Off by default, stays on your PC | Ctrl+K → **Open habit autopilot** |
 | Process journal | For the MYP Personal Project: records evidence of your own research on sites you choose (visits, time, searches, highlights, saves), groups it into days and research sessions, tags A/B/C criteria and ATL skills, asks reflection questions, formats APA 7 / MLA 9 citations, tracks milestones and exports Markdown or PDF. It never writes your reflections or report. Off until you set up a project and turn logging on; stays on your PC; Forget everything | Ctrl+K → **Open my Personal Project journal** (`ghost://project`), **Log this page to my project journal** |
-| Ghost Mode | While you're away it replies only within your written rules, then gives you a recap. Off by default | Ctrl+K → **Start Ghost Mode now** / **End Ghost Mode** (`ghost://away`) |
 | Library | Everything the agent made | Ctrl+K → **Open library** |
 | Marketplace | 82 starter skills, companions, boosts and apps (IB MYP, coding, gaming; agentic apps like Quiz Me and Price Watch), each safety-checked | Ctrl+K → **Open the marketplace** |
 | Mini apps, connectors, other AIs | Build small apps, also smart ones that use the AI or run the agent on a schedule (each asks you first; per-app limits, log and revoke on `ghost://apps`); GitHub or Notion for the agent; OpenAI, Gemini or a local model | Ctrl+K → **Make an app…** / **Manage connectors** / **Set up local AI** |
@@ -51,25 +47,22 @@ Ghost-Prime is a real web browser with an AI agent built in. The agent can click
 ## Study, coding & gaming
 | Feature | What it does | How to use it |
 |---|---|---|
-| Show me | Ask about the page out loud; it answers by voice and draws on the page, including 3D models | Hold **Alt+S** and talk (tap to type) |
+| Show me | Ask about the page; it answers by voice and draws on the page, including 3D models | **Alt+S** and type (the mic button listens; hold-to-talk is a setting) |
 | Ghost Render | Show me's visuals start in about a second: the AI describes the visual in a short scene language and Ghost-Prime draws it with 36 built-in components (diagrams, charts, function plots, circuits, molecules, cells, code, 3D parts…), step by step as it talks. Also used by Watch-along, the game sidekick and the agent | On by default; Settings → AI → **Show me visuals** / **Visual model** |
 | Show me on the whole screen | The same, over any app | **Ctrl+Shift+Space** |
 | Watch-along | Notes beside a lecture video, "Wait, what?" explanations, flashcards | **Alt+W**, then **Alt+Q** |
 | Concept map | A private map of what you study: concepts from study pages, highlights and Library saves, grouped by MYP subject and unit, coloured by mastery (green → amber → red), with Quiz me and Explain with Show me. Off by default, stays on your PC | `ghost://concepts`; Ctrl+K → **Turn on the study graph…** / **Mark this page as study** |
-| Memory palace | Walk through your concepts in 3D: a wing per subject, a glowing orb per concept. The ghost buddy leads you to the weak ones. List view too | `ghost://palace`; Ctrl+K → **Walk through your study palace** |
 | Exam simulator | A timed MYP-style practice exam from your own notes. You pick the subject, criteria A–D, length and difficulty. It runs full window with a countdown, autosaves your answers, can lock distractions, and the ghost invigilates in glasses. Marking gives an indicative practice band (0–8) per criterion, feedback quoting your words, what a higher band would include, and a visual. It never writes your coursework, and the questions are original (not past papers). Results go to the Library | Ctrl+K → **Start a practice exam…** (`ghost://exam`), `/exam`, island → **Practice exam** |
 | Explain it back | Explain a topic out loud (or type it). Each round, the ghost sums up what you said, lists what's right, the gaps and any misconceptions (checked against your notes), and asks one tough question. At the end you get a score per sub-idea, two next steps and a diagram, saved to the Library and to your knowledge graph. Modes: gentle, exam-style, Feynman | Ctrl+K → **Explain it back…** (`ghost://explain`), `/explain-back <topic>`, island → **Explain back** |
 | Ask across tabs | Compare or summarise everything you have open | Ctrl+K → **Ask Ghost-Prime about all open tabs** |
 | DevTools | For coding | `F12`, `Ctrl+U` |
 | Gaming mode | Freezes background tabs and pauses tasks | **Ctrl+Alt+G** |
-| Game sidekick | Ask about what's on screen in your game | **Ctrl+Alt+H** |
-| Clip the last 30 s | Saves a game replay to Downloads/Ghost-Prime clips | **Ctrl+Alt+C** (turn on the replay buffer first), `ghost://clips` |
 
 ## Media & island
 | Feature | What it does | How to use it |
 |---|---|---|
 | The island | What's playing, the agent's progress, timers, messages | Click it, or **Alt+I** |
-| Focus timer, lyrics, picture-in-picture, per-tab volume | Focus sessions, synced lyrics, pop-out videos, a volume for each tab | Ctrl+K → **Start a 25-minute focus session**; **Alt+P**; the speaker on a tab |
+| Focus timer, picture-in-picture, per-tab volume | Focus sessions, pop-out videos, a volume for each tab | Ctrl+K → **Start a 25-minute focus session**; **Alt+P**; the speaker on a tab |
 | Meeting notes | Meet, Zoom or Teams: transcript, summary, action items. Only starts when you click | Island → **Take notes** |
 | Natural voice | Kokoro, an offline voice on your PC; everything that speaks uses it | Ctrl+K → **Change voice…** |
 | Push-to-talk anywhere | Hold Right Ctrl (or a mouse side button) in any app, talk, let go: the agent does it and answers out loud. Speech-to-text runs offline (Whisper) | Hold **Right Ctrl**; settings at `ghost://voice-input` |
@@ -78,17 +71,14 @@ Ghost-Prime is a real web browser with an AI agent built in. The agent can click
 | Companion ghosts | When a companion works, its own little ghost (its colour, its accessories and a name tag) pops in next to the buddy. It thinks, waves for your OK, celebrates with its reply in a bubble, and can speak in its own voice. Up to 3 show at once and the rest wait as dots | Just @mention a companion; change looks on `ghost://companions` → Edit → Ghost look |
 | Desktop pet | The ghost leaves the browser. It wanders the taskbar, sits on window title bars, dances to music, waits in the corner while you game, sleeps when you're idle, and hides for fullscreen apps. Off by default | Ctrl+K → **Let the ghost out on the desktop**; buddy menu → **Live on the desktop** |
 | Ghost wardrobe | Dress up the buddy: 41 free 3D accessories (hats, glasses, held items, scarf, cape, wings, orbit effects) and 7 colours, saved outfits, optional auto outfits (headphones with music, controller when gaming, cap in focus). Accessory add-ons too | `ghost://wardrobe`; buddy menu → **Wardrobe**; Ctrl+K → **Dress up the ghost…** |
-| Talk to the ghost | A small chat beside the ghost, the same conversation as the sidebar: spoken replies, approval cards, and the ghost acts it out (thinks, nods, waves, points). "Show me…" questions are presented by the ghost: it flies to the thing and the card sits beside it | Click the ghost, or talk with push-to-talk ("hey ghost…"); Ctrl+K → **Talk to the ghost** |
-| / commands | Shortcuts in the ghost chat and the sidebar: /flash, /explain, /summarise, /quiz, /translate, /show, /boost, /watch, /note, /phone, /research, /duel, /trick, plus your skills, companions (/@Sam) and tricks | Type **/** |
+| / commands | Shortcuts in the sidebar: /flash, /explain, /summarise, /quiz, /translate, /show, /boost, /watch, /note, /phone, /research, /trick, plus your skills, companions (/@Sam) and tricks | Type **/** |
 | Drag to the ghost | Drop a link, image, text, file or tab on the ghost: a ring of actions (summarise, explain, translate, flashcards, save to Library, ask, peek, send to phone, watch along, Show me) | Drag it onto the ghost |
 
 ## Messages & phone
 | Feature | What it does | How to use it |
 |---|---|---|
 | Island messages | Discord, Gmail and Instagram pop up in the island and you can reply there | Ctrl+K → **Set up island messages** |
-| Digital twin | Learns how you write (only if you turn it on), drafts in your style, small auto-replies with a 10-second undo | Ctrl+K → **Open digital twin** |
 | Drop | Send tabs and files to your phone over Wi-Fi. Off until you use it | Ctrl+K → **Send this tab to your phone** / **Open Drop** |
-| Shared rooms | Plan things with friends: the agent works live, everyone votes and chats | Ctrl+K → **Plan something together…** / **Join a shared room…** |
 
 ## Privacy & safety
 | Feature | What it does | How to use it |
@@ -97,12 +87,11 @@ Ghost-Prime is a real web browser with an AI agent built in. The agent can click
 | Prompt-injection guard | Web pages can't give the agent orders; risky steps ask you first. After reading a page the agent can't propose a connector, secrets never pass through it, and it can never confirm a command or turn off approvals | Always on |
 | Lock Ghost-Prime | A password lock screen at startup, after idle, or with **Ctrl+Alt+L**. While it's locked, tabs are muted and links and hotkeys wait. Off by default. (Windows Hello is switched off for now: this PC doesn't have it) | `ghost://lock`, Ctrl+K → **Lock settings** |
 | Ad blocker, Vault, local AI | Blocks ads and trackers, saves passwords, can run AI on your own PC | On by default / Ctrl+K → **Open password vault** / **Set up local AI** |
-| Safe defaults | Auto-reply features are off and capped; Drop and Rooms don't listen on the network until used and need a secret token | Nothing to do |
+| Safe defaults | Drop doesn't listen on the network until used and needs a secret token | Nothing to do |
 
 ## Settings
 - `ghost://settings` (Ctrl+K → **Open settings**) has seven sections. The left sidebar reaches every `ghost://` page, and `/` searches everything.
-- Appearance: Night or Day theme, accent colours (including "Match wallpaper"), gradient wallpapers, video wallpapers, Reduce motion.
-- Video wallpapers: a video or GIF from your PC behind the browser, the new-tab page, the lock screen and `ghost://` pages, with 12 effects (Crimson glow, Duotone, Neon, Aurora, Blur glass, your own gradient…). With "Match wallpaper", the accent follows the colours of the video as it plays. It pauses when the window is hidden, on battery and in gaming mode. Ctrl+K → **Choose a video wallpaper…** / **Video wallpaper effect…**, or `ghost://video-wallpaper`.
+- Appearance: Night or Day theme, accent colours (including "Match wallpaper"), gradient wallpapers, Reduce motion.
 - The sidebar starts closed (`Ctrl+E` opens it). **Esc** stops a task only when you press it inside the open sidebar.
 
 ## Under the hood
@@ -118,8 +107,7 @@ Ghost-Prime is a real web browser with an AI agent built in. The agent can click
 - Push-to-talk can't hear keys pressed in apps running as administrator, and while Ghost-Prime is speaking the call's voice detection is less sensitive (no echo cancellation for the Windows voice).
 - The natural voice needs a one-time download; until then, or on slow PCs, the Windows voice speaks.
 - Marketplace checks are scans plus a short sandboxed test. "No problems found" isn't a guarantee, so only install things you trust.
-- Ghost Mode, the twin and the Negotiator's auto-send follow your **Block** rules but not your **Ask** rules, because turning them on is your "yes". Each has caps and an undo or review step.
-- Drop and Rooms use your Wi-Fi with a secret key, so use them at home or school, not on public Wi-Fi.
+- Drop uses your Wi-Fi with a secret key, so use them at home or school, not on public Wi-Fi.
 - If Discord, Gmail or Instagram change their layout, reading or replying can break until it's updated.
 - The lock is an app lock, not encryption. A forgotten password can't be recovered: delete the lock file it names.
 - Some tests are flaky on a busy PC (`e2e`, `e2e:extras`), and tests that need a real AI account weren't run.
@@ -127,15 +115,13 @@ Ghost-Prime is a real web browser with an AI agent built in. The agent can click
 ## What to try first
 1. Ctrl+K → `settings`. Look through the seven sections and pick an accent colour.
 2. Ctrl+E → *"Find three free Python courses and put them in a table."* Then Ctrl+K → **Open library**.
-3. On a Wikipedia page, hold **Alt+S**: *"show me the most important part"*.
+3. On a Wikipedia page, press **Alt+S** and type: *"show me the most important part"*.
 4. On a YouTube lecture, press **Alt+W**, and **Alt+Q** when something is confusing.
 5. On YouTube: Ctrl+K → **Boost this site…** → *"hide Shorts"*.
-6. In the sidebar: **Duel: the cheapest 1TB SSD**, then open `ghost://duels`.
-7. Open `ghost://runs` and scrub through that run.
-8. In a game tab, press **Ctrl+Alt+G**, then **Ctrl+Alt+H** to ask the sidekick.
-9. In `ghost://market`, install **Study Sam**, then type `@Study Sam make flashcards from this page`.
-10. Open `ghost://permissions` to see what the agent may do by itself, then set a password at `ghost://lock`.
-11. In the sidebar, type **grind mode**. Then try *teach a trick: when I say lock in: open Docs, start a 25-minute focus timer, mute YouTube*.
+6. Open `ghost://runs` and scrub through that run.
+7. In `ghost://market`, install **Study Sam**, then type `@Study Sam make flashcards from this page`.
+8. Open `ghost://permissions` to see what the agent may do by itself, then set a password at `ghost://lock`.
+9. In the sidebar, type **grind mode**. Then try *teach a trick: when I say lock in: open Docs, start a 25-minute focus timer, mute YouTube*.
 
 ## Test status (2026-10-31, run one at a time on this PC)
 | Suites | Result |

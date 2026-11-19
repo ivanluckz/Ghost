@@ -40,6 +40,11 @@ const RISKY_COMMAND = new RegExp(
 )
 // `curl … | sh` style: piping a download straight into a shell.
 const PIPE_TO_SHELL = /\b(curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod)\b[^|]*\|\s*(sh|bash|iex|powershell|pwsh|python)\b/i
+// Programs that run whatever they are given: shells and interpreters, terminal emulators (-e runs a
+// command), and wrappers that start another program. Also the app_launch names that map to a terminal.
+const INTERPRETER = /^(?:.*[\\/])?(?:(?:ba|z|da|k|fi|c|tc)?sh|cmd|powershell|pwsh|python[0-9.]*|node|deno|bun|perl|ruby|php|lua|tclsh|awk|gawk|mawk|busybox|osascript|wscript|cscript|mshta|rundll32|regsvr32|env|xargs|nohup|setsid|sudo|doas|pkexec|su|terminal|xterm|uxterm|gnome-terminal|konsole|x-terminal-emulator|xfce4-terminal|lxterminal|mate-terminal|terminator|tilix|alacritty|kitty|wezterm|foot|wt|conhost)(?:\.exe)?$/i
+// A bare program name (discord, gtk-launch discord), with nothing else on the line.
+const PLAIN_APP = /^(?:gtk-launch\s+)?[\w.+-]+$/i
 
 
 const short = (s, n = 160) => {
@@ -61,6 +66,22 @@ export function confirmationFor(name, args = {}, { lookupRef = () => '' } = {}) 
     case 'shell_run': {
       const cmd = String(a.command || '')
       return RISKY_COMMAND.test(cmd) || PIPE_TO_SHELL.test(cmd) ? { title: 'Run a risky command', detail: short(cmd, 300) } : null
+    }
+    // launch_app runs its text through `sh -c`; app_launch spawns a program with arguments. Opening an app
+    // by name needs no card; anything more (arguments, a shell or terminal, chaining) is a command and asks.
+    case 'launch_app': {
+      const cmd = String(a.command || '').trim()
+      const app = cmd.replace(/^gtk-launch\s+/i, '')
+      return PLAIN_APP.test(cmd) && !INTERPRETER.test(app) ? null : { title: 'Run a command', detail: short(cmd, 300) }
+    }
+    case 'app_launch': {
+      const app = String(a.app || '').trim()
+      const args = Array.isArray(a.args) ? a.args.map(String) : []
+      // One file, folder or link, opened with its default app (xdg-open); not a script or a launcher file.
+      const opensOne = /^([/~.]|https?:)/i.test(app) && !args.length && !INTERPRETER.test(app)
+        && !/\.(desktop|sh|bash|zsh|py|pl|rb|php|js|mjs|jar|exe|com|bat|cmd|ps1|vbs|msi|appimage|run|bin|command)$/i.test(app)
+      const plain = !args.length && /^[\w.+ -]+$/.test(app) && !INTERPRETER.test(app)
+      return opensOne || plain ? null : { title: 'Run a program', detail: short([app, ...args].join(' '), 300) }
     }
     case 'browser_click': {
       const label = [a.text, lookupRef(a.ref)].filter(Boolean).join(' ')
@@ -150,7 +171,9 @@ const REFUSED = {
 // The one check both brains call before a tool runs. Returns null to go ahead, or the text to hand
 // back to the model as the (error) result of the call.
 export async function confirmGate(name, args, { mode = 'auto', signal, lookupRef } = {}) {
-  if (mode !== 'auto') return null
+  // FULL AUTO skips the card on purpose; PLAN never gets here (plan-gate.js). Any other value, a typo
+  // in DISCORD_MODE included, is treated as AUTO: fail closed, never open.
+  if (mode === 'full' || mode === 'plan') return null
   const need = confirmationFor(name, args, { lookupRef })
   if (!need) return null
   const outcome = await askUser(need, { signal })

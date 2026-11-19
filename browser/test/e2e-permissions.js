@@ -202,7 +202,8 @@ try {
   await until(async () => !(await running()), 30000);
   await ui.click("#tasks-btn");
   const task = ui.locator(".gp-task", { hasText: "Order in background" });
-  check("background: its approval waits in the Tasks drawer", await until(async () => /Approve\?[\s\S]*Purchases & payments/.test(await task.innerText()), 40000),
+  // (A task that needs you opens its chat, where the request is the last line: "Needs your OK".)
+  check("background: its approval waits in the Tasks drawer", await until(async () => /Needs your OK[\s\S]*Purchases & payments/i.test(await task.innerText()), 40000),
     await ui.locator("#tasks-list").innerText().catch(() => ""));
   check("background: nothing ordered before approving", count("order") === 1);
   await task.locator("button", { hasText: /^Approve$/ }).click();

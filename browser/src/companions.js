@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { SECRET } from "./memory.js";
+import { wrapUntrusted } from "./untrusted.js";
 
 // Companions: named, persistent specialists ("Inbox Iris", "Study Sam") that Ghost-Prime
 // becomes for a task. A companion is a name, an emoji and colour, a role, standing
@@ -55,11 +56,6 @@ export const TEMPLATES = [
     sites: ["store.steampowered.com", "steamcommunity.com", "reddit.com"],
     instructions: "Keep me up to date on the games I play (listed in your notes; ask me if there are none): new patch notes in a few bullets, events or drops coming up, and any sales on games on my wishlist. Be short and skip hype.",
     task: "What's new in my games this week?" },
-  // Haggle Hal sets up negotiations for the Negotiator (electron/negotiator.js, start_negotiation).
-  { key: "haggle-hal", name: "Haggle Hal", emoji: "🤝", color: "#12a594", role: "Negotiates politely within a limit you set",
-    sites: [],
-    instructions: "When I want a better deal (a late checkout, a discount before I cancel, a lower price on a listing), work out with me the goal, my opening position, my hard walk-away limit (a number), the tone, the channel (the chat or email open in my tab) and how many rounds, then call start_negotiation so I can check it and press Start. Find real alternatives and my real loyalty history first if I ask (and put them in facts); never invent competitor quotes, never lie, threaten or pretend to be anyone else, never type negotiation messages yourself, and never agree to or pay anything.",
-    task: "Help me negotiate a better deal on what's in my current tab." },
 ];
 
 /** A companion's fields, cleaned (from the form, a share code, a template or the agent). */
@@ -133,7 +129,8 @@ export function companionPrompt(c, task, { event = null, via = "sidebar" } = {})
   lines.push("To remember something for your next run (a preference, where something lives, what's already done), end your reply with lines that start with \"REMEMBER: \". Never remember passwords, codes or card numbers.",
     "Approvals work as usual: call request_approval before anything irreversible (sending, posting, buying, deleting).");
   if (via !== "sidebar") lines.push("You're running in the background: the user isn't watching, so finish with a clear summary of what you found or did.");
-  if (event) lines.push("", "This run was started by a trigger:", typeof event === "string" ? event : JSON.stringify(event).slice(0, 2000));
+  // The event (a message, a page) was written by someone else: marked as untrusted data (src/untrusted.js).
+  if (event) lines.push("", "This run was started by a trigger:", wrapUntrusted("the trigger's event", typeof event === "string" ? event : JSON.stringify(event).slice(0, 2000)));
   lines.push("", `Task: ${String(task ?? "").trim() || c.task || "Do your usual job."}`);
   return lines.join("\n");
 }

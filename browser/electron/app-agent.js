@@ -27,10 +27,10 @@ const NOTIFY_PER_DAY = 40, SAVES_PER_DAY = 60;
 // Tools an app's agent task never gets: they reach past the task (memory, skills, other tasks,
 // triggers, the user's history and saved logins, files on disk).
 const OFF_FOR_APPS = new Set(["remember", "forget", "remember_site", "forget_site", "save_skill", "run_in_background", "schedule_task", "cancel_task",
-  "create_trigger", "delete_trigger", "create_companion", "ask_companion", "start_duel", "start_negotiation", "start_research", "make_app", "boost_site",
+  "create_trigger", "delete_trigger", "create_companion", "ask_companion", "start_research", "make_app", "boost_site",
   "archive_tabs", "restore_tabs", "search_history", "search_archive", "search_notes", "use_saved_login", "upload_file", "watch_page",
-  "room_read", "room_add_option", "room_propose_payment",
-  "list_apps", "read_app", "edit_app", "write_app", "undo_app", "rename_app", "open_app"]); // an app's task never changes the user's apps
+  "list_apps", "read_app", "edit_app", "write_app", "undo_app", "rename_app", "open_app", // an app's task never changes the user's apps
+  "read_tabs", "studio_list", "studio_read", "studio_search", "studio_write", "studio_run"]); // nor reads the user's other tabs or open project
 
 class Refusal extends Error {}
 const refuse = (msg) => { throw new Refusal(msg); };
@@ -247,6 +247,11 @@ export function setupAppAgent({ dir, apps, appUrl, tabsOn, llm, aiReady = () => 
     const u = prune(id);
     if (u.save.length >= SAVES_PER_DAY) limitHit(id, `${SAVES_PER_DAY} Library items a day`);
     const input = item && typeof item === "object" ? item : { content: String(item ?? "") };
+    // File items point at a path on disk that ghost://library opens with the system: only the browser's own
+    // download capture makes them (electron/library-ui.js), never an app.
+    // The kind as library.js normalize() reads it: any case or spacing, and "download" is a file too.
+    const kind = String(input.kind ?? "").toLowerCase().trim();
+    if (kind === "file" || kind === "download" || input.file || input.path) refuse("Apps can save notes, tables, lists and links to the Library, not files.");
     let saved;
     try { saved = library.add({ ...input, source: { kind: "app", id, title: nameOf(id) } }); } catch (err) { refuse(err.message); }
     u.save.push(Date.now());
@@ -352,7 +357,17 @@ export function setupAppAgent({ dir, apps, appUrl, tabsOn, llm, aiReady = () => 
         }
         if (sites.length) {
           let site = "";
-          if (tool === "navigate") site = siteFromUrl(/^[a-z]+:/i.test(String(args?.url ?? "")) ? String(args.url) : `https://${args?.url ?? ""}`);
+          // Where a URL-taking step goes: navigate, or a new tab. Only web pages: a file: or ghost:// address has no
+          // site, which would otherwise pass as "a blank page".
+          const target = tool === "navigate" ? args?.url : tool === "tabs" && args?.action === "new" ? args?.url : null;
+          if (target != null && target !== "") {
+            const full = /^[a-z]+:/i.test(String(target)) ? String(target) : `https://${target}`;
+            if (!/^https?:/i.test(full)) {
+              log(id, "permission", `block: ${tool} to ${full.slice(0, 80)} (not a web page)`);
+              return say(`Blocked: this task comes from the ${name} app, which may only open web pages on ${sites.join(", ")}. This was NOT done.`);
+            }
+          }
+          if (target != null && target !== "") site = siteFromUrl(/^[a-z]+:/i.test(String(target)) ? String(target) : `https://${target}`);
           else { try { site = siteFromUrl((await ctx.page()).url()); } catch {} }
           if (!siteAllowed(sites, site)) {
             log(id, "permission", `block: ${tool} on ${site} (not one of the app's sites)`);

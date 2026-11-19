@@ -6,11 +6,9 @@ export const S = {
   knowledge: null,
   tutor: null,
   ghostBuddy: null,
-  ghostChat: null,
   slash: null,
   ghostCrew: null,
   lock: null,
-  videoWall: null, // video wallpapers (electron/video-wallpaper.js)
   everyday: null,
   win: undefined,
   tabs: undefined,
@@ -33,16 +31,12 @@ export const S = {
   schedules: undefined, // background agents, scheduled tasks, page watchers
   watchers: undefined, // background agents, scheduled tasks, page watchers
   triggers: undefined, // "when X happens, do Y" (electron/triggers-ui.js; triggers.triggers is the engine)
-  habits: null, // Habit autopilot: routines noticed on-device, offered once (electron/habits.js)
   project: null, // Personal Project process journal: opt-in evidence log on allowed sites (electron/project.js)
   companions: null, // named specialist agents: "@Iris …" (electron/companions.js)
   builds: null, // the ghost designs companions and proposes connectors; suggests a companion after 3 alike requests (electron/ghost-builds.js)
-  negotiator: null, // "Negotiate <goal>": drafted messages within a walk-away limit (electron/negotiator.js)
-  ghostMode: null, // Ghost Mode: away tasks and rule-bound auto-replies, ghost://away (electron/ghost-mode.js)
   voice: null, // the app's voice: speak IPC, ghost://voice, "Change voice…" (electron/voice.js)
   voiceInput: null, // speech-to-text, push-to-talk, conversation mode, ghost://voice-input (electron/voice-input.js)
   research: null, // deep research reports on ghost://research (electron/research.js)
-  duels: null, // agent duels on ghost://duels (electron/duels.js)
   plans: undefined, // plan preview & progress (electron/plans.js)
   historyIndex: undefined, // history by meaning, tab cleanup, highlights & notes, the in-page tools
   tabArchive: undefined, // history by meaning, tab cleanup, highlights & notes, the in-page tools
@@ -55,14 +49,11 @@ export const S = {
   showme: null, // "Show me" (electron/showme.js)
   watchAlong: null, // Watch-along: notes, "Wait, what?" and flashcards for a video (electron/watchalong.js)
   drop: undefined, // send to phone / receive from it (electron/drop-ui.js, drop.js)
-  rooms: undefined, // shared agent rooms: plan together over the LAN (electron/rooms-ui.js, rooms.js)
   meetings: undefined, // meeting notes from a call in a tab (electron/meetings.js)
   rewind: null, // every run's timeline, ghost://runs, redo from a step (electron/rewind.js)
   library: undefined, // everything the agents made: library.add(item) / list(query) / on("change") (electron/library.js, library-ui.js)
   permissions: undefined, // what the agent may do on each site: allow / ask / block (electron/permissions.js)
   messages: undefined, // Discord, Gmail, Instagram messages in the island (messages.js)
-  sidekick: null, // the game sidekick in gaming mode (electron/sidekick.js)
-  twin: null, // digital twin: your writing style, drafts in your voice, auto-replies, ghost://twin (electron/twin.js)
   gaming: undefined, // gaming mode (gaming.js) and its latest readout
   gamingStats: null, // gaming mode (gaming.js) and its latest readout
   tabNames: undefined, // tidy tab names (tab-names.js), resource limits and hot tabs (resource-limits.js)

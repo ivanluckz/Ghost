@@ -760,7 +760,7 @@ background:${day() ? "rgba(255,250,251,.92)" : "rgba(20,8,12,.86)"};border:1px s
     } catch {}
   }
 
-  // ---------- The microphone (hold Alt+S) → 16 kHz mono WAV for speech-to-text ----------
+  // ---------- The microphone (the mic button, or holding Alt+S with "Hold to talk") → 16 kHz mono WAV for speech-to-text ----------
   let rec = null;
   sm.on("showme:record", ({ cmd } = {}) => { if (cmd === "start") record(); else if (rec) finishRec(rec, cmd === "stop"); });
   async function record() {
@@ -768,7 +768,7 @@ background:${day() ? "rgba(255,250,251,.92)" : "rgba(20,8,12,.86)"};border:1px s
     const r = rec = { chunks: [], t0: Date.now(), want: null };
     try { r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch (err) { if (rec === r) rec = null; return sm.send("showme:audio", { error: err?.name === "NotFoundError" ? "No microphone found. Type your question instead." : "Ghost-Prime couldn't use the microphone. Type your question instead." }); }
-    if (r.want !== null) { for (const t of r.stream.getTracks()) t.stop(); if (r.want) sm.send("showme:audio", { error: "That was too short. Hold Alt+S while you talk." }); return; }
+    if (r.want !== null) { for (const t of r.stream.getTracks()) t.stop(); if (r.want) sm.send("showme:audio", { error: "That was too short. Keep talking a moment longer." }); return; }
     r.ctx = new AudioContext();
     r.an = r.ctx.createAnalyser(); r.an.fftSize = 512;
     r.ctx.createMediaStreamSource(r.stream).connect(r.an);

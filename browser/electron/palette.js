@@ -50,7 +50,7 @@ export const GROUPS = ["Tabs & spaces", "Navigate", "Page tools", "Agent & tasks
   "Performance", "Privacy & safety", "Settings & help", "More"];
 const GUESS = [
   ["Messages & phone", /\b(phone|drop|mobile|message|messages|inbox|dm)\b/],
-  ["Media & island", /\b(media|video|music|island|meeting|timer|audio|lyrics)\b/],
+  ["Media & island", /\b(media|video|music|island|meeting|timer|audio)\b/],
   ["Create", /\b(boost|app|research|make|create|generate|show me)\b/],
   ["Agent & tasks", /\b(agent|task|skill|companion|trigger|schedule|automate|ai|model)\b/],
   ["Privacy & safety", /\b(privacy|private|password|block|safety|permission|cookies)\b/],

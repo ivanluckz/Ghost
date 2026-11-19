@@ -19,14 +19,13 @@
 // and push-to-talk is off in gaming mode unless you allow it.
 //
 // routeUtterance(text, { source, mode, focused }) → Promise<string | null> (the answer to speak) is
-// where a request goes: the sidebar agent (runTask) by default. Replace it with setRouter(fn), e.g.
-// for a future "ghost-chat" module (ctx.ghostChat?.() is used automatically when it exists).
+// where a request goes: the sidebar agent (runTask) by default. Replace it with setRouter(fn).
 //
 // settings.voiceInput = { ptt, pttKey, pttSuppress, pttGaming, speakAnswers, callHotkey, callMode, callSilenceS }
 // settings.stt        = { engine: "auto" | "local" | "cloud", size: "base" | "small" | "tiny", language: "en" | "auto" | …, autoDownload }
 //
 // ctx: { root, userData, settings, saveSettings, providers, gaming, lock, send, openInternal, theme(), look(), win(), tabs,
-//        runAgent(text, { hint }) → Promise (resolves when the run ends; hint goes to the AI only), agentReady(), agentBusy(), openSidebar(), ghostChat?() }
+//        runAgent(text, { hint }) → Promise (resolves when the run ends; hint goes to the AI only), agentReady(), agentBusy(), openSidebar() }
 // Tests: GP_TEST_STT=fake (electron/stt.js) also replaces the microphone with a scripted one and adds
 // ghost://voice-input/test?op=… (down, up, combo, speech, silence, state, router).
 
@@ -219,8 +218,6 @@ export function setupVoiceInput(ctx) {
     return "Done.";
   }
   const defaultRoute = (text, o) => {
-    const chat = ctx.ghostChat?.();
-    if (chat?.ask) return chat.ask(text, o); // a "ghost-chat" module, when there is one
     return askAgent(text, o);
   };
   let router = defaultRoute;

@@ -75,6 +75,14 @@ still contains the shared kit.
 
 ## Safety model
 
-Irreversible actions (buy, send, post, delete) need approval (Approve/Deny cards in every app).
-Sites can be blocked per app. Untrusted page text is marked as such before the model sees it
+Each agent has three modes. **PLAN** only looks: changes are refused. **AUTO** asks before irreversible
+actions (buy, send, post, delete) with Approve/Deny cards. **FULL** skips those cards: in the PC app it runs
+with no confirm card at all (the desktop app starts in FULL), and in the browser FULL answers every card
+"yes" by itself and says so in the sidebar; block rules still hold, and background tasks, mini apps and
+MCP clients stay on AUTO. Sites can be blocked per app. Untrusted page text is marked as such before the model sees it
 (`browser/src/untrusted.js`). Secrets live in `.env` (gitignored) and are never printed.
+
+Local servers: the PC app's bridge (127.0.0.1:8731, token), the PC app's MCP server for outside MCP clients
+(127.0.0.1:3749, `pc-app/src/main/mcp-public-server.js`: local clients only, it refuses any request
+that carries an Origin header or another Host), the browser's MCP server (token-gated, off until turned
+on) and its CLI server (a private socket with a per-start token, on by default). No server answers a web page.

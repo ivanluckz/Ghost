@@ -174,7 +174,8 @@ export function setupTutor(deps) {
       if (w.at <= elapsed || (r.invigilator ?? []).some((x) => x.id === w.id)) continue;
       live.timers.push(setTimeout(() => warn(r, w), w.at - elapsed));
     }
-    live.timers.push(setTimeout(() => { if (examById(id)?.phase === "running") { r.timeUp = true; invigilate(r, "end", "Time's up. Pens down: I'm marking it now."); submitExam(id); } }, left));
+    // 2 s of grace after the clock hits 0:00, so the page's last save (it saves at most every 0.7 s) lands first.
+    live.timers.push(setTimeout(() => { if (examById(id)?.phase === "running") { r.timeUp = true; invigilate(r, "end", "Time's up. Pens down: I'm marking it now."); submitExam(id); } }, left + 2000));
     try { deps.timer?.start?.(left / 60000, { kind: "timer", label: "Practice exam" }); } catch {}
     persist();
     return { ok: true };

@@ -25,8 +25,6 @@ export function registerInternalScheme() {
     // corsEnabled: the file:// new-tab page fetches ghost://newtab; only that route sends
     // CORS headers, and it needs a per-launch key (electron/newtab-data.js).
     { scheme: "ghost", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
-    // Video wallpapers (electron/video-wallpaper.js): stream lets <video> play and seek it; key-gated per launch.
-    { scheme: "gp-wall", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
   ]);
 }
 
@@ -107,7 +105,6 @@ ${style}
 <body class="gp${theme === "day" ? " theme-day" : ""}${accent && accent !== "crimson" ? ` accent-${esc(accent)}` : ""}${pageMotion ? " gp-rm" : ""}${gradClass()}"${bodyStyle(accent)}>
 <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
 <div class="gp-smoke" aria-hidden="true"></div>
-${pageBackdrop(host)}
 <div class="gp-shell">
 ${side}
 <main class="wrap${wrapClass ? ` ${esc(wrapClass)}` : ""}">
@@ -130,9 +127,6 @@ let pageAccent = "crimson";
 // A colour from the wallpaper (accent "custom"): its --gpa-* tokens, inlined on <body> for fx-accent.css.
 let pageAccentVars = null;
 let pageMotion = false; // the app's "Reduce motion" setting
-// Extra HTML behind every page: the video wallpaper (electron/video-wallpaper.js pageBackdrop), set by main.js.
-let pageBackdrop = () => "";
-export function setPageBackdrop(fn) { pageBackdrop = (host) => { try { return fn(host) ?? ""; } catch { return ""; } }; }
 // The ghost:// host being served, for the Settings chrome (settings-hub.js chrome). Kept per request
 // (AsyncLocalStorage), so a page rendered after an await still knows which host it belongs to.
 const requestHost = new AsyncLocalStorage();
@@ -726,7 +720,10 @@ function vaultPage(store, vault, { q = "", n, confirm, reveal, edit, add }) {
     </div>` });
 }
 
-const html = (s) => new Response(s, { headers: { "content-type": "text/html; charset=utf-8" } });
+// No website may frame a ghost:// page: its buttons (delete all passwords, clear cookies, install a
+// userscript) would be one invisible click away. Pages built with the kit all go through html().
+export const NO_FRAMES = { "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY" };
+const html = (s) => new Response(s, { headers: { "content-type": "text/html; charset=utf-8", ...NO_FRAMES } });
 const back = (to) => new Response(null, { status: 302, headers: { location: to } });
 // For modules that draw their own ghost:// pages in the same look (electron/boosts.js, mini-apps.js).
 export const internalKit = { page: (o) => page(o), esc, html, back, emptyState, ICON, token: TOKEN };
@@ -762,8 +759,8 @@ export function serveInternalPages(ses, ctx) {
     const meetingView = url.host === "meetings" && /^m-[a-z0-9-]+$/.test(action) && !form;
     const runView = url.host === "runs" && /^r-[a-z0-9-]+$/.test(action) && !form; // ghost://runs/<id>, a run's timeline (electron/rewind.js)
     const studioAsset = url.host === "studio" && ["ui", "vs", "xterm"].includes(action) && !form; // ghost://studio's own scripts and styles, read-only (electron/studio.js)
-    const wardrobeModule = (url.host === "wardrobe" || url.host === "concepts" || url.host === "palace") && action === "m" && !form; // ghost://wardrobe/m/…, ghost://concepts/m/…, ghost://palace/m/…: read-only modules (electron/ghost-wardrobe.js, electron/knowledge.js)
-    if (action && url.host !== "assets" && url.host !== "research" && url.host !== "duels" /* ghost://duels/<id>: checks its own token (electron/duels.js) */ && !meetingView && !runView && !wardrobeModule && !studioAsset && token !== TOKEN) return back(`ghost://${url.host}`);
+    const wardrobeModule = (url.host === "wardrobe" || url.host === "concepts") && action === "m" && !form; // ghost://wardrobe/m/…, ghost://concepts/m/… read-only modules (electron/ghost-wardrobe.js, electron/knowledge.js)
+    if (action && url.host !== "assets" && url.host !== "research" && !meetingView && !runView && !wardrobeModule && !studioAsset && token !== TOKEN) return back(`ghost://${url.host}`);
     // Pages served by other modules (ghost://boosts, ghost://apps and the apps themselves).
     const extra = await ctx.extraPage?.(url, { action, form, q, req });
     if (extra) return extra;

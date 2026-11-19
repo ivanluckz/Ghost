@@ -119,19 +119,6 @@ body.has-island:not(.tabs-vertical) .gp-tablist { max-width: calc(50% - 48px - 4
 }
 .theme-day .gp-isl-bar { background: rgba(0, 0, 0, .08); }
 
-/* Synced lyrics (fx-lyrics.js): the current line, and the next one dimmed, in place of
-   the title and artist. Two lines, so the pill keeps its title-bar height. */
-.gp-isl-lyric { display: none; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; }
-.gp-island.show-lyrics .gp-isl-title, .gp-island.show-lyrics .gp-isl-artist { display: none; }
-.gp-island.show-lyrics .gp-isl-lyric { display: flex; }
-.gp-island.show-lyrics:not(:hover):not(:focus-within) { --isl-w: 320px; }
-.gp-isl-lyr-cur { font: 600 12px/1.2 var(--gp-ui); color: var(--gp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gp-isl-lyr-next { font: 500 10.5px/1.15 var(--gp-ui); color: var(--gp-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gp-isl-lyr-next:empty { display: none; }
-.gp-island.lyr-tick .gp-isl-lyr-cur { animation: gp-isl-lyr 420ms var(--gp-ease-out); }
-.gp-island.lyr-tick .gp-isl-lyr-next { animation: gp-isl-lyr-next 520ms var(--gp-ease-out); }
-@keyframes gp-isl-lyr { from { translate: 0 7px; opacity: .25; } }
-@keyframes gp-isl-lyr-next { from { translate: 0 6px; opacity: 0; } }
 .gp-isl-btn[aria-pressed="true"] { color: var(--isl-c1); }
 .theme-day .gp-isl-btn[aria-pressed="true"] { color: color-mix(in srgb, var(--isl-c1) 75%, var(--gp-text-1)); }
 

@@ -175,7 +175,9 @@ export class CliServer {
       case "browse": {
         const url = String(f.url ?? "").trim();
         if (!url) throw new Error("browse needs a url");
-        const full = /^[a-z][\w+.-]*:/i.test(url) ? url : /^(localhost|127\.|\[::1\])/.test(url) ? `http://${url}` : `https://${url}`;
+        // localhost:5173 and example.com:8080 are a host and a port, not a scheme: check those first.
+        const full = /^(localhost|127(?:\.\d+){3}|\[::1\])(:|[/?#]|$)/i.test(url) ? `http://${url}` : /^[\w.-]+:\d+([/?#]|$)/.test(url) ? `https://${url}`
+          : /^[a-z][\w+.-]*:/i.test(url) ? url : `https://${url}`;
         return done({ tab: h.browse(full), url: full });
       }
       case "status": return done({ app: "ghost-prime-browser", version: h.version, project: h.studio?.root ?? null, tabs: h.tabs(), agent: { status: h.running() ? "working" : "idle", cost: 0 } });

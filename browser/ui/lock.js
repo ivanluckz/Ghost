@@ -139,23 +139,7 @@
   L.on("lock:state", paint);
   L.on("lock:unlocked", greet);
   L.on("lock:locked", relock);
-  // The video wallpaper plays behind the lock screen too (ui/fx-video-wall.js, electron/video-wallpaper.js).
-  let vwall = null;
-  function videoLook(v) {
-    if (!window.gpVideoWall) return;
-    if (!v) { vwall?.set(null); body.classList.remove("lk-video", "gp-vw-live"); return; }
-    if (!vwall) {
-      const layer = document.createElement("div");
-      layer.className = "lk-vw";
-      layer.setAttribute("aria-hidden", "true");
-      document.querySelector(".lk-bg")?.after(layer);
-      vwall = window.gpVideoWall.create(layer, { maxWidth: Math.min(1280, v.maxWidth ?? 1280), fps: Math.min(30, v.fps ?? 30) });
-    }
-    vwall.set(v);
-    body.classList.add("lk-video", "gp-vw-live");
-  }
-  window.gpLockVideo = () => ({ on: !!vwall && body.classList.contains("lk-video"), state: vwall?.state ?? null });
-  L.on("lock:look", (look) => { window.applyLook?.(look); videoLook(look?.video ?? null); });
+  L.on("lock:look", (look) => window.applyLook?.(look));
   $("hello").onclick = hello;
   $("use-pw").onclick = () => { show("password"); status(""); };
   $("use-hello").onclick = () => { show("hello"); status(""); };

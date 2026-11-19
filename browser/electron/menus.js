@@ -429,8 +429,7 @@ export function wallpaperItems() {
     ...settings.customGradients.map((g) => radio(g.id, g.name)),
     { label: "Create gradient…", click: openGradientEditor },
     { type: "separator" },
-    { label: "Choose image…", click: chooseWallpaperImage },
-    { label: "Video wallpaper", submenu: S.videoWall?.menuItems() ?? [] }]; // saved videos, Choose video…, effect (electron/video-wallpaper.js)
+    { label: "Choose image…", click: chooseWallpaperImage }];
 }
 
 // Which AI runs the agent: Claude (if set up) and every connected provider, then a way to add more.

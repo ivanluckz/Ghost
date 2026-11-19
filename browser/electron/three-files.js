@@ -14,22 +14,13 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const VENDOR = path.join(path.dirname(fileURLToPath(import.meta.url)), "vendor", "three");
 
-/** The example modules scripts/build.js copies into electron/vendor/three. */
+/** The example modules scripts/build.js copies into electron/vendor/three.
+ * test/three-vendor-check.js fails if the app reads one that is not listed here. */
 export const THREE_EXAMPLES = [
   "examples/jsm/controls/OrbitControls.js",
   "examples/jsm/loaders/GLTFLoader.js",
   "examples/jsm/utils/BufferGeometryUtils.js",
   "examples/jsm/utils/SkeletonUtils.js",
-  // The memory palace's bloom (ui/palace-page.js), with everything it imports.
-  // test/three-vendor-check.js walks the imports and fails if one is missing here.
-  "examples/jsm/postprocessing/EffectComposer.js",
-  "examples/jsm/postprocessing/RenderPass.js",
-  "examples/jsm/postprocessing/UnrealBloomPass.js",
-  "examples/jsm/postprocessing/ShaderPass.js",
-  "examples/jsm/postprocessing/MaskPass.js",
-  "examples/jsm/postprocessing/Pass.js",
-  "examples/jsm/shaders/CopyShader.js",
-  "examples/jsm/shaders/LuminosityHighPassShader.js",
 ];
 
 // Stand-ins: the scene still draws (no dragging; models fall back to the AI-built scene).

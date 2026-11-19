@@ -182,7 +182,7 @@ export function createScreenOverlay({ root, onAsk, settings = {}, saveSettings =
   async function begin({ withCapture = true } = {}) {
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
-    if (S && S.display.id !== display.id) dismiss();
+    if (S && S.display.id !== display.id) hide(); // open on another display: start over on this one
     const cap = withCapture ? await capture(display).catch((err) => { console.warn("[screen] capture:", err?.message ?? err); return null; }) : null;
     if (!S) S = { display, wa: display.workArea, capture: cap, cursor, turns: [], phase: "idle", seq: 0, box: null, group: null, ignoring: null, onScreen: "" };
     else { S.capture = cap ?? S.capture; S.cursor = cursor; }
@@ -250,7 +250,7 @@ export function createScreenOverlay({ root, onAsk, settings = {}, saveSettings =
     const boards = list.filter((v) => v && (v.kind === "card" || v.kind === "scene" || v.kind === "3d"));
     if (marks.length || replace) await drawLayer(marks, replace);
     let a = anchor ? { x: anchor.x - s.wa.x, y: anchor.y - s.wa.y, w: anchor.w ?? 0, h: anchor.h ?? 0 } : null;
-    // overlay.cardAnchor({ marks, origin }) → a screen DIP rect, or null: the ghost chat puts the cards beside the ghost (electron/ghost-chat.js).
+    // overlay.cardAnchor({ marks, origin }) → a screen DIP rect, or null: put the cards beside it.
     if (!a && typeof em.cardAnchor === "function") { try { const g = em.cardAnchor({ marks, origin: { x: s.display.bounds.x, y: s.display.bounds.y } }); if (g) a = { x: g.x - s.wa.x, y: g.y - s.wa.y, w: g.w ?? 0, h: g.h ?? 0 }; } catch {} }
     if (!a && !boards.some((v) => v.anchor === "side") && s.cursor) a = { ...rel(s.cursor), w: 0, h: 0 };
     if (boards.some((v) => v.model)) setPhase("thinking", { question: "Finding a 3D model…" });

@@ -409,7 +409,7 @@ export function setupLock(ctx) {
         <label class="lk-row"><span><b>Lock after idle</b><small>No keyboard or mouse on this PC for this long.</small></span>
           <select class="lk-in" data-k="idleMinutes">${IDLE_CHOICES.map((m) => `<option value="${m}"${m === c.idleMinutes ? " selected" : ""}>${m ? `${m} minutes` : "Never"}</option>`).join("")}</select></label>
         ${sw("onPcLock", c.onPcLock, "Lock when the PC locks", "Windows+L, or the screen locking by itself.")}
-        ${sw("keepTasks", c.keepTasks, "Keep background tasks running while locked", "Off: tasks, schedules, watchers and triggers wait until you unlock (Ghost Mode's away tasks too).")}
+        ${sw("keepTasks", c.keepTasks, "Keep background tasks running while locked", "Off: tasks, schedules, watchers and triggers wait until you unlock.")}
         <div class="lk-actions"><button class="gp-btn gp-btn-glass sm" id="lock-now" type="button">Lock now</button><span class="lk-note">Ctrl+Alt+L, Ctrl+K → “Lock Ghost-Prime now”, the app menu or the ghost buddy.</span></div>
         <p class="lk-msg" id="opt-msg" role="status"></p></div>
       <div class="card"><h2>Greeting</h2>
@@ -500,7 +500,7 @@ export function setupLock(ctx) {
     /** The greeting's words as set on ghost://lock (the new-tab page greets with them too). */
     greetingWords: () => String(store.config.greeting?.text ?? "").trim(),
     isPaused: held,
-    /** Re-sends the look while the lock screen shows (a new colour or state of the video wallpaper, electron/video-wallpaper.js). */
+    /** Re-sends the look while the lock screen shows (a new colour). */
     relook: () => { if (cover) toView("lock:look", ctx.look?.()); },
     on: (ev, fn) => events.on(ev, fn),
     get store() { return store; },

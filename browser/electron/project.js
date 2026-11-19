@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { BrowserWindow, powerMonitor, shell } from "electron";
 import * as J from "../src/project-journal.js";
 import { internalKit as K } from "./internal.js";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 // Process-journal autopilot for the MYP Personal Project (ghost://project). The student sets up the
 // project (title, learning goal, product, success criteria, milestones, global context) and an
@@ -16,7 +17,7 @@ import { internalKit as K } from "./internal.js";
 // citations, progress against milestones (drawn with Ghost Render), and a Markdown / PDF export
 // that keeps "logged evidence" and "student's writing" apart.
 //
-// Privacy model (mirrors electron/habits.js): off until a project exists AND the student turns
+// Privacy model: off until a project exists AND the student turns
 // logging on; only allow-listed domains (and what they log by hand); nothing while the agent works
 // in a tab; on this computer only (pp-journal.json in Ghost-Prime's private folder); pause, per-item
 // and per-day delete, a retention limit for logged evidence, and Forget everything.
@@ -66,14 +67,14 @@ export function setupProject(ctx) {
   const blank = () => ({ project: null, logging: false, paused: false, nudges: true, logSearches: false, retentionDays: 365, style: "apa",
     allow: [], events: [], sources: {}, notes: [], days: {}, lastNudgeAt: 0 });
   const state = blank();
-  try { Object.assign(state, JSON.parse(fs.readFileSync(file, "utf8"))); } catch {}
+  Object.assign(state, readJson(file, {})); // a damaged file is set aside, never overwritten (electron/json-file.js)
   let notice = ""; // a one-off line for the next render
   const exported = new Set(); // files this session wrote (Show in folder only opens these)
 
   let saveTimer = null;
   const save = (now = false) => {
     if (now) { clearTimeout(saveTimer); saveTimer = null; }
-    const write = () => { state.events = state.events.slice(-MAX_EVENTS); try { fs.writeFileSync(file, JSON.stringify(state)); } catch (err) { console.warn("[project] save:", err.message); } };
+    const write = () => { state.events = state.events.slice(-MAX_EVENTS); try { writeJsonAtomic(file, state); } catch (err) { console.warn("[project] save:", err.message); } };
     if (now) write(); else if (!saveTimer) saveTimer = setTimeout(() => { saveTimer = null; write(); }, 600); // throttled: the active-time tick must not starve it
   };
   const active = () => !!state.project && !!state.logging && !state.paused;

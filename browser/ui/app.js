@@ -556,8 +556,9 @@ function markdown(src) {
   const inline = (s) => escapeHtml(s)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" data-href="$2">$1</a>')
-    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" data-href="$2">$2</a>');
+    // One pass for both kinds of link, so a bare URL is never found again inside a link it made.
+    .replace(/\[([^\]]+)\]\((https?:[^)\s"]+)\)|(^|[\s(])(https?:\/\/[^\s<)"]+)/g, (m, label, url, pre, bare) =>
+      (label ? `<a href="${url}" data-href="${url}">${label}</a>` : `${pre}<a href="${bare}" data-href="${bare}">${bare}</a>`));
   return src.trim().split(/\n{2,}/).map((block) => {
     const lines = block.split("\n");
     if (lines.every((l) => /^\s*([-*]|\d+\.)\s/.test(l))) {
@@ -569,11 +570,13 @@ function markdown(src) {
 
 // Links in replies open in a new browser tab, not inside the UI.
 log.addEventListener("click", (e) => {
-  const a = e.target.closest("a[data-href]");
+  const a = e.target.closest("a[href]");
   if (!a) return;
   e.preventDefault();
+  const href = a.dataset.href ?? a.getAttribute("href");
+  if (!/^https?:/i.test(href ?? "")) return;
   ipc.send("tab:new"); // IPC is ordered, so the nav lands in the new tab
-  ipc.send("nav", { action: "go", value: a.dataset.href });
+  ipc.send("nav", { action: "go", value: href });
 });
 
 const host = (u) => { try { return new URL(/^[a-z]+:/i.test(u) ? u : `https://${u}`).host.replace(/^www\./, ""); } catch { return u; } };
@@ -901,7 +904,7 @@ function approvalCard(e) {
       bc.classList.add("gp-approve");
       bc.dataset.qid = e.id;
       bc.dataset.what = String(e.action ?? "");
-      setTimeout(() => bc.querySelector("button.pri")?.focus({ preventScroll: true }), 60);
+      focusDecision(bc, bc.querySelector("button.pri"));
       return bc;
     }
   }
@@ -951,8 +954,28 @@ function approvalCard(e) {
   card.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") { ev.stopPropagation(); answer(false); }
   });
-  setTimeout(() => approve.focus({ preventScroll: true }), 60);
+  focusDecision(card, approve);
   return card;
+}
+
+// A card that needs a decision takes focus only when the user isn't typing somewhere else, and for its
+// first moment ignores Enter and Space: a key meant for the composer or the address bar must never
+// approve a purchase, a send or a delete the user hasn't read. Clicks work at once.
+let lastKeyAt = 0; // the last key pressed anywhere in this window (focusDecision)
+document.addEventListener("keydown", () => { lastKeyAt = Date.now(); }, true);
+function focusDecision(card, button) {
+  const shown = Date.now();
+  const early = (ev) => (ev.key === "Enter" || ev.key === " ") && Date.now() - shown < 700;
+  card.addEventListener("keydown", (ev) => { if (early(ev)) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  card.addEventListener("keyup", (ev) => { if (early(ev)) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  setTimeout(() => {
+    const a = document.activeElement;
+    // Typing: a text field that has something in it, or a key pressed in the last moment. An empty composer
+    // (where focus sits after sending) doesn't count, so the card's Enter / Esc keys still work there.
+    const field = a && a !== document.body && a.matches?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])");
+    const typing = field && (String(a.value ?? a.textContent ?? "").trim() !== "" || Date.now() - lastKeyAt < 1200);
+    if (!typing && button?.isConnected) button.focus({ preventScroll: true });
+  }, 60);
 }
 
 // Connecting Ghost-Prime: Claude (isolated login token or API key) or another provider.
@@ -1551,6 +1574,137 @@ function spark(history) {
   return svg;
 }
 
+// ---------- A background task's chat ----------
+// Each task card has a small chat (electron/jobs.js job.chat): the request, everything the agent said, its
+// steps (each run of steps folded into one line), its questions and approval requests, and your replies.
+// It opens on its own when the task needs you, so you can see what led up to the question. The box under
+// it answers a question, tells it what to do instead of a step it wants approved, sends a note it reads at
+// its next step, or (once it's finished) asks a follow-up in the same conversation and tab.
+const jobChats = new Map(); // job id → its chat entries (jobs:chat)
+const chatOpen = new Set(); // job ids whose chat is open (main sends those as they change: jobs:watch)
+const chatAuto = new Set(); // waiting jobs whose chat was opened for them (closing it keeps it closed until it asks again)
+const chatViews = new Map(); // job id → { log, foot, form, input, send, hint } kept across renders: typing, focus and scroll survive
+const stepsOpen = new Set(); // "jobId:at" of step runs that are unfolded
+const shownJobs = new Set(); // job cards already drawn once (they don't slide in again)
+const fieldSize = (t) => { t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight, 96)}px`; };
+
+function setChat(id, open) {
+  if (open) chatOpen.add(id); else chatOpen.delete(id);
+  ipc.send("jobs:watch", { id, on: open });
+}
+
+function chatView(j) {
+  let v = chatViews.get(j.id);
+  if (!v) {
+    const log = el("div", { className: "gp-tchat-log", role: "log", ariaLabel: "This task's chat" });
+    const input = el("textarea", { className: "gp-field gp-tchat-input", rows: 1, autocomplete: "off" });
+    const send = el("button", { className: "gp-btn gp-btn-primary sm", type: "submit" });
+    const form = el("form", { className: "gp-tchat-form" }, input, send);
+    const hint = el("small", { className: "gp-tchat-hint" });
+    v = { log, form, input, send, hint, foot: el("div", { className: "gp-tchat-foot" }, form, hint), chat: undefined, status: null, seen: false };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      ipc.send("jobs:message", { id: j.id, text });
+      input.value = "";
+      fieldSize(input);
+    };
+    input.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
+    input.oninput = () => fieldSize(input);
+    chatViews.set(j.id, v);
+  }
+  // The box's words follow what the task is doing.
+  const asking = j.status === "waiting" && j.pending?.kind === "ask";
+  const approving = j.status === "waiting" && j.pending?.kind === "approval";
+  const live = ["running", "queued", "waiting"].includes(j.status);
+  v.form.hidden = !asking && !j.canChat;
+  v.input.placeholder = asking ? "Your answer" : approving ? "Or tell it what to do instead…" : live ? "Message this task…" : "Ask a follow-up…";
+  v.send.textContent = asking ? "Answer" : approving ? "Send instead" : "Send";
+  v.hint.textContent = asking ? "" : approving ? "Sending this declines the step and tells it what to do." : live ? "It reads your message at its next step."
+    : j.canChat ? "Carries on in the same conversation and tab." : "";
+  v.hint.hidden = v.form.hidden || !v.hint.textContent;
+  paintChat(j.id, j);
+  return v;
+}
+
+// Draws a task's chat (only when it or the task's status changed).
+function paintChat(id, j = tasks.jobs.find((x) => x.id === id)) {
+  const v = chatViews.get(id);
+  const chat = jobChats.get(id);
+  if (!v || !j || (v.chat === chat && v.status === j.status)) return;
+  v.chat = chat;
+  v.status = j.status;
+  const stick = !v.seen || v.log.scrollHeight - v.log.scrollTop - v.log.clientHeight < 40;
+  const nodes = [];
+  if (!chat) nodes.push(el("p", { className: "gp-tchat-note", textContent: "Loading…" }));
+  else {
+    v.seen = true;
+    const lastAsk = j.status === "waiting" ? chat.findLastIndex((m) => m.role === "ask" || m.role === "approval") : -1;
+    for (let i = 0; i < chat.length; i++) {
+      if (chat[i].role === "step") {
+        const run = [chat[i]];
+        while (chat[i + 1]?.role === "step") run.push(chat[++i]);
+        nodes.push(stepRun(id, run, j.status === "running" && i === chat.length - 1));
+      } else nodes.push(chatLine(chat[i], i === lastAsk));
+    }
+    if (j.status === "queued") nodes.push(el("p", { className: "gp-tchat-note", textContent: "Waiting to start…" }));
+    else if (j.status === "running" && chat.at(-1)?.role !== "step") nodes.push(el("div", { className: "gp-tchat-dots", ariaLabel: "Working" }, el("i"), el("i"), el("i")));
+    else if (j.status === "stopped") nodes.push(el("p", { className: "gp-tchat-note", textContent: "Stopped." }));
+  }
+  v.log.replaceChildren(...nodes);
+  if (stick) v.log.scrollTop = v.log.scrollHeight;
+}
+
+// A run of steps as one line: the latest step, how many there were; click to see them all.
+function stepRun(id, run, live) {
+  if (run.length === 1) { // one step: just its line
+    const s = run[0];
+    return el("div", { className: "gp-tchat-steps is-one", title: new Date(s.at).toLocaleTimeString() },
+      el("div", { className: "gp-tchat-steps-head" }, live ? el("i", { className: "gp-spin" }) : el("i", { className: "gp-tchat-step-dot" }),
+        el("span", { className: "gp-tchat-step-txt" }, ...stepLabel(s.name, s.input ?? {}))));
+  }
+  const key = `${id}:${run[0].at}`;
+  const open = stepsOpen.has(key);
+  const last = run.at(-1);
+  const head = el("button", { className: "gp-tchat-steps-head", type: "button", ariaExpanded: String(open), title: open ? "Fold the steps" : "Show every step" },
+    live ? el("i", { className: "gp-spin" }) : icon(open ? "down" : "chev"),
+    el("span", { className: "gp-tchat-step-txt" }, ...stepLabel(last.name, last.input ?? {})),
+    run.length > 1 ? el("small", { textContent: `${run.length} steps` }) : null);
+  head.onclick = () => {
+    if (open) stepsOpen.delete(key); else stepsOpen.add(key);
+    const v = chatViews.get(id);
+    if (v) { v.chat = undefined; paintChat(id); }
+  };
+  return el("div", { className: `gp-tchat-steps${open ? " is-open" : ""}` }, head,
+    open ? el("ol", {}, ...run.map((s) => el("li", { title: new Date(s.at).toLocaleTimeString() }, ...stepLabel(s.name, s.input ?? {})))) : null);
+}
+
+function chatLine(m, current) {
+  const when = m.at ? new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  if (m.role === "agent") {
+    const n = el("div", { className: "gp-tchat-agent gp-msg-agent", title: when });
+    n.innerHTML = markdown(m.text ?? "");
+    return n;
+  }
+  if (m.role === "ask") {
+    return el("div", { className: `gp-tchat-ask${current ? " is-current" : ""}`, title: when },
+      el("span", { className: "gp-tchat-kicker", textContent: current ? "It asks you" : "It asked" }), el("p", { textContent: m.text ?? "" }));
+  }
+  if (m.role === "approval") {
+    return el("div", { className: `gp-tchat-ask is-approval${current ? " is-current" : ""}`, title: when },
+      el("span", { className: "gp-tchat-kicker" }, icon("shield"), current ? "Needs your OK" : "Asked for your OK"),
+      el("p", { textContent: m.text ?? "" }), m.details ? el("small", { textContent: m.details }) : null);
+  }
+  if (m.role === "error") return el("p", { className: "gp-tchat-err", title: when, textContent: m.text ?? "" });
+  if (m.decision != null) return el("p", { className: `gp-tchat-note is-${m.decision ? "yes" : "no"}`, title: when }, icon(m.decision ? "check" : "x"), m.decision ? "You approved" : "You declined");
+  // Yours: the request, an answer, a note, a follow-up.
+  const meta = m.declined ? "Declined that step and said this instead" : m.queued ? "It'll read this at its next step"
+    : m.undelivered ? "Not delivered: it stopped first" : m.answer ? "Your answer" : "";
+  return el("div", { className: `gp-tchat-you${m.task ? " is-task" : ""}`, title: when },
+    meta ? el("small", { textContent: meta }) : null, el("p", { className: "gp-msg-user", textContent: m.text ?? "" }));
+}
+
 function jobCard(j) {
   const st = { queued: "Waiting to start", running: "Working…", waiting: "Needs you", done: "Done", error: "Couldn't finish", stopped: "Stopped" }[j.status];
   const last = j.steps.filter((x) => x.kind === "tool").at(-1);
@@ -1558,37 +1712,54 @@ function jobCard(j) {
     el("i", { className: `gp-task-dot is-${j.status}` }),
     el("b", { textContent: j.title }),
     el("small", { textContent: j.status === "running" && last ? labelText(stepLabel(last.name, last.input ?? {})) : `${st} · ${since(j.finished ?? j.started ?? j.created)}${j.source === "schedule" ? " · scheduled" : ""}` }));
+  // A task that needs you opens its chat, once each time it asks.
+  if (j.status === "waiting") { if (!chatAuto.has(j.id)) { chatAuto.add(j.id); if (!chatOpen.has(j.id)) setChat(j.id, true); } }
+  else chatAuto.delete(j.id);
+  const open = chatOpen.has(j.id);
+  const v = open ? chatView(j) : null;
   const body = [];
+  if (v) body.push(v.log);
   if (j.status === "waiting" && j.pending) {
     if (j.pending.kind === "approval") {
-      body.push(el("div", { className: "gp-task-ask" }, el("p", {}, el("b", { textContent: "Approve? " }), j.pending.action ?? ""),
-        j.pending.details ? el("small", { textContent: j.pending.details }) : null,
-        el("div", { className: "gp-task-btns" },
-          j.pending.perm?.site && j.pending.perm.offerAlways ? tbtn("Always allow on this site", "gp-btn-ghost", () => { // a permission rule's card
-            ipc.send("permissions:always", { site: j.pending.perm.site, category: j.pending.perm.category, policy: "allow" }); ipc.send("jobs:answer", { id: j.pending.id, value: true }); }) : null,
-          tbtn("Deny", "gp-btn-glass", () => ipc.send("jobs:answer", { id: j.pending.id, value: false })),
-          tbtn("Approve", "gp-btn-primary", () => ipc.send("jobs:answer", { id: j.pending.id, value: true })))));
-    } else {
+      const btns = el("div", { className: "gp-task-btns" },
+        j.pending.perm?.site && j.pending.perm.offerAlways ? tbtn("Always allow on this site", "gp-btn-ghost", () => { // a permission rule's card
+          ipc.send("permissions:always", { site: j.pending.perm.site, category: j.pending.perm.category, policy: "allow" }); ipc.send("jobs:answer", { id: j.pending.id, value: true }); }) : null,
+        tbtn("Deny", "gp-btn-glass", () => ipc.send("jobs:answer", { id: j.pending.id, value: false })),
+        tbtn("Approve", "gp-btn-primary", () => ipc.send("jobs:answer", { id: j.pending.id, value: true })));
+      // With the chat open, the request is its last line; only the buttons follow it.
+      body.push(v ? btns : el("div", { className: "gp-task-ask" }, el("p", {}, el("b", { textContent: "Approve? " }), j.pending.action ?? ""),
+        j.pending.details ? el("small", { textContent: j.pending.details }) : null, btns));
+    } else if (!v) { // with the chat open, its box is the answer
       const input = el("input", { className: "gp-field", placeholder: "Your answer", autocomplete: "off" });
       const answer = () => { if (input.value.trim()) ipc.send("jobs:answer", { id: j.pending.id, value: input.value }); };
       input.onkeydown = (e) => { if (e.key === "Enter") answer(); };
       body.push(el("div", { className: "gp-task-ask" }, el("p", { textContent: j.pending.question ?? "" }), el("div", { className: "gp-task-btns" }, input, tbtn("Send", "gp-btn-primary", answer))));
     }
   }
+  if (v) body.push(v.foot);
   if (j.plan?.length && window.gpPlan) body.push(window.gpPlan.jobPlan(j)); // its plan's progress (ui/fx-plan.js)
-  if (j.status === "done" && j.text) {
+  if (!v && j.status === "done" && j.text) { // the chat has it too
     const out = el("div", { className: "gp-task-out gp-msg-agent" });
     out.innerHTML = markdown(j.text);
     body.push(out);
   }
-  if (j.status === "error" && j.error) body.push(el("p", { className: "gp-task-err", textContent: j.error }));
+  if (!v && j.status === "error" && j.error) body.push(el("p", { className: "gp-task-err", textContent: j.error }));
   const live = ["running", "waiting", "queued"].includes(j.status);
+  const chatBtn = tbtn(open ? "Hide chat" : "Chat", "gp-btn-glass gp-task-chat-btn", () => { setChat(j.id, !open); renderTasks(); },
+    open ? "" : j.canChat ? "See what it said and did, and message it" : "See what it said and did");
+  chatBtn.setAttribute("aria-expanded", String(open));
   body.push(el("div", { className: "gp-task-btns" },
     live ? tbtn("Stop", "gp-btn-glass", () => ipc.send("jobs:stop", j.id)) : tbtn("Remove", "gp-btn-ghost", () => ipc.send("jobs:remove", j.id)),
+    chatBtn,
     j.tabId ? tbtn("Show tab", "gp-btn-glass", () => ipc.send("jobs:open", j.id)) : null,
     window.gpRewind?.jobButton(j) ?? null)); // its run's timeline (ui/fx-rewind.js)
-  return el("div", { className: `gp-task is-${j.status}`, role: "listitem" }, head, ...body);
+  const card = el("div", { className: `gp-task is-${j.status}${open ? " has-chat" : ""}`, role: "listitem" }, head, ...body);
+  card.dataset.job = j.id;
+  if (shownJobs.has(j.id)) card.style.animation = "none"; // cards are redrawn on every step: only a new one slides in
+  shownJobs.add(j.id);
+  return card;
 }
+ipc.on("jobs:chat", ({ id, chat } = {}) => { jobChats.set(id, chat); paintChat(id); });
 
 function scheduleCard(x) {
   return el("div", { className: `gp-task${x.enabled ? "" : " is-paused"}`, role: "listitem" },
@@ -1619,20 +1790,39 @@ function renderTasks() {
   badge.hidden = !busy.length;
   badge.textContent = waiting ? "!" : String(busy.length);
   badge.classList.toggle("is-alert", !!waiting);
+  // Chats of tasks that are gone.
+  for (const id of chatViews.keys()) if (!tasks.jobs.some((j) => j.id === id)) { chatViews.delete(id); jobChats.delete(id); if (chatOpen.has(id)) setChat(id, false); }
   if (tasksPanel.hidden) return;
   const section = (title, nodes) => (nodes.length ? [el("p", { className: "gp-chat-day", textContent: title }), ...nodes] : []);
-  const solo = (j) => !j.meta?.duel; // a duel's two runs show in its split card (ui/fx-duels.js)
-  const recent = tasks.jobs.filter((j) => !busy.includes(j) && solo(j)).slice(0, 12);
+  const recent = tasks.jobs.filter((j) => !busy.includes(j)).slice(0, 12);
   const nodes = [
-    ...section("Duels", window.gpDuels?.cards() ?? []),
-    ...section("Now", busy.filter(solo).map(jobCard)),
+    ...section("Now", busy.map(jobCard)),
     ...section("Scheduled", tasks.schedules.map(scheduleCard)),
     ...section("Watching", tasks.watchers.map(watcherCard)),
     ...section("Recent", recent.map(jobCard)),
   ];
+  // The chats' logs and boxes are the same nodes from render to render; moving them loses scroll and focus, so put those back.
+  const scrolls = [...chatViews.values()].map((v) => [v.log, v.log.scrollTop, v.log.scrollHeight - v.log.scrollTop - v.log.clientHeight < 40]);
+  const focused = document.activeElement;
+  const sel = focused?.tagName === "TEXTAREA" || focused?.tagName === "INPUT" ? [focused.selectionStart, focused.selectionEnd] : null;
   $("#tasks-list").replaceChildren(...(nodes.length ? nodes : [el("p", { className: "gp-chats-empty",
     textContent: "Nothing here yet. Ask Ghost-Prime to do something in the background (Alt+Enter), on a schedule (\"every Monday at 9…\"), or to watch a page (\"tell me when this drops under $200\")." })]));
+  for (const [log, top, stick] of scrolls) if (log.isConnected) log.scrollTop = stick ? log.scrollHeight : top;
+  if (focused?.isConnected && document.activeElement !== focused) {
+    focused.focus({ preventScroll: true });
+    if (sel) try { focused.setSelectionRange(...sel); } catch {}
+  }
 }
+// Links in a task's answer or chat open in a new tab, not inside the UI.
+$("#tasks-list").addEventListener("click", (e) => {
+  const a = e.target.closest("a[href]");
+  if (!a) return;
+  e.preventDefault();
+  const href = a.dataset.href ?? a.getAttribute("href");
+  if (!/^https?:/i.test(href ?? "")) return;
+  ipc.send("tab:new");
+  ipc.send("nav", { action: "go", value: href });
+});
 function showTasks(show = tasksPanel.hidden) {
   tasksPanel.hidden = !show;
   $("#tasks-btn").setAttribute("aria-expanded", String(show));

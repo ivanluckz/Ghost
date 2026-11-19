@@ -78,7 +78,8 @@ const extId = new URL(sw.url()).host
 // chrome.storage; close it again so the working tab is the active one.
 const opts = await context.newPage()
 await opts.goto(`chrome-extension://${extId}/options.html`)
-await opts.evaluate((port) => chrome.storage.sync.set({ port }), PORT)
+// The copy has no bridge-config.json, so the "let the app control Chrome" opt-in is off: turn it on, as the panel does.
+await opts.evaluate(async (port) => { await chrome.storage.local.set({ appControl: true }); await chrome.storage.sync.set({ port }) }, PORT)
 await opts.close()
 for (let i = 0; i < 60 && !bridge.bridgeConnected(); i++) await sleep(250)
 check('extension connected to the bridge on the private port', bridge.bridgeConnected())

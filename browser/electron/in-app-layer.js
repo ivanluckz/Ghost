@@ -1,6 +1,6 @@
 // A see-through layer inside the browser window (a WebContentsView above the tabs) with the few
 // BrowserWindow calls the ghost's parts use: the ghost buddy (electron/ghost-buddy.js), the companion
-// ghosts (ghost-crew.js) and the ghost chat (ghost-chat.js). As layers they can never wander outside
+// ghosts (ghost-crew.js). As layers they can never wander outside
 // the app; on Wayland a separate window can't even be placed. Bounds are taken and given in screen
 // DIP like a window's, and turned into the window's own coordinates here.
 import { WebContentsView } from "electron";

@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld("overlay", {
   },
 });
 
-// The voice (electron/voice.js); ui/gp-voice.js turns this into window.gpVoice (the island's Ghost Mode recap).
+// The voice (electron/voice.js); ui/gp-voice.js turns this into window.gpVoice.
 contextBridge.exposeInMainWorld("gpVoiceIpc", {
   speak: (m) => ipcRenderer.send("voice:speak", m),
   cancel: (id) => ipcRenderer.send("voice:cancel", id),

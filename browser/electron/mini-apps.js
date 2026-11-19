@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { internalKit as K } from "./internal.js";
 import { setupAppAgent } from "./app-agent.js"; // ghostApp.ai / agent / schedule / notify / save, consent and limits
 import { AppVersions, MAX_HTML, MAX_VERSIONS, checkHtml, replaceOnce, numbered } from "./mini-app-edit.js"; // read_app / edit_app / undo_app
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 // Make an app (like Opera Neon's Make): you describe a small tool ("a tracker for my shifts") and
 // the AI writes it as one self-contained HTML page, opened as a tab at ghost://app-<id>/. Each app
@@ -60,7 +61,7 @@ export class MiniApps {
     this.dir = path.join(dir, "apps");
     this.file = path.join(dir, "apps.json");
     fs.mkdirSync(this.dir, { recursive: true });
-    try { this.items = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch { this.items = []; }
+    this.items = readJson(this.file, []); // a damaged file is set aside, never overwritten (electron/json-file.js)
     if (!Array.isArray(this.items)) this.items = [];
     // An app being built when the app quit never finished.
     for (const a of this.items) if (a.status === "building") Object.assign(a, this.hasHtml(a.id) ? { status: "ready" } : { status: "error", error: "It was still being made when Ghost-Prime closed." });
@@ -69,7 +70,7 @@ export class MiniApps {
     this.versions = new AppVersions(this.dir); // earlier documents, for undo
   }
 
-  #save() { try { fs.writeFileSync(this.file, JSON.stringify(this.items, null, 1)); } catch {} }
+  #save() { try { writeJsonAtomic(this.file, this.items, 1); } catch (err) { console.warn("[apps] save:", err.message); } }
   #path(id, ext) { return path.join(this.dir, `${id}.${ext}`); }
 
   list() { return this.items; }

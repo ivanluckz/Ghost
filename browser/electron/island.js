@@ -48,11 +48,6 @@ export function islandState() {
     timer: timer.state,
     drop: S.drop?.islandState() ?? null,
     meetings: S.meetings?.islandState() ?? null, // meeting notes (electron/meetings.js)
-    sidekick: S.sidekick?.islandState() ?? null, // the game sidekick in gaming mode (electron/sidekick.js, ui/sidekick-island.js)
-    negotiations: S.negotiator?.islandState() ?? null, // running negotiations (electron/negotiator.js, ui/negotiator-island.js)
-    habits: S.habits?.islandState() ?? null, // Habit autopilot's one-time offer (ui/habits-island.js)
-    ghost: S.ghostMode?.islandState() ?? null, // Ghost Mode: away card, recap, held replies (electron/ghost-mode.js)
-    twin: S.twin?.islandState() ?? null, // digital twin: auto-reply undo, voice drafts (electron/twin.js, ui/twin-island.js)
     everyday: S.everyday?.islandState() ?? null, // the daily check-in card (electron/checkin.js, ui/checkin-island.js)
   };
 }
@@ -85,7 +80,7 @@ export function refreshIsland() {
     send("island:activity", { agent: st.agent, jobs: { running: st.jobs.length, waiting: st.jobs.filter((j) => j.status === "waiting").length },
       recording: st.recording, downloads: st.downloads.active ? st.downloads : null,
       messages: st.unread ? { unread: st.unread, latest: st.messages.find((m) => !m.read) ?? null } : null,
-      gaming: st.gaming ? { ...(st.gaming.stats ?? {}), frozen: st.gaming.frozen, played: S.sidekick?.played() ?? null } : null, timer: st.timer,
+      gaming: st.gaming ? { ...(st.gaming.stats ?? {}), frozen: st.gaming.frozen } : null, timer: st.timer,
       notes: S.meetings?.pill() ?? null }); // the red "Notes on" light (ui/fx-meetings.js)
   }, 120);
 }
@@ -95,11 +90,6 @@ export function islandAct({ action, arg }) {
   const id = S.lastMedia?.tabId;
   if (String(action).startsWith("drop-")) return S.drop?.act(action, arg); // electron/drop-ui.js
   if (String(action).startsWith("meet-")) return S.meetings?.act(action, arg); // electron/meetings.js
-  if (String(action).startsWith("sk-")) return S.sidekick?.act(action, arg); // electron/sidekick.js
-  if (String(action).startsWith("neg-")) { S.islandPanel?.hide(); return S.negotiator?.islandAct(action, arg); } // electron/negotiator.js
-  if (String(action).startsWith("habit-")) return S.habits?.act(action, arg); // electron/habits.js
-  if (String(action).startsWith("ghost-")) return S.ghostMode?.act(action, arg); // electron/ghost-mode.js
-  if (String(action).startsWith("twin-")) return S.twin?.act(action, arg); // electron/twin.js
   if (String(action).startsWith("ev-")) return S.everyday?.act(action, arg); // the daily check-in (electron/checkin.js)
   if (String(action).startsWith("tutor-")) { S.islandPanel?.hide(); return S.tutor?.islandAct(action); } // Explain it back / practice exam (ui/tutor-island.js, electron/tutor.js)
   switch (action) {

@@ -242,7 +242,7 @@ const release = (e) => {
 };
 hitEl.addEventListener("pointerup", release);
 hitEl.addEventListener("pointercancel", release);
-// Right-click (or the ghost chat's "⋯", electron/ghost-chat.js): the quick menu.
+// Right-click: the quick menu.
 hitEl.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!menu.hidden) return closeMenu(); clearTimeout(clickTimer); lastClick = 0; openMenu(); });
 bridge.on("ghost:menu", () => { clearTimeout(clickTimer); openMenu(); });
 
@@ -252,8 +252,8 @@ function click() {
   if (pointing) return act("home");
   if (!menu.hidden) return closeMenu();
   if (T.gaming) return; // tiny and quiet while you play
-  // Talk to the ghost (electron/ghost-chat.js): a click opens the chat beside it, unless it's mid-reaction
-  // (then the menu, as before). The menu is also on right-click and the chat's "⋯".
+  // A click opens the sidebar (actions.chat in electron/main.js), unless it's mid-reaction (then the
+  // menu, as before). The menu is also on right-click.
   if (T.chat && !test.react) { hideBubble(); return act("chat"); }
   openMenu();
 }

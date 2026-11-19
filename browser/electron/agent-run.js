@@ -22,19 +22,17 @@ import { MAX_RUNS } from "./tab-chats.js";
 import { notify } from "./tasks-flow.js";
 
 // The browser tools for one set of tabs: a sidebar chat's (tabsFor, bound to its tab) or a background job's.
-export function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, job = null, gate = null, timeline = null, stopped = () => false, source = null, holder = null }) { // stopped: the run was stopped (the type tool ends mid-text) // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a duel run's, electron/duels.js) // holder: the sidebar chat these tools are for (electron/tab-chats.js)
+export function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, inbox = null, job = null, gate = null, timeline = null, stopped = () => false, source = null, holder = null }) { // stopped: the run was stopped (the type tool ends mid-text) // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a mini app's, electron/app-agent.js) // inbox: a background task's chat messages (electron/jobs.js) // holder: the sidebar chat these tools are for (electron/tab-chats.js)
   const src = source ?? (job ? "background task" : "sidebar");
   return Object.assign(createBrowserServer(session, {
-    tabs: tabsAdapter, control: ctl, askUser, requestApproval, onInjection, // onInjection: a page tried to instruct the AI (src/untrusted.js)
+    tabs: tabsAdapter, control: ctl, askUser, requestApproval, onInjection, inbox, // onInjection: a page tried to instruct the AI (src/untrusted.js)
     memory: S.memory, siteNotes: S.siteNotes, skills: S.skills, plan, timeline,
     typingDelay: (url) => typingDelay(settings.typing, url), stopped,
     permissions: gate ?? S.permissions?.gate({ source: src }),
-    duels: S.duels?.toolApi ?? null, // start_duel (electron/duels.js)
     tasks: tasksApi,
     triggers: S.triggers?.agentApi ?? null, // create_trigger, list_triggers, delete_trigger
     companions: S.builds?.companionTools ?? S.companions?.toolsApi ?? null, // ask_companion, create/update/delete_companion with a preview card (electron/ghost-builds.js, companions.js)
     connectorTools: S.builds?.connectorTools ?? null, // find_connector, propose_connector, list_connectors (electron/ghost-builds.js)
-    negotiation: { start: (o) => S.negotiator?.toolsApi.start({ ...o, tabId: tabsAdapter.activeId() }) ?? "The Negotiator isn't ready yet." }, // start_negotiation (electron/negotiator.js)
     research: { start: ({ question }) => S.research?.startText(question, "agent") ?? "Research isn't available yet." }, // start_research
     pause: holder ? (o) => pauseRun(o, holder) : null, // pause_for: a countdown card in this chat (background tasks just sleep)
     history: { search: (q, o) => S.historyIndex.search(q, o) },
@@ -44,7 +42,6 @@ export function toolsFor(session, tabsAdapter, { askUser, requestApproval, contr
       buddy: (o) => S.ghostBuddy?.fromAgent(o) ?? "The ghost buddy isn't available." }, // show_visual: electron/showme.js · buddy_animate: electron/ghost-buddy.js
     studio: S.studio ?? null, // ghost://studio's open project: studio_* tools (electron/studio.js)
     library: S.library?.toolApi(job, holder) ?? null, // save_to_library; job: the background task these tools are for (null: a sidebar chat, holder)
-    room: S.rooms?.toolApi(job) ?? null, // room_read, room_add_option, room_propose_payment: a room's run only (electron/rooms-ui.js)
     vault: {
       logins: (url) => (S.vault.locked ? null : S.vault.forUrl(url).map(({ id, username, origin, exact }) => ({ id, username, origin, exact }))),
       // Only into this run's tab, and only while it is still on a site this login belongs to.
@@ -253,11 +250,11 @@ export async function mcpTools() {
   return mcpSet.tools;
 }
 
-export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null, model: pinnedModel = null }) { // pinned: a duel side's own AI (electron/duels.js)
+export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null, model: pinnedModel = null }) { // pinned: a run's own AI and model
   const own = !!pinned && !privateAuth(settings) && authReady(pinned); // private mode always wins
   const auth = own ? pinned : currentAuth();
   const ownModel = own ? pinnedModel : null;
-  t.newTask();
+  t.newTask({ prompt }); // a prompt quoting an email, a DM or a selected passage starts the run tainted
   if (isProvider(auth)) {
     // Gemini, OpenAI, OpenRouter, Ollama…: same tools and events, our own loop.
     const rt = { ...S.aiProviders.runtime(auth), ...(ownModel ? { model: ownModel } : {}) };
@@ -313,8 +310,6 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
     return;
   }
   if (S.research?.fromPrompt(prompt)) return; // "Research <question>" starts a report (electron/research.js)
-  if (S.negotiator?.fromPrompt(prompt)) return; // "Negotiate <goal>": a setup card in the sidebar (electron/negotiator.js)
-  if (S.duels?.fromPrompt(prompt)) return; // "Duel: <task>" races two agents (electron/duels.js)
   const asked = S.companions?.route(prompt); // "@Iris …": runs as that companion, a fresh conversation (electron/companions.js)
   slot.via = via;
   slot.attention = null;
@@ -407,27 +402,52 @@ export function continuePrompt(prompt, steps) {
   return `${prompt}\n\n(Another AI started this request and stopped because of an error. ${done}\nThe browser is as it left it: take a snapshot to see where things stand, don't repeat steps that are already done, and finish the request. Anything that needed approval still needs it.)`;
 }
 
-// A background job (electron/jobs.js): its own tab and tools, a fresh conversation.
-export async function runJob(job, { tabs: jobTabs, abortController: ac, askUser, requestApproval, onEvent }) {
+// A background job (electron/jobs.js): its own tab and tools, a fresh conversation. A follow-up from the
+// job's chat (job.followUp) continues that conversation when it still can, else starts one that's told
+// what the task was and what it last said. inbox: the user's notes from the chat, handed over with the
+// next tool result. → the conversation's session id.
+export async function runJob(job, { tabs: jobTabs, abortController: ac, askUser, requestApproval, onEvent, inbox = null }) {
   if (!authReady(currentAuth())) throw new Error("Ghost-Prime isn't connected to an AI yet: set it up under Memory & account (app menu).");
   if (job.kind === "research") return S.research.run(job, { tabs: jobTabs, abortController: ac, onEvent }); // no agent loop: electron/research.js
-  job.prompt = S.companions?.jobPrompt(job) ?? job.prompt; // a companion's schedule: its brief, as it is now (electron/companions.js)
-  // A duel run (electron/duels.js): irreversible steps blocked, approvals declined, no questions; maybe its own AI.
-  const duel = job.meta?.duel ? S.duels?.guard(job, { askUser, requestApproval, onEvent }) : null;
-  if (job.meta?.duel && !duel) throw new Error("Agent duels aren't available.");
-  if (duel) ({ askUser, requestApproval, onEvent } = duel);
+  const follow = job.followUp ? String(job.followUp) : null;
+  if (!follow) job.prompt = S.companions?.jobPrompt(job) ?? job.prompt; // a companion's schedule: its brief, as it is now (electron/companions.js)
   // A mini app's task (electron/app-agent.js): approvals name the app, irreversible steps always ask, only its declared sites.
   const fromApp = job.meta?.app ? S.miniApps?.agent?.guard(job, { requestApproval, onEvent, abortController: ac }) : null;
   if (job.meta?.app && !fromApp) throw new Error("Apps can't run the agent right now.");
   if (fromApp) ({ requestApproval, onEvent } = fromApp);
   await ensureBrowser();
   const session = S.browser.withTabs(jobTabs);
-  const run = S.rewind?.begin({ id: `r-${job.id}`, source: "background", prompt: job.prompt, title: job.title, jobId: job.id, wc: () => S.tabs.tabs.get(job.tabId)?.wc }) ?? null; // electron/rewind.js
+  // Each turn of the job's chat has its own timeline; the card's Timeline button opens the latest (job.runId).
+  job.runId = (job.turns ?? 1) > 1 ? `r-${job.id}-${job.turns}` : `r-${job.id}`;
+  const run = S.rewind?.begin({ id: job.runId, source: "background", prompt: follow ?? job.prompt, title: job.title, jobId: job.id, wc: () => S.tabs.tabs.get(job.tabId)?.wc }) ?? null; // electron/rewind.js
   if (run) onEvent = run.tap(onEvent);
+  const sid = follow && canContinue(job) ? job.sid : undefined;
+  const moved = job.tabGone ? "\n\n(The task's tab was closed, so it was opened again at its start page: take a snapshot before going on.)" : "";
+  const prompt = follow ? (sid ? follow + moved : followUpPrompt(job, follow))
+    : fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt;
   try {
-  await runOnce({ prompt: fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt, sid: undefined, auth: duel?.auth, model: duel?.model,
-    tools: toolsFor(session, jobTabs, { askUser, requestApproval, job, stopped: () => ac.signal.aborted, gate: duel?.gate ?? fromApp?.gate, timeline: run?.timeline, plan: job.plan?.length ? S.plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
+    const auth = currentAuth();
+    const out = await runOnce({ prompt, sid,
+      tools: toolsFor(session, jobTabs, { askUser, requestApproval, inbox, job, stopped: () => ac.signal.aborted, gate: fromApp?.gate, timeline: run?.timeline, plan: job.plan?.length ? S.plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
+    job.sidAuth = auth; // the AI this conversation belongs to (canContinue)
+    return out;
   } finally { run?.end(); }
+}
+
+// Whether a job's earlier conversation can go on with the AI that's set up now: a provider's lives in
+// memory until the app closes; Claude's is resumed by its session id.
+function canContinue(job) {
+  const sid = job?.sid;
+  if (!sid) return false;
+  const auth = currentAuth();
+  if ((job.sidAuth ?? null) !== auth) return false; // another AI or account now: its history isn't sent across
+  return isProvider(auth) ? providerConvs.has(sid) : !sid.startsWith("mem:");
+}
+
+// A follow-up that can't continue the conversation (the app was restarted, or the AI changed).
+export function followUpPrompt(job, message) {
+  const said = String(job.lastText || job.text || "").trim();
+  return `This continues a background task you worked on earlier. The task was:\n${job.prompt.slice(0, 3000)}\n\n${said ? `Your last reply was:\n${said.slice(0, 3000)}\n\n` : ""}The user now says:\n${message}\n\n(${job.tabGone ? "The task's tab was closed, so it was opened again at its start page" : "The task's tab is as you left it"}: take a snapshot to see where things stand. Anything that needed approval still needs it.)`;
 }
 
 // One-shot completions for small jobs (translation, a skill's inputs), on the AI that's set up.

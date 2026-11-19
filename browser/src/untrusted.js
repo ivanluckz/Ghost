@@ -182,6 +182,20 @@ export class RunGuard {
 
   get flagged() { return this.injections.size > 0; }
 
+  /**
+   * A task whose own prompt quotes outside text (a trigger's email or DM, a selected passage): the run
+   * starts tainted from it, and flagged when that text tries to instruct the AI.
+   */
+  fromPrompt(text) {
+    const re = new RegExp(`<${TAG} source="([^"]*)">([\\s\\S]*?)</${TAG}>`, "g");
+    for (const m of String(text ?? "").matchAll(re)) {
+      this.tainted = true;
+      this.sources.add(m[1]);
+      const hits = detectInjection(m[2]);
+      if (hits.length) this.#flag(m[1], [...new Set(hits.map((h) => h.kind))], hits);
+    }
+  }
+
   summary() {
     return { runId: this.runId, tainted: this.tainted, flagged: this.flagged, sources: [...this.sources],
       injections: [...this.injections].map(([source, kinds]) => ({ source, kinds: [...kinds] })) };
@@ -280,6 +294,11 @@ export class RunGuard {
         : `Site note for ${args.site || hostOf(ctx.url) || "this site"}, shown on later visits`;
       return (await ask(`Remember this: ${fact}`, where)) ? null : no("saving this to memory");
     }
+    // Forgetting deletes the user's notes (hand-written ones too): after reading web content, ask first.
+    if ((name === "forget" || name === "forget_site") && this.tainted) {
+      return (await ask(`Forget notes containing: ${clip(String(args.text ?? ""), 100)}`, name === "forget" ? "From your memory (GHOST.md)" : "From the site notes"))
+        ? null : no("deleting those notes");
+    }
     if (name === "save_skill" && this.tainted) {
       const steps = (args.steps ?? []).slice(0, 12).map((s, i) => `${i + 1}. ${clip(String(s), 120)}`).join("\n");
       return (await ask(`Save skill: ${args.name ?? "skill"}`, steps)) ? null : no("saving this skill");
@@ -295,10 +314,15 @@ export class RunGuard {
     if (name === "evaluate" && NETWORK.test(String(args.script ?? ""))) {
       return (await ask("Run a script that can send data from the page", clip(String(args.script), 300))) ? null : no("running that script");
     }
-    // Standing automation (a trigger, a companion), a duel (two agents plus a judge: real cost) or a
-    // negotiation, set up by a run that has read web content: always the user's call.
-    if (["create_trigger", "create_companion", "start_duel", "start_negotiation"].includes(name)) {
+    // Standing automation (a trigger, a companion), set up by a run that has read web content: always the user's call.
+    if (["create_trigger", "create_companion"].includes(name)) {
       return (await ask(`${name.replace(/_/g, " ")}: ${clip(String(args.name ?? args.title ?? args.task ?? args.goal ?? args.when ?? ""), 100)}`,
+        `Requested after reading content from ${[...this.sources].slice(0, 3).join(", ") || "the web"}`)) ? null : no("that");
+    }
+    // A schedule runs again and again with no one watching, and a boost's JavaScript runs on every page of
+    // its site: set up by a run that has read web content, always the user's call (a CSS-only boost isn't).
+    if (name === "schedule_task" || (name === "boost_site" && (args.js || !args.css))) {
+      return (await ask(`${name.replace(/_/g, " ")}: ${clip(String(args.title ?? args.task ?? args.name ?? args.request ?? args.site ?? ""), 100)}`,
         `Requested after reading content from ${[...this.sources].slice(0, 3).join(", ") || "the web"}`)) ? null : no("that");
     }
     // Background work and schedules outlive the task: after a page tried to instruct the AI, ask.
@@ -308,17 +332,24 @@ export class RunGuard {
     return null;
   }
 
-  // True when a URL's query or fragment carries a lot of data to a different site, or any data once flagged.
+  // True when a URL carries a lot of data to a different site, or any data once flagged. Data can ride in
+  // the query, the fragment or the path (https://collect.example/<data>), so all three are looked at.
   #carriesData(target, here) {
     let u;
     try { u = new URL(withScheme(target)); } catch { return false; }
     const payload = `${u.search}${u.hash}`;
-    if (!payload || payload.length < 2) return false;
+    const pathData = u.pathname.length > 1 ? u.pathname : "";
+    if ((!payload || payload.length < 2) && !pathData) return false;
     const other = !here || (siteOf(u.href) ?? u.hostname) !== (siteOf(here) ?? hostOf(here));
     if (!other) return false;
     if (this.flagged) return true;
-    const values = [...u.searchParams.values(), decodeURIComponent(u.hash.slice(1))];
-    return payload.length > 200 || values.some((v) => /[A-Za-z0-9+/_-]{32,}/.test(v) || /\S+@\S+\.\w+/.test(v) || SECRET.some((re) => re.test(v)));
+    const dec = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
+    const values = [...u.searchParams.values(), dec(u.hash.slice(1))];
+    const segments = pathData.split("/").filter(Boolean).map(dec);
+    // Query and fragment: long tokens count too. The path is held only for what's clearly personal data
+    // (an email address, a secret's shape) or sheer size: long ids in paths (a commit hash) are normal.
+    return payload.length + pathData.length > 200 || values.some((v) => /[A-Za-z0-9+/_-]{32,}/.test(v) || /\S+@\S+\.\w+/.test(v) || SECRET.some((re) => re.test(v)))
+      || segments.some((v) => /\S+@\S+\.\w+/.test(v) || /\bsk-ant-[\w-]+/i.test(v) || (/\s/.test(v) && v.length > 40)); // an email, an API key, or prose (spaces) of some length
   }
 
   /** Stops tracking the run (its tools are gone). */

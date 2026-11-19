@@ -118,7 +118,8 @@ try {
   app.kill();
   server.close();
   await sleep(800);
-  fs.rmSync(dir, { recursive: true, force: true });
+  // The app may still be writing its profile as it exits: retry, and never let cleanup fail the run.
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {}
 }
 if (failures && process.env.GP_SHOW_LOG) console.log(`--- app log ---\n${appLog.join("").slice(-4000)}`);
 const uncaught = appLog.join("").match(/Uncaught[^\n]*|Error occurred in handler[^\n]*|TypeError[^\n]*/g);

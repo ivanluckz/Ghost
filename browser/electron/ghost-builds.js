@@ -2,7 +2,7 @@
 // confirm (README "The ghost builds companions and connectors"). The checks are in electron/builds-core.js.
 //
 //   companions   create_companion / update_companion (src/tools.js) design a full companion and show a preview
-//                card in the sidebar and the ghost chat (ui/gp-build-card.js): its ghost (skin colours, emoji,
+//                card in the sidebar (ui/gp-build-card.js): its ghost (skin colours, emoji,
 //                accessories), voice, instructions, schedule and triggers, with Create / Edit / Cancel. Nothing is
 //                made without the click; Edit opens ghost://companions with the draft in the form. A new companion's
 //                ghost pops in next to the buddy and introduces itself (electron/ghost-crew.js via crewEmit).
@@ -13,7 +13,7 @@
 //                saves, confirms the command (the page's own "Run this command?") and Tests. Refused when the call
 //                carries a secret-looking value, or when the run read web content (src/untrusted.js taint).
 //                list_connectors: names, status and tool names, never secrets.
-//   suggestions  after each sidebar/ghost-chat request, a light llm() call sorts it into a category; after 3 in a
+//   suggestions  after each sidebar request, a light llm() call sorts it into a category; after 3 in a
 //                week the ghost offers once: "You often ask me to … — want a companion for that?" (one per
 //                category, at most one a day, not while Shadow is off or in gaming mode, "Never suggest this").
 //
