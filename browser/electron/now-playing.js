@@ -1,0 +1,53 @@
+// The floating "now playing" pill: replaces the media island in the title bar. A small layer over the page
+// (electron/in-app-layer.js: web pages are native views drawn above the window's UI, so it has to be a
+// view of its own) in the bottom-left corner, shown only while music plays on Spotify (or, with
+// settings.nowPlaying === "any", while any tab plays media; "off" hides it). Play/pause, previous, next,
+// and a click on the title goes to the tab. ui/now-playing.html draws it.
+import { ipcMain } from "electron";
+import path from "node:path";
+import { InAppLayer } from "./in-app-layer.js";
+
+const W = 300, H = 64, MARGIN = 14;
+import { isSpotify, wantsPill } from "../src/now-playing-rules.js";
+export { isSpotify, wantsPill };
+
+export function setupNowPlaying({ win, root, media, settings, openTab, look = () => null }) {
+  let layer = null, ready = null, last = null;
+  const mode = () => (["spotify", "any", "island", "off"].includes(settings.nowPlaying) ? settings.nowPlaying : "spotify");
+
+  function ensure() {
+    if (layer && !layer.isDestroyed()) return layer;
+    layer = new InAppLayer(win, { preload: path.join(root, "electron/now-playing-preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false });
+    layer.webContents.on("will-navigate", (e) => e.preventDefault());
+    layer.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    ready = new Promise((r) => layer.webContents.once("did-finish-load", r));
+    layer.webContents.loadFile(path.join(root, "ui/now-playing.html"));
+    layer.on("closed", () => { layer = null; });
+    return layer;
+  }
+  // Bottom-left of the window's content, above the page.
+  function place() {
+    if (!layer || layer.isDestroyed() || win.isDestroyed()) return;
+    const cb = win.getContentBounds();
+    layer.setBounds({ x: cb.x + MARGIN, y: cb.y + cb.height - H - MARGIN, width: W, height: H });
+  }
+  let pauseTimer = null;
+  function update(state = last) {
+    last = state;
+    if (win.isDestroyed()) return;
+    clearTimeout(pauseTimer);
+    // Paused (from the pill or the page): it stays a little while so play is one click away, then goes.
+    const paused = state && !state.playing && wantsPill({ ...state, playing: true }, mode()) && layer && !layer.isDestroyed() && layer.isVisible();
+    if (paused) { pauseTimer = setTimeout(() => { if (!last?.playing && layer && !layer.isDestroyed()) layer.hide(); }, 15_000); }
+    else if (!wantsPill(state, mode())) { if (layer && !layer.isDestroyed() && layer.isVisible()) layer.hide(); return; }
+    const l = ensure();
+    place();
+    ready.then(() => { if (l.isDestroyed()) return; l.webContents.send("np:state", { ...state, look: look() }); if (wantsPill(last, mode())) l.showInactive(); });
+  }
+  const fromPill = (e) => !!layer && !layer.isDestroyed() && e.sender === layer.webContents;
+  ipcMain.on("np:act", (e, { action } = {}) => { if (fromPill(e) && ["toggle", "nexttrack", "previoustrack"].includes(action)) media.act(action); });
+  ipcMain.on("np:open", (e) => { if (fromPill(e) && last?.tabId != null) openTab(last.tabId); });
+  media.on("state", (s) => update(s));
+  win.on("resize", () => place());
+  return { update, get visible() { return !!layer && !layer.isDestroyed() && layer.isVisible(); }, get layer() { return layer; } };
+}

@@ -16,6 +16,7 @@ export const GRADIENTS = [
 ];
 // Animated scenes drawn on a canvas (ui/fx-live.js). Not part of "daily".
 export const LIVE = [
+  { id: "live-drift", label: "Drift (live, calm)" },
   { id: "live-hills", label: "Kigali Hills (live)" },
   { id: "live-stars", label: "Starfield (live)" },
   { id: "live-embers", label: "Embers (live)" },

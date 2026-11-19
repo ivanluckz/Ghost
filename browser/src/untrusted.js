@@ -127,7 +127,8 @@ const HIDDEN_TEXT = () => {
 // Tools whose results are the agent's own or the user's words, not the web's.
 const TRUSTED = new Set(["request_approval", "ask_user", "remember", "forget", "remember_site", "forget_site",
   "get_skill", "save_skill", "run_in_background", "schedule_task", "list_tasks", "cancel_task",
-  "archive_tabs", "restore_tabs", "boost_site", "make_app", "use_saved_login", "buddy_animate"]);
+  "archive_tabs", "restore_tabs", "boost_site", "make_app", "use_saved_login", "buddy_animate",
+  "pause_for", "ghost_help"]); // pause_for: the wait's own report · ghost_help: Ghost-Prime's own manual
 // Where results that aren't one page come from.
 const SOURCES = {
   search_history: "pages in the user's browsing history",

@@ -102,7 +102,7 @@ ${refresh ? '<meta http-equiv="refresh" content="1">' : ""}
 ${CHROME_STYLE}
 ${style}
 </style></head>
-<body class="gp${theme === "day" ? " theme-day" : ""}${accent && accent !== "crimson" ? ` accent-${esc(accent)}` : ""}${pageMotion ? " gp-rm" : ""}"${accent === "custom" ? ` style="${esc(accentStyle(pageAccentVars))}"` : ""}>
+<body class="gp${theme === "day" ? " theme-day" : ""}${accent && accent !== "crimson" ? ` accent-${esc(accent)}` : ""}${pageMotion ? " gp-rm" : ""}${gradClass()}"${bodyStyle(accent)}>
 <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
 <div class="gp-smoke" aria-hidden="true"></div>
 <div class="gp-shell">
@@ -111,7 +111,7 @@ ${side}
 ${crumb}
 ${body}
 </main></div>
-${CHROME_SCRIPT}</body></html>`;
+${CHROME_SCRIPT}${GRAD_SCRIPT}</body></html>`;
 }
 
 const letter = (url) => esc((hostOf(url)[0] || "·").toUpperCase());
@@ -131,6 +131,29 @@ let pageMotion = false; // the app's "Reduce motion" setting
 // (AsyncLocalStorage), so a page rendered after an await still knows which host it belongs to.
 const requestHost = new AsyncLocalStorage();
 let pageHost = "";
+// The browser gradient (electron/browser-colours.js): classes and --gpg-*/--gpf-* tokens on <body> for
+// fx-accent.css, and window.__gpGrad to change them in place (an edit, or the tab's colour in "everything").
+let pageGrad = null;
+const gradClass = () => (pageGrad?.cls ?? []).filter((c) => /^(gp-grad|gp-follow|gpf-[a-z]+)$/.test(c)).map((c) => ` ${c}`).join("");
+const gradStyle = () => Object.entries(pageGrad?.vars ?? {}).filter(([k, v]) => /^--gp[gf]-[a-z0-9-]+$/.test(k) && /^[\w#%.,() -]+$/.test(v)).map(([k, v]) => `${k}:${v}`).join(";");
+const bodyStyle = (accent) => { const st = [accent === "custom" ? accentStyle(pageAccentVars) : "", gradStyle()].filter(Boolean).join(";"); return st ? ` style="${esc(st)}"` : ""; };
+const GRAD_SCRIPT = `<script>window.__gpGrad = (m) => {
+  const b = document.body, g = m && m.grad;
+  b.classList.toggle("gp-grad-anim", !!(m && m.anim));
+  if (g) {
+    for (const k of [...b.style]) if (k.startsWith("--gpg-") || k.startsWith("--gpf-")) b.style.removeProperty(k);
+    for (const c of [...b.classList]) if (c === "gp-grad" || c === "gp-follow" || c.startsWith("gpf-")) b.classList.remove(c);
+    for (const [k, v] of Object.entries(g.vars || {})) if (/^--gp[gf]-/.test(k)) b.style.setProperty(k, v);
+    for (const c of g.cls || []) b.classList.add(c);
+  }
+  const a = m && m.accent;
+  if (a && !b.classList.contains("gp-vw-live")) {
+    for (const k of [...b.style]) if (k.startsWith("--gpa-")) b.style.removeProperty(k);
+    for (const [k, v] of Object.entries(a.vars || {})) if (/^--gpa-/.test(k)) b.style.setProperty(k, v);
+    for (const c of [...b.classList]) if (c.startsWith("accent-")) b.classList.remove(c);
+    if (a.name && a.name !== "crimson") b.classList.add("accent-" + a.name);
+  }
+};</script>`;
 const accentStyle = (vars) => Object.entries(vars ?? {}).filter(([k, v]) => /^--gpa-[a-z0-9-]+$/.test(k) && /^#[0-9a-f]{6}$/i.test(v)).map(([k, v]) => `${k}:${v}`).join(";");
 
 // An empty list: the ghost floats above a friendly line.
@@ -560,7 +583,7 @@ function extensionsPage(store, ext, n) {
     </div>` });
 }
 
-const PROFILE_HEX = { crimson: "#ff3b5c", cyan: "#22c3ee", mint: "#2bd6a0", amber: "#f5a524", violet: "#9b6bff", rose: "#ff5fa8" };
+const PROFILE_HEX = { sage: "#86c5a4", crimson: "#ff3b5c", cyan: "#22c3ee", mint: "#2bd6a0", amber: "#f5a524", violet: "#9b6bff", rose: "#ff5fa8" };
 const PROFILE_STYLE = `
   .pf { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
   .pf + .pf { box-shadow: inset 0 1px 0 var(--gp-line-2); }
@@ -719,6 +742,7 @@ export function serveInternalPages(ses, ctx) {
     const { store, downloads } = ctx;
     pageAccent = store.accent ?? "crimson";
     pageAccentVars = store.accentVars ?? null;
+    pageGrad = store.gradient ?? null;
     pageMotion = !!store.reduceMotion;
     pageHost = url.host;
     // ghost://hub is another name for ghost://settings (one origin, so its switches can fetch).

@@ -23,7 +23,7 @@ export const S = {
   adblock: undefined,
   media: undefined,
   browser: undefined,
-  sidebarTools: undefined, // the sidebar agent's browser tools ({ server, toolNames, tools, newTask }), from createBrowserServer
+  tabChats: null, // the sidebar's chats, one per tab, running side by side (electron/tab-chats.js); each has its own tools, run, session id
   siteNotes: undefined, // memory for each site, taught skills, teach by showing
   skills: undefined, // memory for each site, taught skills, teach by showing
   recorder: undefined, // memory for each site, taught skills, teach by showing
@@ -75,9 +75,6 @@ export const S = {
   linkPeek: null, // link peek card: open(url) (peek.js), for the page menu's "Peek at link"
   shadow: null, // the Shadow agent's offers beside the island (electron/shadow.js)
   seq: 0,
-  sessionId: undefined,
-  abortController: null,
-  agentTab: null, // the tab the agent works in; the user can browse others meanwhile
   wallpaperAccent: null,
   browserIdle: null,
   toAgent: null,

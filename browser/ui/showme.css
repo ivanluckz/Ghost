@@ -152,4 +152,65 @@ html, body.sm-body { margin: 0; background: transparent !important; overflow: hi
 .sm-hist-row:focus-visible { outline: 2px solid var(--gp-accent-ink); outline-offset: -2px; }
 .sm-hist-empty { margin: 4px 8px; font-size: 12px; color: var(--gp-text-3); }
 
+/* ---------- The status chip (Listening · Thinking · Speaking) and the pointer (ui/showme.js) ---------- */
+.sm-status { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px 0 7px; margin: 4px 4px 0 0; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; white-space: nowrap;
+  color: var(--gp-text-1); background: color-mix(in srgb, var(--gp-accent) 16%, transparent); border: 1px solid color-mix(in srgb, var(--gp-accent) 38%, transparent); }
+.sm-status-i { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
+.sm-status-i i { width: 2.5px; height: 4px; border-radius: 2px; background: var(--gp-accent-ink); }
+.sm-status.is-speaking .sm-status-i i { animation: sm-eq-s .8s ease-in-out infinite; }
+.sm-status.is-speaking .sm-status-i i:nth-child(2) { animation-delay: .18s; } .sm-status.is-speaking .sm-status-i i:nth-child(3) { animation-delay: .36s; }
+.sm-status.is-thinking .sm-status-i i, .sm-status.is-listening .sm-status-i i { width: 4px; height: 4px; border-radius: 50%; animation: sm-dot 1s ease-in-out infinite; }
+.sm-status.is-thinking .sm-status-i i:nth-child(2), .sm-status.is-listening .sm-status-i i:nth-child(2) { animation-delay: .15s; }
+.sm-status.is-thinking .sm-status-i i:nth-child(3), .sm-status.is-listening .sm-status-i i:nth-child(3) { animation-delay: .3s; }
+.sm-status.is-listening { background: color-mix(in srgb, #3ddc97 18%, transparent); border-color: color-mix(in srgb, #3ddc97 45%, transparent); }
+.sm-status.is-showing .sm-status-i i { height: 6px; opacity: .6; }
+@keyframes sm-eq-s { 0%, 100% { height: 3px; } 50% { height: 11px; } }
+.sm-trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+.sm-buddy { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; width: 16px; height: 16px; will-change: transform; transition: opacity .35s; }
+.sm-buddy.is-off { opacity: 0; }
+.sm-buddy-dot { position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-radius: 50% 50% 50% 3px; /* a rounded pointer: its sharp corner touches the target */
+  background: radial-gradient(circle at 60% 60%, color-mix(in srgb, var(--gp-accent), #fff 40%), var(--gp-accent) 70%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, #fff 70%, transparent), 0 0 14px color-mix(in srgb, var(--gp-accent) 80%, transparent), 0 3px 8px rgba(0, 0, 0, .35); }
+.sm-buddy-bars { position: absolute; left: 18px; top: 2px; display: none; align-items: center; gap: 2px; height: 12px; }
+.sm-buddy-bars i { width: 2.5px; height: 4px; border-radius: 2px; background: var(--gp-accent); box-shadow: 0 0 6px color-mix(in srgb, var(--gp-accent) 70%, transparent); animation: sm-eq-s .8s ease-in-out infinite; }
+.sm-buddy-bars i:nth-child(2) { animation-delay: .2s; } .sm-buddy-bars i:nth-child(3) { animation-delay: .4s; }
+.is-speaking .sm-buddy-bars { display: inline-flex; }
+
+/* ---------- The Notebook look (settings.showMeStyle = "notebook"): cream grid paper, marker writing, pastel boxes ---------- */
+.sm-body.sm-notebook {
+  --sm-ink: #2a2733; --sm-paper: #fbf6e8; --sm-hand: "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Neue", "Comic Sans MS", "Patrick Hand", "Geist", sans-serif; /* a marker hand where the system has one (Windows: Segoe Print) */
+  --gp-text-1: var(--sm-ink); --gp-text-2: #4f4a5a; --gp-text-3: #7b7484; --gp-bg-1: var(--sm-paper); --gp-hover: rgba(42, 39, 51, .07); --gp-press: rgba(42, 39, 51, .12);
+  --sm-glass: linear-gradient(rgba(90, 140, 200, .13) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, rgba(90, 140, 200, .13) 1px, transparent 1px) 0 0 / 22px 22px, var(--sm-paper);
+  --sm-edge: rgba(42, 39, 51, .55);
+  --sm-shadow: 0 18px 44px -14px rgba(40, 30, 10, .38), 0 3px 0 rgba(42, 39, 51, .18);
+  --sm-glow: 0 0 0 transparent;
+}
+.sm-notebook .sm-group, .sm-notebook .sm-pill, .sm-notebook .sm-ask { border-width: 1.6px; border-radius: 20px 24px 18px 26px / 24px 18px 26px 20px; }
+.sm-notebook .sm-pill::after, .sm-notebook .sm-ask::after, .sm-notebook .sm-group::after { display: none; }
+.sm-notebook .sm-speech { font-family: var(--sm-hand); font-size: 15px; line-height: 1.45; }
+.sm-notebook .sm-card { background: transparent; border: 0; padding-left: 8px; padding-right: 8px; }
+.sm-notebook .sm-title, .sm-notebook .gr-title, .sm-notebook .gr-h { font-family: var(--sm-hand); font-weight: 700; letter-spacing: 0; }
+.sm-notebook .gr-title::before, .sm-notebook .sm-title::before { display: none; }
+.sm-notebook .gr-title { text-decoration: underline wavy color-mix(in srgb, var(--gp-accent) 55%, transparent) 1.5px; text-underline-offset: 6px; }
+.sm-notebook .gr-root { --gr-ink: var(--sm-ink); --gr-ink-2: #4f4a5a; --gr-ink-3: #7b7484; --gr-halo: var(--sm-paper); --gr-edge: var(--sm-ink); --gr-line: rgba(42, 39, 51, .28); --gr-line-2: rgba(42, 39, 51, .45);
+  --gr-fill: rgba(255, 255, 255, .55); --gr-fill-2: rgba(255, 255, 255, .75); font-family: var(--sm-hand); }
+.sm-notebook .gr-node-shape { fill: color-mix(in srgb, var(--c) 24%, #fffdf5); stroke: var(--sm-ink); stroke-width: 1.7; filter: url(#sm-rough); }
+.sm-notebook .gr-node { filter: none; }
+.sm-notebook .gr-node-t { font-family: var(--sm-hand); font-weight: 700; fill: var(--sm-ink) !important; }
+.sm-notebook .gr-edge { stroke-width: 1.9; filter: url(#sm-rough); }
+.sm-notebook .gr-elabel rect { fill: var(--sm-paper); stroke: none; }
+.sm-notebook .gr-elabel text { font-family: var(--sm-hand); fill: #4f4a5a !important; }
+.sm-notebook .gr-step-n { font-family: var(--sm-hand); box-shadow: none; border: 1.6px solid var(--sm-ink); background: color-mix(in srgb, var(--gp-accent) 26%, #fffdf5); color: var(--sm-ink); }
+.sm-notebook .gr-step:not(:last-child)::after { background: var(--sm-ink); opacity: .5; }
+.sm-notebook .gr-kv, .sm-notebook .gr-tablewrap, .sm-notebook .gr-callout, .sm-notebook .gr-cmp-col, .sm-notebook .gr-mathblk { border: 1.6px solid var(--sm-ink); border-radius: 14px 18px 12px 20px / 18px 12px 20px 14px; background: rgba(255, 255, 255, .6); }
+.sm-notebook .gr-beat-on:not(g) { background: color-mix(in srgb, #ffe066 45%, transparent); box-shadow: none; }
+.sm-notebook g.gr-beat-on .gr-node-shape { stroke: var(--gp-accent); stroke-width: 2.6; }
+.sm-notebook g.gr-beat-on { filter: none; }
+.sm-notebook .sm-buddy-dot { background: #ffd23f; box-shadow: 0 0 0 2px var(--sm-ink), 0 3px 8px rgba(40, 30, 10, .3); }
+.sm-notebook .sm-buddy-bars i { background: var(--sm-ink); box-shadow: none; }
+.sm-notebook .sm-status { background: #fff3b0; border-color: var(--sm-ink); color: var(--sm-ink); font-family: var(--sm-hand); }
+.sm-notebook .sm-status-i i, .sm-notebook .sm-mark i { background: var(--sm-ink); box-shadow: none; }
+.sm-notebook .sm-frame { color-scheme: light; }
+.sm-notebook .sm-foot { border-top-color: rgba(42, 39, 51, .2); }
+
 .gp-rm *, .gp-rm *::before, .gp-rm *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition: none !important; }

@@ -7,6 +7,8 @@ import { dialog, screen } from "electron";
 import { CUSTOM_RE, GRADIENTS, LIVE, MAX_CUSTOM, cleanGradient, isWallpaperId, resolveWallpaper } from "./wallpaper.js";
 import { S } from "./state.js";
 import { ACCENT_POINTER, NEW_TAB_URL, customGradient, fxSettings, hostOf, newTabUrl, saveSettings, send, settings, wallpapers } from "./main.js";
+import { refreshIsland } from "./island.js";
+import { gradientAccent } from "./browser-colours.js"; // Browser colours: a custom gradient suggests the accent
 
 export function setTheme(theme, origin = null) {
   settings.theme = theme;
@@ -21,6 +23,7 @@ export function setTheme(theme, origin = null) {
 export function setAccent(accent) {
   if (!ACCENT_POINTER[accent] && accent !== "auto") return;
   settings.accent = accent;
+  S.colours?.keepAccent(); // picking an accent keeps it, even over a custom gradient (electron/browser-colours.js)
   saveSettings();
   applyAccent();
 }
@@ -29,6 +32,10 @@ export function setAccent(accent) {
 // when "Match wallpaper" derived a colour (electron/accent-from-wallpaper.js). The
 // derivation is cached per wallpaper (and image version), since images are sampled.
 export function accentLook() {
+  // A custom browser gradient (or the tab's colour, in "everything") with "Accent follows the gradient":
+  // its tokens for both themes; hex is the current theme's, for the new-tab URL.
+  const g = gradientAccent();
+  if (g) return { name: "custom", hex: settings.theme === "day" ? g.hexDay : g.hexNight, vars: g.vars, pointer: g.pointer };
   if (settings.accent !== "auto") return { name: ACCENT_POINTER[settings.accent] ? settings.accent : "crimson", vars: null };
   const wp = currentWallpaper();
   const key = `${wp.id}|${wp.id === "image" ? wallpapers.version() : JSON.stringify(wp.gradient ?? null)}`;
@@ -47,6 +54,17 @@ export function applyAccent({ newTabs = true } = {}) {
   if (S.store) { S.store.accent = look.name; S.store.accentVars = look.vars ?? null; }
   setPointerAccent(look.pointer ?? ACCENT_POINTER[look.name] ?? ACCENT_POINTER.crimson);
   reskinPages({ newTabs });
+}
+
+// A new colour with nothing reloaded: the same as applyAccent, but open new-tab and ghost:// pages are
+// updated in place by the caller (electron/browser-colours.js: the gradient editor, "Match the current tab").
+export function liveAccent() {
+  const look = accentLook();
+  send("ui:accent", accentPayload());
+  if (S.store) { S.store.accent = look.name; S.store.accentVars = look.vars ?? null; }
+  setPointerAccent(look.pointer ?? ACCENT_POINTER[look.name] ?? ACCENT_POINTER.crimson);
+  if (S.tabs) S.tabs.newTabUrl = newTabUrl();
+  refreshIsland(); // the ghost buddy and island panel pick up the look with their state
 }
 
 // Re-skin open new-tab and internal pages after a theme or accent change.

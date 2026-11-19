@@ -42,7 +42,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { KnowledgeStore, SUBJECTS, hostAllowed, parseExtraction, normName } from "../src/knowledge.js";
 import { wrapUntrusted } from "../src/untrusted.js";
-import { readThree, THREE_EXAMPLES } from "./three-files.js";
 
 let current = null;
 const waiting = [];
@@ -201,8 +200,7 @@ ${c.sources.filter((s) => s.text).slice(0, 3).map((s) => wrapUntrusted(s.url || 
 }
 
 // ---------- In the app: watchers, pages, commands ----------
-const UI_MODULES = new Set(["concepts-page.js", "ghost-render-core.js", "ghost-buddy-3d.js", "ghost-anim.js", "ghost-addons.js", "ghost-accessories.js", "ghost-accessories-catalog.js"]);
-const THREE_FILES = new Set(["build/three.module.js", "build/three.core.js", ...THREE_EXAMPLES]);
+const UI_MODULES = new Set(["concepts-page.js", "ghost-render-core.js"]);
 
 export function setupKnowledge({ dir, llm, kit: K, root, theme = () => "night", openInternal, openUrl, showme, ask, tickMs, now } = {}) {
   const k = createKnowledge({ dir, llm, now });
@@ -273,11 +271,6 @@ export function setupKnowledge({ dir, llm, kit: K, root, theme = () => "night", 
       const f = rest.slice(3);
       if (!UI_MODULES.has(f)) return new Response("Not found", { status: 404 });
       try { return js(fs.readFileSync(path.join(root, "ui", f), "utf8")); } catch { return new Response("Not found", { status: 404 }); }
-    }
-    if (rest.startsWith("three/")) {
-      const f = rest.slice(6);
-      if (!THREE_FILES.has(f)) return new Response("Not found", { status: 404 });
-      try { return js(readThree(f)); } catch { return new Response("Not found", { status: 404 }); }
     }
     return new Response("Not found", { status: 404 });
   }

@@ -89,6 +89,7 @@ try {
   await until(async () => (await b.ui.locator(".gp-tab").count()) >= 1);
   const read = await go(b.ui, b.allPages, `${web}/read`);
   check("School doesn't see Personal's cookies", await until(async () => (await read.locator("#c").textContent()) === "none"), await read.locator("#c").textContent().catch(() => ""));
+  check("each profile has its own chats (School's are in its own folder, Personal's in the base)", fs.existsSync(path.join(base, "Profiles", school.id, "chats")) && fs.existsSync(path.join(base, "chats")) && !fs.existsSync(path.join(base, "ghost-prime-agent", "chats")));
   check("Ghost-Prime's account is shared (one folder, in the base)", fs.existsSync(path.join(base, "ghost-prime-agent")) && !fs.existsSync(path.join(base, "Profiles", school.id, "ghost-prime-agent")));
   await shot(b.ui, "profile-school");
   // Opening School again from Personal brings up its window rather than a second copy.

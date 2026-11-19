@@ -5,13 +5,14 @@ import crypto from "node:crypto";
 /**
  * Browser profiles, like Chrome's: each is a data folder of its own, so its logins, cookies,
  * history, bookmarks, Vault, extensions, open tabs, wallpaper, web panels and settings are its
- * own. Each opens in a window (and process) of its own. Ghost-Prime's AI account, memory and
- * chats live in the shared base folder, so it's the same assistant in every profile.
+ * own, and so are its sidebar chats (electron/chats.js). Each opens in a window (and process) of its
+ * own. Ghost-Prime's AI account, memory and skills live in the shared base folder, so it's the same
+ * assistant in every profile.
  *
  * The first profile is the base folder itself ("default"), so existing data stays where it was;
  * others live in <base>/Profiles/<id>. The list is <base>/profiles.json.
  */
-export const PROFILE_COLORS = ["crimson", "cyan", "mint", "amber", "violet", "rose"];
+export const PROFILE_COLORS = ["sage", "crimson", "cyan", "mint", "amber", "violet", "rose"];
 
 export class Profiles {
   constructor(base) {

@@ -50,6 +50,22 @@
     { name: "Linked list & BST", lines: [{ t: "list", items: ["3", "7", "12", "20"], hl: [2] }, { t: "bst", items: ["8", "3", "10", "1", "6", "", "14", "", "", "4", "7"], hl: ["6"] }] },
     { name: "3D parts", lines: [{ t: "3d", title: "Gear train", anim: ["rotate", "spin:g1", "spin:g2"], parts: [{ p: "gear", id: "g1", s: [1, 0.3], n: 14, at: [-1.05, 0, 0], c: "gray", m: "metal" }, { p: "gear", id: "g2", s: [0.7, 0.3], n: 10, at: [0.75, 0, 0], c: "accent", m: "metal" }, { p: "cylinder", s: [0.12, 1.2], at: [-1.05, 0, 0], r: [90, 0, 0], c: "gray" }], labels: [["Driver", [-1.05, 1.15, 0]], ["Follower", [0.75, 0.9, 0]]] }] },
     { name: "3D planet", lines: [{ t: "3d", title: "Saturn", anim: ["rotate"], parts: [{ p: "planet", s: 1, ring: true, c: "amber", l: "Saturn" }, { p: "sphere", s: 0.12, at: [2.6, 0.3, 0], c: "gray", l: "Titan" }] }] },
+    // Real objects in their true colours (a teal Arduino, a green PCB, gold pins, black chips), next to an abstract flow in the theme's colours.
+    { name: "Real colours: Arduino Uno (3D)", lines: [{ t: "3d", title: "Arduino Uno", anim: ["rotate"], cam: [3.2, 3.4, 4.2], parts: [
+      { p: "box", id: "board", s: [3.4, 0.08, 2.6], c: "#00878f", m: "matte", l: "Arduino Uno" },
+      { p: "box", s: [0.62, 0.42, 0.52], at: [-1.48, 0.25, 0.72], c: "silver", m: "metal", l: "USB-B" },
+      { p: "box", s: [0.56, 0.44, 0.36], at: [-1.5, 0.26, -0.82], c: "black" },
+      { p: "box", s: [1.45, 0.12, 0.42], at: [0.45, 0.1, -0.45], c: "black", m: "plastic", l: "ATmega328P" },
+      { p: "box", s: [2.2, 0.3, 0.13], at: [0.35, 0.19, 1.16], c: "black" }, { p: "box", s: [2.1, 0.04, 0.05], at: [0.35, 0.36, 1.16], c: "gold", m: "metal" },
+      { p: "box", s: [2.2, 0.3, 0.13], at: [0.45, 0.19, -1.16], c: "black" }, { p: "box", s: [2.1, 0.04, 0.05], at: [0.45, 0.36, -1.16], c: "gold", m: "metal" },
+      { p: "box", s: [0.32, 0.12, 0.13], at: [-0.55, 0.1, -0.1], c: "silver", m: "metal" },
+      { p: "cylinder", s: [0.1, 0.1], at: [-1.15, 0.1, -0.15], c: "red" },
+      { p: "box", s: [0.12, 0.06, 0.07], at: [-0.25, 0.08, 0.45], c: "#ffb000", m: "glow", l: "LED, pin 13" }] }] },
+    { name: "Real colours: PCB layers", lines: [{ t: "scene", title: "Inside a circuit board", real: true }, { t: "graph", layout: "tb", n: [
+      { id: "silk", l: "Silkscreen", c: "white" }, { id: "mask", l: "Solder mask", c: "pcb" }, { id: "cu", l: "Copper traces", c: "copper" },
+      { id: "fr4", l: "FR-4 core", c: "#d8c48a" }, { id: "pad", l: "Gold pads", c: "gold" }, { id: "chip", l: "Chip", c: "black" }],
+      e: ["silk>mask", "mask>cu", "cu>fr4", "cu>pad", "pad>chip:soldered"] }] },
+    { name: "Theme colours: abstract flow", lines: [{ t: "graph", layout: "lr", flow: true, n: ["in:Input", "think:Process", "out:Output"], e: ["in>think", "think>out"] }] },
     { name: "Plot with sliders", lines: [{ t: "plot", fn: ["a sin(b x)", "a"], params: { a: [0.5, 3, 2], b: [0.5, 4, 1] }, x: [-6.3, 6.3], y: [-3.5, 3.5], labels: ["y = a·sin(bx)", "amplitude a"] }] },
     { name: "Transformations", lines: [{ t: "transform", fn: "x^2", ops: [["shift", 2, 0], ["stretch", 1, 2], ["reflect", "x"]], x: [-3, 5], y: [-9, 9] }] },
     { name: "Quiz", lines: [{ t: "quiz", q: "Which organelle releases energy from **glucose**?", opts: ["Nucleus", "Mitochondrion", "Ribosome", "Cell wall"], a: 1, why: "Respiration happens in the mitochondria." }] },
@@ -60,6 +76,8 @@
     { name: "Chemical equations", lines: [{ t: "equation", x: "Fe + O2 -> Fe2O3", balance: true, cap: "rusting" }, { t: "equation", x: "C3H8 + O2 -> CO2 + H2O", balance: true }, { t: "equation", x: "Ca(OH)2 + HCl -> CaCl2 + H2O" }] },
     { name: "Matrices", lines: [{ t: "matrix", name: "A", rows: [[2, 1], [5, 3]], op: "det", hl: [[0, 0], [1, 1]] }, { t: "matrix", name: "B", rows: [[1, 2, 3], [4, 5, 6]], op: "T" }] },
     { name: "Slides", lines: [{ t: "scene", title: "Cells in three steps", slides: true }, { t: "title", x: "1 · What is a cell?" }, { t: "text", x: "The smallest unit of life." }, { t: "title", x: "2 · Inside" }, { t: "cell", kind: "animal", hl: ["nucleus"] }, { t: "callout", slide: true, tone: "key", x: "Every living thing is made of cells." }] },
+    // Beats: the element builds part by part as each sentence is spoken (here, in the gallery, all at once).
+    { name: "Beats (builds with the voice)", lines: [{ t: "scene", title: "Guess and check", speech: "Let's find the number by guessing." }, { t: "graph", layout: "lr", n: ["g:[18]", "c:[18, 47]", "a:[18, 47] → 56"], e: ["g>c:compare", "c>a:adjust"], beats: ["Start with a guess: eighteen.", "Compare it: forty-seven is closer.", ["a", "Adjust again and land on fifty-six."]] }, { t: "steps", items: ["Guess", "Compare", "Adjust"], beats: ["Guess.", "Compare.", "Adjust, and repeat."] }, { t: "mark", text: "Submit", l: "Try it here", say: "Then type it in here." }] },
     { name: "Page marks", lines: [{ t: "mark", ref: "s12", l: "Intake valve", st: "box" }, { t: "text", x: "Marks are drawn on the page (or the screen), not in the card." }] },
     // What models send instead of the documented shapes; validate() reads them all (docs: "Forgiving input").
     { name: "Loose input", lines: [{ t: "kv", items: { Symbol: "Fe", "Atomic number": 26, Group: "Transition metal" } }, { t: "timeline", items: [{ when: "1969", what: "First Moon landing" }, "1998: The ISS begins", "2021 – Perseverance lands on Mars"] }, { t: "table", rows: [{ Planet: "Venus", Moons: 0 }, { Planet: "Mars", Moons: 2, Rings: "no" }] }, { t: "chart", kind: "bar", data: { Mon: 3, Tue: 5, Wed: 4 } }, { t: "graph", e: ["Seed --> Seedling: germinates", "Seedling --> Plant", "Plant -.-> Seed: makes"] }] },

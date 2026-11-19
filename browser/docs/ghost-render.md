@@ -44,15 +44,35 @@ The shapes above and below are what the prompt asks for, and every scene written
 | `plot` / `transform` `x` or `y` written `[max, min]`, or empty (`[2, 2]`) | put in order; an empty range is dropped and the default used |
 
 ### The scene line (first)
-`{"t":"scene", "title", "speech", "layout", "theme", "mode", "anchor", "slides"}`
-- `speech` is 1–3 spoken sentences. Speaking starts with the first sentence as soon as this line arrives.
+`{"t":"scene", "title", "speech", "layout", "theme", "mode", "anchor", "slides", "real"}`
+- `speech` is 1–3 spoken sentences. Speaking starts with the first sentence as soon as that sentence has streamed, before the rest of the line arrives (see *Streaming and timing*). Put `layout`, `mode` and `anchor` before `speech`: the card opens with the first sentence.
+- `real: true`: the answer shows a real object, so its elements use real colours (see *Colours*).
 - `layout` is `card` (the default, 400 px), `side` (docked at the right), `overlay` (520 px) or `full` (780 px, two columns; elements with `"w":"half"` share a row).
 - `mode: "add"` keeps what's on screen. `anchor` is `s12` (a page ref), a CSS selector, `cursor` or `side`.
 - `slides: true` turns the answer into a short deck: a new slide starts at every `title` and at every element with `"slide": true`. The user steps through with ◀ ▶ (or the arrow keys), and n/N shows where they are. Elements with `say` bring their slide up as their sentence is spoken. Use it for lessons of 3–6 steps, each a title plus one or two elements.
 - `{"t":"say","x":"…"}` adds a sentence to the speech at any point.
 
 ### Fields every element takes
-`id` · `say` (a sentence spoken when the element appears; elements with `say` appear one at a time, in step with the voice) · `step` (wait for that sentence) · `c` (a colour: `accent ember blue green amber violet pink teal gray red` or `#hex`) · `in` (`rise fade pop none`) · `w` (`half`) · `slide` (`true` starts a new slide in a `slides` scene)
+`id` · `say` (a sentence spoken when the element appears; elements with `say` appear one at a time, in step with the voice) · `beats` (the element builds part by part as each sentence is spoken: see *Beats*) · `step` (wait for that sentence) · `c` (a colour: a theme name `accent ember blue green amber violet pink teal gray red`, or a real colour: `#hex` or a real-world name such as `black white silver gold copper brass steel wood pcb navy`, kept as hex; see *Colours*) · `real` (`true`/`false`: this element shows a real object in its true colours) · `in` (`rise fade pop none`) · `w` (`half`) · `slide` (`true` starts a new slide in a `slides` scene)
+
+### Beats: building in step with the voice
+`beats` makes one element build the way a tutor draws on a whiteboard: each sentence is spoken and, as it starts, its part appears (and is lit until the next sentence), while Show me's pointer flies to it.
+
+```
+{"t":"scene","title":"Guess and check","speech":"Let's find it by guessing."}
+{"t":"graph","layout":"lr","n":["g:[18]","c:[18, 47]","a:[18, 47] → 56"],"e":["g>c:compare","c>a:adjust"],"beats":["Start with a guess: eighteen.","Compare: forty-seven is closer.",["a","Adjust again: fifty-six."]]}
+{"t":"steps","items":["Guess","Compare","Adjust"],"beats":["Guess.","Compare.","Adjust and repeat."]}
+{"t":"mark","text":"Answer","l":"Type it here","say":"Then type it in here."}
+```
+- A beat is `"sentence"` (the next part in order), `["part", "sentence"]` or `{"part", "say"}` (also `p`/`to`, `x`); up to 12, 200 characters each. Stored as `[["part", "sentence"]]`, `""` meaning "the next one".
+- `part` is what a click-to-ask would name: a graph or state node's id, a `kv` key, a `timeline` date, `"step 2"`, a table row's first cell, a cell organelle, a Venn item…, or its label, or an item's number from 1. Anything else takes the next part in order.
+- Parts a beat names start as a faint sketch (16 % opacity, grey); a graph's edges (and their labels and flow) become solid once both their ends have. The last beat shows whatever is left. Parts no beat names are there from the start.
+- The element is on screen as soon as it has streamed: while it waits for its `say` or first beat it is a faint sketch (34 % opacity), and it wakes up, solid, when that sentence starts. Nothing that has arrived is held back by the voice; the voice only decides when it becomes solid. Beats queue behind the sentences before them, like `say`.
+- While the line is still streaming, an element whose structure is complete and whose `beats` have started is drawn already (as a sketch), and each beat is queued the moment the next one starts (the last when the line ends). So write `beats` last in the line.
+- A `mark` with `say` is drawn on the page when its sentence starts, not when its line arrives (in screen mode the marks are still drawn together at the end; the sentence is spoken in turn).
+- Muted, or with no voice, each sentence takes its reading time (0.5 s plus 18 ms a character, at most 2.2 s), so the build keeps its pace. `instant` (the gallery) draws everything whole.
+- Without `say` or `beats`, nothing waits: a scene reads exactly as it did before.
+- Their sentences are part of the answer's speech (`grsToAnswer`), so history and follow-ups know what was said.
 
 ### Components (44)
 
@@ -148,7 +168,10 @@ The model can't know how wide its card is (about 370 px of drawing room in the d
 
 The renderer dispatches DOM events; the host (`ui/showme.js`) decides what to do with them. All bubble.
 - **Click to ask.** A plain click (no modifier key) on any element, or on one of its parts, dispatches `new CustomEvent("gr-ask", { bubbles: true, detail: { id, t, part, label } })` from the clicked node. `id` is the element's `id` or a generated `grN`; `t` its type; `part` the clicked part's id or label (a graph node's id, a bar's or slice's label, a cell organelle, a table row's first cell, a list item, a Punnett cell, a tree path, a Venn item, a Big-O curve, a force arrow…) or `null` for the element as a whole; `label` is readable text for it. Clicks on the renderer's own controls (quiz options, sliders, slide buttons) and text selections don't ask. The hover hint (a dashed outline and a help cursor) only shows when an ancestor of the scene has `data-askable="1"`.
+- **Staying up.** Show me's card stays on screen until it's dismissed (Esc, its close button, the ghost menu). Switching tabs (or opening one) moves the card and its conversation to the active tab (`follow()` in `electron/showme.js`): the old tab's page marks are cleared, and a follow-up reads the new tab's page. Navigating a tab clears only its page marks and link.
 - **Quiz.** Answering dispatches `CustomEvent("gr-quiz", { bubbles: true, detail: { id, correct } })`. Each quiz is answered once.
+- **Beats (the pointer).** `GhostRender.create(host, { onBeat })` is called as each sentence starts with `{ text, wrap, part, beat, mark, el }`: `wrap` is the element the sentence belongs to (or null for the scene's speech), `part` the part its beat revealed, `mark` a mark with `say` (the host draws it now), and once with `{ done: true }` when the speech is over. `ui/showme.js` uses it for the pointer: a small dot that flies to the part's lower right corner (or the element's right edge) on a curve with a fading comet trail, shows sound bars while the voice talks, and fades out when the narration ends. It lives in the card group, so it works the same in screen mode. Page marks are pointed at by the page's own annotations and the ghost buddy (`electron/ghost-buddy.js`, via `showme.onPoint`). Under reduce motion it jumps, with no trail.
+- **Status chip.** With an answer up, the card's header says what Show me is doing: Listening, Thinking, Speaking, or Explaining (muted, building at reading pace); it's gone when it's done (`role="status"`, `aria-live="polite"`). Before an answer is up, the floating pill says Listening… / Thinking….
 - **Slides.** Changing slide dispatches `CustomEvent("gr-slide", { bubbles: true, detail: { i, n } })` from the scene root (`i` counts from 0). `r.slides.go(i)`, `r.slides.i` and `r.slides.n` drive it from outside. The arrow keys work while the deck (or nothing) has focus.
 
 ## Accessibility and motion
@@ -160,14 +183,32 @@ The renderer never loads three.js itself. A 3D element (or `molecule` with `3d: 
 
 ## Streaming and timing
 
-`streamSee()` in `src/llm-stream.js` calls `onText(delta)` for every piece of text. `GhostRenderCore.createParser()` tracks brace depth and strings, so an element is validated and handed on the moment its closing brace arrives. `electron/showme.js` passes each element to the overlay (`showme:grs`: `begin`, `el`, `end`), draws marks on the page, and fetches real models before forwarding a `3d` element.
+`streamSee()` in `src/llm-stream.js` calls `onText(delta)` for every piece of text (on the Claude login too: the Agent SDK's partial messages, measured token by token by `test/showme-timing.js`). `GhostRenderCore.createParser()` tracks brace depth, brackets and strings, so an element is validated and handed on the moment its closing brace arrives.
 
-Every answer logs `[ghost-render] first element N ms (first token M ms) · T tokens · L lines · D dropped`. Turn on **Show visual timings** in settings to see the same line under the card.
+**Partial lines.** With `onPartial(el, { pk })`, the parser also hands on the line that is still being written, closed up as JSON (`partialOf`): a scene with its `title` and only the `speech` sentences that are complete, and an element whose `beats` have started (its structure is complete; the beats so far, minus the one being written). The complete line follows through `onElement(el, raw, { pk })` with the same `pk`. Elements without beats (and `3d`, `molecule`, `mark`, `say`) wait for their whole line. A whole text at once gives no partials.
+
+`electron/showme.js` passes each line to the overlay (`showme:grs`: `begin`, `el` with `pk` and `partial: true` for a line still being written, `model`, `end`). The card opens with the scene's first complete sentence (not its title alone, since `mode`/`anchor` may follow). The renderer (`GhostRender.create().add`) adds only what's new each time the same `pk` comes: the next sentences, the next beats. A `3d` element naming a real `model` is drawn straight away with `mk` and `modelPending`; the model is found in the background and follows as `{op: "model", mk, model}`, so finding it never holds back the elements after it (the frame waits up to 32 s for it).
+
+Measured with `bash scripts/run-e2e.sh e2e-showme-timing` (a fake model streaming a 4-line answer at 30–80 ms a chunk, a stand-in voice at 55 ms a character): before, the first sentence was spoken at 2.65 s, the first element showed at 8.1 s and the last at 18.4 s (each held until its sentence came up); now the first sentence is spoken at about 1.4–1.9 s (as soon as it has streamed), the graph shows at about 3.4 s (when its beats start) and the last element right after the stream ends (about 7.6 s), while the beats still build each part as its sentence starts.
+
+Every answer logs `[ghost-render] first element N ms (first token M ms) · T tokens · L lines · D dropped · total ms · first sentence S ms`. Turn on **Show visual timings** in settings to see the same line under the card.
+
+## Colours
+
+Diagrams, charts, flows and abstract ideas use the browser's theme (the accent gradient and the series colours), as always: leave `c` out or use a theme name. A real object (a circuit board, an Arduino, a Raspberry Pi, an engine, a planet, an animal, an organ, food, a building, a vehicle…) and its parts use their true colours: `c` as `#hex` or a real-world name (`black`, `silver`, `gold`, `copper`, `pcb`…, stored as hex) on each 3D part or graph node.
+
+`GhostRenderCore.realColours(el, scene)` decides: `real` on the element (or else on the scene), a `3d` with a real `model`, or most of an element's coloured parts/nodes given real colours. Then:
+- **2D** (graph and state nodes): a node with a real colour is filled solid with it, with a darker outline and black or white text, whichever reads on it (the same in Day and Night). Theme-coloured nodes keep the tinted look.
+- **3D**: the theme's accent rim light and the blue fill become white, the ground light neutral, the floor grid grey, tone mapping `NeutralToneMapping` instead of the filmic look, and parts with no `c` a neutral grey. A real model loaded from the library counts as real.
+
+The gallery has an Arduino Uno in 3D and a PCB's layers as a diagram (real colours) next to an abstract flow (theme colours).
 
 ## Model routing
 
 Settings → AI → **Visual model**:
-- `auto`: the fastest choice. That's Claude Haiku on a Claude login or key, the configured model on OpenAI, Gemini or OpenRouter, and always the local model in private mode.
+- `auto` (the default): **Opus 5.5 (good visuals, quick)** on a Claude login or key: `claude-opus-5-5` at effort `low`, normal speed; if Opus fails before writing anything, the same request goes to Haiku 5.5 so Show me never breaks. On OpenAI, Gemini or OpenRouter a quick model from the provider; always the local model in private mode.
+- `haiku`: **Cheapest and fastest: Haiku 5.5** (thinking off). Elsewhere, like `auto`.
+- `fast`: **Best: Opus 5.5 in fast mode**, opt-in, because on a Claude plan fast mode draws on paid usage credits. API key: `speed: "fast"`, and a refusal (429/400) is asked again at normal speed. Claude login: the Agent SDK's `settings: { fastMode: true }`, and an error result is asked again at normal speed, then on Haiku.
 - `main`: the agent's own model.
 - `local`: the local model whenever one is connected.
 
@@ -197,4 +238,6 @@ If no line validates, Show me falls back:
 ## Tests
 - `npm run test:ghost-render`: the schema (documented and forgiving shapes), the streaming parser, the layout engine, the maths helpers, the prompt, and then the gallery in a hidden Electron window, Night and Day: every fixture must draw, and the page's own checks (`window.__galleryChecks` in `ui/ghost-render-gallery.js`) measure the real drawings (no edge through a node, frames that hold their content, tilted names, labels inside their frames…). The two full-page screenshots are taken through the DevTools protocol (`Page.captureScreenshot`), because `capturePage()` on a hidden window hangs under Wayland. `GP_SHOTS=<dir>` keeps them.
 - `npm run test:render-eval`: recorded model outputs (good and broken) through the parser, offline. `npm run eval:render` asks real models and costs money.
-- `npm run e2e:ghost-render`: the real app with a scripted fake model that streams GRS line by line.
+- `node test/showme-timing.js`: the stream routes timed against a fake Anthropic API (API key, and the Agent SDK's own process in a throwaway HOME): every token reaches the parser as it's sent.
+- `bash scripts/run-e2e.sh e2e-showme-timing`: the whole app timed in the overlay (see *Streaming and timing*), and Show me staying up across tab switches.
+- `npm run e2e:ghost-render`: the real app with a scripted fake model that streams GRS line by line, including a beats scene: the parts appear in spoken order at reading pace (timed in the stage), the pointer visits each part, a mark with `say` lands on the page after the steps, and the status chip goes Thinking → Explaining (and Speaking with a stand-in voice). `GP_SHOTS=<dir>` keeps the frames (`beats-NN.png`).

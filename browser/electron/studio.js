@@ -12,6 +12,7 @@
 //              write a file or run a command only after the user approves that exact change
 //
 // Settings: settings.studio = { recent: [folder…], last: folder }.
+import { overlayGradient } from "./browser-colours.js";
 import { dialog, shell } from "electron";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -22,7 +23,7 @@ import { StringDecoder } from "node:string_decoder";
 
 const MAX_READ = 2_000_000; // bytes the editor opens
 const SKIP = new Set([".git", "node_modules", "dist", "build", "out", ".next", ".cache", "__pycache__", ".venv", "vendor"]);
-const UI_FILES = new Set(["studio.html", "studio.js", "studio.css", "ghost-prime.css"]);
+const UI_FILES = new Set(["studio.html", "studio.js", "studio.css", "ghost-prime.css", "fx-accent.css"]);
 const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".json": "application/json", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".map": "application/json" };
 
 // The pty helper: forks a shell on a pseudo-terminal, copies bytes both ways, and takes "cols rows"
@@ -302,7 +303,7 @@ export function setupStudio({ settings, saveSettings, kit, uiDir, nodeModules, w
       const dir = url.searchParams.get("dir");
       if (dir) { try { openProject(dir); } catch {} }
       let htmlText = fs.readFileSync(path.join(uiDir, "studio.html"), "utf8");
-      const boot = { token: kit.token, theme: theme() === "day" ? "day" : "night", ...info() };
+      const boot = { token: kit.token, theme: theme() === "day" ? "day" : "night", grad: overlayGradient(), ...info() }; // grad: the browser gradient (electron/browser-colours.js)
       htmlText = htmlText.replace("/*BOOT*/null", JSON.stringify(boot).replace(/</g, "\\u003c"));
       return new Response(htmlText, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }

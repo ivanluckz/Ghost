@@ -1,7 +1,7 @@
 // Live wallpapers: animated scenes drawn on a canvas (no video files). Used by the
 // new-tab page (full motion) and behind the window chrome (a still frame, redrawn now
 // and then: animating under the blurred glass would cost a lot of battery).
-//   window.gpLive.mount(el, id, { still })   id: live-hills | live-stars | live-embers | live-rain
+//   window.gpLive.mount(el, id, { still })   id: live-drift | live-hills | live-stars | live-embers | live-rain
 //   window.gpLive.unmount(el)
 // Colours follow the theme (.theme-day on an ancestor or <body>) and the accent (--gp-accent).
 (() => {
@@ -210,13 +210,89 @@
     },
   };
 
-  const SCENES = { "live-hills": hills, "live-stars": stars, "live-embers": embers, "live-rain": rain };
+
+  // Drift: calm contour lines that move very slowly, in the theme's own colours.
+  // Cheap by design: one cached background, ~16 strokes, drawn at 15 fps, with a
+  // gentle damped lean toward the pointer.
+  const drift = {
+    fps: 15,
+    init(w, h) {
+      this.n = Math.max(12, Math.min(18, Math.round(h / 52)));
+      this.seed = rand(0, 1000);
+      this.bg = null; this.bgKey = "";
+      this.px = 0.5; this.py = 0.5; this.tx = 0.5; this.ty = 0.5;
+      if (!this.onMove) {
+        this.onMove = (e) => { this.tx = e.clientX / Math.max(1, innerWidth); this.ty = e.clientY / Math.max(1, innerHeight); };
+        addEventListener("pointermove", this.onMove, { passive: true });
+      }
+    },
+    destroy() { if (this.onMove) removeEventListener("pointermove", this.onMove); this.onMove = null; },
+    background(w, h, look) {
+      const key = `${w}x${h}|${look.day}|${look.base}|${look.deep}`;
+      if (this.bgKey === key) return this.bg;
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      const g = c.getContext("2d");
+      const lin = g.createLinearGradient(0, 0, w, h);
+      lin.addColorStop(0, rgba(look.base, 1));
+      lin.addColorStop(1, rgba(mix(look.base, look.deep, look.day ? 0.55 : 0.7), 1));
+      g.fillStyle = lin; g.fillRect(0, 0, w, h);
+      const rg = g.createRadialGradient(w * 0.78, h * 0.18, 0, w * 0.78, h * 0.18, Math.max(w, h) * 0.7);
+      rg.addColorStop(0, rgba(look.accent, look.day ? 0.10 : 0.07)); rg.addColorStop(1, rgba(look.accent, 0));
+      g.fillStyle = rg; g.fillRect(0, 0, w, h);
+      this.bg = c; this.bgKey = key;
+      return c;
+    },
+    frame(ctx, w, h, t, dt, look) {
+      ctx.drawImage(this.background(w, h, look), 0, 0, w, h);
+      const k = dt > 0 ? Math.min(1, dt * 1.6) : 1; // damped lean toward the pointer
+      this.px += (this.tx - this.px) * k; this.py += (this.ty - this.py) * k;
+      const lean = (this.px - 0.5) * 26, lift = (this.py - 0.5) * 18;
+      const s = this.seed, n = this.n, step = Math.max(14, w / 70);
+      ctx.lineWidth = 1;
+      for (let i = 0; i < n; i++) {
+        const f = i / (n - 1);
+        const y0 = h * (0.22 + f * 0.86) + lift * (0.4 + f);
+        const amp = h * (0.05 + 0.035 * Math.sin(i * 0.7 + s));
+        const a = (look.day ? 0.34 : 0.34) * (1 - Math.abs(f - 0.45) * 0.85);
+        ctx.strokeStyle = rgba(look.accent, Math.max(0.04, a));
+        ctx.beginPath();
+        for (let x = -step; x <= w + step; x += step) {
+          const u = x / w;
+          const y = y0
+            + amp * Math.sin(u * 3.1 + i * 0.32 + t * 0.045 + s)
+            + amp * 0.55 * Math.sin(u * 7.3 - i * 0.21 - t * 0.032 + s * 2)
+            + amp * 0.25 * Math.sin(u * 13.0 + i * 0.5 + t * 0.06)
+            + lean * (u - 0.5) * (0.5 + f);
+          if (x === -step) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    },
+  };
+
+  const SCENES = { "live-drift": drift, "live-hills": hills, "live-stars": stars, "live-embers": embers, "live-rain": rain };
   const mounted = new Map(); // element -> { canvas, scene, raf, timer, still }
 
+  // The theme tokens are registered properties that fade (ghost-prime.css), and a page in a background
+  // window may never advance the fade. Read the settled values from a hidden probe with the same classes
+  // and transitions off, so the wallpaper never paints a half-faded colour.
+  let probe = null;
+  function settled(el) {
+    const host = el.closest(".gp") || document.body;
+    if (!probe) { probe = document.createElement("div"); probe.setAttribute("aria-hidden", "true"); }
+    probe.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;transition:none !important";
+    if (probe.className !== host.className) probe.className = host.className;
+    for (const k of [...host.style]) if (k.startsWith("--")) probe.style.setProperty(k, host.style.getPropertyValue(k)); // "Match wallpaper" tokens
+    if (probe.parentNode !== host.parentNode) (host.parentNode || document.body).append(probe);
+    return getComputedStyle(probe);
+  }
   function look(el) {
     const day = !!el.closest(".theme-day") || document.body.classList.contains("theme-day");
-    const accent = hexToRgb(getComputedStyle(el).getPropertyValue("--gp-accent") || "#ff1a3c");
-    return { day, accent };
+    const cs = settled(el);
+    const accent = hexToRgb(cs.getPropertyValue("--gp-accent") || "#ff1a3c");
+    const base = hexToRgb(cs.getPropertyValue("--gp-bg-1") || (day ? "#f4f6f4" : "#111514"));
+    const deep = hexToRgb(cs.getPropertyValue("--gp-au-2") || (day ? "#c3d8cb" : "#2c5241"));
+    return { day, accent, base, deep };
   }
 
   function unmount(el) {
@@ -225,6 +301,9 @@
     cancelAnimationFrame(m.raf);
     clearInterval(m.timer);
     m.ro?.disconnect();
+    m.scene.destroy?.();
+    m.mo?.disconnect();
+    if (m.onFade) m.host?.removeEventListener("transitionend", m.onFade);
     m.canvas.remove();
     mounted.delete(el);
   }
@@ -253,7 +332,23 @@
     size();
     const t0 = performance.now();
     let last = t0;
-    const draw = (now, dt) => scene.frame(ctx, m.w, m.h, (now - t0) / 1000, dt, look(el));
+    let lk = look(el), lkAt = t0;
+    const draw = (now, dt) => {
+      if (now - lkAt > 1000 || dt === 0) { lk = look(el); lkAt = now; } // theme/accent changes show within a second
+      scene.frame(ctx, m.w, m.h, (now - t0) / 1000, dt, lk);
+    };
+    const frameMs = 1000 / (scene.fps || 30) - 2;
+    // Repaint at once when the theme or accent changes (classes on the page's .gp element), and again
+    // when the colour fade ends: a background window gets few or no animation frames to notice it in.
+    const host = el.closest(".gp") || document.body;
+    let repaintT = 0;
+    const repaint = () => { clearTimeout(repaintT); repaintT = setTimeout(() => { if (mounted.get(el) !== m) return; lk = look(el); lkAt = performance.now(); m.key = JSON.stringify(lk); draw(lkAt, 0); }, 40); };
+    m.mo = new MutationObserver(repaint);
+    m.mo.observe(host, { attributes: true, attributeFilter: ["class"] }); // not "style": parallax writes it on every pointer move
+    m.onFade = (e) => { if (e.target === host && /^--gp-accent/.test(e.propertyName)) repaint(); };
+    host.addEventListener("transitionend", m.onFade);
+    m.host = host;
+    setTimeout(repaint, 1200); // the accent fades in from the kit's crimson at load: repaint once it has landed
     if (still || reduced) {
       // One frame, refreshed every minute (the hills follow the time of day).
       draw(t0 + 30000, 0);
@@ -265,11 +360,20 @@
     // About 30 fps, and nothing while the page is hidden or the window is in the background.
     const loop = (now) => {
       m.raf = requestAnimationFrame(loop);
-      if (document.hidden || window.__gpAsleep || now - last < 32) return;
+      if (document.hidden) return;
+      if (window.__gpAsleep) { // asleep (window in the background): hold one correct still frame, no animation
+        let key = m.key; // the colours may still be fading in: check them once a second
+        if (!m.keyAt || now - m.keyAt > 1000) { key = JSON.stringify(look(el)); m.keyAt = now; }
+        if (size() || !m.drawn || key !== m.key) { m.key = key; draw(now, 0); m.drawn = true; }
+        last = now;
+        return;
+      }
+      if (now - last < frameMs) return;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       size();
       draw(now, dt);
+      m.drawn = true;
     };
     m.raf = requestAnimationFrame(loop);
     return true;

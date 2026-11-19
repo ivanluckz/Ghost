@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" class="gp">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'">
+  <title>Now playing</title>
+  <!-- The floating now-playing pill (electron/now-playing.js): over the page, bottom-left, while Spotify plays. -->
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="ghost-prime.css">
+  <style>
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+    .np { box-sizing: border-box; height: 56px; margin: 4px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 6px; border-radius: 16px;
+      background: var(--gp-sheen), var(--gp-glass-solid); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-2);
+      color: var(--gp-text-1); font: 500 12px/1.25 var(--gp-ui); animation: in .28s cubic-bezier(.2,.8,.2,1) both; }
+    @keyframes in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+    .art { flex: none; width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: #1db954; cursor: pointer; }
+    .meta { flex: 1; min-width: 0; cursor: pointer; }
+    .t { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .a { color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bar { height: 3px; margin-top: 5px; border-radius: 2px; background: var(--gp-line-2); overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: #1db954; transition: width .9s linear; }
+    .btn { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--gp-text-1); cursor: pointer; }
+    .btn:hover { background: var(--gp-hover); }
+    .btn.play { background: var(--gp-text-1); color: var(--gp-bg-0); }
+    .btn svg { width: 16px; height: 16px; fill: currentColor; }
+    @media (prefers-reduced-motion: reduce) { .np { animation: none; } .bar i { transition: none; } }
+  </style>
+</head>
+<body>
+  <div class="np" role="group" aria-label="Now playing on Spotify">
+    <img class="art" id="art" alt="" title="Go to the tab">
+    <div class="meta" id="meta" title="Go to the tab"><div class="t" id="t">—</div><div class="a" id="a"></div><div class="bar"><i id="pos"></i></div></div>
+    <button class="btn" id="prev" type="button" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M7 6h2v12H7zM10 12l8-6v12z"/></svg></button>
+    <button class="btn play" id="toggle" type="button" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="ic" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <button class="btn" id="next" type="button" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M15 6h2v12h-2zM14 12 6 18V6z"/></svg></button>
+  </div>
+  <script src="now-playing.js"></script>
+</body>
+</html>

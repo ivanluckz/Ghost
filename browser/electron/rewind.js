@@ -103,14 +103,14 @@ function keepInput(input) {
 }
 
 /**
- * ctx: { dir, tabs, settings, skills, chats, send, stepText(name, input), busy() → the sidebar is running,
+ * ctx: { dir, tabs, settings, skills, chats, send, stepText(name, input), busy() → the shown sidebar chat is running,
  *   newChat() (main.js agent:new), focusUI(), openInternal(name) }
  */
 export function setupRewind(ctx) {
   const root = path.join(ctx.dir, "runs");
   fs.mkdirSync(root, { recursive: true });
   const runDir = (id) => path.join(root, id);
-  let current = null; // the sidebar's run
+  const live = new Set(); // runs going now (sidebar chats in several tabs, background jobs): never pruned
   let seed = null; // a pending "Redo from here": { runId, step, context, at }
 
   const load = (id) => { if (!ID.test(id ?? "")) return null; try { return JSON.parse(fs.readFileSync(path.join(runDir(id), "run.json"), "utf8")); } catch { return null; } };
@@ -130,7 +130,7 @@ export function setupRewind(ctx) {
         .sort((a, b) => b.at - a.at);
       let total = 0;
       ids.forEach((r, i) => {
-        if (current?.data.id === r.id) return;
+        if ([...live].some((x) => x.data.id === r.id)) return;
         total += sizeOf(r.id);
         if (i >= MAX_RUNS || total > MAX_BYTES) remove(r.id);
       });
@@ -226,7 +226,7 @@ export function setupRewind(ctx) {
         if (ended) return;
         ended = true;
         clearTimeout(timer);
-        if (current === run) current = null;
+        live.delete(run);
         data.finished = Date.now();
         data.status = data.result === "stopped" ? "stopped" : data.error || (data.result && data.result !== "success") ? "error" : "done";
         write();
@@ -234,12 +234,9 @@ export function setupRewind(ctx) {
         return data.steps.length > 0;
       },
     };
-    if (source === "sidebar") current = run;
+    live.add(run);
     return run;
   }
-
-  // The sidebar's tools are made once; their steps go to whichever sidebar run is going.
-  const sidebarTimeline = { start: (name, args, o) => current?.timeline.start(name, args, o) ?? null };
 
   // The steps 1..n of a run (and the ones it was itself redone from), as lines for the AI or a skill.
   const stepsUpTo = (run, n) => [...(run.prior ?? []), ...run.steps.slice(0, n).map((s) => ({ text: describeStep(s), result: clip(s.result, 160), outcome: s.outcome, irreversible: s.irreversible, read: READS.has(s.name), url: s.url, name: s.name }))];
@@ -420,7 +417,7 @@ export function setupRewind(ctx) {
       catch { return new Response("Not found", { status: 404 }); }
     }
     if (action === "delete") { remove(p("id")); return K.back("ghost://runs?n=deleted"); }
-    if (action === "clear") { for (const r of list()) if (current?.data.id !== r.id) remove(r.id); return K.back("ghost://runs?n=cleared"); }
+    if (action === "clear") { for (const r of list()) if (![...live].some((x) => x.data.id === r.id)) remove(r.id); return K.back("ghost://runs?n=cleared"); }
     if (action === "redo") {
       const r = redo(p("id"), Number(p("step")));
       return K.back(`ghost://runs/${encodeURIComponent(p("id"))}?step=${Number(p("step")) || 1}${r === "ok" ? "&n=redo" : `&n=${r}`}`);
@@ -437,9 +434,9 @@ export function setupRewind(ctx) {
   const commands = () => [
     { id: "runs", title: "Open run timelines", sub: "Scrub, redo or copy what the agent did", group: "Agent & tasks", icon: "note", run: () => ctx.openInternal("runs"),
       keywords: "rewind redo timeline history steps runs replay undo screenshots" },
-    ...(current || list().length ? [{ id: "runs-last", title: "Open the last run's timeline", group: "Agent & tasks", icon: "note",
+    ...(live.size || list().length ? [{ id: "runs-last", title: "Open the last run's timeline", group: "Agent & tasks", icon: "note",
       run: () => { const r = list()[0]; if (r) ctx.openInternal(`runs/${r.id}`); }, keywords: "rewind redo timeline last run" }] : []),
   ];
 
-  return { begin, sidebarTimeline, page, commands, list, load, redo, copyAsSkill, get seed() { return seed; } };
+  return { begin, page, commands, list, load, redo, copyAsSkill, get seed() { return seed; } };
 }

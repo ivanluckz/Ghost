@@ -31,6 +31,7 @@
     const was = st.phase;
     st = { ...st, ...s };
     if (s.look) applyLook(s.look);
+    if (s.style) document.body.classList.toggle("sm-notebook", s.style === "notebook"); // settings.showMeStyle
     if (s.phase) phase(was);
     layout();
   });
@@ -54,7 +55,8 @@
       const hint = $("ask-hint");
       hint.classList.toggle("is-warn", !!st.hint);
       hint.textContent = st.hint || "";
-      if (!st.hint) hint.append(...(st.voice ? ["Hold ", ...keysOf(hotkey()), " to talk · ", kbd("Esc"), " to close"] : [kbd("Enter"), " to ask · ", kbd("Esc"), " to close"]));
+      // Typing first (the default, settings.showMeInput): Enter to ask, the mic button to talk. Voice first: hold the key to talk.
+      if (!st.hint) hint.append(...(st.voiceFirst ? ["Hold ", ...keysOf(hotkey()), " to talk · ", kbd("Esc"), " to close"] : [kbd("Enter"), " to ask · ", ...(st.voice ? ["🎙 to talk · "] : []), kbd("Esc"), " to close"]));
       $("mic").hidden = !st.voice;
       setTimeout(() => q.focus(), 0);
     }
@@ -62,6 +64,7 @@
     if (p === "thinking" && !st.muted) window.gpVoice?.warm(); // load the natural voice while the answer is written
     if (p === "idle") clear();
     st.hint = null;
+    status();
   }
   const kbd = (t) => el("kbd", { textContent: t });
 
@@ -76,7 +79,126 @@
     $("mute").title = st.muted ? "Unmute the voice" : "Mute the voice";
     sm.send("showme:mute", st.muted);
     if (st.muted) { window.gpVoice ? window.gpVoice.cancel() : speechSynthesis.cancel(); speechEl.classList.add("is-silent"); group.classList.remove("is-speaking"); }
+    status();
   };
+
+  // ---------- The status chip: Listening · Thinking · Speaking (in the answer's header) ----------
+  // The floating pill says Listening / Thinking while there's no answer up (and in the header for a
+  // follow-up); with an answer up this chip says what Show me is doing now.
+  let narrating = false; // sentences are being spoken (or, muted, paced at reading speed)
+  function status() {
+    const chip = $("status");
+    if (!chip) return;
+    const p = st.phase, pillUp = !pill.hidden;
+    const k = pillUp || group.hidden ? ""
+      : p === "listening" || p === "transcribing" ? "listening"
+      : p === "thinking" || (grsCard?.dataset.status === "streaming" && !narrating) ? "thinking"
+      : narrating ? (st.muted ? "showing" : "speaking") : "";
+    const text = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", showing: "Explaining" }[k] ?? "";
+    if (chip.dataset.state === k) return;
+    chip.dataset.state = k;
+    chip.hidden = !k;
+    chip.className = `sm-status is-${k || "idle"}`;
+    $("status-text").textContent = text;
+    chip.title = k === "showing" ? "Muted: building at reading pace" : text;
+  }
+
+  // ---------- The pointer: a small buddy that flies to what each sentence is about ----------
+  // Ghost Render's onBeat says which element (or part of one) a sentence is about; the buddy flies
+  // there on a curve with a fading comet trail, and sits at the target's corner so it doesn't cover it.
+  // Page marks are pointed at by the page's own annotations and the ghost buddy (electron/showme.js).
+  // Reduce motion: it jumps, no trail.
+  const buddy = $("buddy"), trail = $("trail");
+  let bpos = null, bRaf = 0, bHide = 0, bWait = 0, comet = [];
+  const still = () => reduced || document.body.classList.contains("gp-rm") || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  window.__smVisits = []; // (for tests) where the pointer went, in order
+  function pointAt(target, info = {}) {
+    clearTimeout(bHide); clearTimeout(bWait);
+    if (!buddy || !target?.isConnected || group.hidden) return;
+    const lr = list.getBoundingClientRect(), r0 = target.getBoundingClientRect();
+    const out = r0.top < lr.top + 4 || r0.bottom > lr.bottom - 4;
+    if (out) target.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
+    bWait = setTimeout(() => fly(target, info), out && !still() ? 280 : 0);
+  }
+  function spot(target) {
+    const g = group.getBoundingClientRect(), r = target.getBoundingClientRect();
+    const part = target.matches("[data-part]");
+    // A part: its lower right corner. A whole element: its right edge, near the top.
+    const x = part ? r.right - Math.min(6, r.width / 4) : r.right - 6, y = part ? r.bottom - Math.min(6, r.height / 4) : r.top + Math.min(22, r.height / 2);
+    return { x: clamp(x - g.left, 8, g.width - 22), y: clamp(y - g.top, 8, g.height - 22) };
+  }
+  function place2(p) { buddy.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`; }
+  function fly(target, info) {
+    if (!target.isConnected) return;
+    const to = spot(target);
+    const from = bpos ?? (() => { const g = group.getBoundingClientRect(), m = group.querySelector(".sm-mark")?.getBoundingClientRect(); return m ? { x: m.left - g.left, y: m.top - g.top } : { x: to.x, y: to.y - 30 }; })();
+    buddy.hidden = false;
+    buddy.classList.remove("is-off");
+    const gid = target.closest(".gr-el")?.dataset.gid ?? "";
+    buddy.dataset.target = `${gid}${info.part ? `:${target.getAttribute("data-part")}` : ""}`;
+    window.__smVisits.push({ gid, part: info.part ? target.getAttribute("data-part") : null, beat: info.beat ?? null, x: Math.round(to.x), y: Math.round(to.y), text: String(info.text ?? "").slice(0, 80) });
+    cancelAnimationFrame(bRaf);
+    const dist = Math.hypot(to.x - from.x, to.y - from.y);
+    if (still() || dist < 2) { bpos = to; place2(to); comet = []; drawTrail(performance.now()); return; }
+    // A curve: the control point off to one side of the straight line, by a quarter of its length.
+    const mx = (from.x + to.x) / 2, my = (from.y + to.y) / 2, nx = -(to.y - from.y) / (dist || 1), ny = (to.x - from.x) / (dist || 1);
+    const bend = Math.min(90, dist * 0.28) * (to.x >= from.x ? -1 : 1);
+    const c = { x: mx + nx * bend, y: my + ny * bend };
+    const dur = clamp(260 + dist * 0.9, 320, 760), t0 = performance.now();
+    sizeTrail();
+    const step = (now) => {
+      const k = clamp((now - t0) / dur, 0, 1), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      const u = 1 - e, p = { x: u * u * from.x + 2 * u * e * c.x + e * e * to.x, y: u * u * from.y + 2 * u * e * c.y + e * e * to.y };
+      bpos = p; place2(p);
+      comet.push({ x: p.x + 7, y: p.y + 7, t: now });
+      drawTrail(now);
+      if (k < 1 || comet.length) bRaf = requestAnimationFrame(step);
+      if (k >= 1) bpos = to;
+    };
+    bRaf = requestAnimationFrame(step);
+  }
+  function sizeTrail() {
+    const dpr = window.devicePixelRatio || 1, w = group.offsetWidth, h = group.offsetHeight;
+    if (trail.width !== Math.round(w * dpr) || trail.height !== Math.round(h * dpr)) { trail.width = Math.round(w * dpr); trail.height = Math.round(h * dpr); }
+  }
+  // The comet: the last ~320 ms of the path, thick and bright at the head, thin and faded at the tail.
+  function drawTrail(now) {
+    const g = trail.getContext("2d"), dpr = window.devicePixelRatio || 1, LIFE = 320;
+    comet = comet.filter((p) => now - p.t < LIFE);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, trail.width, trail.height);
+    if (comet.length < 2) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.lineCap = "round";
+    const ink = document.body.classList.contains("sm-notebook") ? "#f2b705" : accent; // the notebook's buddy is yellow
+    for (let i = 1; i < comet.length; i++) {
+      const a = comet[i - 1], b = comet[i], life = 1 - (now - b.t) / LIFE;
+      g.strokeStyle = ink; g.globalAlpha = Math.max(0, life) * 0.9;
+      g.shadowColor = ink; g.shadowBlur = 8 * life;
+      g.lineWidth = 0.8 + 4.6 * life * life; // thick and bright at the head, a thread at the tail
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+  /** The narration is over: the buddy rests a moment, then fades. */
+  function parkBuddy(ms = 1600) {
+    clearTimeout(bHide);
+    bHide = setTimeout(() => { buddy?.classList.add("is-off"); bHide = setTimeout(() => { if (buddy) buddy.hidden = true; bpos = null; }, 400); }, ms);
+  }
+  function resetBuddy() {
+    clearTimeout(bHide); clearTimeout(bWait); cancelAnimationFrame(bRaf);
+    comet = []; bpos = null;
+    if (buddy) { buddy.hidden = true; buddy.classList.remove("is-off"); delete buddy.dataset.target; }
+    trail?.getContext("2d").clearRect(0, 0, trail.width, trail.height);
+  }
+  function onBeat(b) {
+    if (b.done) { narrating = false; status(); parkBuddy(); return; }
+    narrating = true; status();
+    if (b.mark?.mk) sm.send("showme:mark", { k: b.mark.mk }); // drawn on the page now (electron/showme.js)
+    const target = b.part ?? b.wrap;
+    if (target) pointAt(target, b);
+    else if (b.mark && bpos) pointAt(group.querySelector(".sm-mark"), b); // "over there, on the page": back to the header
+  }
 
   // ---------- Layout and the bounds the host sizes its view to ----------
   let raf = 0;
@@ -181,13 +303,14 @@
       if (m.replace !== false) { list.replaceChildren(); gpos = null; }
       grs?.flushSteps?.();
       voiceCancel();
+      resetBuddy(); narrating = false; window.__smVisits = [];
       speechEl.replaceChildren();
       speechEl.className = "sm-speech";
       grsCard = el("article", { className: "sm-card is-grs" });
       grsCard.dataset.status = "streaming";
       if (m.hid) { grsCard.dataset.hid = String(m.hid); grsCard.dataset.askable = "1"; askable(grsCard); } // click-to-ask (ghost-render.js emits gr-ask / gr-quiz)
       list.appendChild(grsCard);
-      grs = window.GhostRender.create(grsCard, { speak: () => grsSpeak, make3d: grsScene, onLayout: relayout, reduceMotion: reduced || document.body.classList.contains("gp-rm") });
+      grs = window.GhostRender.create(grsCard, { speak: () => grsSpeak, make3d: grsScene, onLayout: relayout, onBeat, reduceMotion: reduced || document.body.classList.contains("gp-rm") });
       grsCard.dataset.reduceMotion = reduced || document.body.classList.contains("gp-rm") ? "1" : "0"; // (for tests)
       if (!m.add || !group.dataset.layout) group.dataset.layout = m.layout || "card"; // a click-to-ask answer keeps the scene's layout
       const fresh = group.hidden;
@@ -198,11 +321,14 @@
       if (!gpos) gpos = m.layout === "full" ? { x: Math.max(10, (st.area.w - group.offsetWidth) / 2), y: 16 } : m.layout === "side" ? null : placeNear(m.anchor);
       layout();
       cue();
+      status();
       return;
     }
     if (m.op === "kept") { kept(m); return; }
+    if (m.op === "model") { modelArrived(m.mk, m.model); return; }
     if (!grs) return;
     if (m.op === "el") {
+      if (m.el.t === "scene" && m.el.layout && group.dataset.layout !== "full" && !grsCard?.previousElementSibling) group.dataset.layout = m.el.layout; // a layout that came after the first sentence
       const node = grs.add(m.el);
       if (m.el.t === "3d" || m.el.t === "molecule") group.classList.add("has-scene");
       if (node && m.replace === false) setTimeout(() => node.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
@@ -210,6 +336,7 @@
     } else if (m.op === "end") {
       grs.end(m.stats);
       grsCard.dataset.status = "done";
+      status();
       if (m.metrics) grsCard.dataset.metrics = JSON.stringify(m.metrics);
       if (m.debug) grsCard.append(el("p", { className: "gr-debug is-on", textContent: m.debug }));
       relayout();
@@ -299,13 +426,23 @@
   }
 
   const voiceCancel = () => { window.gpVoice ? window.gpVoice.cancel() : speechSynthesis.cancel(); };
-  // One sentence at a time: Ghost Render reveals each step as its sentence starts.
+  // One sentence at a time: Ghost Render reveals each step as its sentence starts. The caption is a subtitle,
+  // like Clicky's: only the sentence being spoken; when the narration ends it goes back to the opening line,
+  // so the card never fills up with a paragraph of everything that was said.
+  let captionFirst = null, captionTimer = null;
   function grsSpeak(text, { onEnd } = {}) {
+    clearTimeout(captionTimer);
     const span = el("span", { textContent: `${text} ` });
-    speechEl.append(span);
+    if (!speechEl.querySelector("span")) captionFirst = text; // a new answer: its opening line
+    speechEl.replaceChildren(span);
     relayout();
     let ended = false;
-    const done = () => { if (ended) return; ended = true; span.classList.add("said"); group.classList.remove("is-speaking"); speechEl.classList.add("is-done"); onEnd?.(); };
+    const done = () => {
+      if (ended) return; ended = true; span.classList.add("said"); group.classList.remove("is-speaking"); speechEl.classList.add("is-done");
+      // Nothing more within a moment: the narration is over, show the opening line again.
+      captionTimer = setTimeout(() => { if (span.isConnected && captionFirst && captionFirst !== text) { speechEl.replaceChildren(el("span", { className: "said", textContent: captionFirst })); relayout(); } }, 1200);
+      onEnd?.();
+    };
     if (st.muted || (!window.gpVoice && !window.speechSynthesis)) { span.classList.add("said"); setTimeout(done, Math.min(2200, 500 + text.length * 18)); return; }
     speechEl.classList.remove("is-done");
     const opts = { lang: navigator.language || "en-US", rate: 1.04, onStart: () => { group.classList.add("is-speaking"); span.classList.add("said"); }, onEnd: done };
@@ -318,9 +455,14 @@
     setTimeout(() => { if (!speechSynthesis.speaking) done(); }, 2500 + text.length * 60);
   }
   function grsScene(e) {
-    const { modelData, ...spec } = e;
+    const { modelData, mk, modelPending, ...spec } = e;
     const code = `(${window.GhostRender.build3d.toString()})(THREE, scene, camera, controls, label, onFrame, model, ${JSON.stringify(spec)});`;
-    const c = sceneCard({ kind: "scene", title: spec.title || "3D view", code, height: spec.h || 280, model: modelData ?? null });
+    const early = mk != null ? modelsDue.get(mk) : null; // found before the scene was built
+    const pending = !!modelPending && !early;
+    const model = modelData ?? early?.model ?? (pending ? { data: null, name: "" } : null);
+    const c = sceneCard({ kind: "scene", title: spec.title || "3D view", code, height: spec.h || 280, model });
+    if (early) modelsDue.delete(mk);
+    if (pending) { c.__modelWait = true; modelsDue.set(mk, c); }
     c.classList.add("is-embed");
     return c;
   }
@@ -328,6 +470,7 @@
   sm.on("showme:clear", () => clear());
   function clear() {
     grs = null; grsCard = null;
+    resetBuddy(); narrating = false;
     clearTimeout(askTimer);
     if (histBox) histBox.hidden = true;
     window.gpVoice ? window.gpVoice.cancel() : speechSynthesis.cancel(); // ui/gp-voice.js
@@ -339,6 +482,7 @@
     gpos = null;
     st.phase = "idle";
     layout();
+    status();
   }
 
   // ---------- Cards (sandboxed frames) ----------
@@ -446,7 +590,7 @@ background:${day() ? "rgba(255,250,251,.92)" : "rgba(20,8,12,.86)"};border:1px s
       const data = await new Promise((resolve) => {
         addEventListener("message", function on(e) { if (e.source === parent && e.data?.gpModel !== undefined) { removeEventListener("message", on); resolve(e.data.gpModel); } });
         post({ status: "want-model" });
-        setTimeout(() => resolve(null), 8000);
+        setTimeout(() => resolve(null), 32000); // a model being found can take a while (electron/showme.js findModel)
       });
       if (!data) return null;
       try {
@@ -484,7 +628,9 @@ background:${day() ? "rgba(255,250,251,.92)" : "rgba(20,8,12,.86)"};border:1px s
         const floorY = content.min.y - r * 0.02;
         const shadow = new THREE.Mesh(new THREE.CircleGeometry(r * 1.25, 64), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: opts.day ? 0.10 : 0.28, depthWrite: false }));
         shadow.rotation.x = -Math.PI / 2; shadow.position.set(sphere.center.x, floorY, sphere.center.z); scene.add(shadow);
-        const grid = new THREE.PolarGridHelper(r * 1.25, 12, 4, 64, new THREE.Color(opts.accent), new THREE.Color(opts.accent));
+        if (window.__gpReal) renderer.toneMapping = THREE.NeutralToneMapping; // a real object: its true colours, not the filmic look
+        const gc = new THREE.Color(window.__gpReal ? (opts.day ? "#9a9aa0" : "#6a6a72") : opts.accent);
+        const grid = new THREE.PolarGridHelper(r * 1.25, 12, 4, 64, gc, gc);
         grid.material.transparent = true; grid.material.opacity = 0.22; grid.material.depthWrite = false; grid.position.set(sphere.center.x, floorY + r * 0.002, sphere.center.z); scene.add(grid);
       }
       const size = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); };
@@ -520,6 +666,23 @@ background:${day() ? "rgba(255,250,251,.92)" : "rgba(20,8,12,.86)"};border:1px s
     })();
   }
 
+  function sendModel(c, win) {
+    const m = c.__model; let buf = null;
+    if (m) { const bin = atob(m); buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); }
+    try { win.postMessage({ gpModel: buf ? buf.buffer : null }, "*", buf ? [buf.buffer] : []); } catch {}
+  }
+  /** A real 3D model found after its scene was drawn (op "model"): handed to the frame that's waiting for it. */
+  const modelsDue = new Map(); // mk → the scene card, or the model when it came first
+  function modelArrived(mk, model) {
+    const c = modelsDue.get(mk);
+    if (!c || !c.classList) { modelsDue.set(mk, { model }); return; }
+    modelsDue.delete(mk);
+    c.__modelWait = false; c.__model = model?.data ?? null;
+    if (model) { const credit = [model.name, model.author && `by ${model.author}`, model.license].filter(Boolean).join(" · "); c.querySelector(".sm-tip")?.append(el("span", { className: "sm-credit", textContent: `Model: ${credit}`, title: model.source || credit })); }
+    if (c.__modelAsk) sendModel(c, c.__modelAsk);
+    relayout();
+  }
+
   // Messages from the frames: a card's height, a scene's state.
   addEventListener("message", (e) => {
     const d = e.data;
@@ -529,7 +692,10 @@ background:${day() ? "rgba(255,250,251,.92)" : "rgba(20,8,12,.86)"};border:1px s
     const c = f.closest(".sm-card");
     if (d.gpShow === "h" && c.classList.contains("is-card")) { f.style.height = `${clamp(Number(d.h) || 0, 24, 560)}px`; relayout(); }
     if (d.gpShow === "scene") {
-      if (d.status === "want-model") { const m = c.__model; let buf = null; if (m) { const bin = atob(m); buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); } e.source.postMessage({ gpModel: buf ? buf.buffer : null }, "*", buf ? [buf.buffer] : []); return; }
+      if (d.status === "want-model") {
+        if (c.__modelWait) { c.__modelAsk = e.source; return; } // still being found (electron/showme.js withModel): answered by op "model"
+        sendModel(c, e.source); return;
+      }
       c.dataset.status = String(d.status).slice(0, 20);
       if (d.meshes != null) c.dataset.meshes = String(d.meshes);
       sm.send("showme:status", { scene: c.dataset.status, error: d.error ? String(d.error).slice(0, 200) : undefined });
