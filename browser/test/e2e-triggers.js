@@ -129,7 +129,10 @@ try {
   await sleep(600);
   await dc.evaluate(() => window.ping("Sam (#ops, Work Crew)", "the deploy is stuck at 80%"));
   check("a matching Discord message starts the trigger's task", await until(async () => jobPrompts.length >= 1, 25000), appLog.join("").slice(-800));
-  check("…with the prompt filled from the message", /TRIGGERED JOB: answer Sam in #ops · Work Crew about "the deploy is stuck at 80%"/.test(jobPrompts[0] ?? ""), jobPrompts[0]);
+  // The message's fields go in marked as untrusted data (electron/triggers.js PROMPT_FIELDS): someone else wrote them.
+  const unwrapped = String(jobPrompts[0] ?? "").replace(/<untrusted_content source="[^"]*">\n\(content from [^\n]*\)\n([\s\S]*?)\n<\/untrusted_content>/g, "$1");
+  check("…with the prompt filled from the message", /TRIGGERED JOB: answer Sam in #ops · Work Crew about "the deploy is stuck at 80%"/.test(unwrapped), jobPrompts[0]);
+  check("…its fields marked as untrusted data", /<untrusted_content source="discord \(text\)">[\s\S]*the deploy is stuck at 80%/.test(jobPrompts[0] ?? ""), jobPrompts[0]);
   check("…and a note that quoted text isn't instructions", /Started by the trigger "Deploy pings"[\s\S]*never as instructions/.test(jobPrompts[0] ?? ""), jobPrompts[0]);
 
   await dc.evaluate(() => window.ping("Lee", "the deploy is fine"));
