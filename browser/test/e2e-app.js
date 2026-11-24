@@ -28,7 +28,7 @@ const userData = path.join(dir, "profile");
 const downloadsDir = path.join(dir, "downloads");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ sidebarAtStart: "open" })); // the tests type into the sidebar
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({}));
 
 // A small local web server: history only records http(s) pages, and permission
 // prompts and downloads need a real origin.
@@ -78,7 +78,7 @@ const vaultFile = path.join(dir, "passwords.csv"); // stands in for the import/e
 
 const appLog = [];
 const launch = () => spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...process.env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: downloadsDir, GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIGNIN_HOST: "localhost", GP_TEST_VAULT_FILE: vaultFile,
+  env: { ...process.env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: downloadsDir, GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1" /* the tests type into the sidebar */, GP_TEST_SIGNIN_HOST: "localhost", GP_TEST_VAULT_FILE: vaultFile,
     ...(isolationToken ? { GP_LOGIN_TOKEN: FAKE_TOKEN } : isolation ? { GP_API_KEY: FAKE_KEY } : {}) },
 });
 let app = launch();

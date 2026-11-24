@@ -1,4 +1,4 @@
-// window.gpVoice: the one way UI pages speak (Show me, the Ghost Mode recap, the ghost buddy…).
+// window.gpVoice: the one way UI pages speak (Show me, the ghost buddy…).
 //
 //   const h = gpVoice.speak(text, { onStart, onBoundary({ charIndex, charLength }), onWord(i, word), onEnd({ engine, cancelled }), lang, rate, volume, voice })
 //   h.cancel(); gpVoice.cancel(); gpVoice.warm(); gpVoice.speaking; gpVoice.engine (of the last utterance: "natural" | "windows")
@@ -106,7 +106,7 @@
         else if (ch === "voice:end") { u.doneSending = true; if (!u.sources.length) u.finish(!!d.cancelled); }
         else if (ch === "voice:error") fallback(u.sources.length ? nextFrom(u) : 0);
       };
-      ipc.speak({ id: u.id, text: u.text, speed: o.rate ? o.rate / 1.04 : undefined, voice: o.voice || undefined }); // voice: a Kokoro voice id (companion ghosts), else the user's
+      ipc.speak({ id: u.id, text: u.text, speed: o.rate ? o.rate / 1.04 : undefined, voice: o.voice || undefined }); // voice: a Kokoro voice id, else the user's
     }, () => speakWindows(u));
     return handle;
   }

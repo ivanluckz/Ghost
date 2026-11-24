@@ -1,5 +1,5 @@
 // End-to-end test of "Show me" in the real app, with a scripted stand-in for the AI (an
-// OpenAI-compatible server set up as "Ollama", as in e2e-boosts.js), so there are no real model
+// OpenAI-compatible server set up as a custom provider, as in e2e-boosts.js), so there are no real model
 // calls: Alt+S over a page element, the typed question (no speech-to-text key), the request the AI
 // gets (screenshot, the element under the pointer, untrusted page data), a card + annotations
 // pinned to a real element + a three.js scene, the annotation following the element as the page
@@ -28,7 +28,7 @@ const modelFile = path.join(dir, "tri.gltf");
 fs.writeFileSync(modelFile, JSON.stringify({ asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
   meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], buffers: [{ byteLength: 36, uri: `data:application/octet-stream;base64,${tri.toString("base64")}` }],
   bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }], accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [0, 0, 0], max: [1, 1, 0] }] }));
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open", showMeMuted: true, reduceMotion: true })); // reduceMotion: must reach Ghost Render in the overlay
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,showMeMuted: true }));
 
 const asks = []; // what the fake AI was asked for Show me: { user, image }
 const hits = [];
@@ -142,9 +142,10 @@ const web = `http://127.0.0.1:${server.address().port}`;
 
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
-const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1",
-    GP_OLLAMA_BASE: `${web}/v1`, GP_TEST_OPEN_SHADOW: "1", GP_TEST_MODEL: modelFile },
+// --force-prefers-reduced-motion: the system's reduced motion, which must reach Ghost Render in the overlay.
+const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), [".", "--force-prefers-reduced-motion"], {
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1",
+    GP_CUSTOM_BASE: `${web}/v1`, GP_TEST_OPEN_SHADOW: "1", GP_TEST_MODEL: modelFile },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -315,7 +316,7 @@ try {
   check("a Ghost Render scene renders, with Save to Library / Copy as image / Save as PNG", sc?.nodes === 4 && sc.acts === "library,copy,png", JSON.stringify({ sc, grsAsks: grsAsks.length }) + appLog.join("").slice(-500));
   check("…its root is marked askable", sc?.askable === "1");
   const still = await stage.evaluate(() => { const c = document.querySelector(".is-grs"); return { flag: c.dataset.reduceMotion, still: !!c.querySelector(".gr-root.is-still") }; });
-  check("the app's reduce-motion setting reaches Ghost Render in the overlay", still.flag === "1" && still.still, JSON.stringify(still));
+  check("the system's reduced motion reaches Ghost Render in the overlay", still.flag === "1" && still.still, JSON.stringify(still));
   const histFile = await until(async () => findFile("showme-history.json"), 4000);
   const hist = histFile ? JSON.parse(fs.readFileSync(histFile, "utf8")) : [];
   check("the scene's GRS and question are kept in showme-history.json", hist[0]?.question === QUESTION && hist[0]?.id === sc?.hid && /"t":"graph"/.test(hist[0]?.grs ?? ""), JSON.stringify(hist[0] ?? null).slice(0, 300));

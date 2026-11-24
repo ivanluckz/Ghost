@@ -3,10 +3,10 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 // Ghost tricks: saved macros with a trigger phrase. "When I say grind mode: open my study tabs,
-// start a 50-minute focus timer, mute Discord, island do-not-disturb on."
+// start a 50-minute focus timer, mute Discord."
 // A trick = a name, 1–5 trigger phrases, ordered steps of typed actions and an optional hotkey.
-// Steps are local browser actions (open tabs, timers, mute, do-not-disturb, gaming mode, a web
-// panel, a buddy animation, a summary). Skill, companion and agent steps are handed to the
+// Steps are local browser actions (open tabs, timers, mute, gaming mode, a web
+// panel, a buddy animation, a summary). Skill and agent steps are handed to the
 // sidebar as a normal request, so they go through the usual permission rules.
 // This file has no Electron: matching, validation, the starters, drafts and the store
 // (tricks.json next to GHOST.md). electron/tricks.js runs them. Tests: test/tricks.js.
@@ -62,7 +62,7 @@ export function siteUrl(input) {
 // Each step type: what it needs, cleaned. A step that can't be cleaned is an error.
 const bool = (v, def = true) => (v === undefined || v === null ? def : v === true || v === "true" || v === "on" || v === 1 || v === "1");
 const site = (s) => clip(s, 80).toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
-export const AI_STEPS = new Set(["skill", "companion", "agent"]);
+export const AI_STEPS = new Set(["skill", "agent"]);
 export const STEP_TYPES = {
   open: (s) => {
     const raw = Array.isArray(s.urls) ? s.urls : s.url ? [s.url] : [];
@@ -84,7 +84,6 @@ export const STEP_TYPES = {
     if (!target || !/^[a-z0-9.:-]{2,80}$/.test(target)) throw new Error("a mute step needs \"all\" or a site");
     return { type: "mute", target, on: bool(s.on) };
   },
-  dnd: (s) => ({ type: "dnd", on: bool(s.on) }),
   gaming: (s) => ({ type: "gaming", on: bool(s.on) }),
   panel: (s) => {
     const p = site(s.site ?? s.url);
@@ -95,11 +94,6 @@ export const STEP_TYPES = {
     const name = clip(s.name, 80);
     if (!name) throw new Error("a skill step needs the skill's name");
     return { type: "skill", name };
-  },
-  companion: (s) => {
-    const name = clip(s.name, 40).replace(/^@/, "");
-    if (!name) throw new Error("a companion step needs the companion's name");
-    return { type: "companion", name, task: clip(s.task, 500) };
   },
   agent: (s) => {
     const prompt = clip(s.prompt ?? s.task, 1000);
@@ -175,7 +169,7 @@ export function validateTrick(t = {}, { others = [] } = {}) {
     const r = validateStep(s);
     if (r.ok) steps.push(r.step); else errors.push(`Step ${i + 1}: ${r.error}.`);
   });
-  if (steps.filter((s) => AI_STEPS.has(s.type)).length > 1) errors.push("Only one skill, companion or agent step per trick (the agent does one request at a time).");
+  if (steps.filter((s) => AI_STEPS.has(s.type)).length > 1) errors.push("Only one skill or agent step per trick (the agent does one request at a time).");
   for (const s of steps) if (s.type === "agent" && others.some((o) => o.id !== t.id && (o.phrases ?? []).includes(normPhrase(s.prompt)))) errors.push("An agent step can't be another trick's phrase.");
   let hotkey = null;
   if (t.hotkey && String(t.hotkey).trim()) {
@@ -263,11 +257,9 @@ export function stepText(s) {
     case "timer": return s.kind === "focus" ? `Start a ${s.minutes}-minute focus session` : `Start a ${s.minutes}-minute timer`;
     case "stop-timer": return "Stop the timer (focus off)";
     case "mute": return s.target === "all" ? (s.on ? "Mute every tab" : "Unmute every tab") : `${s.on ? "Mute" : "Unmute"} ${s.target}`;
-    case "dnd": return `Island do-not-disturb ${s.on ? "on" : "off"}`;
     case "gaming": return `Gaming mode ${s.on ? "on" : "off"}`;
     case "panel": return `Open the ${s.site} panel`;
     case "skill": return `Run the skill “${s.name}”`;
-    case "companion": return `Ask @${s.name}${s.task ? `: ${s.task}` : ""}`;
     case "agent": return `Ask the agent: ${s.prompt}`;
     case "animation": return `Ghost buddy: ${s.name}`;
     case "summary": return `Summary of ${s.of}`;
@@ -282,12 +274,10 @@ export const STARTERS = [
     { type: "timer", minutes: 50, kind: "focus" },
     { type: "mute", target: "discord", on: true },
     { type: "gaming", on: false },
-    { type: "dnd", on: true },
     { type: "animation", name: "nod" },
   ] },
   { key: "game-time", name: "Game time", phrases: ["game time", "gaming time"], steps: [
     { type: "stop-timer" },
-    { type: "dnd", on: false },
     { type: "mute", target: "discord", on: false },
     { type: "gaming", on: true },
     { type: "panel", site: "discord" },
@@ -295,7 +285,6 @@ export const STARTERS = [
   ] },
   { key: "wind-down", name: "Wind down", phrases: ["wind down", "goodnight ghost"], steps: [
     { type: "mute", target: "all", on: true },
-    { type: "dnd", on: true },
     { type: "summary", of: "tomorrow" },
     { type: "animation", name: "yawn" },
   ] },
@@ -311,14 +300,12 @@ export const DRAFT_SYSTEM = `You turn a request into a Ghost-Prime "trick": a sa
 {"type":"timer","minutes":50,"kind":"focus"|"timer"} starts the island's focus session or timer
 {"type":"stop-timer"} stops the timer ("focus off")
 {"type":"mute","target":"all" or a site like "discord","on":true|false} mutes or unmutes tabs and panels
-{"type":"dnd","on":true|false} the island's do-not-disturb for messages
 {"type":"gaming","on":true|false} gaming mode
 {"type":"panel","site":"discord"} opens that web panel
 {"type":"skill","name":"…"} runs a saved skill
-{"type":"companion","name":"…","task":"…"} asks a companion
-{"type":"agent","prompt":"…"} asks the agent (only when no local step can do it; at most ONE skill, companion or agent step)
+{"type":"agent","prompt":"…"} asks the agent (only when no local step can do it; at most ONE skill or agent step)
 {"type":"animation","name":"wave|celebrate|cheer|think|peek|nod|spin|yawn|doze|sleep"} the ghost buddy plays it
-{"type":"summary","of":"today"|"tomorrow"} a summary of what's due
+{"type":"summary","of":"today"|"tomorrow"} a summary of what the user's schedules run that day
 Use real addresses: ManageBac https://www.managebac.com/, Google Docs https://docs.google.com/, GitHub https://github.com/, MDN https://developer.mozilla.org/. Only steps the user asked for, in their order. Trigger phrases are short (2–4 words), lower case. Reply with ONLY JSON: {"name":"Short name","phrases":["trigger phrase"],"steps":[…]}`;
 
 /** The AI's draft → { name, phrases, steps, dropped: [errors] } (bad steps are dropped and listed). */
@@ -330,14 +317,14 @@ export function cleanDraft(out = {}) {
   }
   let ai = 0;
   const kept = steps.filter((s) => !AI_STEPS.has(s.type) || ai++ === 0);
-  if (kept.length < steps.length) dropped.push("only one skill, companion or agent step is kept");
+  if (kept.length < steps.length) dropped.push("only one skill or agent step is kept");
   const phrases = (Array.isArray(out.phrases) ? out.phrases : [out.phrase ?? out.trigger ?? ""]).map(normPhrase).filter((p) => p.length >= 3 && p.length <= 40).slice(0, MAX_PHRASES);
   return { name: clip(out.name, 40) || (phrases[0] ? phrases[0].replace(/\b\w/g, (c) => c.toUpperCase()) : "New trick"), phrases, steps: kept, dropped };
 }
 
 /**
  * Without an AI: "when I say grind mode: open ManageBac and Docs, start a 50-minute focus timer,
- * mute Discord, dnd on" → a draft. It only understands the step types above; the rest is left out.
+ * mute Discord" → a draft. It only understands the step types above; the rest is left out.
  */
 export function heuristicDraft(text) {
   let s = String(text ?? "").replace(/[*_`]/g, "");
@@ -346,15 +333,13 @@ export function heuristicDraft(text) {
   const m = s.match(/\bwhen\s+i\s+(?:say|type)\s+["“'‘]?([^"”'’:,.;]+?)["”'’]?\s*(?:[:,.;\-–—]|\bthen\b)\s*([\s\S]*)$/i);
   if (m) { phrase = normPhrase(m[1]); rest = m[2]; }
   const steps = [];
-  for (let c of rest.split(/[,;]|\band then\b|\bthen\b|\band\b(?=\s+(?:open|start|mute|unmute|turn|set|stop|play|run|ask|switch|enable|disable|dnd|do not disturb|gaming|focus)\b)/i)) {
+  for (let c of rest.split(/[,;]|\band then\b|\bthen\b|\band\b(?=\s+(?:open|start|mute|unmute|turn|set|stop|play|run|ask|switch|enable|disable|gaming|focus)\b)/i)) {
     c = c.trim();
     if (!c) continue;
     const low = c.toLowerCase();
     const mins = low.match(/(\d+(?:\.\d+)?)\s*-?\s*(?:min|minute|m\b)/);
-    const offWord = /\boff\b|\bdisable\b|\bstop\b/.test(low);
     if (mins && /(timer|focus|pomodoro|study|session|countdown)/.test(low)) steps.push({ type: "timer", minutes: Number(mins[1]), kind: /\btimer\b/.test(low) && !/focus|pomodoro|study/.test(low) ? "timer" : "focus" });
     else if (/\b(stop|end)\b.*\btimer\b|\bfocus off\b/.test(low)) steps.push({ type: "stop-timer" });
-    else if (/\b(dnd|do not disturb|do-not-disturb)\b/.test(low)) steps.push({ type: "dnd", on: !offWord });
     else if (/gaming[- ]?mode/.test(low)) steps.push({ type: "gaming", on: !/gaming[- ]?mode[- ]?off|\boff\b|\bdisable\b/.test(low) });
     else if (/\bunmute\b/.test(low)) steps.push({ type: "mute", target: /\b(all|everything)\b/.test(low) ? "all" : low.replace(/^.*\bunmute\s+/, "").replace(/\b(tabs?|my|the|panel)\b/g, "").trim(), on: false });
     else if (/\bmute\b/.test(low)) steps.push({ type: "mute", target: /\b(all|everything)\b/.test(low) ? "all" : low.replace(/^.*\bmute\s+/, "").replace(/\b(tabs?|my|the|panel)\b/g, "").trim(), on: true });
@@ -375,24 +360,6 @@ export function heuristicDraft(text) {
   return cleanDraft({ name: phrase ? phrase.replace(/\b\w/g, (ch) => ch.toUpperCase()) : "", phrases: phrase ? [phrase] : [], steps });
 }
 
-/** A Rewind run (electron/rewind.js run.json) → a draft: its pages as an open step; anything else as one agent step. */
-export function fromRun(run) {
-  if (!run) return null;
-  const urls = [];
-  let other = false;
-  for (const s of run.steps ?? []) {
-    const u = s.name === "navigate" ? s.input?.url : s.name === "tabs" && s.input?.action === "new" ? s.input?.url : null;
-    if (u) { const x = siteUrl(u); if (x && !urls.includes(x)) urls.push(x); }
-    else if (!["snapshot", "screenshot", "get_text", "wait", "scroll", "tabs", "read_tabs", "history"].includes(s.name)) other = true;
-  }
-  const steps = [];
-  if (urls.length) steps.push({ type: "open", urls: urls.slice(0, MAX_URLS) });
-  if (other && run.prompt) steps.push({ type: "agent", prompt: run.prompt });
-  if (!steps.length && run.prompt) steps.push({ type: "agent", prompt: run.prompt });
-  const title = clip(run.title || run.prompt, 40);
-  return cleanDraft({ name: title, phrases: [normPhrase(title).split(" ").slice(0, 3).join(" ")], steps });
-}
-
 // ---------- The store: tricks.json ----------
 export class TrickStore {
   constructor(dir) {
@@ -400,6 +367,8 @@ export class TrickStore {
     let data = null;
     try { data = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch {}
     this.items = Array.isArray(data?.tricks) ? data.tricks : [];
+    // Steps of a type that no longer exists (like the island's old do-not-disturb) are left out.
+    for (const t of this.items) if (Array.isArray(t?.steps)) t.steps = t.steps.filter((s) => Object.hasOwn(STEP_TYPES, s?.type));
     if (!data?.seeded) { this.#seed(); this.#save(); }
   }
 

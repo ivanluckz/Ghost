@@ -610,8 +610,7 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
     console.log(`[showme] click-to-ask: ${label} (${t})`);
     ask(`Explain ${label} in this ${t} diagram, briefly`, { followUp: { label, t, part, grs: prev?.grs ?? "" } }).finally(() => { s.followBusy = false; });
   });
-  // Ghost Render's gr-quiz (a quiz answered in a scene): kept with the scene and logged. (The knowledge graph's
-  // recordResult needs a concept id, which a scene doesn't have.)
+  // Ghost Render's gr-quiz (a quiz answered in a scene): kept with the scene and logged.
   ipcMain.on("showme:quiz", (e, d) => {
     if (!fromStage(e) || !d || typeof d !== "object") return;
     const rec = { at: Date.now(), id: clip(d.id, 60), q: clip(d.q ?? d.question ?? d.label, 200), answer: clip(d.answer ?? d.choice, 200), correct: d.correct == null ? null : !!d.correct };
@@ -900,9 +899,9 @@ ${screenPrompt}`;
       options: [["type", "Typing"], ["voice", "Voice"]], get: () => (settings.showMeInput === "voice" ? "voice" : "type"), set: (v) => { settings.showMeInput = v === "voice" ? "voice" : "type"; saveSettings(); },  },
     showMeStyle: { title: "Show me look", desc: "Glass matches the browser. Notebook draws Show me answers on cream grid paper, with marker-style writing and pastel boxes.", k: "show me look style notebook paper grid hand drawn marker glass theme clicky",
       options: [["glass", "Glass"], ["notebook", "Notebook"]], get: () => (settings.showMeStyle === "notebook" ? "notebook" : "glass"), set: (v) => { settings.showMeStyle = v === "notebook" ? "notebook" : "glass"; saveSettings(); } },
-    visualModel: { title: "Visual model", desc: "The AI that writes Show me visuals. With Claude the default is Opus 5.5 at low effort: good visuals, quick (Haiku steps in if Opus fails). Cheapest uses Haiku 5.5: the quickest and lightest on your allowance. Best uses Opus 5.5 in Claude's fast mode: about twice as quick, but on a Claude plan it uses paid usage credits (it drops to normal speed when it can't). With another AI, Default and Cheapest pick a quick model on it. Private mode always uses the local model.",
-      k: "visual model show me fast haiku opus fast mode best quality cheapest local speed ghost render", options: [["auto", "Opus 5.5 (good visuals, quick)"], ["haiku", "Cheapest and fastest: Haiku 5.5"], ["fast", "Best: Opus 5.5 in fast mode (uses usage credits)"], ["main", "Same as the agent"], ["local", "Local model"]],
-      get: () => (["auto", "haiku", "fast", "main", "local"].includes(settings.visualModel) ? settings.visualModel : "auto"), set: (v) => { settings.visualModel = v; saveSettings(); } },
+    visualModel: { title: "Visual model", desc: "The AI that writes Show me visuals. With Claude the default is Opus 5.5 at low effort: good visuals, quick (Haiku steps in if Opus fails). Cheapest uses Haiku 5.5: the quickest and lightest on your allowance. Best uses Opus 5.5 in Claude's fast mode: about twice as quick, but on a Claude plan it uses paid usage credits (it drops to normal speed when it can't). With another AI, Default and Cheapest pick a quick model on it.",
+      k: "visual model show me fast haiku opus fast mode best quality cheapest speed ghost render", options: [["auto", "Opus 5.5 (good visuals, quick)"], ["haiku", "Cheapest and fastest: Haiku 5.5"], ["fast", "Best: Opus 5.5 in fast mode (uses usage credits)"], ["main", "Same as the agent"]],
+      get: () => (["auto", "haiku", "fast", "main"].includes(settings.visualModel) ? settings.visualModel : "auto"), set: (v) => { settings.visualModel = v; saveSettings(); } },
     ghostRenderDebug: { title: "Show visual timings", desc: "A small line under each Show me visual: time to the first element, tokens, dropped lines.", k: "debug timing ghost render tokens latency",
       get: () => !!settings.ghostRenderDebug, set: (v) => { settings.ghostRenderDebug = !!v; saveSettings(); } },
   });

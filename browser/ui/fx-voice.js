@@ -1,6 +1,6 @@
 // Voice input: the composer's mic button becomes a glowing orb that pulses with
 // your voice while listening, and what you say becomes the prompt text (Enter
-// sends it, or it sends itself with "Send voice prompts automatically").
+// sends it).
 // Speech-to-text: the audio is recorded here (16 kHz mono) and transcribed in the main process by
 // the shared engine (local Whisper, else OpenAI/Gemini; electron/stt.js) through "stt:dictate".
 // (Chromium's Web Speech API needs Google keys Electron doesn't ship, so it isn't used.)
@@ -23,11 +23,8 @@
   hint.setAttribute("role", "status");
   composer.querySelector(".gp-composer-row")?.before(hint);
 
-  let autoSend = false;
   let sttBroken = false; // remembered for the session once the service has failed
   let live = null; // { stream, ctx, raf, rec, base, heard, stopTimer }
-
-  ipc.on("fx:settings", (s) => { autoSend = !!s?.voiceAutoSend; });
 
   function showHint(html, listening = false) {
     hint.innerHTML = html;
@@ -119,8 +116,7 @@
     if (!heard) { showHint("Didn't catch that. Click the mic and try again."); return; }
     hint.hidden = true;
     setText([base, heard].filter(Boolean).join(" "));
-    if (autoSend && !body.classList.contains("is-running")) composer.requestSubmit();
-    else prompt.focus();
+    prompt.focus();
   }
 
   function stop(useText = true) {

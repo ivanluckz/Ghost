@@ -2,12 +2,12 @@
 // it can't reach the main UI's channels.
 const { contextBridge, ipcRenderer } = require("electron");
 
-const SEND = new Set(["ghost:ready", "ghost:hit", "ghost:drag", "ghost:act", "ghost:clips", "ghost:wardrobe", "ghost:wide"]);
-const RECEIVE = new Set(["ghost:state", "ghost:react", "ghost:fly", "ghost:point", "ghost:cursor", "ghost:at", "ghost:anim", "ghost:addons", "ghost:expr", "ghost:voice", "ghost:outfit"]);
+const SEND = new Set(["ghost:ready", "ghost:hit", "ghost:drag", "ghost:act", "ghost:clips", "ghost:wide"]);
+const RECEIVE = new Set(["ghost:state", "ghost:react", "ghost:fly", "ghost:point", "ghost:cursor", "ghost:at", "ghost:anim", "ghost:addons", "ghost:voice"]);
 RECEIVE.add("ghost:menu"); // the ghost chat's "⋯" opens the quick menu (electron/ghost-chat.js)
-// Drag to the ghost and Shadow's offers on it (ui/ghost-drop.js; electron/ghost-drop.js, ghost-suggest.js).
-for (const c of ["ghostdrop:ready", "ghostdrop:hover", "ghostdrop:drop", "ghostdrop:act", "ghostsuggest:tap", "ghostsuggest:dismiss"]) SEND.add(c);
-for (const c of ["ghostdrop:state", "ghostdrop:menu", "ghostdrop:card", "ghostsuggest:show"]) RECEIVE.add(c);
+// Drag to the ghost (ui/ghost-drop.js, electron/ghost-drop.js).
+for (const c of ["ghostdrop:ready", "ghostdrop:hover", "ghostdrop:drop", "ghostdrop:act"]) SEND.add(c);
+for (const c of ["ghostdrop:state", "ghostdrop:menu", "ghostdrop:card"]) RECEIVE.add(c);
 let webUtils = null;
 try { ({ webUtils } = require("electron")); } catch {}
 

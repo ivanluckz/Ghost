@@ -19,13 +19,13 @@ import { GamingMode } from "./gaming.js";
 //             and "replay buffer" are on, and is capped in memory (clipMaxMB). ghost://clips lists
 //             and trims them.
 //   Island    in gaming mode's island section (ui/sidekick-island.js): play time, the switches, and
-//             deals & patch notes for the current game (a web search on a click, cached a day; no AI)
-//             or "Ask Patch Pat" (the companion), dismissible.
+//             deals & patch notes for the current game (a web search on a click, cached a day; no AI),
+//             dismissible.
 //   Breaks    an optional reminder every N minutes (off by default); play time is in the HUD tooltip.
 // No AI calls happen unless you ask. Settings: settings.sidekick (DEFAULTS below).
 //
 // ctx: { win, tabs, gaming, root, settings, saveSettings, llmSee, aiReady(), look(), refreshIsland(),
-//        openInternal(name), companions() → setupCompanions()'s object, hidePanel() }
+//        openInternal(name), hidePanel() }
 
 export const SIDEKICK_DEFAULTS = { clips: false, clipSeconds: 30, clipMaxMB: 64, clipKbps: 2500, breakMinutes: 0, search: true };
 const ASK_KEY = "KeyH", CLIP_KEY = "KeyC";
@@ -434,8 +434,7 @@ export function setupSidekick(ctx) {
     const k = game && gkey(game);
     const i = k && intel[k]?.day === today() ? intel[k] : null;
     return { game, played: played(), options: opts(), clipping: !!clipper?.ready,
-      intel: i && !i.dismissed ? { patches: i.patches, deals: i.deals } : null, dismissed: !!i?.dismissed, loading: !!k && loading.has(k),
-      pat: !!ctx.companions?.()?.companions?.find("Patch Pat") };
+      intel: i && !i.dismissed ? { patches: i.patches, deals: i.deals } : null, dismissed: !!i?.dismissed, loading: !!k && loading.has(k) };
   }
   function act(action, arg) {
     const game = currentGame();
@@ -446,14 +445,6 @@ export function setupSidekick(ctx) {
       case "sk-intel": return game ? fetchIntel(game) : null;
       case "sk-intel-dismiss": if (game) { intel[gkey(game)] = { ...(intel[gkey(game)] ?? { game, patches: [], deals: [] }), day: today(), dismissed: true }; saveIntel(); } return ctx.refreshIsland?.();
       case "sk-open": ctx.hidePanel?.(); if (/^https?:/.test(String(arg))) tabs.create(String(arg)); return;
-      case "sk-pat": {
-        ctx.hidePanel?.();
-        const c = ctx.companions?.();
-        if (!c?.companions?.find("Patch Pat")) return ctx.openInternal?.("companions");
-        try { c.toolsApi.ask({ name: "Patch Pat", task: `What's new for ${game ?? "my games"}: the latest patch notes in a few bullets, events coming up, and any sales right now.` }); }
-        catch { ctx.openInternal?.("companions"); }
-        return;
-      }
       case "sk-clips": ctx.hidePanel?.(); return ctx.openInternal?.("clips");
     }
   }

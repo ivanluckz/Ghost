@@ -2,8 +2,8 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import Anthropic from "@anthropic-ai/sdk";
 import { maxTokens as tokenLimit, deadline, slowOr } from "./providers.js";
 
-// One-shot text completions for the browser's small AI jobs (translating a page, naming a
-// skill's inputs, summing up tabs), outside the agent loop and without browser tools.
+// One-shot text completions for the browser's small AI jobs (naming a skill's inputs,
+// summing up tabs), outside the agent loop and without browser tools.
 // It goes through whichever AI Ghost-Prime is set up with:
 //   key:    its own Anthropic API key, straight to the Messages API (fastest)
 //   token / login: the Claude login, through the Agent SDK with no tools and one turn
@@ -44,8 +44,8 @@ async function openai(p, system, prompt, maxTokens, signal) {
     body: JSON.stringify({ model: p.model, ...tokenLimit(p.base, maxTokens), messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }] }),
   }).catch((err) => {
     if (signal?.aborted || err.name === "TimeoutError") throw slowOr(err, signal, p.label);
-    // A local model (Ollama, LM Studio…) that isn't running is the usual cause.
-    throw new Error(/\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(p.base) ? `${p.label ?? "The local model"} isn't answering at ${p.base}. Is it running? (ghost://local-ai)` : `Couldn't reach ${p.label ?? "the provider"}. Are you online?`);
+    // A custom server on this computer that isn't running is the usual cause.
+    throw new Error(/\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(p.base) ? `${p.label ?? "The server"} isn't answering at ${p.base}. Is it running?` : `Couldn't reach ${p.label ?? "the provider"}. Are you online?`);
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((typeof j?.error === "string" ? j.error : j?.error?.message) ?? `${p.label ?? "The provider"} error ${r.status}`);

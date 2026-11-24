@@ -20,16 +20,6 @@ export const THREE_EXAMPLES = [
   "examples/jsm/loaders/GLTFLoader.js",
   "examples/jsm/utils/BufferGeometryUtils.js",
   "examples/jsm/utils/SkeletonUtils.js",
-  // The memory palace's bloom (ui/palace-page.js), with everything it imports.
-  // test/three-vendor-check.js walks the imports and fails if one is missing here.
-  "examples/jsm/postprocessing/EffectComposer.js",
-  "examples/jsm/postprocessing/RenderPass.js",
-  "examples/jsm/postprocessing/UnrealBloomPass.js",
-  "examples/jsm/postprocessing/ShaderPass.js",
-  "examples/jsm/postprocessing/MaskPass.js",
-  "examples/jsm/postprocessing/Pass.js",
-  "examples/jsm/shaders/CopyShader.js",
-  "examples/jsm/shaders/LuminosityHighPassShader.js",
 ];
 
 // Stand-ins: the scene still draws (no dragging; models fall back to the AI-built scene).

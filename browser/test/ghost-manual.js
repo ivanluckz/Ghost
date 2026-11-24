@@ -17,12 +17,11 @@ finds("auto-hide the bars", /auto-hiding/i);
 finds("tab audio volume", /Tab audio/);
 finds("dark mode for websites", /Dark mode/);
 finds("change the browser gradient colours", /colours|gradient/i);
-finds("code editor terminal", /Studio/);
 finds("lock the browser with a password", /Lock/);
 
 setManualLive(() => ({ settings: manualRows({ settings: {}, saveSettings() {}, send() {} }),
   commands: [{ title: "New incognito window", keys: "Ctrl+Shift+N", keywords: "private" }], shortcuts: [{ keys: "Ctrl+Shift+F", action: "autoHide" }] }));
-finds("reduce motion setting", /Setting: Reduce motion/, 5);
+finds("startup animation setting", /Setting: Startup animation/, 5);
 finds("which key opens a private window", /incognito/i, 5);
 check("shortcuts are in it", /Ctrl\+Shift\+F: autoHide/.test(searchManual("keyboard shortcuts", { limit: 5 }).text));
 check("an unknown thing says so and lists the sections", /Nothing in the manual/.test(searchManual("zzqqx").text));

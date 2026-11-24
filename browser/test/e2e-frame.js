@@ -11,12 +11,12 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-frame-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, sidebarAtStart: "open" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false }));
 
 const log = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_LAYOUT: "1" },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1", GP_TEST_LAYOUT: "1" },
 });
 app.stdout.on("data", (d) => log.push(String(d)));
 app.stderr.on("data", (d) => log.push(String(d)));

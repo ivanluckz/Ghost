@@ -75,7 +75,7 @@ function cleanList(list) {
  * hidden so chats and music keep running. The UI reports where the panel's page goes
  * ("panels:rect", like "layout" for tabs) and draws the strip and the panel's header.
  *
- * ctx: { win, tabs, settings, saveSettings, send, root, preload, look(), hooks: { shortcuts(wc), dark(wc, url), ready(wc, url), media, created(wc) } }
+ * ctx: { win, tabs, settings, saveSettings, send, root, preload, look(), hooks: { shortcuts(wc), dark(wc, url), ready(wc, url), media } }
  */
 export class WebPanels extends EventEmitter {
   views = new Map(); // id -> { id, view, wc, title, favicon, loading, identity }
@@ -316,7 +316,6 @@ export class WebPanels extends EventEmitter {
     hooks.dark?.(wc, p.url);
     hooks.shortcuts?.(wc);
     hooks.media?.watch?.(wc);
-    hooks.created?.(wc); // others that follow panels too (electron/messages.js)
     wc.on("did-start-navigation", (details, legacyUrl, _inPlace, legacyMain) => {
       const navUrl = details?.url ?? legacyUrl;
       if (!(details?.isMainFrame ?? legacyMain) || details?.isSameDocument) return;

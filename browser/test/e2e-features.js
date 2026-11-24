@@ -1,7 +1,7 @@
 // End-to-end test of the newer features in the real app, with a scripted stand-in for the AI
-// (an OpenAI-compatible server set up as "Ollama"), so there are no real model calls:
-//   the media island in the middle and its panel · history by page text · highlights and notes ·
-//   translating a page · background tasks · page watchers · schedules · tab cleanup with undo ·
+// (an OpenAI-compatible server set up as a custom provider), so there are no real model calls:
+//   the media island in the middle and its panel · history by page text · the selection toolbar ·
+//   background tasks · page watchers · schedules ·
 //   sharing and importing skills, and running one that takes inputs.
 //   node test/e2e-features.js
 import { chromium } from "playwright";
@@ -16,7 +16,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-feat-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false }));
 
 // A one-second tone, for the media island.
 function toneWav(seconds = 3, hz = 440) {
@@ -41,15 +41,10 @@ const server = http.createServer(async (req, res) => {
     const b = JSON.parse(body);
     seen.push(b);
     const msgs = b.messages;
-    // One-shot completions (no tools): translation.
+    // One-shot completions (no tools: plans, tab names…) aren't under test here: an empty answer.
     if (!b.tools) {
-      const user = msgs.at(-1).content;
-      if (/friendly reply/.test(msgs[0]?.content ?? "")) return reply(res, { content: "Count me in, see you at 8!" }); // Suggest (messages)
-      // Other one-shot features (plans, tab names…) aren't under test here: an empty answer.
       if (/short plans/.test(msgs[0]?.content ?? "")) return reply(res, { content: JSON.stringify({ steps: [] }) });
-      let arr;
-      try { arr = JSON.parse(user.slice(user.indexOf("["))); } catch { return reply(res, { content: "{}" }); }
-      return reply(res, { content: JSON.stringify(arr.map((t) => `[EN] ${t.trim()}`)) });
+      return reply(res, { content: "{}" });
     }
     // The sidebar keeps one conversation: the task is the latest request, and only its tool results count.
     const at = msgs.findLastIndex((m) => m.role === "user" && typeof m.content === "string");
@@ -62,22 +57,13 @@ const server = http.createServer(async (req, res) => {
       : reply(res, call("watch_page", { label: "Widget price", selector: "#price", kind: "number", condition: "below", value: 50, everyMinutes: 5 }));
     if (/^SCHEDULE/.test(task)) return results.length ? reply(res, { content: lastResult })
       : reply(res, call("schedule_task", { title: "Morning news", task: "Read me the news", every: "week", at: "09:00", days: [1] }));
-    if (/^CLEANUP/.test(task)) {
-      if (!results.length) return reply(res, call("tabs", { action: "list" }));
-      if (results.length === 1) {
-        const idx = (re) => Number(lastResult.split("\n").find((l) => re.test(l))?.match(/\[(\d+)\]/)?.[1]);
-        return reply(res, call("archive_tabs", { group: "Trip research", tabs: [{ index: idx(/Casa Azul/), summary: "Hotel with a rooftop pool" }, { index: idx(/Flights to Lisbon/), summary: "Flight options" }] }));
-      }
-      return reply(res, { content: lastResult });
-    }
     return reply(res, { content: "ok" });
   }
   const pages = {
     "/media": `<!doctype html><title>Tone page</title><button id=go onclick="a.play(); navigator.mediaSession.metadata = new MediaMetadata({ title: 'Test Tone', artist: 'GP Band' })">Play</button><audio id=a src="/tone.wav" loop></audio>`,
     "/hotel": "<!doctype html><title>Casa Azul Hotel</title><h1>Casa Azul</h1><p>A boutique hotel with a rooftop pool and sea views in Lisbon.</p>",
     "/flight": "<!doctype html><title>Flights to Lisbon</title><p>Cheap flights from London to Lisbon on Friday.</p>",
-    "/hl": "<!doctype html><title>Highlight test</title><p style='font-size:22px;margin:80px 40px'>Mark this: <span id=t>the quick brown fox</span> jumps over the lazy dog.</p>",
-    "/es": "<!doctype html><html lang=es><title>Café</title><p id=p>Bienvenidos a nuestra tienda de café.</p></html>",
+    "/sel": "<!doctype html><title>Selection test</title><p style='font-size:22px;margin:80px 40px'>Mark this: <span id=t>the quick brown fox</span> jumps over the lazy dog.</p>",
     "/widget": () => `<!doctype html><title>Widget</title><h1>Widget</h1><p>Price: <span id=price>$${price}.00</span></p>`,
   };
   if (req.url === "/tone.wav") { res.writeHead(200, { "content-type": "audio/wav" }); return res.end(TONE); }
@@ -88,33 +74,11 @@ const server = http.createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const web = `http://127.0.0.1:${server.address().port}`;
 
-// A stand-in for Discord's web app, on its own address (the app treats it as discord.com):
-// a Slate-like message box where Enter sends, and notifications whose click opens a channel.
-const discordSent = [];
-const discord = http.createServer((req, res) => {
-  const u = new URL(req.url, "http://x");
-  if (u.pathname === "/sent") { discordSent.push(u.searchParams.get("text")); res.end("ok"); return; }
-  res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-  res.end(`<!doctype html><title>Discord</title><p id=where>home</p>
-    <div id=box role="textbox" contenteditable="true" data-slate-editor="true" style="min-height:30px;border:1px solid #888"></div>
-    <script>
-      box.addEventListener("keydown", (e) => {
-        if (e.key !== "Enter" || e.shiftKey) return;
-        e.preventDefault();
-        const text = box.innerText.trim();
-        if (text) { fetch("/sent?text=" + encodeURIComponent(text)); box.innerText = ""; }
-      });
-      window.ping = (title, body) => { const n = new Notification(title, { body }); n.onclick = () => { where.textContent = "opened " + title; }; };
-    </script>`);
-});
-await new Promise((r) => discord.listen(0, "127.0.0.1", r));
-const discordHost = `127.0.0.1:${discord.address().port}`;
-
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_(ENTRYPOINT|SSE_PORT|SESSION)/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), [".", "--autoplay-policy=no-user-gesture-required"], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1",
-    GP_OLLAMA_BASE: `${web}/v1`, GP_TEST_OPEN_SHADOW: "1", GP_TEST_APP_HOSTS: JSON.stringify({ [discordHost]: "discord" }) },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1",
+    GP_CUSTOM_BASE: `${web}/v1`, GP_TEST_OPEN_SHADOW: "1" },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -209,8 +173,8 @@ try {
   const histReply = await ask("HISTORY: the place with the rooftop pool");
   check("the agent's search_history finds it too", /Casa Azul/.test(histReply), histReply);
 
-  // ---------- Highlights and notes ----------
-  const hl = await go(`${web}/hl`);
+  // ---------- The selection toolbar ----------
+  const hl = await go(`${web}/sel`);
   await new Promise((r) => setTimeout(r, 800));
   const box = await hl.locator("#t").boundingBox();
   await hl.mouse.move(box.x + 1, box.y + box.height / 2);
@@ -219,25 +183,7 @@ try {
   await hl.mouse.up();
   const bar = hl.locator("gp-page-tools .bar");
   check("selecting text shows the toolbar", await until(async () => bar.isVisible()));
-  check("…with Summarize, Explain, Translate and Ask", /Summarize[\s\S]*Explain[\s\S]*Translate[\s\S]*Ask/.test(await bar.innerText()), await bar.innerText());
-  await bar.locator("button").first().click();
-  check("a colour highlights the text", await until(async () => (await hl.locator("mark[data-gp-hl]").allTextContents()).join("") === "the quick brown fox"));
-  await hl.reload();
-  check("the highlight comes back on the next visit", await until(async () => (await hl.locator("mark[data-gp-hl]").allTextContents()).join("") === "the quick brown fox"));
-  const notes = await go("ghost://notes");
-  check("ghost://notes lists it", await until(async () => (await notes.locator("body").innerText()).includes("the quick brown fox")));
-
-  // ---------- Translating a page ----------
-  const es = await go(`${web}/es`);
-  check("a page in another language offers to translate", await until(async () => /This page is in\s*Spanish/.test(await ui.locator("#bars").innerText()), 8000),
-    await ui.locator("#bars").innerText());
-  await ui.locator("#bars .gp-btn-primary", { hasText: "Translate" }).click();
-  check("Translate replaces the text in place", await until(async () => (await es.locator("#p").textContent()) === "[EN] Bienvenidos a nuestra tienda de café."),
-    JSON.stringify(await es.locator("#p").textContent()));
-  const pill = es.locator("gp-page-tools .pill");
-  check("…with a pill to go back", await until(async () => /Translated to English/.test(await pill.innerText())));
-  await pill.locator("button", { hasText: "Show original" }).click();
-  check("Show original puts it back", await until(async () => (await es.locator("#p").textContent()) === "Bienvenidos a nuestra tienda de café."));
+  check("…with Summarize, Explain and Ask", /Summarize[\s\S]*Explain[\s\S]*Ask/.test(await bar.innerText()), await bar.innerText());
 
   // ---------- Background tasks, and the island's activity mode ----------
   await ui.fill("#prompt", "BACKGROUND JOB: work something out");
@@ -269,16 +215,6 @@ try {
   check("it's in the drawer, with Pause and Run now", await until(async () => /Morning news[\s\S]*every Monday at 09:00[\s\S]*Pause[\s\S]*Run now/.test(await ui.locator("#tasks-list").innerText())));
   await ui.click("#tasks-btn");
 
-  // ---------- Tab cleanup ----------
-  const cleanup = await ask("CLEANUP my tabs");
-  check("archive_tabs closes the finished tabs", /Archived 2 tab/.test(cleanup)
-    && await until(async () => (await ui.locator(".gp-tab:not(.is-leaving)", { hasText: "Casa Azul" }).count()) === 0), cleanup); // after the closing animation
-  check("a bar offers Undo", await until(async () => /Archived 2 tabs[\s\S]*Trip research/.test(await ui.locator("#bars").innerText())));
-  const arch = await go("ghost://archive");
-  check("ghost://archive lists them with their summaries", await until(async () => /Trip research[\s\S]*Hotel with a rooftop pool/i.test(await arch.locator("body").innerText())));
-  await ui.locator("#bars .gp-btn-primary", { hasText: "Undo" }).click();
-  check("Undo brings the tabs back", await until(async () => (await ui.locator(".gp-tab", { hasText: "Casa Azul" }).count()) === 1));
-
   // ---------- Sharing and importing a skill; running one with inputs ----------
   const code = skillToCode({ name: "Shared demo", description: "Looks something up", params: [{ name: "city", question: "Which city?", example: "Lisbon" }],
     steps: ["Go to https://example.test", "Type {{city}} into Search"] });
@@ -291,48 +227,6 @@ try {
   await sk.locator("details.skill", { hasText: "Shared demo" }).locator("a", { hasText: "Run" }).click();
   check("running it asks for its inputs first", await until(async () => /Which city\?/.test(await ui.locator(".gp-skill-form").innerText())));
   check("…prefilled with last time's value", (await ui.locator(".gp-skill-form input").inputValue()) === "Lisbon");
-  // ---------- Messages in the island: Discord ----------
-  const dc = await go(`http://${discordHost}/channels`);
-  await new Promise((r) => setTimeout(r, 500));
-  await dc.evaluate(() => window.ping("Sam (#general, Gamers Hub)", "are you coming tonight?"));
-  check("a new Discord message pops the island", await until(async () => (await ui.locator("#isl-title").textContent()) === "Sam"
-    && (await ui.locator("#island").evaluate((n) => n.classList.contains("is-message")))));
-  check("…with where it's from and the first words", /#general · Gamers Hub · are you coming tonight\?/.test(await ui.locator("#isl-artist").textContent()), await ui.locator("#isl-artist").textContent());
-  await ui.mouse.move(4, 400);
-  await ui.click("#isl-text");
-  const ip = await until(async () => allPages().find((p) => p.url().endsWith("ui/island-panel.html")));
-  const replyBox = ip.locator(".ip-msg.is-open textarea");
-  check("clicking it opens the island on a reply box", await until(async () => replyBox.isVisible()));
-  await ip.locator(".ip-msg.is-open .ip-chip", { hasText: "Suggest" }).click();
-  check("Suggest drafts a reply to edit", await until(async () => (await replyBox.inputValue()) === "Count me in, see you at 8!"));
-  await replyBox.fill("Yes! See you at 8.");
-  await ip.locator(".ip-msg.is-open .ip-send").click();
-  check("Send types it into Discord's own box and sends it", await until(async () => discordSent.includes("Yes! See you at 8."), 15000), JSON.stringify(discordSent));
-  check("…after opening that conversation (the notification's click)", /opened Sam/.test(await dc.locator("#where").textContent()));
-  check("…and the island shows it was answered", await until(async () => /You: Yes! See you at 8\./.test(await ip.locator("#msg-list").innerText())));
-  await ip.keyboard.press("Escape");
-  await ip.keyboard.press("Escape");
-
-  const ms = await go("ghost://messages");
-  check("ghost://messages lists the Discord server it has seen", await until(async () => /Gamers Hub/.test(await ms.locator("body").innerText())));
-  await ms.selectOption("select[name='server:Gamers Hub']", "muted");
-  await ms.click("button:has-text('Save')");
-  await until(async () => /Saved/.test(await ms.locator("body").innerText()));
-  const dc2 = await go(`http://${discordHost}/channels`);
-  await new Promise((r) => setTimeout(r, 500));
-  await dc2.evaluate(() => window.ping("Sam (#general, Gamers Hub)", "muted server message"));
-  await dc2.evaluate(() => window.ping("Lee", "lunch tomorrow?"));
-  check("a muted server stays out of the island, a DM still comes in", await until(async () => (await ui.locator("#isl-title").textContent()) === "Lee")
-    && !/muted server message/.test(await ui.locator("#isl-artist").textContent()));
-  await ui.mouse.move(4, 400);
-  await ui.click("#isl-text");
-  await until(async () => ip.locator(".ip-msg.is-open textarea").isVisible());
-  check("the muted one isn't in the list either", !/muted server message/.test(await ip.locator("#msg-list").innerText()));
-  await ip.locator(".ip-msg.is-open textarea").fill("say yes, 1pm works");
-  await ip.locator(".ip-msg.is-open .ip-ghost").click();
-  check("Ask Ghost-Prime hands the reply to the agent, with what to say", await until(async () => /Reply to a Discord message[\s\S]*from Lee[\s\S]*say yes, 1pm works/.test(await ui.locator("#log").innerText()), 15000));
-  await until(async () => !(await ui.evaluate(() => document.body.classList.contains("is-running"))), 20000);
-
   // ---------- The media island, in the middle, and its panel ----------
   const media = await go(`${web}/media`);
   await media.evaluate(() => document.getElementById("go").click()); // autoplay is allowed in this test
@@ -355,7 +249,6 @@ try {
   for (const b of connections ?? [browser]) await b?.close().catch(() => {});
   app.kill();
   server.close();
-  discord.close();
   await new Promise((r) => setTimeout(r, 600));
   fs.rmSync(dir, { recursive: true, force: true });
 }

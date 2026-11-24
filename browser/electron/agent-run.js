@@ -3,7 +3,6 @@
 import { createBrowserServer } from "../src/tools.js";
 import { typingDelay } from "../src/typing-speed.js";
 import { BrowserSession } from "../src/browser.js";
-import { LOCAL_ID, privateAuth, privateMode, smallFeaturesAuth } from "../src/local-models.js";
 import { fastModel, isProvider } from "../src/providers.js";
 import { FAST_MODE_MODEL, HAIKU_MODEL, VISUAL_MODEL } from "../src/llm-stream.js";
 import { randomUUID } from "node:crypto";
@@ -15,36 +14,28 @@ import { streamSee } from "../src/llm-stream.js";
 import { completeSee } from "../src/llm-vision.js";
 import fs from "node:fs";
 import { S } from "./state.js";
-import { AGENT_IDLE_MS, NEW_TAB_URL, agentMemory, aiLabel, archiveApi, claudeAuth, currentModel, envFor, modelInfo, pending, portFile, providerConvs, saveSettings, send, settings, status, tasksApi } from "./main.js";
+import { AGENT_IDLE_MS, NEW_TAB_URL, agentMemory, aiLabel, claudeAuth, currentModel, envFor, modelInfo, pending, portFile, providerConvs, saveSettings, send, settings, status, tasksApi } from "./main.js";
 import { refreshIsland, stepText } from "./island.js";
 import { autoLine, modeApproval, modeGate, modeNote } from "./agent-mode.js";
 import { MAX_RUNS } from "./tab-chats.js";
 import { notify } from "./tasks-flow.js";
 
 // The browser tools for one set of tabs: a sidebar chat's (tabsFor, bound to its tab) or a background job's.
-export function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, job = null, gate = null, timeline = null, stopped = () => false, source = null, holder = null }) { // stopped: the run was stopped (the type tool ends mid-text) // timeline: the run's steps (electron/rewind.js) // gate: a stricter permission gate (a duel run's, electron/duels.js) // holder: the sidebar chat these tools are for (electron/tab-chats.js)
+export function toolsFor(session, tabsAdapter, { askUser, requestApproval, control: ctl = null, plan = null, onInjection = null, job = null, gate = null, stopped = () => false, source = null, holder = null }) { // stopped: the run was stopped (the type tool ends mid-text) // gate: a stricter permission gate (PLAN mode's, a mini app's) // holder: the sidebar chat these tools are for (electron/tab-chats.js)
   const src = source ?? (job ? "background task" : "sidebar");
   return Object.assign(createBrowserServer(session, {
     tabs: tabsAdapter, control: ctl, askUser, requestApproval, onInjection, // onInjection: a page tried to instruct the AI (src/untrusted.js)
-    memory: S.memory, siteNotes: S.siteNotes, skills: S.skills, plan, timeline,
+    memory: S.memory, siteNotes: S.siteNotes, skills: S.skills, plan,
     typingDelay: (url) => typingDelay(settings.typing, url), stopped,
     permissions: gate ?? S.permissions?.gate({ source: src }),
-    duels: S.duels?.toolApi ?? null, // start_duel (electron/duels.js)
     tasks: tasksApi,
-    triggers: S.triggers?.agentApi ?? null, // create_trigger, list_triggers, delete_trigger
-    companions: S.builds?.companionTools ?? S.companions?.toolsApi ?? null, // ask_companion, create/update/delete_companion with a preview card (electron/ghost-builds.js, companions.js)
     connectorTools: S.builds?.connectorTools ?? null, // find_connector, propose_connector, list_connectors (electron/ghost-builds.js)
-    negotiation: { start: (o) => S.negotiator?.toolsApi.start({ ...o, tabId: tabsAdapter.activeId() }) ?? "The Negotiator isn't ready yet." }, // start_negotiation (electron/negotiator.js)
     research: { start: ({ question }) => S.research?.startText(question, "agent") ?? "Research isn't available yet." }, // start_research
     pause: holder ? (o) => pauseRun(o, holder) : null, // pause_for: a countdown card in this chat (background tasks just sleep)
     history: { search: (q, o) => S.historyIndex.search(q, o) },
-    archive: archiveApi,
-    notes: { search: (q) => S.highlights.search(q) },
     creations: { boost: (o) => S.boosts.fromAgent(o), app: (o) => S.miniApps.fromAgent(o), show: (o) => S.showme?.fromAgent(o) ?? "Show me isn't ready yet.",
       buddy: (o) => S.ghostBuddy?.fromAgent(o) ?? "The ghost buddy isn't available." }, // show_visual: electron/showme.js · buddy_animate: electron/ghost-buddy.js
-    studio: S.studio ?? null, // ghost://studio's open project: studio_* tools (electron/studio.js)
     library: S.library?.toolApi(job, holder) ?? null, // save_to_library; job: the background task these tools are for (null: a sidebar chat, holder)
-    room: S.rooms?.toolApi(job) ?? null, // room_read, room_add_option, room_propose_payment: a room's run only (electron/rooms-ui.js)
     vault: {
       logins: (url) => (S.vault.locked ? null : S.vault.forUrl(url).map(({ id, username, origin, exact }) => ({ id, username, origin, exact }))),
       // Only into this run's tab, and only while it is still on a site this login belongs to.
@@ -155,7 +146,7 @@ function tabsFor(slot) {
   return slot.adapter;
 }
 
-// A chat's browser tools: its own CDP session and tab, its own approvals, plan, timeline and pause.
+// A chat's browser tools: its own CDP session and tab, its own approvals, plan and pause.
 function slotTools(slot) {
   if (slot.tools && slot.session?.cdp === S.browser.cdp) return slot.tools;
   const tabs = tabsFor(slot);
@@ -169,7 +160,6 @@ function slotTools(slot) {
     requestApproval: modeApproval((req) => askUI("approval", req, slot).then(Boolean), (req) => agentEvent(autoLine(req), slot)),
     gate: modeGate(S.permissions?.gate({ source: "sidebar" })), // PLAN refuses anything that changes things
     onInjection: (i) => agentEvent({ type: "injection", ...i }, slot), // the sidebar's "instructions aimed at AI" warning
-    timeline: { start: (name, args, o) => slot.run?.timeline.start(name, args, o) ?? null }, // each step into this run's timeline (electron/rewind.js)
   });
   return slot.tools;
 }
@@ -228,7 +218,7 @@ export function resetSessions({ newChat = false } = {}) {
 }
 
 // The tools an outside MCP client (Claude Code, Claude Desktop: electron/mcp-server.js) gets: the web-driving
-// ones only. Not the agent's own housekeeping (memory, triggers, companions, the password vault, boosts...),
+// ones only. Not the agent's own housekeeping (memory, the password vault, boosts...),
 // not upload_file (it reads files off this computer), not ask_user/request_approval (the client has its own).
 export const MCP_TOOLS = ["navigate", "history", "snapshot", "screenshot", "get_text", "read_article", "click", "type", "press_key", "hover",
   "select_option", "scroll", "drag", "wait", "evaluate", "tabs", "read_tabs"];
@@ -237,7 +227,7 @@ export async function mcpTools() {
   await ensureBrowser(); // attaches to our own tabs over CDP if it isn't yet
   if (!mcpSet || mcpSet.session !== S.browser) { // a new session after the browser was released when idle
     const set = toolsFor(S.browser, mcpTabs, {
-      source: "Claude (MCP)", stopped: () => false, control: null, plan: null, timeline: null,
+      source: "Claude (MCP)", stopped: () => false, control: null, plan: null,
       askUser: (question) => askUI("ask", { question }),
       requestApproval: (req) => askUI("approval", req).then(Boolean), // the same card the sidebar shows
       onInjection: (i) => agentEvent({ type: "injection", ...i }),
@@ -253,14 +243,13 @@ export async function mcpTools() {
   return mcpSet.tools;
 }
 
-export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null, model: pinnedModel = null }) { // pinned: a duel side's own AI (electron/duels.js)
-  const own = !!pinned && !privateAuth(settings) && authReady(pinned); // private mode always wins
+export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null }) { // pinned: the AI a fallback runs on (runTask)
+  const own = !!pinned && authReady(pinned);
   const auth = own ? pinned : currentAuth();
-  const ownModel = own ? pinnedModel : null;
   t.newTask();
   if (isProvider(auth)) {
-    // Gemini, OpenAI, OpenRouter, Ollama…: same tools and events, our own loop.
-    const rt = { ...S.aiProviders.runtime(auth), ...(ownModel ? { model: ownModel } : {}) };
+    // Gemini, OpenAI, OpenRouter, Groq…: same tools and events, our own loop.
+    const rt = S.aiProviders.runtime(auth);
     if (!providerConvs.has(sid)) sid = `mem:${randomUUID()}`;
     const history = providerConvs.get(sid) ?? [];
     providerConvs.set(sid, history);
@@ -273,7 +262,7 @@ export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEv
   await S.connectors?.prepare().catch(() => {}); // signed-in connectors' tokens, refreshed if they're about to run out
   return runAgent({
     prompt, sessionId: sid, server: t.server, toolNames: t.toolNames, abortController: ac,
-    model: ownModel || currentModel(),
+    model: currentModel(),
     onEvent: (e) => {
       // Turn API failures into something actionable instead of a chat message.
       if (e.type === "api_error") {
@@ -302,7 +291,7 @@ export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEv
 export async function runTask(prompt, { plan = null, hint = "", tabId = null, via = null } = {}) { // plan: the steps the user approved (electron/plans.js); hint: told to the AI only (voice requests, electron/voice-input.js); via: "cli" | "voice"
   const slot = tabId != null ? S.tabChats?.of(tabId, true) : shownChat();
   if (!slot || slot.abortController || slot.queued) return; // this tab's chat is already busy
-  const sl = S.slash?.fromPrompt(prompt); // "/research …", "/flash", "/@sam …" (electron/slash.js): done, or the request it stands for
+  const sl = S.slash?.fromPrompt(prompt); // "/research …", "/flash" (electron/slash.js): done, or the request it stands for
   if (sl === true) return;
   if (typeof sl === "string" && sl.trim()) prompt = sl;
   if (S.everyday?.fromPrompt(prompt)) return; // a trick's phrase, "teach a trick: …" (electron/tricks.js); tricks need no AI
@@ -313,9 +302,6 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
     return;
   }
   if (S.research?.fromPrompt(prompt)) return; // "Research <question>" starts a report (electron/research.js)
-  if (S.negotiator?.fromPrompt(prompt)) return; // "Negotiate <goal>": a setup card in the sidebar (electron/negotiator.js)
-  if (S.duels?.fromPrompt(prompt)) return; // "Duel: <task>" races two agents (electron/duels.js)
-  const asked = S.companions?.route(prompt); // "@Iris …": runs as that companion, a fresh conversation (electron/companions.js)
   slot.via = via;
   slot.attention = null;
   S.chats.record({ type: "user", text: prompt }, slot);
@@ -327,26 +313,21 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
       agentEvent({ type: "queued", max: MAX_RUNS }, slot);
       status();
     });
-    if (!go) { asked?.finish(); return null; }
+    if (!go) return null;
   } else slot.abortController = new AbortController();
   const ac = slot.abortController;
-  // The run's timeline (electron/rewind.js): its steps, pages and screenshots, for ghost://runs.
-  const run = S.rewind?.begin({ source: "sidebar", prompt, wc: () => S.tabs.tabs.get(slot.tabId)?.wc }) ?? null;
-  slot.run = run;
-  const post = (e) => agentEvent(e, slot);
-  const onEvent = run ? run.tap(asked ? asked.watch(post) : post) : asked ? asked.watch(post) : post;
+  const onEvent = (e) => agentEvent(e, slot);
   companion("working");
   status();
   try {
     await ensureBrowser();
     const tools = slotTools(slot);
-    const ask = run ? run.prompt(asked?.prompt ?? prompt) : asked?.prompt ?? prompt; // with the steps so far after "Redo from here"
     const note = modeNote(); // PLAN or FULL, told to the AI (electron/agent-mode.js)
-    const first = (note ? `${note}\n\n` : "") + (hint ? `${hint}\n\n` : "") + (S.plans ? S.plans.start(ask, plan, slot) : ask);
+    const first = (note ? `${note}\n\n` : "") + (hint ? `${hint}\n\n` : "") + (S.plans ? S.plans.start(prompt, plan, slot) : prompt);
     // The chosen AI first; if it fails and fallback is on (settings.fallback), the next connected
-    // one picks the task up from where the browser is, told what was already done. A companion's
-    // run (@name) keeps to its own AI. null = the AI picked as usual (runOnce).
-    const chain = [null, ...(asked ? [] : fallbackChain(auth))];
+    // one picks the task up from where the browser is, told what was already done.
+    // null = the AI picked as usual (runOnce).
+    const chain = [null, ...fallbackChain(auth)];
     const steps = [];
     for (let i = 0; i < chain.length; i++) {
       const who = chain[i] ?? auth;
@@ -361,9 +342,9 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
       };
       try {
         // This tab's conversation continues (its own session id); other tabs' chats have their own.
-        const sid = await runOnce({ prompt: i ? continuePrompt(first, steps) : first, sid: i || asked ? undefined : slot.sessionId,
+        const sid = await runOnce({ prompt: i ? continuePrompt(first, steps) : first, sid: i ? undefined : slot.sessionId,
           tools, abortController: ac, onEvent: tap, auth: chain[i] });
-        if (!failure && i === 0 && !asked) { slot.sessionId = sid; S.chats.setSession(slot.sessionId, auth, slot); }
+        if (!failure && i === 0) { slot.sessionId = sid; S.chats.setSession(slot.sessionId, auth, slot); }
       } catch (err) {
         if (ac.signal.aborted) break;
         if (last) throw err;
@@ -375,9 +356,6 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
   } catch (err) {
     onEvent({ type: "error", message: err.message });
   } finally {
-    asked?.finish();
-    if (run?.end()) agentEvent({ type: "timeline", runId: run.id, steps: run.data.steps.length }, slot); // the reply's Timeline button (ui/fx-rewind.js)
-    slot.run = null;
     slot.abortController = null;
     slot.control.resume();
     // Finished while you were in another tab: a dot on its tab until you look.
@@ -385,7 +363,6 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
     status();
     releaseBrowserSoon();
     pumpRuns();
-    S.builds?.afterRun(prompt, { companion: !!asked }); // the 3rd alike request in a week: the ghost offers a companion (electron/ghost-builds.js)
   }
   return null;
 }
@@ -411,30 +388,20 @@ export function continuePrompt(prompt, steps) {
 export async function runJob(job, { tabs: jobTabs, abortController: ac, askUser, requestApproval, onEvent }) {
   if (!authReady(currentAuth())) throw new Error("Ghost-Prime isn't connected to an AI yet: set it up under Memory & account (app menu).");
   if (job.kind === "research") return S.research.run(job, { tabs: jobTabs, abortController: ac, onEvent }); // no agent loop: electron/research.js
-  job.prompt = S.companions?.jobPrompt(job) ?? job.prompt; // a companion's schedule: its brief, as it is now (electron/companions.js)
-  // A duel run (electron/duels.js): irreversible steps blocked, approvals declined, no questions; maybe its own AI.
-  const duel = job.meta?.duel ? S.duels?.guard(job, { askUser, requestApproval, onEvent }) : null;
-  if (job.meta?.duel && !duel) throw new Error("Agent duels aren't available.");
-  if (duel) ({ askUser, requestApproval, onEvent } = duel);
   // A mini app's task (electron/app-agent.js): approvals name the app, irreversible steps always ask, only its declared sites.
   const fromApp = job.meta?.app ? S.miniApps?.agent?.guard(job, { requestApproval, onEvent, abortController: ac }) : null;
   if (job.meta?.app && !fromApp) throw new Error("Apps can't run the agent right now.");
   if (fromApp) ({ requestApproval, onEvent } = fromApp);
   await ensureBrowser();
   const session = S.browser.withTabs(jobTabs);
-  const run = S.rewind?.begin({ id: `r-${job.id}`, source: "background", prompt: job.prompt, title: job.title, jobId: job.id, wc: () => S.tabs.tabs.get(job.tabId)?.wc }) ?? null; // electron/rewind.js
-  if (run) onEvent = run.tap(onEvent);
-  try {
-  await runOnce({ prompt: fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt, sid: undefined, auth: duel?.auth, model: duel?.model,
-    tools: toolsFor(session, jobTabs, { askUser, requestApproval, job, stopped: () => ac.signal.aborted, gate: duel?.gate ?? fromApp?.gate, timeline: run?.timeline, plan: job.plan?.length ? S.plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
-  } finally { run?.end(); }
+  await runOnce({ prompt: fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt, sid: undefined,
+    tools: toolsFor(session, jobTabs, { askUser, requestApproval, job, stopped: () => ac.signal.aborted, gate: fromApp?.gate, plan: job.plan?.length ? S.plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
 }
 
-// One-shot completions for small jobs (translation, a skill's inputs), on the AI that's set up.
+// One-shot completions for small jobs (summaries, a skill's inputs), on the AI that's set up.
 export async function llm({ system, prompt, maxTokens, signal }) {
-  // On the local model when "small features only" or private mode is on (ghost://local-ai, src/local-models.js).
-  const auth = smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID));
-  if (!authReady(auth)) throw new Error(privateMode(settings) ? "Private mode is on, but no local model is connected (ghost://local-ai)." : "Connect Ghost-Prime to an AI first (Memory & account in the app menu).");
+  const auth = currentAuth();
+  if (!authReady(auth)) throw new Error("Connect Ghost-Prime to an AI first (Memory & account in the app menu).");
   if (isProvider(auth)) return complete({ system, prompt, maxTokens, signal, provider: S.aiProviders.runtime(auth) });
   return complete({ system, prompt, maxTokens, signal, auth, apiKey: auth === "key" ? S.account.getKey() : null, env: envFor(auth) });
 }
@@ -442,25 +409,24 @@ export async function llm({ system, prompt, maxTokens, signal }) {
 // The same, also given an image (Show me's screenshot) when the AI can take one (src/llm-vision.js). → { text, saw }
 // Streaming, for Ghost Render (Show me's visuals, src/llm-stream.js), on the "visual model" (settings.visualModel):
 // auto = Claude Opus 5.5 at low effort, normal speed (good visuals, quick; Haiku if Opus fails), the provider's
-// quick model otherwise and the local model in private mode · haiku = Claude Haiku 5.5 (cheapest, fastest) ·
-// fast = Opus 5.5 in Claude's fast mode (opt-in: it uses paid usage credits) · main = the agent's model ·
-// local = the local model when it's connected. → { text, saw, firstTokenMs, ms }
+// quick model otherwise · haiku = Claude Haiku 5.5 (cheapest, fastest) ·
+// fast = Opus 5.5 in Claude's fast mode (opt-in: it uses paid usage credits) · main = the agent's model.
+// → { text, saw, firstTokenMs, ms }
 /** The Claude model for Show me's visuals: { model, fast?, fallback? } (src/llm-stream.js streamSee). */
 export const visualClaude = () => settings.visualModel === "fast" ? { model: FAST_MODE_MODEL, fast: true, fallback: HAIKU_MODEL }
   : settings.visualModel === "main" ? { model: currentModel() }
   : settings.visualModel === "haiku" ? { model: HAIKU_MODEL }
   : { model: VISUAL_MODEL, fallback: HAIKU_MODEL };
 export async function llmStream(opts) {
-  let auth = smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID));
-  if (settings.visualModel === "local" && S.aiProviders.connected(LOCAL_ID)) auth = LOCAL_ID;
-  if (!authReady(auth)) throw new Error(privateMode(settings) ? "Private mode is on, but no local model is connected (ghost://local-ai)." : "Connect Ghost-Prime to an AI first (Memory & account in the app menu).");
+  const auth = currentAuth();
+  if (!authReady(auth)) throw new Error("Connect Ghost-Prime to an AI first (Memory & account in the app menu).");
   // auto on Gemini/OpenRouter: a fast Flash (or Haiku) from the provider's list (src/providers.js fastModel); GP_VISUAL_MODEL or settings.visualModelId override it.
-  if (isProvider(auth)) { const rt = S.aiProviders.runtime(auth); if (["auto", "haiku", "fast"].includes(settings.visualModel ?? "auto") && auth !== LOCAL_ID) rt.model = process.env.GP_VISUAL_MODEL || settings.visualModelId || fastModel(auth, S.aiProviders.models(auth), rt.model); return streamSee({ ...opts, provider: rt }); }
+  if (isProvider(auth)) { const rt = S.aiProviders.runtime(auth); if (settings.visualModel !== "main") rt.model = process.env.GP_VISUAL_MODEL || settings.visualModelId || fastModel(auth, S.aiProviders.models(auth), rt.model); return streamSee({ ...opts, provider: rt }); }
   return streamSee({ ...opts, auth, apiKey: auth === "key" ? S.account.getKey() : null, env: envFor(auth), ...visualClaude() });
 }
 
 export async function llmSee(opts) {
-  const auth = smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID));
+  const auth = currentAuth();
   if (!authReady(auth)) return { text: await llm(opts), saw: false };
   if (isProvider(auth)) return completeSee({ ...opts, provider: S.aiProviders.runtime(auth) });
   return completeSee({ ...opts, auth, apiKey: auth === "key" ? S.account.getKey() : null, env: envFor(auth) });
@@ -590,8 +556,10 @@ export function setAgentAuth(mode) {
 
 // The sidebar's setup card: check and save Ghost-Prime's own key, then run the waiting prompt.
 export function currentAuth() {
-  // Private mode (ghost://local-ai): the local model, never a cloud one.
-  return privateAuth(settings) ?? settings.agentAuth ?? (S.account.hasKey() ? "key" : S.account.hasToken() ? "token" : null);
+  // A saved choice that's no longer a provider (the removed local "ollama" one) goes back to the last Claude mode.
+  const a = settings.agentAuth;
+  const stale = a != null && !["key", "token", "login"].includes(a) && !isProvider(a);
+  return (stale ? settings.lastClaudeAuth : a) ?? (S.account.hasKey() ? "key" : S.account.hasToken() ? "token" : null);
 }
 
 // Whether a task can run on this mode right now (its key or token is still there).

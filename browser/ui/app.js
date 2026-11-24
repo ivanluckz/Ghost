@@ -107,7 +107,7 @@ ipc.on("ui:toggle-sidebar", () => setSidebar(body.classList.contains("sb-closed"
 // when Ghost-Prime needs an answer. Closing it never stops a task: the agent keeps working and the
 // mini-map / island show its progress.
 body.classList.add("sb-closed");
-ipc.on("ui:sidebar", (open) => setSidebar(!!open)); // settings.sidebarAtStart === "open" (main.js)
+ipc.on("ui:sidebar", (open) => setSidebar(!!open)); // GP_TEST_SIDEBAR=1: e2e tests start with it open (main.js)
 $("#toggle-sidebar").classList.remove("is-on");
 $("#toggle-sidebar").setAttribute("aria-pressed", "false");
 
@@ -140,17 +140,9 @@ $("#model").onclick = () => {
   const r = $("#model").getBoundingClientRect();
   ipc.send("model:menu", { x: Math.round(r.left), y: Math.round(r.top) });
 };
-ipc.on("agent:model", ({ id, label, privateMode }) => {
+ipc.on("agent:model", ({ id, label }) => {
   $("#model-label").textContent = label;
   $("#model").title = `Model for the next task: ${label} (${id})`;
-  // Private mode (ghost://local-ai): a "Local" tag in the composer row (see composer tags below).
-  let badge = $("#local-ai-badge");
-  if (privateMode && !badge) {
-    badge = el("span", { id: "local-ai-badge", className: "gp-ctag gp-local-badge", textContent: "Local AI",
-      title: "Private mode: everything runs on the local model, and no page content goes to the cloud" });
-    $("#composer-tags").prepend(badge);
-  }
-  if (badge) badge.hidden = !privateMode;
 });
 $("#app-menu").onclick = () => {
   const r = $("#app-menu").getBoundingClientRect();
@@ -345,7 +337,7 @@ function renderTabs() {
     node.dataset.chat = chat?.state ?? (chat?.attention === "done" ? "done" : "");
     node.classList.toggle("is-pinned", !!t.pinned); // fx-spaces.css
     const chatNote = { running: "Ghost-Prime is working here", waiting: "Ghost-Prime needs you here", paused: "Ghost-Prime is paused here", queued: "Ghost-Prime's request here is queued" }[chat?.state] ?? (chat?.attention === "done" ? "Ghost-Prime finished here" : "");
-    node.title = `${t.fullTitle ?? tabTitle(t)}\n${t.url}${t.asleep ? "\nAsleep: wakes when you open it" : ""}${chatNote ? `\n${chatNote}` : ""}`; // a tidied or renamed tab keeps its own title here (tab-names.js)
+    node.title = `${t.fullTitle ?? tabTitle(t)}\n${t.url}${t.asleep ? "\nAsleep: wakes when you open it" : ""}${chatNote ? `\n${chatNote}` : ""}`; // a renamed tab keeps its own title here (tab-names.js)
     node.classList.toggle("is-asleep", !!t.asleep); // put to sleep by the resource limits (resource-limits.js)
     node.classList.toggle("is-notes", !!t.notes); // meeting notes listening to this tab (electron/meetings.js, fx-meetings.css)
     node.querySelector(".gp-tab-hit").setAttribute("aria-current", t.active ? "page" : "false");
@@ -408,17 +400,6 @@ function renderToolbar() {
   star.classList.toggle("is-on", !!t?.bookmarked);
   star.setAttribute("aria-pressed", String(!!t?.bookmarked));
   star.title = t?.bookmarked ? "Remove bookmark (Ctrl+D)" : "Bookmark this page (Ctrl+D)";
-  const shield = $("#shield");
-  shield.hidden = !t?.blocked;
-  $("#shield-n").textContent = t?.blocked ?? 0;
-  shield.title = `${t?.blocked ?? 0} ads and trackers blocked on this page`;
-  // Reader mode: the book shows on article pages, and stays lit while reading.
-  const readerBtn = $("#reader");
-  const reading = (t?.url ?? "").startsWith("ghost://reader");
-  readerBtn.hidden = !(t?.readerable || reading);
-  readerBtn.classList.toggle("is-on", reading);
-  readerBtn.setAttribute("aria-pressed", String(reading));
-  readerBtn.title = reading ? "Leave reader mode (Ctrl+Alt+R)" : "Reader mode (Ctrl+Alt+R)";
   const zoomChip = $("#zoom");
   zoomChip.hidden = !t?.zoom || t.zoom === 100;
   zoomChip.textContent = `${t?.zoom ?? 100}%`;
@@ -615,10 +596,6 @@ function stepLabel(name, i = {}) {
     case "list_tasks": return ["Checking your tasks"];
     case "cancel_task": return ["Cancelling ", b(clip(i.name ?? "", 34))];
     case "search_history": return ["Searching your history for ", b(clip(i.query ?? "", 30))];
-    case "archive_tabs": return [`Archiving ${i.tabs?.length ?? ""} tab${i.tabs?.length === 1 ? "" : "s"}`];
-    case "search_archive": return ["Searching archived tabs"];
-    case "restore_tabs": return ["Reopening archived tabs"];
-    case "search_notes": return ["Searching your notes for ", b(clip(i.query ?? "", 30))];
     default: return [name];
   }
 }
@@ -890,10 +867,9 @@ function askCard(e) {
 // Splits "Place order: Anker hub" into a verb and an item, pulls out a price, and
 // turns "Key: value · Key: value" details into rows.
 function approvalCard(e) {
-  // The ghost's proposals (a companion preview, a connector, an offer): ui/gp-build-card.js, electron/ghost-builds.js.
+  // The ghost's proposals (a connector): ui/gp-build-card.js, electron/ghost-builds.js.
   if (e.card && window.gpBuildCard) {
     const bc = window.gpBuildCard(e, (choice, value) => {
-      if (!value && choice !== "cancel") ipc.send("builds:choice", { id: e.card.id, choice }); // Edit / Never / Not now
       ipc.send("agent:answer", { id: e.id, value });
       resolveCard(bc, value);
     });
@@ -991,15 +967,13 @@ function setupCard(prompt) {
       "Checked with xAI, then encrypted on this device. Get a key at console.x.ai.", { more: true }),
     deepseek: provider("deepseek", "DeepSeek", "Low-cost DeepSeek models. They can't see screenshots, so Ghost-Prime works from the page's text.", "sk-…",
       "Checked with DeepSeek, then encrypted on this device. Get a key at platform.deepseek.com.", { more: true }),
-    ollama: provider("ollama", "Ollama", "Free and private: models run on this computer with Ollama. Pick a model that supports tools (Qwen 3, Llama 3.x).", "No key needed",
-      "Nothing leaves this computer. Start Ollama, then Connect.", { more: true, noKey: true, base: "http://127.0.0.1:11434/v1" }),
-    custom: provider("custom", "Custom server", "Any OpenAI-compatible server: LM Studio, vLLM, Together, Azure… Enter its address, a key if it needs one, and the model.", "API key (optional)",
+    custom: provider("custom", "Custom server", "Any OpenAI-compatible server: vLLM, Together, Azure… Enter its address, a key if it needs one, and the model.", "API key (optional)",
       "The key is encrypted on this device.", { more: true, optionalKey: true, base: "", needsBase: true }),
   };
   let mode = "token";
   const input = el("input", { className: "gp-field", id: "setup-key", type: "password", autocomplete: "off", spellcheck: false });
   const baseIn = el("input", { className: "gp-field", type: "url", placeholder: "http://localhost:1234/v1", spellcheck: false, hidden: true, ariaLabel: "Server address" });
-  const modelIn = el("input", { className: "gp-field", placeholder: "Model, e.g. qwen3:8b", spellcheck: false, hidden: true, ariaLabel: "Model" });
+  const modelIn = el("input", { className: "gp-field", placeholder: "Model name", spellcheck: false, hidden: true, ariaLabel: "Model" });
   const submit = el("button", { className: "gp-btn gp-btn-primary", type: "submit", style: "height:38px" }, "Save");
   const err = el("p", { className: "gp-ask-help gp-setup-err", hidden: true, style: "color:var(--gp-danger)" });
   const form = el("form", { className: "gp-ask-row" }, el("label", { className: "gp-sr", htmlFor: "setup-key", textContent: "Token or API key" }), input, submit);
@@ -1022,14 +996,13 @@ function setupCard(prompt) {
     text.textContent = m.text;
     help.replaceChildren(icon("lock"), m.help);
     input.placeholder = m.placeholder;
-    input.disabled = !!m.noKey;
     baseIn.hidden = m.base == null;
     if (m.base != null && !baseIn.value) baseIn.value = m.base;
-    modelIn.hidden = !(m.noKey || m.needsBase);
-    submit.lastChild.textContent = m.noKey ? "Connect" : "Save";
+    modelIn.hidden = !m.needsBase;
+    submit.lastChild.textContent = "Save";
     err.hidden = true;
     for (const c of card.querySelectorAll(".gp-chip[data-mode]")) c.classList.toggle("is-selected", c.dataset.mode === id);
-    (m.needsBase ? baseIn : m.noKey ? modelIn : input).focus();
+    (m.needsBase ? baseIn : input).focus();
   }
   const card = el("section", { className: "gp-ask gp-setup" },
     el("div", { className: "gp-ask-head" }, icon("key"), el("p", { className: "gp-kicker", textContent: "Connect Ghost-Prime" })),
@@ -1041,7 +1014,7 @@ function setupCard(prompt) {
   form.onsubmit = (ev) => {
     ev.preventDefault();
     const m = MODES[mode];
-    if (!input.value.trim() && !m.noKey && !m.optionalKey) return;
+    if (!input.value.trim() && !m.optionalKey) return;
     if (m.needsBase && !baseIn.value.trim()) { baseIn.focus(); return; }
     err.hidden = true;
     submit.disabled = true;
@@ -1267,8 +1240,8 @@ prompt.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.altKey && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); startBackground(prompt.value); }
 }, true);
 
-// The options popover (#composer-opts): Background, Plan (ui/fx-plan.js), Model, Companions.
-// Toggles keep it open; Model and Companions close it. Arrow keys move, Escape closes.
+// The options popover (#composer-opts): Background, Plan (ui/fx-plan.js), Model.
+// Toggles keep it open; Model closes it. Arrow keys move, Escape closes.
 const optsBtn = $("#composer-opts");
 const optsPop = $("#composer-pop");
 const optItems = () => [...optsPop.querySelectorAll("button:not([hidden])")];
@@ -1292,16 +1265,9 @@ optsPop.addEventListener("keydown", (e) => {
 optsPop.addEventListener("focusout", (e) => { if (!optsPop.contains(e.relatedTarget) && e.relatedTarget !== optsBtn && e.relatedTarget) showOpts(false); });
 document.addEventListener("pointerdown", (e) => { if (!optsPop.hidden && !optsPop.contains(e.target) && !optsBtn.contains(e.target)) showOpts(false); }, true);
 $("#model").addEventListener("click", () => showOpts(false));
-$("#companions-opt").onclick = () => {
-  showOpts(false);
-  prompt.value = `@${prompt.value.replace(/^@\S*\s*/, "")}`;
-  prompt.focus();
-  prompt.setSelectionRange(1, 1);
-  prompt.dispatchEvent(new Event("input")); // opens the picker (ui/fx-companions.js)
-};
 
 // Composer tags: what differs from the defaults shows as a small tag in the row (Background on,
-// a plan setting for this message, Local AI); clicking Background or Plan puts it back.
+// a plan setting for this message); clicking Background or Plan puts it back.
 function syncTags() {
   const box = $("#composer-tags");
   const bgOn = bgToggle.getAttribute("aria-pressed") === "true";
@@ -1585,8 +1551,7 @@ function jobCard(j) {
   const live = ["running", "waiting", "queued"].includes(j.status);
   body.push(el("div", { className: "gp-task-btns" },
     live ? tbtn("Stop", "gp-btn-glass", () => ipc.send("jobs:stop", j.id)) : tbtn("Remove", "gp-btn-ghost", () => ipc.send("jobs:remove", j.id)),
-    j.tabId ? tbtn("Show tab", "gp-btn-glass", () => ipc.send("jobs:open", j.id)) : null,
-    window.gpRewind?.jobButton(j) ?? null)); // its run's timeline (ui/fx-rewind.js)
+    j.tabId ? tbtn("Show tab", "gp-btn-glass", () => ipc.send("jobs:open", j.id)) : null));
   return el("div", { className: `gp-task is-${j.status}`, role: "listitem" }, head, ...body);
 }
 
@@ -1621,11 +1586,9 @@ function renderTasks() {
   badge.classList.toggle("is-alert", !!waiting);
   if (tasksPanel.hidden) return;
   const section = (title, nodes) => (nodes.length ? [el("p", { className: "gp-chat-day", textContent: title }), ...nodes] : []);
-  const solo = (j) => !j.meta?.duel; // a duel's two runs show in its split card (ui/fx-duels.js)
-  const recent = tasks.jobs.filter((j) => !busy.includes(j) && solo(j)).slice(0, 12);
+  const recent = tasks.jobs.filter((j) => !busy.includes(j)).slice(0, 12);
   const nodes = [
-    ...section("Duels", window.gpDuels?.cards() ?? []),
-    ...section("Now", busy.filter(solo).map(jobCard)),
+    ...section("Now", busy.map(jobCard)),
     ...section("Scheduled", tasks.schedules.map(scheduleCard)),
     ...section("Watching", tasks.watchers.map(watcherCard)),
     ...section("Recent", recent.map(jobCard)),
@@ -1677,27 +1640,6 @@ ipc.on("recorder:inputs", ({ name, params }) => {
   setTimeout(() => b2.remove(), 9000);
 });
 
-// Tab cleanup: the archived tabs, with undo.
-ipc.on("archive:done", ({ batch, count, group }) => {
-  const b2 = addBar("", icon("check"), el("span", { className: "gp-bar-text" }, `Archived ${count} tab${count === 1 ? "" : "s"}`, group ? el("b", { textContent: ` · ${group}` }) : ""),
-    barBtn("Undo", "gp-btn-primary", () => { ipc.send("archive:undo", batch); b2.remove(); }),
-    barBtn("See archive", "gp-btn-glass", () => { ipc.send("internal:open", "archive"); b2.remove(); }),
-    barIcon("x", "Dismiss", () => b2.remove()));
-  setTimeout(() => b2.remove(), 15000);
-});
-
-// A page in another language: offer to translate it in place.
-let translateBar = null;
-ipc.on("translate:offer", ({ tabId, from, fromName, to }) => {
-  translateBar?.remove();
-  const b2 = translateBar = addBar("", icon("search"), el("span", { className: "gp-bar-text" }, "This page is in ", el("b", { textContent: fromName }), `. Translate it to ${to}?`),
-    barBtn("Translate", "gp-btn-primary", () => { ipc.send("translate:accept", { tabId }); b2.remove(); }),
-    barBtn(`Never for ${fromName}`, "gp-btn-ghost", () => { ipc.send("translate:never", { from }); b2.remove(); }),
-    barIcon("x", "Not now", () => b2.remove()));
-  setTimeout(() => b2.remove(), 20000);
-});
-ipc.on("tabs", () => { translateBar?.remove(); translateBar = null; });
-
 // Teach by showing (electron/recorder.js): while a recording is on, a bar shows what it has
 // caught so far and saves it as a skill.
 let recBar = null;
@@ -1739,16 +1681,11 @@ $("#teach").onclick = () => {
 // Star and zoom chip in the address bar.
 $("#star").onclick = () => ipc.send("bookmark:toggle");
 $("#zoom").onclick = () => ipc.send("zoom:reset");
-$("#reader").onclick = () => ipc.send("reader:toggle");
 // A short message from main.js in the bar area, gone after a few seconds.
 ipc.on("ui:toast", (text) => {
   const b = addBar("", icon("warn"), el("span", { className: "gp-bar-text", textContent: String(text) }));
   setTimeout(() => b.remove(), 3500);
 });
-$("#shield").onclick = () => {
-  const r = $("#shield").getBoundingClientRect();
-  ipc.send("adblock:menu", { x: Math.round(r.left), y: Math.round(r.bottom + 4) });
-};
 
 // "Ask Ghost-Prime about this" from the page's right-click menu.
 ipc.on("ui:ask", ({ text, url, run, prefill }) => {

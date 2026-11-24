@@ -58,7 +58,7 @@ window.api.on("suggest:items", (data) => {
     // A colour from the wallpaper ("custom"): its --gpa-* tokens (ui/accent-palette.js).
     for (const k of [...b.style]) if (k.startsWith("--gpa-")) b.style.removeProperty(k);
     for (const [k, v] of Object.entries(data.accentVars ?? {})) if (k.startsWith("--gpa-")) b.style.setProperty(k, v);
-    b.classList.toggle("gp-rm", !!data.reduced || matchMedia("(prefers-reduced-motion: reduce)").matches);
+    b.classList.toggle("gp-rm", matchMedia("(prefers-reduced-motion: reduce)").matches); // the system's reduced motion
   }
   render(data.selected);
 });

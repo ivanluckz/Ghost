@@ -19,7 +19,7 @@
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null && k !== false)); return e; };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-  let reduced = false; // the app's reduce-motion setting (overlayLook().reduced in electron/main.js): this overlay has no fx-motion.js
+  let reduced = false; // the system's reduced motion as main sees it (overlayLook().reduced in electron/main.js): this overlay has no fx-motion.js
   function applyLook(look) {
     if (look) { window.applyLook?.(look); reduced = !!look.reduced; }
     const a = getComputedStyle(document.body).getPropertyValue("--gp-accent").trim();
@@ -107,7 +107,7 @@
   // Ghost Render's onBeat says which element (or part of one) a sentence is about; the buddy flies
   // there on a curve with a fading comet trail, and sits at the target's corner so it doesn't cover it.
   // Page marks are pointed at by the page's own annotations and the ghost buddy (electron/showme.js).
-  // Reduce motion: it jumps, no trail.
+  // Reduced motion: it jumps, no trail.
   const buddy = $("buddy"), trail = $("trail");
   let bpos = null, bRaf = 0, bHide = 0, bWait = 0, comet = [];
   const still = () => reduced || document.body.classList.contains("gp-rm") || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;

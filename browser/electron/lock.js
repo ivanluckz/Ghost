@@ -11,7 +11,7 @@
 // What's locked: the lock screen is a view of its own drawn above everything in the window. At
 // startup, tabs (and restored tabs) aren't created until it's unlocked (main.js asks whenUnlocked);
 // on a later lock, every tab view is hidden behind it. The ghost buddy hides. Background jobs,
-// schedules, watchers and triggers hold (their isPaused) unless "keep background tasks running".
+// schedules and watchers hold (their isPaused) unless "keep background tasks running".
 //
 // This is an app lock, not encryption: it stops casual use of the browser's UI; the profile on disk
 // isn't encrypted by it. Forgot the password? "Reset Ghost-Prime lock" (needs Windows Hello), or close
@@ -409,7 +409,7 @@ export function setupLock(ctx) {
         <label class="lk-row"><span><b>Lock after idle</b><small>No keyboard or mouse on this PC for this long.</small></span>
           <select class="lk-in" data-k="idleMinutes">${IDLE_CHOICES.map((m) => `<option value="${m}"${m === c.idleMinutes ? " selected" : ""}>${m ? `${m} minutes` : "Never"}</option>`).join("")}</select></label>
         ${sw("onPcLock", c.onPcLock, "Lock when the PC locks", "Windows+L, or the screen locking by itself.")}
-        ${sw("keepTasks", c.keepTasks, "Keep background tasks running while locked", "Off: tasks, schedules, watchers and triggers wait until you unlock (Ghost Mode's away tasks too).")}
+        ${sw("keepTasks", c.keepTasks, "Keep background tasks running while locked", "Off: tasks, schedules and watchers wait until you unlock.")}
         <div class="lk-actions"><button class="gp-btn gp-btn-glass sm" id="lock-now" type="button">Lock now</button><span class="lk-note">Ctrl+Alt+L, Ctrl+K → “Lock Ghost-Prime now”, the app menu or the ghost buddy.</span></div>
         <p class="lk-msg" id="opt-msg" role="status"></p></div>
       <div class="card"><h2>Greeting</h2>
@@ -485,7 +485,7 @@ export function setupLock(ctx) {
       options: IDLE_CHOICES.map((m) => [String(m), m ? `${m} minutes` : "Never"]), get: () => String(store.config.idleMinutes), set: (v) => { store.set({ idleMinutes: Number(v) }); events.emit("change"); }, ...needPw },
     lockOnPcLock: { title: "Lock when the PC locks", desc: "Windows+L, or the screen locking by itself.", k: "lock pc windows screen win+l",
       get: () => store.config.onPcLock, set: (v) => { store.set({ onPcLock: !!v }); events.emit("change"); }, ...needPw },
-    lockKeepTasks: { title: "Keep background tasks running while locked", desc: "Off: tasks, schedules, watchers and triggers wait until you unlock.", k: "lock background tasks jobs schedules watchers triggers paused",
+    lockKeepTasks: { title: "Keep background tasks running while locked", desc: "Off: tasks, schedules and watchers wait until you unlock.", k: "lock background tasks jobs schedules watchers paused",
       get: () => store.config.keepTasks, set: (v) => { store.set({ keepTasks: !!v }); events.emit("change"); } },
     lockGreetSpeak: { title: "Say the welcome out loud", desc: `“${store.config.greeting.text}” after unlocking. Change the words on the Lock page.`, k: "lock greeting welcome voice speak strongest",
       get: () => store.config.greeting.speak, set: (v) => { store.set({ greeting: { speak: !!v } }); } },

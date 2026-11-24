@@ -1,12 +1,10 @@
-// End-to-end test of dragging things onto the ghost buddy (electron/ghost-drop.js, ui/ghost-drop.js) and of
-// Shadow's offers on the ghost (electron/ghost-suggest.js), in the real app with local pages and a scripted
-// stand-in for the AI (an OpenAI-compatible server set up as "Ollama", as in e2e-shadow.js):
+// End-to-end test of dragging things onto the ghost buddy (electron/ghost-drop.js, ui/ghost-drop.js), in the
+// real app with local pages and a scripted stand-in for the AI (an OpenAI-compatible server set up as a custom
+// provider):
 //   text dropped on the ghost → the ring with text actions · "Summarise" runs (the text reaches the AI as
 //   untrusted content) and the result shows in the card · a link → link actions · a tab dragged from the strip
 //   lights the ghost up, and dropped → tab actions · a file (a temp file, through CDP's drag events) → save /
-//   explain; "Explain" reads it on this computer and sends its text, never its path · an MYP rubric page →
-//   the ghost peeks with "check my draft against it?" (not the island chip) · two dismissals mute it there ·
-//   a 42-minute lecture → "watch along?", whose "Summarise it" starts a task · the hourly cap holds.
+//   explain; "Explain" reads it on this computer and sends its text, never its path.
 //   node test/e2e-ghost-drop.js        (GP_SHOTS=<dir> keeps screenshots of the ghost window)
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -21,8 +19,8 @@ fs.mkdirSync(shots, { recursive: true });
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open",
-  showMeMuted: true, planMode: "never", shadow: { perHour: 4 } })); // where: the default, "ghost"
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,
+  showMeMuted: true, planMode: "never" }));
 const notes = path.join(dir, "notes-folder", "bio-notes.txt");
 fs.mkdirSync(path.dirname(notes), { recursive: true });
 fs.writeFileSync(notes, "Photosynthesis turns light energy into chemical energy. Chlorophyll absorbs light. FILESECRET-42 the Calvin cycle fixes carbon dioxide into sugar.\n");
@@ -33,9 +31,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const LONG = "The mitochondria is the powerhouse of the cell. It makes ATP through cellular respiration, using oxygen and glucose. DROPSECRET-7 Cells with lots of energy needs, like muscle cells, have many mitochondria. They have their own DNA too.";
 const pages = {
   "/page": `<!doctype html><title>Drop test</title><h1>Drop test</h1><p>A short page. <a id=lnk href="https://example.com/article">An article</a></p>`,
-  "/rubric": `<!doctype html><title>Science task: Lab report</title><h1>Lab report: enzymes</h1>
-    <h2>Criterion B: Inquiring and designing</h2><p>Level descriptors 1–2, 3–4, 5–6, 7–8.</p><h2>Criterion C: Processing and evaluating</h2><p>Achievement levels per strand.</p>`,
-  "/lecture": `<!doctype html><title>Lecture 7: Thermodynamics</title><meta itemprop="duration" content="PT42M10S"><h1>Lecture 7: Thermodynamics</h1><video width=320 height=180></video>`,
 };
 
 const server = http.createServer(async (req, res) => {
@@ -64,7 +59,7 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_OLLAMA_BASE: `${web}/v1` },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1", GP_CUSTOM_BASE: `${web}/v1` },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -124,7 +119,7 @@ try {
   // ---------- Text ----------
   await dropOn({ items: [{ mimeType: "text/plain", data: LONG }] });
   const tm = await menuOf("text");
-  check("dropping text on the ghost opens the ring with text actions", !!tm && ["summarise", "explain", "translate", "flashcards", "save", "ask", "phone"].every((a) => tm.actions.includes(a)), JSON.stringify(await D()));
+  check("dropping text on the ghost opens the ring with text actions", !!tm && ["summarise", "explain", "flashcards", "save", "ask"].every((a) => tm.actions.includes(a)), JSON.stringify(await D()));
   check("…and the ghost catches it (the catch clip)", await until(() => ghost.evaluate(() => window.__ghost.anims?.includes("catch") || window.__ghost.reacts?.includes("wake")), 3000));
   await shot("01-text-ring");
   const before = seen.length;
@@ -141,7 +136,7 @@ try {
   // ---------- A link ----------
   await dropOn({ items: [{ mimeType: "text/uri-list", data: "https://example.com/article" }, { mimeType: "text/plain", data: "https://example.com/article" }] });
   const lm = await menuOf("link");
-  check("a dropped link offers link actions (summarise, peek, save, ask, send to phone, open)", !!lm && ["summarise", "peek", "save", "ask", "phone", "open"].every((a) => lm.actions.includes(a)) && !lm.actions.includes("flashcards"), JSON.stringify(lm));
+  check("a dropped link offers link actions (summarise, peek, save, ask, open)", !!lm && ["summarise", "peek", "save", "ask", "open"].every((a) => lm.actions.includes(a)) && !lm.actions.includes("flashcards"), JSON.stringify(lm));
   check("…labelled with its site", /example\.com/.test(lm?.label ?? ""), lm?.label);
   await close();
   await dropOn({ items: [{ mimeType: "text/uri-list", data: "https://www.youtube.com/watch?v=abc123" }] });
@@ -158,7 +153,7 @@ try {
   await shot("03-tab-drag-lit");
   await dropOn({ items: [{ mimeType: "application/x-ghost-tab", data: tabId }, { mimeType: "text/uri-list", data: `${web}/page` }] });
   const tabm = await menuOf("tab");
-  check("dropping the tab offers tab actions (summarise, translate, Show me, save, send to phone)", !!tabm && ["summarise", "translate", "showme", "save", "phone"].every((a) => tabm.actions.includes(a)), JSON.stringify(await D()));
+  check("dropping the tab offers tab actions (summarise, Show me, save)", !!tabm && ["summarise", "showme", "save"].every((a) => tabm.actions.includes(a)), JSON.stringify(await D()));
   await ui.evaluate(() => document.querySelector(".gp-tab").dispatchEvent(new DragEvent("dragend", { bubbles: true })));
   check("…and the ghost stops glowing when the drag is over", !!(await until(async () => !(await ghost.evaluate(() => document.body.classList.contains("gd-drag"))), 4000)));
   await close();
@@ -170,7 +165,7 @@ try {
   // ---------- A file (as from Explorer) ----------
   await dropOn({ files: [notes] });
   const fm = await menuOf("file");
-  check("a dropped text file offers save and explain (and summarise, flashcards, send to phone, show in folder)", !!fm && ["save", "explain", "summarise", "flashcards", "phone"].every((a) => fm.actions.includes(a)), JSON.stringify(await D()));
+  check("a dropped text file offers save and explain (and summarise, flashcards, show in folder)", !!fm && ["save", "explain", "summarise", "flashcards", "folder"].every((a) => fm.actions.includes(a)), JSON.stringify(await D()));
   check("…labelled with its name", /bio-notes\.txt/.test(fm?.label ?? ""), fm?.label);
   await shot("04-file-ring");
   const before2 = seen.length;
@@ -187,41 +182,6 @@ try {
   await ghost.click(".gd-card .gd-x").catch(() => {});
   const lib = await until(async () => { try { return JSON.parse(fs.readFileSync(path.join(userData, "ghost-prime-agent", "library.json"), "utf8")).find((x) => x.kind === "file" && x.title === "bio-notes.txt"); } catch { return null; } }, 5000);
   check("…as a file item in library.json", !!lib);
-
-  // ---------- Ghost suggestions: a rubric page ----------
-  const chipShown = () => ui.evaluate(() => { const c = document.getElementById("shadow-chip"); return !!c && !c.hidden; });
-  const tipFor = (re, ms = 12000) => until(async () => { const t = (await D()).tip; return t && t.visible && re.test(t.text) ? t : null; }, ms);
-  const noTipFor = async (ms) => { const end = Date.now() + ms; while (Date.now() < end) { if ((await D()).tip) return false; await sleep(250); } return true; };
-  await go(`${web}/rubric`);
-  const rt = await tipFor(/rubric → check my draft against it\?/);
-  check("an MYP rubric page: the ghost shows \"This looks like a rubric → check my draft against it?\"", !!rt, JSON.stringify((await D()).tip));
-  check("…with one-tap actions \"Check my draft\" and \"Explain the criteria\"", JSON.stringify(rt?.actions) === JSON.stringify(["Check my draft", "Explain the criteria"]), JSON.stringify(rt?.actions));
-  check("…the ghost peeks", await ghost.evaluate(() => window.__ghost.anims?.includes("peek")));
-  check("…and the island chip stays away (suggestions are on the ghost)", !(await chipShown()));
-  await shot("05-rubric-tip");
-  await ghost.click(".gd-tip .gd-x");
-  check("× dismisses it", !!(await until(async () => !(await D()).tip, 4000)));
-  await go(`${web}/rubric?b`);
-  check("the same kind of offer comes back on another page", !!(await tipFor(/rubric/)));
-  await ghost.click(".gd-tip .gd-x");
-  await go(`${web}/rubric?c`);
-  check("after two dismissals in a row it stops offering rubrics on that site", await noTipFor(6000), JSON.stringify((await D()).tip));
-
-  // ---------- A long lecture video ----------
-  await go(`${web}/lecture`);
-  const vt = await tipFor(/^42-min video → watch along\?$/);
-  check("a 42-minute lecture: \"42-min video → watch along?\"", !!vt, JSON.stringify((await D()).tip));
-  check("…with \"Watch along\" first and \"Summarise it\"", vt?.actions?.[0] === "Watch along" && vt?.actions?.[1] === "Summarise it", JSON.stringify(vt?.actions));
-  await ghost.locator(".gd-tip .gd-btn", { hasText: "Summarise it" }).click();
-  check("tapping \"Summarise it\" hides the bubble", !!(await until(async () => !(await D()).tip, 4000)));
-  check("…and starts a normal agent task", !!(await until(async () => seen.some((b) => b.tools && JSON.stringify(b.messages).includes("Summarise the video")), 20000)));
-
-  // ---------- The hourly cap (4: rubric, rubric?b, lecture, and one more) ----------
-  await go(`${web}/lecture?b`);
-  check("a fourth offer still fits in the hour", !!(await tipFor(/watch along/)));
-  await go(`${web}/lecture?c`);
-  check("the hourly limit (4) holds: the fifth page stays quiet", await noTipFor(6000), JSON.stringify((await D()).tip));
-  check("…on the island too", !(await chipShown()));
 } catch (err) {
   failures++;
   console.log(`FAIL ${err.stack}`);

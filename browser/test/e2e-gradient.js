@@ -18,7 +18,7 @@ const userData = process.env.GP_USER_DATA || path.join(dir, "profile");
 const shots = process.env.GP_SHOTS || path.join(dir, "shots");
 fs.mkdirSync(userData, { recursive: true });
 fs.mkdirSync(shots, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, startupAnimation: false, theme: "night", sidebarAtStart: "open" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, startupAnimation: false, theme: "night" }));
 const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(userData, "settings.json"), "utf8")); } catch { return {}; } };
 
 let failures = 0;
@@ -68,7 +68,7 @@ function launch() {
   const portFile = path.join(userData, "DevToolsActivePort");
   fs.rmSync(portFile, { force: true });
   const proc = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-    env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_LOCK_HELLO: "0", DISCORD_BOT_TOKEN: "" },
+    env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1", GP_LOCK_HELLO: "0", DISCORD_BOT_TOKEN: "" },
   });
   const log = [];
   proc.stderr.on("data", (d) => log.push(String(d)));

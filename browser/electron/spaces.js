@@ -197,7 +197,6 @@ export class Spaces {
         ...COLORS.map((c, i) => ({ label: ["Red", "Orange", "Amber", "Green", "Teal", "Blue", "Purple", "Pink"][i], type: "radio", checked: s.color === c, click: () => this.update(id, { color: c }) }))] },
       { type: "separator" },
       { label: "New space", enabled: this.list.length < MAX_SPACES, click: () => this.newSpace() },
-      { label: "Link routing rules…", click: () => this.ctx.openInternal("routing") },
       { type: "separator" },
       { label: "Delete space (its tabs go to Home)", enabled: id !== HOME, click: () => this.remove(id) },
     ]).popup({ window: this.ctx.win });
@@ -215,7 +214,6 @@ export class Spaces {
       ...others.map((s) => ({ id: `space-move:${s.id}`, title: `Move tab to space: ${s.emoji} ${s.name}`, icon: "tabs",
         run: () => this.moveTab(active, s.id), keywords: "space send move tab" })),
       { id: "spaces", title: "Manage spaces", sub: "Rename, recolour, delete", group: "Tabs & spaces", icon: "tabs", run: () => this.ctx.openInternal("spaces"), keywords: "spaces space edit manage colour emoji" },
-      { id: "routing", title: "Edit link routing rules", group: "Tabs & spaces", icon: "tabs", run: () => this.ctx.openInternal("routing"), keywords: "air traffic control route links rules open in space panel" },
     ];
   }
 
@@ -251,7 +249,7 @@ export class Spaces {
       </form>`).join("");
     return render("Spaces", `
       <h1>Spaces<span>.</span></h1>
-      <p class="lede">Separate sets of tabs, each with its own pinned tabs. Switch with the dots at the start of the tab strip (the bottom of vertical tabs), Ctrl+Alt+1…9, a two-finger swipe on the tabs, or the palette (Ctrl+K). Right-click a tab to move it to another space. <a href="ghost://routing" style="color:var(--gp-accent-ink)">Link routing rules</a> send sites' links to a space.</p>
+      <p class="lede">Separate sets of tabs, each with its own pinned tabs. Switch with the dots at the start of the tab strip (the bottom of vertical tabs), Ctrl+Alt+1…9, a two-finger swipe on the tabs, or the palette (Ctrl+K). Right-click a tab to move it to another space.</p>
       ${notice ? `<div class="card" style="padding:12px 16px">${esc(notice)}</div>` : ""}
       <div class="card">${rows}</div>
       <div class="card" style="padding:12px">

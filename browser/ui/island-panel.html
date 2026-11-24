@@ -8,19 +8,15 @@
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
   <link rel="stylesheet" href="island-panel.css">
-  <link rel="stylesheet" href="drop-island.css">
   <link rel="stylesheet" href="meetings-island.css">
-  <link rel="stylesheet" href="ghost-island.css">
-  <link rel="stylesheet" href="twin-island.css">
 </head>
 <body class="gp ip-body">
   <!-- The expanded media island (electron/island-panel.js). Sections, top to bottom: Now playing,
-       Live (Ghost-Prime, tasks, downloads, meeting notes, items from your phone), Messages, Timer,
+       Live (Ghost-Prime, tasks, downloads, meeting notes), Timer,
        Gaming (only while it's on) and Quick actions. Empty sections fold away; the card scrolls
        inside once it reaches its maximum height. -->
   <div id="panel" class="ip" role="dialog" aria-label="Now playing and activity">
     <p id="quiet" class="ip-quiet" hidden>Nothing playing, and Ghost-Prime is resting.</p>
-    <section id="checkin" class="ip-sec ip-checkin" aria-label="Daily check-in" hidden></section>
     <section id="media" class="ip-media" hidden>
       <div id="glow" class="ip-glow" aria-hidden="true"></div>
       <div class="ip-top">
@@ -54,18 +50,7 @@
     <section id="live" class="ip-sec ip-live" aria-label="Live">
       <div class="ip-sec-head"><p class="ip-head">Live</p></div>
       <div id="acts" class="ip-acts" hidden><div id="act-list"></div></div>
-      <div id="meet" class="ip-meet" hidden></div>
-      <div id="neg" class="ip-neg" hidden></div>
-      <div id="drop" class="ip-drop" hidden></div>
-      <div id="habit" class="ip-meet" hidden></div>
-      <div id="ghost" class="ip-ghost" hidden></div>
-    </section>
-    <section id="msgs" class="ip-sec ip-msgs" hidden>
-      <div class="ip-sec-head"><p class="ip-head">Messages <span id="msg-n" class="ip-n"></span></p>
-        <button id="msg-all" class="ip-chip sm" type="button">Mark all read</button>
-        <button id="msg-gear" class="ip-btn xs" type="button" title="Message settings" aria-label="Message settings"><svg class="gp-i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"></path></svg></button></div>
-      <div id="msg-list"></div>
-    </section>
+      <div id="meet" class="ip-meet" hidden></div>    </section>
     <section id="timer" class="ip-sec ip-timer">
       <div id="timer-run" class="ip-timer-run" hidden>
         <div class="ip-timer-dial"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="trk" cx="32" cy="32" r="28"></circle><circle id="t-ring" class="val" cx="32" cy="32" r="28" pathLength="100"></circle></svg>
@@ -96,37 +81,26 @@
       <div id="game-opts" class="ip-game-opts"></div>
     </section>
     <!-- Quick actions: one tap each. The section scripts wire their own tile (showme-island.js,
-         drop-island.js, meetings-island.js); island-panel.js wires Gaming. -->
+         meetings-island.js); island-panel.js wires Gaming. -->
     <section id="quick" class="ip-sec ip-quick-sec" aria-label="Quick actions">
       <div class="ip-sec-head"><p class="ip-head">Quick actions</p></div>
       <div class="ip-grid">
         <button id="showme-go" class="ip-q" type="button" title="Ask about this page and see the answer drawn over it (hold Alt+S to talk)" aria-label="Show me: ask about this page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5l5.5 13 2-5.5 5.5-2z"></path><path d="M14.5 14.5l4 4"></path></svg><span>Show me</span></button>
         <button id="watch-go" class="ip-q" type="button" title="Watch along: live notes, flashcards and &quot;Wait, what?&quot; for the video that's playing (Alt+W)" aria-label="Watch along"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="11" rx="2.5"></rect><path d="M10.5 8.5v5l4-2.5z"></path><path d="M7 20h10"></path></svg><span>Watch along</span></button>
         <button id="talk-go" class="ip-q" type="button" title="Talk with Ghost-Prime: a voice conversation; talk over it to interrupt (Ctrl+Alt+T)" aria-label="Talk with Ghost-Prime"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"></rect><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"></path></svg><span>Talk</span></button>
-        <button id="tutor-explain-go" class="ip-q" type="button" title="Explain it back: explain a topic out loud and the ghost finds the gaps (practice only)" aria-label="Explain it back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15v9h-8l-4 3v-3h-3z"></path><path d="M8.5 10h7M8.5 12.5h4"></path></svg><span>Explain back</span></button>
         <button id="tutor-exam-go" class="ip-q" type="button" title="Practice exam: a timed MYP-style exam from your notes (indicative practice bands)" aria-label="Practice exam"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7"></circle><path d="M12 9.5V13l2.5 1.5M10 3.5h4"></path></svg><span>Practice exam</span></button>
-        <button id="drop-send" class="ip-q" type="button" title="Send the page you're on to your phone" aria-label="Send tab to phone" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3.5" width="10" height="17" rx="2.5"></rect><path d="M12 8v6M9.5 11.5L12 14l2.5-2.5"></path></svg><span>To phone</span></button>
-        <button id="drop-page" class="ip-q" type="button" title="Pairing, paired phones and history (ghost://drop)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c3 4 5.5 6.6 5.5 10a5.5 5.5 0 0 1-11 0C6.5 10.6 9 8 12 4z"></path></svg><span>Drop</span></button>
         <button id="meet-take" class="ip-q" type="button" disabled title="Take notes on a call: open Meet, Zoom or Teams in a tab first"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h8l3 3v12h-11z"></path><path d="M9 11h6M9 14.5h6M9 18h3.5"></path></svg><span>Take notes</span></button>
         <button id="q-gaming" class="ip-q" type="button" aria-pressed="false" title="Gaming mode: frees up the computer for a game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 8.5h9a4.5 4.5 0 0 1 4.3 5.8l-1 3.4a2.2 2.2 0 0 1-3.8.8L14 16.5h-4l-2 2a2.2 2.2 0 0 1-3.8-.8l-1-3.4A4.5 4.5 0 0 1 7.5 8.5z"></path><path d="M8 11.5v3M6.5 13h3"></path></svg><span>Gaming</span></button>
-        <button id="ghost-go" class="ip-q" type="button" aria-pressed="false" hidden title="Ghost Mode: answer within your rules and run your away tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c-4 0-6.8 3-6.8 6.9V20l2.3-2 2.2 2.4L12 18l2.3 2.4 2.2-2.4 2.3 2v-9.6c0-3.9-2.8-6.9-6.8-6.9z"></path><path d="M9.5 10.5v1.5M14.5 10.5v1.5"></path></svg><span>I'm away</span></button>
       </div>
     </section>
   </div>
   <script src="overlay-look.js"></script>
-  <script src="gp-voice.js"></script>
   <script src="island-panel.js"></script>
-  <script src="drop-island.js"></script>
   <script src="meetings-island.js"></script>
-  <script src="negotiator-island.js"></script>
-  <script src="habits-island.js"></script>
   <script src="showme-island.js"></script>
   <script src="sidekick-island.js"></script>
   <script src="watchalong-island.js"></script>
   <script src="voice-island.js"></script>
   <script src="tutor-island.js"></script>
-  <script src="ghost-island.js"></script>
-  <script src="twin-island.js"></script>
-  <script src="checkin-island.js"></script>
 </body>
 </html>

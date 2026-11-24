@@ -99,26 +99,20 @@ function paletteCommands(ctx) {
       { id: "group", title: tabs.active?.group ? "Remove this tab from its group" : "Add this tab to a new group", icon: "vtabs",
         run: () => (tabs.active?.group ? tabs.groupAdd(tabs.activeId, null) : tabs.groupNew([tabs.activeId])), keywords: "tab group organise" },
       { id: "sleep", title: "Put other tabs to sleep now", icon: "reopen", run: () => { for (const id of [...tabs.tabs.keys()]) if (id !== tabs.activeId) tabs.sleep(id); }, keywords: "memory discard free ram", when: tabs.tabs.size > 1 },
-      { id: "reader", title: url.startsWith("ghost://reader") ? "Leave reader mode" : "Reader mode: read this article without clutter", keys: "Ctrl+Alt+R", icon: "find", run: actions.reader,
-        when: !!tabs.active?.readerable || url.startsWith("ghost://reader"), keywords: "article read clean distraction" },
       { id: "split", title: tabs.splitVisible ? "Close split view" : "Open split view", sub: tabs.splitVisible ? undefined : "Two tabs side by side", keys: "Ctrl+Shift+\\", icon: "split", run: () => tabs.toggleSplit(), keywords: "side by side two panes split view" },
       { id: "vertical-tabs", title: `${turn(!settings.verticalTabs)} vertical tabs`, keys: "Ctrl+Shift+,", icon: "vtabs", run: actions.verticalTabs, keywords: "sidebar tab layout vertical tabs" },
-      { id: "cleanup", title: "Clean up tabs", sub: "Close, archive or group old tabs", icon: "tabs", run: ctx.cleanUpTabs, keywords: "clean up my tabs close archive tidy declutter organize group" },
-      { id: "archive", title: "Open archived tabs", icon: "archive", run: () => ctx.openInternal("archive"), keywords: "archived tabs restore closed cleanup" },
-      ...(ctx.spaceCommands?.() ?? []), // spaces: switch, new, move tab, link routing (electron/spaces.js)
+      ...(ctx.spaceCommands?.() ?? []), // spaces: switch, new, move tab (electron/spaces.js)
     ]),
     ...section("Navigate", [
       { id: "history", title: "Open history", keys: "Ctrl+H", icon: "history", run: actions.history, keywords: "history visited" },
       { id: "downloads", title: "Open downloads", keys: "Ctrl+J", icon: "download", run: actions.downloads, keywords: "downloads files" },
       { id: "bookmarks", title: "Open bookmarks", keys: "Ctrl+Shift+O", icon: "bookmark", run: actions.bookmarks, keywords: "bookmarks favourites favorites" },
-      { id: "notes", title: "Open notes & highlights", icon: "note", run: () => ctx.openInternal("notes"), keywords: "notes highlights highlight annotate marker" },
       { id: "reload", title: "Reload page", keys: "Ctrl+R", icon: "reload", run: actions.reload, keywords: "refresh" },
       { id: "fullscreen", title: "Toggle full screen", keys: "F11", icon: "full", run: actions.fullscreen, keywords: "full screen fullscreen" },
     ]),
     ...section("Page tools", [
       { id: "bookmark", title: ctx.isBookmarked(url) ? "Remove bookmark" : "Bookmark this page", keys: "Ctrl+D", icon: "bookmark", run: actions.bookmark, when: web, keywords: "bookmark star save" },
       { id: "find", title: "Find in page", keys: "Ctrl+F", icon: "find", run: actions.find, keepFocus: true, when: web || url.startsWith("ghost://") },
-      { id: "translate", title: "Translate this page", icon: "translate", run: ctx.translatePage, when: web, keywords: "language english spanish french german" },
       { id: "screenshot", title: "Take screenshot", keys: "Ctrl+Shift+S", icon: "camera", run: actions.screenshot, keywords: "capture image" },
       { id: "save-page", title: "Save page as…", keys: "Ctrl+S", icon: "download", run: actions.savePage, when: web && !!actions.savePage, keywords: "save html download" },
       { id: "print", title: "Print…", keys: "Ctrl+P", icon: "print", run: actions.print },
@@ -135,39 +129,33 @@ function paletteCommands(ctx) {
       { id: "background", title: "Run a task in the background…", icon: "clock", run: () => ctx.prefill("In the background, "), keywords: "parallel agent job async" },
       { id: "schedule", title: "Schedule a task…", icon: "clock", run: () => ctx.prefill("Every "), keywords: "recurring daily weekly monthly cron automate later" },
       { id: "watch", title: "Watch this page for changes…", icon: "eye", run: () => ctx.prefill("Watch this page and tell me when "), when: web, keywords: "price drop stock alert monitor notify" },
-      ...(ctx.triggerCommands?.() ?? []), // triggers: when X happens, do Y (electron/triggers-ui.js)
       { id: "teach", title: "Teach Ghost-Prime a skill", sub: "Record what you do", icon: "record", run: ctx.startRecording, when: !ctx.recording(), keywords: "record macro show automate skill" },
       { id: "skills", title: "Manage skills & site notes", icon: "skill", run: () => ctx.openInternal("skills"), keywords: "skills macros recorded tasks automations sites share import" },
       ...ctx.skills().map((s) => ({ id: `skill:${s.id}`, title: `Run skill: ${s.name}`, icon: "skill", run: () => ctx.runSkill(s), keywords: `skill run ${s.description ?? ""}` })),
       { id: "permissions", title: "Set agent permissions", sub: "What Ghost-Prime may do on each site", icon: "shield", run: () => ctx.openInternal("permissions"),
         keywords: "agent permissions allow ask block rules approve purchase send delete safety agent actions" },
       // ghost://memory holds the AI providers, the agent's memory and the account (was two entries).
-      { id: "memory", title: "Open AI providers, memory & account", sub: "OpenAI, Gemini, OpenRouter, Groq, Ollama…", icon: "brain", run: () => ctx.openInternal("memory"),
-        keywords: "ghost-prime memory account agent api key login providers model gpt grok mistral deepseek llama local switch" },
-      { id: "local-ai", title: "Set up local AI", sub: "Ollama, LM Studio, private mode", icon: "brain", run: () => ctx.openInternal("local-ai"), keywords: "local ai ollama lm studio llama.cpp offline private privacy local model qwen" },
+      { id: "memory", title: "Open AI providers, memory & account", sub: "OpenAI, Gemini, OpenRouter, Groq…", icon: "brain", run: () => ctx.openInternal("memory"),
+        keywords: "ghost-prime memory account agent api key login providers model gpt grok mistral deepseek llama switch" },
     ]),
     ...section("Create", [
-      ...(ctx.creations?.commands(web) ?? []), // Boost this site…, Make an app…, your apps, companions, library, Show me, connectors (main.js)
+      ...(ctx.creations?.commands(web) ?? []), // Boost this site…, Make an app…, your apps, library, Show me, connectors (main.js)
       ...(ctx.researchCommands?.() ?? []), // Start deep research…, research reports (electron/research.js)
     ]),
     ...section("Media & island", [
       { id: "island", title: "Open the island", keys: "Alt+I", icon: "full", run: actions.island, keywords: "media now playing dynamic timer focus island" },
       { id: "pip", title: "Pop out the video", sub: "Picture in picture", keys: "Alt+P", icon: "full", run: actions.pip, when: web, keywords: "picture in picture pip video float pop out" },
       { id: "timer", title: "Start a 25-minute focus session", icon: "clock", run: () => ctx.startTimer(25, "focus"), keywords: "pomodoro timer countdown concentrate island focus session 25 min" },
-    ]),
-    ...section("Messages & phone", [
-      { id: "messages", title: "Set up island messages", sub: "Discord, Gmail, Instagram", icon: "note", run: ctx.messagesSettings, keywords: "messages notifications chat dm server reply inbox" },
-      ...(ctx.dropCommands?.() ?? []), // send to phone, Drop pairing (electron/drop-ui.js); meeting notes (meetings.js, its own group)
+      ...(ctx.meetingCommands?.() ?? []), // meeting notes (electron/meetings.js)
     ]),
     ...section("Performance", [
       { id: "gaming", title: `${turn(!ctx.gaming())} gaming mode`, keys: "Ctrl+Alt+G", icon: "full", run: actions.gaming, keywords: "gaming mode game boost performance fps freeze tabs speed" },
       { id: "autohide", title: "Auto-hide the bars / show all", keys: "Ctrl+Shift+F", icon: "full", run: actions.autoHide, when: !!actions.autoHide, keywords: "auto hide show all bars toolbar pin sidebar tabs overlay" },
       { id: "focus-mode", title: "Toggle focus mode", keys: "F9", icon: "full", run: actions.focusMode, when: !!actions.focusMode, keywords: "focus mode hide toolbar distraction" },
-      ...(ctx.tidyCommands?.() ?? []), // hot tabs, resource limits, tab and download names (main.js)
+      ...(ctx.limitCommands?.() ?? []), // hot tabs, resource limits, renaming a tab (electron/island.js)
     ]),
     ...section("Privacy & safety", [
       { id: "vault", title: "Open password vault", icon: "key", run: actions.vault, keywords: "vault passwords logins" },
-      { id: "adblock", title: `${turn(!settings.adblock)} ad blocker`, icon: "shield", run: () => ctx.setAdblock(!settings.adblock), keywords: "ads trackers block ad blocker" },
       { id: "clear", title: "Clear browsing data…", keys: "Ctrl+Shift+Delete", icon: "trash", run: actions.clearData, keywords: "cookies cache history delete" },
     ]),
     ...section("Settings & help", [

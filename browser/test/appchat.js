@@ -44,10 +44,10 @@ const env = { GP_LINK_HOST: "127.0.0.1", GP_LINK_PORT: String(bridge.address().p
 
 async function run(settings, extraEnv, fn) {
   const ud = fs.mkdtempSync(path.join(os.tmpdir(), "gp-appchat-"));
-  fs.writeFileSync(path.join(ud, "settings.json"), JSON.stringify({ startupAnimation: false, restoreTabs: false, sidebarAtStart: "open", ...settings }));
+  fs.writeFileSync(path.join(ud, "settings.json"), JSON.stringify({ startupAnimation: false, restoreTabs: false,...settings }));
   const app = await _electron.launch({ executablePath: process.env.GP_ELECTRON || path.join(B, "node_modules/electron/dist/electron"),
     args: ["--ozone-platform=x11", B], cwd: B, timeout: 60000,
-    env: { ...process.env, GP_USER_DATA: ud, GP_DOWNLOADS: ud, WAYLAND_DISPLAY: "", XDG_SESSION_TYPE: "x11", GP_NO_INTRO: "1", ...extraEnv } });
+    env: { ...process.env, GP_USER_DATA: ud, GP_DOWNLOADS: ud, WAYLAND_DISPLAY: "", XDG_SESSION_TYPE: "x11", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1", ...extraEnv } });
   try {
     await app.firstWindow({ timeout: 120000 });
     let ui;

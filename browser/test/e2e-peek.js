@@ -11,8 +11,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-peek-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-// The peek's summary goes to a fake OpenAI-style server (as Ollama), like test/e2e-features.js.
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false }));
+// The peek's summary goes to a fake OpenAI-style server (as a custom provider), like test/e2e-features.js.
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false }));
 
 const asked = [];
 const LONG = "Bees are flying insects closely related to wasps and ants, known for their role in pollination. ".repeat(4);
@@ -41,7 +41,7 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const electron = process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron");
-const appEnv = { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_OLLAMA_BASE: `${web}/v1` };
+const appEnv = { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_CUSTOM_BASE: `${web}/v1` };
 const app = spawn(electron, ["."], { env: appEnv });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));

@@ -62,10 +62,9 @@
   }
   function approval(m) {
     const done = m.resolved != null;
-    // The ghost's proposals (a companion preview, a connector, an offer): ui/gp-build-card.js, electron/ghost-builds.js.
+    // The ghost's proposals (a connector): ui/gp-build-card.js, electron/ghost-builds.js.
     if (m.card && !done && window.gpBuildCard) {
       const bc = window.gpBuildCard({ card: m.card }, (choice, value) => {
-        if (!value && choice !== "cancel") bridge.send("builds:choice", { id: m.card.id, choice }); // Edit / Never / Not now
         answer(m, value);
       });
       if (bc) { bc.dataset.qid = m.qid; return bc; }

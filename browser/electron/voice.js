@@ -1,5 +1,5 @@
-// The app's voice: one place every spoken feature goes through (Show me, the Ghost Mode recap, the
-// ghost buddy, Watch-along…). Renderers call window.gpVoice.speak() (ui/gp-voice.js), which asks here
+// The app's voice: one place every spoken feature goes through (Show me, the ghost buddy,
+// Watch-along…). Renderers call window.gpVoice.speak() (ui/gp-voice.js), which asks here
 // over IPC; we answer with per-sentence PCM from the natural voice (electron/tts.js → Kokoro-82M in a
 // utilityProcess), or tell it to use the Windows voice (speechSynthesis) instead.
 //
@@ -10,7 +10,7 @@
 // Performance: the voice process starts on the first speak and stops after 3 idle minutes (20 s in
 // gaming mode). Nothing runs in the background during gaming mode unless something asked to speak.
 //
-// IPC (bridges in electron/preload.cjs, showme-preload.cjs, overlay-preload.cjs):
+// IPC (bridges in electron/preload.cjs, showme-preload.cjs):
 //   send "voice:speak" { id, text, voice?, speed? } → "voice:chunk" { id, i, n, text, start, pcm, sr } …, "voice:end" { id, cancelled }
 //                                                    | "voice:error" { id, code: "windows" | "no-model" | "load" | "speak", message }
 //   send "voice:cancel" id?    send "voice:warm"    invoke "voice:prefs" → { engine, voice, speed, volume, ready }
@@ -156,7 +156,7 @@ export function setupVoice(ctx) {
       .muted { color: var(--gp-text-3); font-size: 12.5px; } .vnote { margin: 10px 0 0; }
       #msg[hidden], #prog[hidden] { display: none; }`, body: `
       <h1>Voice<span>.</span></h1>
-      <p class="lede">How Ghost-Prime sounds when it speaks: Show me's answers, the Ghost Mode recap and more. The natural voice is <b>Kokoro-82M</b>, running on this computer: nothing you hear is sent anywhere.</p>
+      <p class="lede">How Ghost-Prime sounds when it speaks: Show me's answers, the ghost buddy and more. The natural voice is <b>Kokoro-82M</b>, running on this computer: nothing you hear is sent anywhere.</p>
       <div class="card"><h2>Speaking</h2><div class="vgrid">
         <label>Engine</label><div class="seg" role="radiogroup" aria-label="Engine">
           <label><input type="radio" name="engine" value="natural"${p.engine === "natural" ? " checked" : ""}> Natural voice</label>

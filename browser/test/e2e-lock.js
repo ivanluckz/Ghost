@@ -29,7 +29,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const secretUrl = `http://127.0.0.1:${server.address().port}/secret`;
 
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: true, sidebarAtStart: "closed", ghostBuddy: { on: false } }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: true,ghostBuddy: { on: false } }));
 fs.writeFileSync(path.join(userData, "session.json"), JSON.stringify({ tabs: [{ entries: [{ url: secretUrl, title: "Secret page" }], index: 0 }], active: 0 }));
 fs.writeFileSync(path.join(userData, "lock.json"), JSON.stringify({ v: 1, startup: true, password: await hashSecret(PASSWORD) }));
 

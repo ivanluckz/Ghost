@@ -6,7 +6,7 @@ import { processMetrics, totals } from "./perf.js";
 //   - background tabs are frozen (no scripts or timers) until you switch to them; tabs playing
 //     sound, Discord, and tabs Ghost-Prime is working in are left alone
 //   - scheduled tasks, page watchers and queued background tasks wait; downloads can pause
-//   - only Discord pops the island; other tabs can be muted
+//   - other tabs can be muted
 //   - the UI drops its glass blur and ambient animations (body.gaming, ui/fx-gaming.css)
 //   - the island shows the game tab's frame rate and the browser's CPU and memory
 // Freezing uses the page's lifecycle state over the debugger protocol. In this app Chromium can
@@ -17,7 +17,7 @@ import { processMetrics, totals } from "./perf.js";
 // deps: { tabs, settings, saveSettings, downloads, busy() → true while the agent works }
 // Events: "change" (on/off or options), "stats" ({ fps, cpu, mb }) every second while on.
 
-export const GAMING_DEFAULTS = { freezeTabs: true, pauseTasks: true, pauseDownloads: false, muteOthers: false, onlyDiscord: true, hud: true, autoSites: [] };
+export const GAMING_DEFAULTS = { freezeTabs: true, pauseTasks: true, pauseDownloads: false, muteOthers: false, hud: true, autoSites: [] };
 // Sites that look like games: visiting one offers gaming mode.
 export const GAME_SITES = /(^|\.)(poki\.com|crazygames\.com|now\.gg|play\.geforcenow\.com|xbox\.com|itch\.io|kongregate\.com|armorgames\.com|miniclip\.com|krunker\.io|slither\.io|agar\.io|diep\.io|shellshock\.io|chess\.com|lichess\.org|y8\.com|coolmathgames\.com|boosteroid\.com|games\.app|playhop\.com)$/;
 

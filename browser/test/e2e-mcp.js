@@ -51,7 +51,7 @@ try {
   const tools = (await client.listTools()).tools.map((t) => t.name);
   const want = ["navigate", "history", "snapshot", "screenshot", "get_text", "read_article", "click", "type", "press_key", "hover", "select_option", "scroll", "drag", "wait", "evaluate", "tabs", "read_tabs"];
   check("the web-driving tools are offered", want.every((n) => tools.includes(n)), tools.join(","));
-  check("…and nothing else (no vault, upload, triggers, memory)", tools.length === want.length && !tools.some((n) => /vault|saved_login|upload|trigger|remember|companion|boost|ask_user|request_approval/.test(n)), tools.join(","));
+  check("…and nothing else (no vault, upload, memory)", tools.length === want.length && !tools.some((n) => /vault|saved_login|upload|remember|boost|ask_user|request_approval/.test(n)), tools.join(","));
   check("the server tells Claude what it is controlling", /real Ghost-Prime Browser/.test(client.getInstructions() ?? ""));
 
   const call = async (name, args = {}) => { const r = await client.callTool({ name, arguments: args }); return { r, text: (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n") }; };

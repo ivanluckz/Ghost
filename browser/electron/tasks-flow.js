@@ -1,17 +1,15 @@
-// Tasks and skills: the task list, taught skills, recordings and tab clean-up.
+// Tasks and skills: the task list, taught skills and recordings.
 // Split out of main.js. Shared state is S (state.js); helpers that stayed in main.js are imported from it.
 import { Notification, dialog, ipcMain } from "electron";
 import { Jobs } from "./jobs.js";
 import { Research } from "./research.js";
-import { Duels } from "./duels.js";
-import { MODELS } from "../src/runner.js";
 import { Schedules } from "./schedules.js";
 import { Watchers, describeCondition } from "./watchers.js";
 import { parseJson } from "../src/llm.js";
 import { describeSteps } from "../src/skills.js";
 import fs from "node:fs";
 import { S } from "./state.js";
-import { INPUTS_SYSTEM, PARTITION, archiveApi, saveSettings, send, settings } from "./main.js";
+import { INPUTS_SYSTEM, PARTITION, send } from "./main.js";
 import { authReady, currentAuth, llm, runJob } from "./agent-run.js";
 
 // Everything the Tasks drawer shows, sent whenever any of it changes (at most every 150 ms).
@@ -33,11 +31,6 @@ export function notify(title, body, onClick) {
 export function setupTasks() {
   S.jobs = new Jobs({ dir: S.account.dir, tabs: S.tabs, run: runJob });
   S.research = new Research({ dir: S.account.dir, jobs: S.jobs, tabs: S.tabs, llm, store: S.store, send, partition: PARTITION, win: () => S.win, spaces: () => S.spaces, library: () => S.library });
-  try { // agent duels (electron/duels.js); models: the AIs a side can be pinned to
-    S.duels = new Duels({ dir: S.account.dir, jobs: S.jobs, tabs: S.tabs, llm, store: S.store, send, notify, win: () => S.win, library: () => S.library, permissions: () => S.permissions, openTab: (url) => S.tabs.create(url),
-      models: () => [...(S.account.hasKey() || S.account.hasToken() ? MODELS.filter((m) => m.group === "latest").map((m) => ({ id: `claude:${m.id}`, label: `Claude ${m.label}`, auth: S.account.hasKey() ? "key" : "token", model: m.id })) : []),
-        ...S.aiProviders.list().filter((p) => p.connected).map((p) => ({ id: p.id, label: `${p.short ?? p.label} · ${p.model}`, auth: p.id, model: p.model }))] });
-  } catch (err) { console.warn("[duels] not available:", err?.message ?? err); }
   S.schedules = new Schedules({ dir: S.account.dir, jobs: S.jobs });
   S.watchers = new Watchers({ dir: S.account.dir, partition: PARTITION });
   S.jobs.on("change", sendTasks);
@@ -60,7 +53,6 @@ export function setupTasks() {
   ipcMain.on("jobs:start", (e, { prompt, plan } = {}) => {
     if (!own(e) || !String(prompt ?? "").trim()) return;
     if (!authReady(currentAuth())) { send("agent:event", { type: "setup", prompt }); return; }
-    if (S.companions?.startFromPrompt(String(prompt))) return; // "@Iris …" with Background on
     S.jobs.start({ prompt: String(prompt).trim(), source: "sidebar", plan: plan ? S.plans.jobPlan(plan) : null });
   });
   ipcMain.on("jobs:stop", (e, id) => { if (own(e)) S.jobs.stop(id); });
@@ -73,14 +65,6 @@ export function setupTasks() {
   ipcMain.on("watchers:remove", (e, id) => { if (own(e)) S.watchers.remove(id); });
   ipcMain.on("watchers:check", (e, id) => { const w = S.watchers.find(id); if (own(e) && w) S.watchers.check(w); });
   ipcMain.on("watchers:open", (e, id) => { const w = S.watchers.find(id); if (own(e) && w) S.tabs.create(w.url); });
-  ipcMain.on("archive:undo", (e, batch) => { if (own(e)) archiveApi.restore(S.tabArchive.batch(batch).map((i) => i.id)); });
-  // The "This page is in …" bar.
-  ipcMain.on("translate:accept", (e, { tabId } = {}) => { if (own(e)) S.pageTools.translate(S.tabs.tabs.get(tabId)?.wc); });
-  ipcMain.on("translate:never", (e, { from } = {}) => {
-    if (!own(e) || !/^[a-z]{2,3}$/.test(from ?? "")) return;
-    settings.translateNever = [...new Set([...(settings.translateNever ?? []), from])];
-    saveSettings();
-  });
 }
 
 export async function suggestInputs(skill) {
@@ -121,12 +105,6 @@ export function saveRecording(name) {
   } catch (err) {
     send("recorder:saved", { error: err.message });
   }
-}
-
-// Smart tab cleanup: Ghost-Prime groups the tabs and archives the finished ones (archive_tabs).
-export function cleanUpTabs() {
-  S.win?.webContents.focus();
-  send("ui:ask", { text: "Clean up my tabs: group them by task, archive the ones I'm done with (each with a one-line summary), and keep the ones I'm still using. Then tell me what you archived.", run: true });
 }
 
 // Share a skill as a file, or open one (ghost://skills).

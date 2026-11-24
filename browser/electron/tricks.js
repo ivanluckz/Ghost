@@ -3,23 +3,22 @@ import { randomUUID } from "node:crypto";
 import { internalKit as K } from "./internal.js";
 import { ghostEvents, ANIMATIONS } from "./ghost-events.js";
 import { parseJson } from "../src/llm.js";
-import { TrickStore, matchTrick, teachRequest, validateTrick, cleanDraft, heuristicDraft, fromRun, stepText, parseHotkey, hotkeyMatches,
+import { TrickStore, matchTrick, teachRequest, validateTrick, cleanDraft, heuristicDraft, stepText, parseHotkey, hotkeyMatches,
   DRAFT_SYSTEM, AI_STEPS, STEP_TYPES, MAX_STEPS, normPhrase, siteUrl } from "../src/tricks.js";
 
 // Ghost tricks in the app (rules and the store: src/tricks.js).
 //  - The sidebar: a message that is a trick's phrase ("grind mode", "ok ghost, game time") runs it
 //    before anything goes to the agent; "teach a trick: when I say … : …" drafts one (the AI, or a
-//    plain-words parser without one) and shows a card to Save, Edit or Cancel (ui/fx-tricks.js);
-//    "save what I just did as a trick" drafts one from the last Rewind run.
+//    plain-words parser without one) and shows a card to Save, Edit or Cancel (ui/fx-tricks.js).
 //  - ghost://tricks: every trick, an editor with drag-to-reorder steps, Test run, hotkeys, starters.
-//  - The palette: Run trick: <name>, Teach a trick…, Save what I just did as a trick.
+//  - The palette: Run trick: <name>, Teach a trick….
 //  - Hotkeys: each trick may have one (Ctrl+Alt/Shift+key); the app's own shortcuts win.
-// Steps are local actions. Skill, companion and agent steps go to the sidebar as a normal request,
+// Steps are local actions. Skill and agent steps go to the sidebar as a normal request,
 // so the permission rules and approval cards apply. Each run emits ghost-events "trick" (and
 // "animation" for animation steps) for the ghost buddy (electron/ghost-events.js).
 //
-// ctx: { dir, tabs, spaces(), panels(), timer, gaming(), messages(), skills, companions(), rewind(), llm, aiReady(),
-//        send, win(), openInternal, theme(), runSkill(skill), ask(text), summary(of) → text, together }
+// ctx: { dir, tabs, spaces(), panels(), timer, gaming(), skills, llm, aiReady(),
+//        schedules, send, win(), openInternal, theme(), runSkill(skill), ask(text) }
 // → { store, fromPrompt(text), hotkey(input), run(trick, o), page(url, o), commands() }
 
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
@@ -68,7 +67,6 @@ export function setupTricks(ctx) {
         ctx.tabs.notify?.();
         return `${step.on ? "muted" : "unmuted"} ${step.target === "all" ? "everything" : step.target}${n ? ` (${n})` : " (nothing open)"}`;
       }
-      case "dnd": { const m = ctx.messages?.(); if (!m) throw new Error("messages aren't available"); m.setPrefs({ dnd: step.on }); return `do-not-disturb ${step.on ? "on" : "off"}`; }
       case "gaming": { const g = ctx.gaming?.(); if (!g) throw new Error("gaming mode isn't available"); g.set(step.on); return `gaming mode ${step.on ? "on" : "off"}`; }
       case "panel": {
         const panels = ctx.panels?.();
@@ -85,12 +83,20 @@ export function setupTricks(ctx) {
         ctx.runSkill(s);
         return `running the skill “${s.name}”`;
       }
-      case "companion": { const text = `@${step.name.split(/\s+/).pop()} ${step.task || ""}`.trim(); skipOnce = text; ctx.ask(text); return `asked @${step.name}`; }
       case "agent": skipOnce = step.prompt; ctx.ask(step.prompt); return "asked the agent";
       case "animation": ghostEvents.emit("animation", { name: step.name, trick: trick.name }); return `ghost: ${step.name}`;
-      case "summary": { const text = await ctx.summary?.(step.of); if (text) say(text); return `summary of ${step.of}`; }
+      case "summary": say(summary(step.of)); return `summary of ${step.of}`;
     }
     throw new Error("unknown step");
+  }
+
+  /** The "summary" step: what your schedules run today or tomorrow. Only what's there; never invents. */
+  function summary(of = "tomorrow") {
+    const now = Date.now();
+    const day = new Date(of === "today" ? now : now + 86400_000).toDateString();
+    const due = (ctx.schedules?.list() ?? []).filter((s) => s.enabled !== false && s.nextRun && new Date(s.nextRun).toDateString() === day);
+    if (!due.length) return `Nothing scheduled for ${of} that I know of.`;
+    return `${of === "today" ? "Today" : "Tomorrow"}: ${due.map((s) => `“${s.title}” runs at ${new Date(s.nextRun).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`).join("; ")}.`;
   }
 
   /** Runs a trick's steps in order: local ones now, the one AI step (if any) last. via: "sidebar" | "palette" | "hotkey" | "page". */
@@ -128,7 +134,7 @@ export function setupTricks(ctx) {
     let d = null, how = "words";
     if (ctx.aiReady?.()) {
       try {
-        const context = { skills: ctx.skills.list().map((s) => s.name).slice(0, 30), companions: ctx.companions?.()?.companions?.list().map((c) => c.name).slice(0, 20) ?? [],
+        const context = { skills: ctx.skills.list().map((s) => s.name).slice(0, 30),
           spaces: (ctx.spaces?.()?.list ?? []).map((s) => s.name) };
         d = cleanDraft(parseJson(await ctx.llm({ system: DRAFT_SYSTEM, prompt: `Request: ${text}\n\nWhat exists: ${JSON.stringify(context)}`, maxTokens: 1200 })));
         how = "ai";
@@ -138,23 +144,15 @@ export function setupTricks(ctx) {
     if (!d || !d.steps.length) { d = h; how = "words"; }
     if (!d.phrases.length && h.phrases.length) d.phrases = h.phrases;
     if (!d.phrases.length) d.phrases = [normPhrase(d.name).split(" ").slice(0, 3).join(" ")].filter((p) => p.length >= 3);
-    if (!d.steps.length) { say("I couldn't turn that into steps I can do. Try: *teach a trick: when I say grind mode: open ManageBac and Docs, start a 50-minute focus timer, mute Discord, do-not-disturb on*. Or build it on [ghost://tricks](ghost://tricks)."); return null; }
+    if (!d.steps.length) { say("I couldn't turn that into steps I can do. Try: *teach a trick: when I say grind mode: open ManageBac and Docs, start a 50-minute focus timer, mute Discord*. Or build it on [ghost://tricks](ghost://tricks)."); return null; }
     return showDraft({ ...d, source: how }, `Here's the trick I drafted${how === "words" ? " (from your words, no AI)" : ""}. Check the steps, then press **Save**. You can also edit it on ghost://tricks.`);
-  }
-
-  function draftFromLastRun() {
-    const r = ctx.rewind?.()?.list?.()?.[0];
-    if (!r) { say("There's no recent run to save yet. Do the task first, then say *save what I just did as a trick*."); return null; }
-    const d = fromRun(r);
-    if (!d?.steps.length) { say("That run had nothing I can turn into trick steps."); return null; }
-    return showDraft({ ...d, source: "rewind" }, `I turned your last run (“${r.title}”) into a trick. Pick a phrase, check the steps, then press **Save**.`);
   }
 
   function saveDraft(id, { name, phrases } = {}) {
     const d = drafts.get(id);
     if (!d) return { ok: false, errors: ["That draft expired. Ask again."] };
     const r = store.add({ name: name ?? d.name, phrases: phrases ?? d.phrases, steps: d.steps }, { source: d.source });
-    if (r.ok) { drafts.delete(id); ctx.together?.record?.("trick", { title: r.trick.name }, { key: `trick:${r.trick.id}` }); }
+    if (r.ok) drafts.delete(id);
     return r;
   }
 
@@ -168,14 +166,12 @@ export function setupTricks(ctx) {
   ipcMain.on("tricks:dismiss", (e, id) => { if (fromUi(e)) drafts.delete(String(id)); });
   ipcMain.on("tricks:edit", (e, id) => { if (fromUi(e) && drafts.has(String(id))) ctx.openInternal?.("tricks", `?draft=${encodeURIComponent(String(id))}`); });
 
-  /** For the sidebar (main.js runTask): true when the message was a trick, a teach request or "save what I just did". */
+  /** For the sidebar (main.js runTask): true when the message was a trick or a teach request. */
   function fromPrompt(text) {
     const t = String(text ?? "").trim();
     if (skipOnce && t === skipOnce) { skipOnce = null; return false; }
     const teach = teachRequest(t);
-    if (teach) { draftFrom(teach).catch((err) => say(`Couldn't draft that trick: ${err.message}`)); return true; }
-    if (/^(?:please\s+)?save\s+(?:what\s+i\s+(?:just\s+)?did|that|this|my\s+last\s+run)\s+as\s+a\s+trick\b/i.test(t)) { draftFromLastRun(); return true; }
-    const m = matchTrick(t, store.list());
+    if (teach) { draftFrom(teach).catch((err) => say(`Couldn't draft that trick: ${err.message}`)); return true; }    const m = matchTrick(t, store.list());
     if (!m) return false;
     run(m.trick, { via: "sidebar" });
     return true;
@@ -197,7 +193,6 @@ export function setupTricks(ctx) {
       let t;
       try { t = JSON.parse(f("trick")); } catch { return json({ ok: false, errors: ["That didn't come through."] }); }
       const r = t.id && store.get(t.id) ? store.update(t.id, t) : store.add(t, { source: "page" });
-      if (r.ok && !t.id) ctx.together?.record?.("trick", { title: r.trick.name }, { key: `trick:${r.trick.id}` });
       if (r.ok && f("draft")) drafts.delete(f("draft"));
       return json({ ok: r.ok, errors: r.errors, trick: r.trick });
     }
@@ -211,7 +206,6 @@ export function setupTricks(ctx) {
       return json({ ok: r.ok, results: r.results.map((x) => ({ text: stepText(x.step), ok: x.ok, note: x.text })) });
     }
     if (action === "restore") { store.restoreStarters(); return K.back("ghost://tricks"); }
-    if (action === "from-run") { const id = draftFromLastRun(); return K.back(id ? `ghost://tricks?draft=${id}` : "ghost://tricks"); }
     if (action) return K.back("ghost://tricks");
     return K.html(render(url.searchParams.get("draft"), url.searchParams.get("edit")));
   }
@@ -221,7 +215,7 @@ export function setupTricks(ctx) {
     const d = draftId && drafts.get(draftId);
     const list = store.list();
     const data = { token, tricks: list, draft: d ? { name: d.name, phrases: d.phrases, steps: d.steps } : null, draftId: d ? draftId : null, edit: editId ?? null,
-      types: Object.keys(STEP_TYPES), animations: ANIMATIONS, skills: ctx.skills.list().map((s) => s.name), companions: ctx.companions?.()?.companions?.list().map((c) => c.name) ?? [],
+      types: Object.keys(STEP_TYPES), animations: ANIMATIONS, skills: ctx.skills.list().map((s) => s.name),
       spaces: (ctx.spaces?.()?.list ?? []).map((s) => s.name), maxSteps: MAX_STEPS };
     const cards = list.map((t) => `<div class="card trick" id="trick-${t.id}" data-id="${t.id}"><div class="row th">
         <div class="main"><span><b>${esc(t.name)}</b>${t.builtin ? ' <span class="pill">starter</span>' : ""}${t.enabled === false ? ' <span class="pill off">off</span>' : ""}</span>
@@ -231,10 +225,8 @@ export function setupTricks(ctx) {
         <p class="msg" id="msg-${t.id}" role="status"></p></div>`).join("");
     return K.page({ title: "Tricks", theme: ctx.theme?.(), style: STYLE, body: `
       <h1>Ghost tricks<span>.</span></h1>
-      <p class="lede">Say a phrase and Ghost-Prime does a whole routine: <i>grind mode</i> opens your study tabs, starts a focus session, mutes Discord and turns on do-not-disturb. Type or say the phrase in the sidebar, pick <b>Run trick</b> in Ctrl+K, or give it a hotkey. Teach one in the sidebar: <i>teach a trick: when I say … : …</i>. Steps are local browser actions; a skill, companion or agent step goes to the agent as a normal request, so your permission rules still apply.</p>
-      <div class="bar"><button class="gp-btn gp-btn-primary sm" id="new" type="button">New trick</button>
-        <a class="gp-btn gp-btn-glass sm" href="ghost://tricks/from-run?t=${token}">Save what I just did</a>
-        <a class="gp-btn gp-btn-ghost sm" href="ghost://tricks/restore?t=${token}">Restore the starters</a></div>
+      <p class="lede">Say a phrase and Ghost-Prime does a whole routine: <i>grind mode</i> opens your study tabs, starts a focus session and mutes Discord. Type or say the phrase in the sidebar, pick <b>Run trick</b> in Ctrl+K, or give it a hotkey. Teach one in the sidebar: <i>teach a trick: when I say … : …</i>. Steps are local browser actions; a skill or agent step goes to the agent as a normal request, so your permission rules still apply.</p>
+      <div class="bar"><button class="gp-btn gp-btn-primary sm" id="new" type="button">New trick</button>        <a class="gp-btn gp-btn-ghost sm" href="ghost://tricks/restore?t=${token}">Restore the starters</a></div>
       <div id="editor" class="card ed" hidden></div>
       <div id="list">${cards || K.emptyState("No tricks yet.", "Press New trick, or teach one in the sidebar.")}</div>
       <script>window.__TRICKS = ${JSON.stringify(data).replace(/</g, "\\u003c")};</script>
@@ -245,7 +237,6 @@ export function setupTricks(ctx) {
   const commands = () => [
     { id: "tricks:page", title: "Run trick…", sub: "Your tricks: grind mode, game time, wind down… · ghost://tricks", group: "Agent & tasks", icon: "play", run: () => ctx.openInternal?.("tricks"), keywords: "trick tricks macro routine phrase grind mode game time wind down code mode" },
     { id: "tricks:teach", title: "Teach Ghost-Prime a trick…", sub: "“When I say grind mode: …”", group: "Agent & tasks", icon: "brain", run: () => { ctx.win?.()?.webContents.focus(); ctx.send?.("ui:ask", { text: "teach a trick: when I say ", prefill: true }); }, keywords: "teach trick macro new routine phrase" },
-    { id: "tricks:from-run", title: "Save what I just did as a trick", sub: "From the last run's timeline", group: "Agent & tasks", icon: "brain", run: () => { ctx.send?.("fx:open-sidebar"); draftFromLastRun(); }, keywords: "save trick macro last run rewind repeat" },
     ...store.list().filter((t) => t.enabled !== false).map((t) => ({ id: `trick:${t.id}`, title: `Run trick: ${t.name}`, sub: t.steps.map(stepText).join(" · ").slice(0, 110), group: "Agent & tasks", icon: "play",
       run: () => run(t, { via: "palette" }), keywords: `trick ${t.phrases.join(" ")} ${t.name}${t.hotkey ? ` ${t.hotkey}` : ""}` })),
   ];
@@ -276,7 +267,7 @@ const EDITOR = `(() => {
   const D = window.__TRICKS, T = D.token, $ = (s) => document.querySelector(s);
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null && k !== false)); return e; };
   const call = (a, body = {}) => fetch("ghost://tricks/" + a, { method: "POST", body: new URLSearchParams({ ...body, t: T }) }).then((r) => r.json()).catch((e) => ({ ok: false, errors: [String(e)] }));
-  const LABEL = { open: "Open tabs", timer: "Timer / focus", "stop-timer": "Stop the timer", mute: "Mute / unmute", dnd: "Do-not-disturb", gaming: "Gaming mode", panel: "Web panel", skill: "Run a skill", companion: "Ask a companion", agent: "Ask the agent", animation: "Buddy animation", summary: "Summary" };
+  const LABEL = { open: "Open tabs", timer: "Timer / focus", "stop-timer": "Stop the timer", mute: "Mute / unmute", gaming: "Gaming mode", panel: "Web panel", skill: "Run a skill", agent: "Ask the agent", animation: "Buddy animation", summary: "Summary" };
   const ed = $("#editor");
   let cur = null;
   const input = (k, v, ph, list) => { const i = el("input", { className: "in", value: v ?? "", placeholder: ph || "" }); i.dataset.k = k; if (list) i.setAttribute("list", list); return i; };
@@ -286,10 +277,9 @@ const EDITOR = `(() => {
       case "open": { const t = el("textarea", { className: "in", value: (s.urls || []).join("\\n"), placeholder: "https://… (one per line)" }); t.dataset.k = "urls"; return [t, input("space", s.space, "Space (optional)", "dl-spaces")]; }
       case "timer": { const n = input("minutes", s.minutes ?? 25, "minutes"); n.type = "number"; n.step = "0.1"; n.min = "0.1"; n.max = "600"; return [n, select("kind", s.kind || "focus", [["focus", "Focus session"], ["timer", "Plain timer"]])]; }
       case "mute": return [input("target", s.target, "all, discord, youtube.com…"), select("on", s.on === false ? "false" : "true", [["true", "Mute"], ["false", "Unmute"]])];
-      case "dnd": case "gaming": return [select("on", s.on === false ? "false" : "true", [["true", "On"], ["false", "Off"]])];
+      case "gaming": return [select("on", s.on === false ? "false" : "true", [["true", "On"], ["false", "Off"]])];
       case "panel": return [input("site", s.site, "discord")];
       case "skill": return [input("name", s.name, "Skill name", "dl-skills")];
-      case "companion": return [input("name", s.name, "Companion", "dl-companions"), input("task", s.task, "What to ask")];
       case "agent": return [input("prompt", s.prompt, "What the agent should do")];
       case "animation": return [select("name", s.name || "wave", D.animations.map((a) => [a, a]))];
       case "summary": return [select("of", s.of || "tomorrow", [["tomorrow", "Tomorrow"], ["today", "Today"]])];
@@ -351,7 +341,7 @@ const EDITOR = `(() => {
     } });
     const del = t.id ? el("button", { className: "gp-btn gp-btn-ghost sm", type: "button", textContent: "Delete", onclick: async () => { if (!confirm("Delete this trick?")) return; await call("delete", { id: t.id }); location.replace("ghost://tricks"); } }) : null;
     const cancel = el("button", { className: "gp-btn gp-btn-ghost sm", type: "button", textContent: "Cancel", onclick: () => { ed.hidden = true; ed.replaceChildren(); } });
-    const lists = [["dl-skills", D.skills], ["dl-companions", D.companions], ["dl-spaces", D.spaces]].map(([id, xs]) => el("datalist", { id }, ...xs.map((x) => el("option", { value: x }))));
+    const lists = [["dl-skills", D.skills], ["dl-spaces", D.spaces]].map(([id, xs]) => el("datalist", { id }, ...xs.map((x) => el("option", { value: x }))));
     ed.replaceChildren(el("h2", { textContent: t.id ? "Edit trick" : draftId ? "Check this draft" : "New trick" }),
       el("div", { className: "grid" }, el("label", { className: "tf" }, "Name", name), el("label", { className: "tf" }, "Trigger phrases (comma-separated)", phrases), el("label", { className: "tf" }, "Hotkey (optional)", hk)),
       el("p", { className: "tf", textContent: "Steps, in order (drag to reorder)" }), ul, el("div", { className: "btns" }, add),

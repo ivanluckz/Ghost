@@ -4,15 +4,16 @@ Not promises, just a list so ideas don't live only in chat. Move items to `CHANG
 
 ## Next up
 - **Homework and assignment tracker** (school use). Read the school calendar page and the MYP tasks the
-  browser already gets, then plan the week and feed the daily check-in. Details to decide: where the
+  browser already gets, then plan the week. Details to decide: where the
   tasks come from, how often to refresh, and whether it nags or only shows on request.
 - **One approval inbox.** Approve/Deny cards exist in every app. A single queue that shows pending
   approvals from every device, answerable from the phone while the PC works.
-- **Run history across all four apps.** The browser has Rewind (`ghost://runs`); extend it to the PC app.
+- **Run history across all four apps.** One timeline of agent runs on every device (the browser's
+  Rewind, `ghost://runs`, was removed on 24 Nov 2026).
 - **Per-task spending cap.** A hard stop such as "no more than N tokens or minutes". The browser tracks
   usage (`electron/usage.js`) but does not enforce a limit.
-- **Offline mode that works.** Switch to a local model (Ollama support exists) when the network drops and
-  queue what needs the internet.
+- **Offline mode that works.** Switch to a local model when the network drops (the browser's Ollama
+  support was removed on 24 Nov 2026) and queue what needs the internet.
 
 ## Smaller ideas
 - Phone to PC handoff: "continue this on my laptop".

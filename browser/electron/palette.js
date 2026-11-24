@@ -46,17 +46,16 @@ const RECENT_SHOWN = 5; // rows in the empty palette's "Recent" section
  * declares one with `group: "…"`; without one (or with a name not listed here) it gets a
  * group from its id and keywords (groupOf), so a new module's commands land somewhere sensible.
  */
-export const GROUPS = ["Tabs & spaces", "Navigate", "Page tools", "Agent & tasks", "Create", "Media & island", "Messages & phone",
+export const GROUPS = ["Tabs & spaces", "Navigate", "Page tools", "Agent & tasks", "Create", "Media & island",
   "Performance", "Privacy & safety", "Settings & help", "More"];
 const GUESS = [
-  ["Messages & phone", /\b(phone|drop|mobile|message|messages|inbox|dm)\b/],
   ["Media & island", /\b(media|video|music|island|meeting|timer|audio|lyrics)\b/],
   ["Create", /\b(boost|app|research|make|create|generate|show me)\b/],
-  ["Agent & tasks", /\b(agent|task|skill|companion|trigger|schedule|automate|ai|model)\b/],
+  ["Agent & tasks", /\b(agent|task|skill|schedule|automate|ai|model)\b/],
   ["Privacy & safety", /\b(privacy|private|password|block|safety|permission|cookies)\b/],
   ["Performance", /\b(performance|cpu|ram|memory|gaming|sleep)\b/],
   ["Tabs & spaces", /\b(tab|tabs|space|spaces|window)\b/],
-  ["Page tools", /\b(page|site|translate|screenshot|print)\b/],
+  ["Page tools", /\b(page|site|screenshot|print)\b/],
   ["Settings & help", /\b(setting|settings|theme|turn on|turn off|help)\b/],
 ];
 export function groupOf(c) {

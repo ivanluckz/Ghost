@@ -29,8 +29,6 @@ const ICONS = {
   tabs: '<rect x="3.5" y="7.5" width="13" height="12" rx="2"></rect><path d="M7.5 4.5h11a2 2 0 0 1 2 2v9"></path>',
   clock: '<circle cx="12" cy="12" r="8"></circle><path d="M12 7.5V12l3 2"></path>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="3"></circle>',
-  archive: '<rect x="3.5" y="4.5" width="17" height="4" rx="1.5"></rect><path d="M5 8.5v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9M10 12.5h4"></path>',
-  translate: '<path d="M4 5.5h9M8.5 4v1.5c0 4-2 7-5 8.5M6 9.5c1.5 2 3.5 3.5 6 4.5"></path><path d="M13 20l3.5-8 3.5 8M14.2 17.5h4.6"></path>',
   note: '<path d="M5 4.5h10l4 4v11H5z"></path><path d="M15 4.5v4h4M8.5 12.5h7M8.5 16h5"></path>',
 };
 const MARK = '<path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path>';

@@ -42,7 +42,7 @@ export function readToken(paths) {
   try { return readFileSync(paths.tokenFile, 'utf8').trim() } catch { return null }
 }
 
-/** The Ghost-Prime Browser's CLI socket (its ghost://studio and agent): found through
+/** The Ghost-Prime Browser's CLI socket (its agent and tabs): found through
  *  <appData>/Ghost-Prime Link/browser-cli.json, which the browser writes while it runs. */
 export function browserPaths(env = process.env) {
   const appData = process.platform === 'win32' ? (env.APPDATA || join(homedir(), 'AppData', 'Roaming')) : (env.XDG_CONFIG_HOME || join(homedir(), '.config'))
@@ -94,13 +94,22 @@ export function connectBrowser({ timeoutMs = 10000, env = process.env } = {}) { 
   return connectTo(paths, { timeoutMs, label: 'Ghost-Prime Browser', notRunning: off }).then((s) => Object.assign(s, { target: 'browser' }))
 }
 
-/** The app the Studio commands go to: --studio / --browser (or GHOST_TARGET), else Ghost Studio when it's
- *  running, else the Ghost-Prime Browser's built-in Studio. */
+/** The app ask, attach, browse and stop go to: --studio / --browser (or GHOST_TARGET), else Ghost Studio
+ *  when it's running, else the Ghost-Prime Browser's agent. */
 export async function connectAny({ target = process.env.GHOST_TARGET, env = process.env, timeoutMs = 3000 } = {}) {
   if (target === 'browser') return connectBrowser({ env })
   if (target === 'studio') return connectStudio({ env, timeoutMs })
   try { return await connectStudio({ env, timeoutMs }) } catch (studioErr) {
-    try { return await connectBrowser({ env }) } catch { throw new Error('Neither Ghost Studio nor the Ghost-Prime Browser is running. Open the browser (its Studio is ghost://studio), or run `ghost studio start`.') }
+    try { return await connectBrowser({ env }) } catch { throw new Error('Neither Ghost Studio nor the Ghost-Prime Browser is running. Open the browser (with "Let the ghost CLI use this browser" on), or run `ghost studio start`.') }
+  }
+}
+
+/** Ghost Studio only, for the commands that need the code editor (open, layout): the browser has none,
+ *  so there is no fallback, and the error says what to do. */
+export async function connectStudioFor(cmd, target = process.env.GHOST_TARGET, { env = process.env, timeoutMs = 3000 } = {}) {
+  if (target === 'browser') throw new Error(`ghost ${cmd} works only with Ghost Studio, the code editor: the Ghost-Prime Browser has none.`)
+  try { return await connectStudio({ env, timeoutMs }) } catch (err) {
+    throw new Error(`ghost ${cmd} works only with Ghost Studio, the code editor. ${err.message}`)
   }
 }
 

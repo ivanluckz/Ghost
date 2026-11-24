@@ -173,7 +173,7 @@ assert.match(ev9.find((e) => e.type === "text")?.text ?? "", /MALFORMED_FUNCTION
 assert.ok(h9.every((c) => c.parts?.length), "every turn kept has parts");
 delete process.env.GP_GEMINI_BASE;
 
-// 10. A provider that takes the request and never answers: the small jobs (Planning…, translate,
+// 10. A provider that takes the request and never answers: the small jobs (Planning…, summaries,
 // Show me, Ghost Render) used to wait on it forever. Now they give up with a clear message,
 // a Stop still reads as a stop, and a plan that's too slow lets the task run without one.
 const { complete } = await import("../src/llm.js");
@@ -290,7 +290,7 @@ hung.close();
   rejects = {};
   await run(oai("openai", "o4-mini")); assert.equal(seen[0].body.reasoning_effort, "low");
   await run(oai("openai", "gpt-4.1")); assert.equal(seen[0].body.reasoning_effort, undefined);
-  for (const id of ["ollama", "groq", "mistral", "custom", "deepseek", "xai"]) {
+  for (const id of ["groq", "mistral", "custom", "deepseek", "xai"]) {
     await run(oai(id, "qwen3:8b"));
     assert.ok(!("reasoning" in seen[0].body) && !("reasoning_effort" in seen[0].body) && !("stream_options" in seen[0].body), `${id}: no reasoning fields`);
   }

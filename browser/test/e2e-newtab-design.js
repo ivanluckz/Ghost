@@ -154,7 +154,8 @@ try {
   await nt.mouse.move(100, 100);
   await nt.mouse.move(1000, 600, { steps: 4 });
   check("the wallpaper drifts with the pointer", !!(await until(() => nt.evaluate(() => Math.abs(+getComputedStyle(document.querySelector(".nt")).getPropertyValue("--px") || 0) > 0.01), 3000)));
-  await reload(`${await nt.evaluate(() => location.hash)}.rm`);
+  await nt.emulateMedia({ reducedMotion: "reduce" }); // the system asks for reduced motion
+  await reload();
   const still = await state();
   const colon = await nt.evaluate(() => getComputedStyle(document.querySelector("#nt-time .nt-colon")).animationName);
   check("Reduce motion: no parallax, no particles", still.reduced && !still.parallax && !still.particles, JSON.stringify(still));

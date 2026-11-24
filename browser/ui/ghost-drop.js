@@ -1,11 +1,10 @@
-// The ghost buddy's drop menu and suggestion bubble (in ui/ghost-buddy.html; main side: electron/ghost-drop.js,
-// electron/ghost-suggest.js). It hooks in from outside: its own elements, its own channels, and two small
-// hooks in ui/ghost-buddy.js ([data-gp-hit] elements take the mouse; GhostBuddy.resetHit()).
+// The ghost buddy's drop menu (in ui/ghost-buddy.html; main side: electron/ghost-drop.js). It hooks in from
+// outside: its own elements, its own channels, and two small hooks in ui/ghost-buddy.js ([data-gp-hit]
+// elements take the mouse; GhostBuddy.resetHit()).
 //   drag on   the ghost lights up as the pointer comes near (eyes wide, arms open, a glow: its "listening"
 //             pose, ui/ghost-figure.js), and takes the drop only on the ghost itself
 //   drop      → main classifies it → a ring of actions around the ghost, with a caption below
-//   card      a result (summary, explanation, translation, flashcards) or "working on it", above the ghost
-//   tip       a Shadow offer: text + 1–3 one-tap buttons + ×; it folds to a small dot after a while
+//   card      a result (summary, explanation, flashcards) or "working on it", above the ghost
 (() => {
   const bridge = window.ghostBridge;
   const ghost = document.getElementById("ghost");
@@ -14,7 +13,7 @@
   const css = document.createElement("link");
   css.rel = "stylesheet"; css.href = "ghost-drop.css";
   document.head.append(css);
-  const test = (window.__ghost ??= {}).drop = { state: null, menu: null, card: null, tip: null, drops: 0, acts: [], lit: "" };
+  const test = (window.__ghost ??= {}).drop = { state: null, menu: null, card: null, drops: 0, acts: [], lit: "" };
 
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const btn = (cls, text, onClick) => { const b = el("button", cls, text); b.type = "button"; b.dataset.gpHit = ""; b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); }); return b; };
@@ -166,42 +165,6 @@
     placeAll();
   });
 
-  // ---------- Shadow's offers (ghost suggestions) ----------
-  const tip = el("div", "gd-tip");
-  tip.hidden = true;
-  tip.dataset.gpHit = "";
-  tip.setAttribute("role", "status");
-  const dot = btn("gd-dot", "", () => openTip());
-  dot.hidden = true;
-  dot.setAttribute("aria-label", "Show the suggestion");
-  document.body.append(tip, dot);
-  let sug = null, tipTimer = null, folded = false;
-  bridge.on("ghostsuggest:show", (s) => {
-    sug = s;
-    test.tip = s ? { id: s.id, text: s.text, sub: s.sub, detector: s.detector, actions: s.actions, folded: false } : null;
-    clearTimeout(tipTimer);
-    tip.replaceChildren();
-    folded = false;
-    if (s) {
-      const top = el("div", "gd-tip-h");
-      top.append(el("span", "gd-tip-t", s.text), btn("gd-x", "×", () => { bridge.send("ghostsuggest:dismiss", { id: s.id }); sug = null; test.tip = null; placeAll(); }));
-      top.querySelector(".gd-x").setAttribute("aria-label", "Not now");
-      tip.append(top);
-      if (s.sub) tip.append(el("small", "gd-tip-s", s.sub));
-      const row = el("div", "gd-tip-b");
-      s.actions.forEach((label, i) => row.append(btn(`gd-btn${i === 0 ? " pri" : ""}`, label, () => { bridge.send("ghostsuggest:tap", { id: s.id, i }); sug = null; test.tip = null; placeAll(); })));
-      tip.append(row);
-      tip.addEventListener("pointermove", () => foldLater(), { passive: true });
-      foldLater();
-    }
-    placeAll();
-  });
-  function foldLater() { clearTimeout(tipTimer); tipTimer = setTimeout(() => { folded = true; if (test.tip) test.tip.folded = true; placeAll(); }, 20000); }
-  function openTip() { folded = false; if (test.tip) test.tip.folded = false; foldLater(); placeAll(); }
-
-  // The buddy's own bubble and menu go first; the card goes before the tip.
-  const bubble = document.getElementById("bubble"), buddyMenu = document.getElementById("menu");
-  const busy = () => (bubble && !bubble.hidden) || (buddyMenu && !buddyMenu.hidden);
   function placeAbove(node) {
     const c = centre(), w = node.offsetWidth, h = node.offsetHeight;
     let y = c.y - c.s * 0.62 - 10 - h;
@@ -214,14 +177,7 @@
   function placeAll() {
     placeRing();
     if (!card.hidden) placeAbove(card);
-    const showTip = !!sug && !folded && card.hidden && !menu && !busy();
-    tip.hidden = !showTip;
-    dot.hidden = !(sug && !showTip && card.hidden && !menu);
-    if (showTip) placeAbove(tip);
-    if (!dot.hidden) { const c = centre(); dot.style.left = `${Math.round(c.x + c.s * 0.34)}px`; dot.style.top = `${Math.round(c.y - c.s * 0.62)}px`; }
-    if (test.tip) test.tip.visible = showTip;
   }
-  for (const n of [bubble, buddyMenu]) if (n) new MutationObserver(placeAll).observe(n, { attributes: true, attributeFilter: ["hidden"] });
   addEventListener("resize", placeAll);
   bridge.on("ghost:state", () => requestAnimationFrame(placeAll));
   bridge.on("ghost:fly", () => { if (menu) act(menu.id, "close"); });

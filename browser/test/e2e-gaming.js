@@ -14,7 +14,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-game-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, sidebarAtStart: "open" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false }));
 
 let ticks = 0, vis = "";
 const server = http.createServer((req, res) => {
@@ -31,7 +31,7 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_PERF: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1" },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_PERF: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1" },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -106,7 +106,7 @@ try {
   await ui.mouse.move(4, 400);
   await ui.click("#isl-text");
   const panel = await until(async () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().endsWith("ui/island-panel.html")));
-  check("the island panel shows the numbers and switches", await until(async () => /FPS[\s\S]*CPU[\s\S]*RAM[\s\S]*Freeze background tabs[\s\S]*Only Discord/i.test(await panel.locator("#game").innerText())));
+  check("the island panel shows the numbers and switches", await until(async () => /FPS[\s\S]*CPU[\s\S]*RAM[\s\S]*Freeze background tabs[\s\S]*Mute other tabs/i.test(await panel.locator("#game").innerText())));
   await panel.locator("#game-opts label", { hasText: "Freeze background tabs" }).locator("input").uncheck();
   const unfrozen = await measure(4000);
   check("turning off \"Freeze background tabs\" lets it run", unfrozen.n >= 2, JSON.stringify(unfrozen));

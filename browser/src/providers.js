@@ -49,16 +49,10 @@ export const PROVIDERS = {
     prefer: [/^deepseek-chat$/], vision: false,
     note: "Low-cost models. No screenshots, so it works from page text.",
   },
-  ollama: {
-    label: "Local (Ollama)", kind: "openai", short: "Ollama", base: "http://127.0.0.1:11434/v1",
-    noKey: true, editBase: true, keyUrl: "https://ollama.com/download",
-    prefer: [/qwen3/, /qwen2\.5/, /llama3\.\d/, /mistral-nemo/, /mistral/],
-    note: "Free and private: models run on this computer (Ollama, or LM Studio / llama.cpp at their address). Pick one that supports tools, like qwen2.5 or llama3.1.",
-  },
   custom: {
     label: "Custom (OpenAI-compatible)", kind: "openai", short: "Custom",
     keyHint: "API key (optional)", optionalKey: true, editBase: true, needsBase: true,
-    note: "Any server with an OpenAI-style /chat/completions: LM Studio, vLLM, Together, Azure…",
+    note: "Any server with an OpenAI-style /chat/completions: vLLM, Together, Azure…",
   },
 };
 

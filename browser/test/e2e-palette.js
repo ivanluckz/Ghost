@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 
 // The order electron/palette.js lists its groups in (GROUPS).
-const GROUPS = ["Tabs & spaces", "Navigate", "Page tools", "Agent & tasks", "Create", "Media & island", "Messages & phone",
+const GROUPS = ["Tabs & spaces", "Navigate", "Page tools", "Agent & tasks", "Create", "Media & island",
   "Performance", "Privacy & safety", "Settings & help", "More"];
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-palette-"));

@@ -21,7 +21,7 @@ fs.mkdirSync(userData, { recursive: true });
 // Tabs fall asleep after ~2 seconds here, checked twice a second.
 // Tabs fall asleep fast; the sidebar starts open because these tests type into it (the app
 // starts with it closed, as test/e2e-app.js also accounts for).
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ sleepAfter: 0.035, sidebarAtStart: "open" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ sleepAfter: 0.035 }));
 
 const para = (i) => `<p>Paragraph ${i} of the long read. Kigali's hills catch the morning light while students walk to the Plus-STEM campus, talking about the design cycle, the inquiry statement they owe on Friday, and the robotics club that meets after lunch.</p>`;
 const ARTICLE = `<!doctype html><title>Hills and Inquiry - The School Gazette</title><body>
@@ -44,7 +44,7 @@ const appLog = [];
 const launch = () => {
   fs.rmSync(portFile, { force: true });
   app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-    env: { ...process.env, GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_SLEEP_CHECK_MS: "500" },
+    env: { ...process.env, GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1", GP_SLEEP_CHECK_MS: "500" },
   });
   app.stderr.on("data", (d) => appLog.push(d.toString()));
 };
@@ -157,29 +157,15 @@ try {
   await shot(ui, "tabs-vertical-groups");
   check("vertical tabs: the group header spans the panel", await until(async () => (await ui.locator(".gp-tgroup").boundingBox()).width > 150));
 
-  // ---------- Reader mode ----------
+  // ---------- The agent's read_article (src/reader.js, Mozilla's Readability) ----------
   await ui.click("#prompt");
   await ui.keyboard.press("Control+t");
   await ui.fill("#address", `${web}/article`);
   await ui.press("#address", "Enter");
   const art = await until(() => pageAt(allPages, (u) => u === `${web}/article`));
-  check("an article page shows the reader button", await until(async () => ui.locator("#reader").isVisible()));
-  const parsed = await art.evaluate(readerScript("parse"));
+  const parsed = await art.evaluate(readerScript());
   check("the agent's read_article gets the article without the clutter",
     parsed?.title?.startsWith("Hills and Inquiry") && parsed.text.includes("Paragraph 14") && !parsed.text.includes("Advertisement") && !parsed.text.includes("Copyright"), JSON.stringify(parsed)?.slice(0, 300));
-  await ui.click("#reader");
-  const rd = await until(() => pageAt(allPages, (u) => u.startsWith("ghost://reader")));
-  check("the reader button opens the article view in the tab", !!rd);
-  check("…with the title, byline and text", await until(async () => (await rd.locator("h1.title").textContent()).startsWith("Hills and Inquiry") && (await rd.locator("main > article").textContent()).includes("Paragraph 14")));
-  check("…and none of the page's menus or ads", !(await rd.locator("body").textContent()).includes("Advertisement"));
-  await new Promise((r) => setTimeout(r, 500));
-  check("…and no script from the article runs", !(await rd.evaluate(() => document.body.dataset.pwned)), await rd.evaluate(() => document.body.dataset.pwned));
-  check("…while the book stays lit", (await ui.locator("#reader").getAttribute("class")).includes("is-on"));
-  await rd.click("#bigger");
-  check("its text-size control works", await until(async () => (await rd.evaluate(() => getComputedStyle(document.body).getPropertyValue("--rd-size").trim())) === "20px"));
-  await shot(rd, "reader-page");
-  await ui.click("#reader");
-  check("pressing it again goes back to the page", await until(async () => (await ui.inputValue("#address").catch(() => "")).includes("/article") || !!allPages().find((p) => !p.isClosed() && p.url() === `${web}/article`)));
 
   // ---------- The ghost companion on the new-tab page ----------
   await ui.click("#prompt");

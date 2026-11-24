@@ -1,36 +1,31 @@
-// The MYP study tutors (README "Study tutors"): the exam simulator (ghost://exam) and Explain it back
-// (ghost://explain). The logic and prompts are in src/tutor.js, the MYP data in src/myp.js; this file is
-// the app side: pages, sessions, the invigilator, distraction lock, voice, the Library and the knowledge graph.
+// The MYP exam simulator (README "Exam simulator", ghost://exam). The logic and prompts are in
+// src/tutor.js, the MYP data in src/myp.js; this file is the app side: the page, exams, the invigilator,
+// distraction lock, voice and the Library.
 //
-// ACADEMIC INTEGRITY (hard rule, shown on both pages and in every prompt): practice and feedback only.
+// ACADEMIC INTEGRITY (hard rule, shown on the page and in every prompt): practice and feedback only.
 // Nothing here writes or completes graded coursework; feedback describes strengths, gaps and next steps
 // against the criteria (never a rewritten answer); questions are original practice questions made from
 // the student's own notes (never real past papers); every band is an "indicative practice band".
 //
 //   ghost://exam                 build an exam: subject, criteria (A-D with the subject's names), topic or
-//                                sources (Library items, knowledge-graph units, pasted notes, links), length,
+//                                sources (Library items, pasted notes, links), length,
 //                                difficulty, question styles, lock distractions / invigilator / spoken warnings
 //   ghost://exam?view=take&id=…  the timed exam, full window (focus mode): countdown (also on the island),
 //                                answers autosaved; at the end (or Submit) it's marked
 //   ghost://exam?view=result&id=…  indicative band per criterion, feedback quoting the student, what a higher band
 //                                would include, a Ghost Render visual; Retake / Focus on the weakest criterion
 //   ghost://exam?view=history    every practice exam
-//   ghost://explain              Explain it back: talk (conversation mode + local Whisper) or type; each round a
-//                                one-line summary, correct points, gaps, misconceptions and ONE follow-up question;
-//                                at the end a score per sub-idea, two next steps and a diagram with the gaps
-//   …/m/<file>?t=  the pages' scripts (read-only) · …/api (POST, token) · …/state?t=&id=
+//   …/m/<file>?t=  the page's scripts (read-only) · …/api (POST, token) · …/state?t=&id=
 //
-//   The invigilator: the ghost buddy wears round glasses (electron/ghost-wardrobe.js setExam), sits in the
-//   window's top-right corner, and gives time warnings (half time, 10 min, 1 min) in its bubble
+//   The invigilator: the ghost buddy sits in the window's top-right corner and gives time warnings
+//   (half time, 10 min, 1 min) in its bubble
 //   (ghost-events "line", kind "exam") and out loud (voice-input say → Kokoro).
-//   Lock distractions: other tabs muted, island messages on do-not-disturb, gaming mode off, Shadow quiet;
+//   Lock distractions: other tabs muted, gaming mode off;
 //   all put back afterwards.
-//   Knowledge graph (electron/knowledge.js, optional): results go to recordResult(conceptId, score, "exam" |
-//   "explain"); its units are offered as exam topics; it hands "Quiz me" / explain-back to us (registerTutor).
 //
 // INTEGRATION (main.js): tutor = setupTutor({ dir: account.dir, root: ROOT, settings, saveSettings, llm, library: () => library,
-//   tabs, timer, gaming: () => gaming, messages: () => messages, shadow: () => shadow, voiceInput: () => voiceInput,
-//   buddy: () => ghostBuddy, wardrobe: () => wardrobe, openInternal, theme: () => store.theme, focusMode: (on) => setFocusMode(on),
+//   tabs, timer, gaming: () => gaming, voiceInput: () => voiceInput,
+//   buddy: () => ghostBuddy, openInternal, theme: () => store.theme, focusMode: (on) => setFocusMode(on),
 //   aiReady, win: () => win }); extraPage → tutor.page(url, o); palette → tutor.commands(); islandAct "tutor-*" → tutor.islandAct(action).
 // Test knobs: GP_TUTOR_MINUTE_MS (how long an exam "minute" lasts), GP_TEST_GHOST_EVENTS=1 (prints the invigilator's lines).
 
@@ -38,11 +33,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { parseJson } from "../src/llm.js";
-import { mypForPage, subjectName, subjectId } from "../src/myp.js";
+import { mypForPage } from "../src/myp.js";
 import { validateExamSpec, EXAM_SYSTEM, examPrompt, materialOf, parseExam, MARK_SYSTEM, markPrompt, parseMarking, feedbackGrs, examMarkdown,
-  EXPLAIN_SYSTEM, EXPLAIN_FINAL_SYSTEM, EXPLAIN_MODES, explainTurnPrompt, explainFinalPrompt, parseExplainTurn, parseExplainFinal, conceptGrs, explainMarkdown,
   warningPlan, DISCLAIMER, LENGTHS, DIFFICULTIES } from "../src/tutor.js";
-import { wrapUntrusted } from "../src/untrusted.js";
 import { ghostEvents } from "./ghost-events.js";
 import { internalKit as K } from "./internal.js";
 
@@ -56,33 +49,26 @@ const MAX_KEEP = 60;
 export function setupTutor(deps) {
   const { root, settings, saveSettings } = deps;
   const file = path.join(deps.dir, "tutor.json");
-  const prefs = () => ({ lock: true, invigilator: true, voice: true, mode: "gentle", rounds: 3, explainVoice: true, ...(settings.tutor ?? {}) });
+  const prefs = () => { const t = settings.tutor ?? {}; return { lock: t.lock ?? true, invigilator: t.invigilator ?? true, voice: t.voice ?? true }; };
   const setPrefs = (p) => { settings.tutor = { ...prefs(), ...p }; saveSettings(); };
-  let db = { exams: [], explains: [] };
-  try { const j = JSON.parse(fs.readFileSync(file, "utf8")); db = { exams: Array.isArray(j.exams) ? j.exams : [], explains: Array.isArray(j.explains) ? j.explains : [] }; } catch {}
+  // tutor.json: { exams }. Anything else in the file (sessions from older versions) is kept as it is.
+  let db = { exams: [] }, other = {};
+  try { const j = JSON.parse(fs.readFileSync(file, "utf8")); if (j && typeof j === "object") { other = j; db = { exams: Array.isArray(j.exams) ? j.exams : [] }; } } catch {}
   // An exam that was running when the app closed can be finished (answers were autosaved); generating/marking start over.
   for (const r of db.exams) if (r.phase === "generating" || r.phase === "marking") { r.phase = r.exam ? (r.answers && r.phase === "marking" ? "running" : "ready") : "error"; r.error ??= r.phase === "error" ? "Ghost-Prime closed while it was being written." : null; }
-  for (const s of db.explains) if (!["done", "error"].includes(s.phase)) { s.phase = s.turns?.length ? "ended" : "error"; }
   let saveTimer = null;
   const persist = (now = false) => {
     clearTimeout(saveTimer);
-    const write = () => { try { db.exams = db.exams.slice(0, MAX_KEEP); db.explains = db.explains.slice(0, MAX_KEEP); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(db)); } catch (err) { console.warn("[tutor] couldn't save:", err.message); } };
+    const write = () => { try { db.exams = db.exams.slice(0, MAX_KEEP); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ ...other, exams: db.exams })); } catch (err) { console.warn("[tutor] couldn't save:", err.message); } };
     if (now) write(); else saveTimer = setTimeout(write, 400);
   };
   const examById = (id) => db.exams.find((r) => r.id === id) ?? null;
-  const explainById = (id) => db.explains.find((s) => s.id === id) ?? null;
-  const knowledge = () => { try { return deps.knowledge?.() ?? knowledgeMod?.knowledgeApi?.() ?? null; } catch { return null; } };
-  let knowledgeMod = null;
-  import("./knowledge.js").then((m) => {
-    knowledgeMod = m;
-    m.onKnowledge?.((k) => { try { k.registerTutor?.({ quiz: (c) => { openExamFor(c); return true; }, explainBack: (c) => { openExplain({ conceptId: c?.id }); return true; } }); } catch {} });
-  }).catch(() => {}); // the knowledge graph is optional
 
   const ask = async (system, prompt, maxTokens = 4000) => {
     let last;
     for (let i = 0; i < 2; i++) {
       try { return parseJson(await deps.llm({ system, prompt: i ? `${prompt}\n\n(Answer with the JSON only.)` : prompt, maxTokens })); }
-      catch (err) { last = err; if (/Connect Ghost-Prime|Private mode/.test(err.message)) break; }
+      catch (err) { last = err; if (/Connect Ghost-Prime/.test(err.message)) break; }
     }
     throw last;
   };
@@ -90,7 +76,7 @@ export function setupTutor(deps) {
   const buddy = () => { try { return deps.buddy?.() ?? null; } catch { return null; } };
   const play = (name) => { try { buddy()?.play?.(name); } catch {} };
 
-  // ---------- Material: Library items, knowledge units and concepts, pasted notes, links ----------
+  // ---------- Material: Library items, pasted notes, links ----------
   const lib = () => { try { return deps.library?.() ?? null; } catch { return null; } };
   function itemText(it) {
     if (!it) return "";
@@ -100,10 +86,6 @@ export function setupTutor(deps) {
     if (it.links?.length) parts.push(it.links.map((l) => `${l.title || l.url}${l.note ? `: ${l.note}` : ""}`).join("\n"));
     return parts.filter(Boolean).join("\n").slice(0, 12000);
   }
-  function conceptText(c) {
-    if (!c) return "";
-    return [`${c.name}: ${c.summary ?? ""}`, ...(c.flashcards ?? []).slice(0, 8).map((f) => `Q: ${f.q} A: ${f.a}`), ...(c.sources ?? []).filter((s) => s.text).slice(0, 2).map((s) => s.text.slice(0, 1500))].join("\n");
-  }
   async function fetchText(url) {
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { "user-agent": "Mozilla/5.0 Ghost-Prime study tutor" } });
@@ -111,19 +93,13 @@ export function setupTutor(deps) {
       return html.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim().slice(0, 8000);
     } catch { return ""; }
   }
-  /** Fills each source's text (Library item, concept, unit) and fetches the links. */
+  /** Fills each Library source's text and fetches the links. */
   async function gather(spec) {
     const out = [];
-    const k = knowledge();
     for (const s of spec.sources) {
       if (s.text && s.kind === "text") { out.push(s); continue; }
       if (s.kind === "library") { const it = lib()?.get?.(s.id); if (it) out.push({ ...s, title: s.title || it.title, text: itemText(it) }); }
-      else if (s.kind === "concept" && k) { const c = k.get?.(s.id); if (c) out.push({ ...s, title: s.title || c.name, text: conceptText(c) }); }
-      else if (s.kind === "unit" && k) {
-        const cs = k.list?.({ unitId: s.id, limit: 20 }) ?? [];
-        const u = (k.units?.() ?? []).find((x) => x.id === s.id);
-        if (cs.length) out.push({ ...s, title: s.title || u?.label || "Unit", text: cs.map(conceptText).join("\n\n").slice(0, 12000), concepts: cs.map((c) => c.id) });
-      } else if (s.text) out.push(s);
+      else if (s.text) out.push(s);
     }
     for (const url of spec.urls) { const text = await fetchText(url); if (text) out.push({ kind: "url", id: url, title: url, text }); }
     return out;
@@ -133,7 +109,7 @@ export function setupTutor(deps) {
   const pub = (r) => r && ({ id: r.id, phase: r.phase, error: r.error ?? null, spec: { ...r.spec, notes: r.spec.notes ? `${r.spec.notes.slice(0, 200)}${r.spec.notes.length > 200 ? "…" : ""}` : "", sources: r.spec.sources.map(({ kind, id, title }) => ({ kind, id, title })) },
     exam: r.exam ? { ...r.exam, questions: r.exam.questions.map((q) => (r.phase === "done" ? q : { ...q, points: undefined })) } : null,
     answers: r.answers ?? {}, savedAt: r.savedAt ?? null, started: r.started ?? null, endsAt: r.endsAt ?? null, durationMs: r.durationMs ?? null, now: Date.now(),
-    submittedAt: r.submittedAt ?? null, result: r.result ?? null, grs: r.grs ?? null, libraryId: r.libraryId ?? null, invigilator: r.invigilator ?? [], mastery: r.mastery ?? [],
+    submittedAt: r.submittedAt ?? null, result: r.result ?? null, grs: r.grs ?? null, libraryId: r.libraryId ?? null, invigilator: r.invigilator ?? [],
     created: r.created, title: r.exam?.title ?? null, timeUp: !!r.timeUp });
 
   function createExam(input) {
@@ -202,12 +178,9 @@ export function setupTutor(deps) {
         undo.push(() => { if (!wc.isDestroyed()) wc.setAudioMuted(was); });
       }
       try { tabs?.notify?.(); } catch {}
-      try { const m = deps.messages?.(); if (m?.setPrefs) { const was = !!m.prefs?.dnd; m.setPrefs({ dnd: true }); undo.push(() => m.setPrefs({ dnd: was })); } } catch {}
       try { const g = deps.gaming?.(); if (g?.isOn) g.set(false); } catch {}
-      try { const s = deps.shadow?.(); if (s?.setPrefs) { const was = s.prefs?.()?.on; if (was !== false) { s.setPrefs({ on: false }); undo.push(() => s.setPrefs({ on: was ?? true })); } } } catch {}
     }
     if (r.spec.invigilator) {
-      try { deps.wardrobe?.()?.setExam?.(true); undo.push(() => deps.wardrobe?.()?.setExam?.(false)); } catch {}
       try {
         const b = buddy(), w = deps.win?.();
         if (b?.petMove && w && !w.isDestroyed()) {
@@ -252,8 +225,6 @@ export function setupTutor(deps) {
       r.grs = feedbackGrs(r.spec, r.result);
       r.phase = "done";
       saveExamToLibrary(r);
-      r.mastery = feed(r.result.criteria.length ? r.result.criteria.reduce((a, c) => a + (c.band ?? 0), 0) / (8 * r.result.criteria.length) : 0, "exam",
-        { topic: r.spec.topic, subject: r.spec.subjectId, concepts: r.spec.sources.flatMap((s) => (s.kind === "concept" ? [s.id] : s.concepts ?? [])) });
       ghostEvents.emit("celebrate", { kind: "exam", title: "Practice exam marked", text: r.result.criteria.map((c) => `${c.letter} ${c.band}/8`).join(" · ") });
     } catch (err) { r.phase = "error"; r.error = `Marking failed: ${String(err?.message ?? err).slice(0, 240)}`; }
     persist(true);
@@ -268,20 +239,6 @@ export function setupTutor(deps) {
       if (r.libraryId && L.get?.(r.libraryId)) L.update(r.libraryId, item); else r.libraryId = L.add(item)?.id ?? null;
     } catch (err) { console.warn("[tutor] library:", err.message); }
   }
-  /** Mastery to the knowledge graph (when it's there): the named concepts, else the best match for the topic. */
-  function feed(score, kind, { topic, subject, concepts = [], summary = "" }) {
-    const k = knowledge();
-    if (!k?.recordResult) return [{ recorded: false, why: "The knowledge graph isn't available." }];
-    const out = [];
-    let ids = [...new Set(concepts.filter(Boolean))];
-    if (!ids.length && topic) {
-      const hit = (k.search?.(topic) ?? [])[0];
-      if (hit) ids = [hit.id];
-      else if (k.enabled && subject && subject !== "other") { const c = k.addSource?.(topic, { kind: "note", title: kind === "explain" ? "Explain it back" : "Practice exam", text: summary.slice(0, 2000), subject, unit: topic }); if (c?.id) ids = [c.id]; }
-    }
-    for (const id of ids.slice(0, 12)) { try { const c = k.recordResult(id, Math.max(0, Math.min(1, score)), kind); out.push({ conceptId: id, name: c?.name ?? k.get?.(id)?.name ?? null, score, kind, recorded: !!c }); } catch (err) { out.push({ conceptId: id, recorded: false, why: err.message }); } }
-    return out.length ? out : [{ recorded: false, why: "No matching concept in the knowledge graph." }];
-  }
   function retakeSpec(id, focus) {
     const r = examById(id);
     if (!r) return null;
@@ -289,168 +246,46 @@ export function setupTutor(deps) {
     if (focus && r.result?.weakest) s.criteria = [r.result.weakest];
     return s;
   }
-  function openExamFor(concept) { const id = concept?.id; deps.openInternal?.("exam", id ? `?concept=${encodeURIComponent(id)}` : ""); }
-
-  // ---------- Explain it back ----------
-  let E = null; // the session in progress
-  const pubE = (s) => s && ({ id: s.id, topic: s.topic, mode: s.mode, modeLabel: EXPLAIN_MODES[s.mode]?.label, rounds: s.rounds, voice: !!s.voice, phase: s.phase, error: s.error ?? null,
-    turns: s.turns, final: s.final ?? null, grs: s.grs ?? null, libraryId: s.libraryId ?? null, mastery: s.mastery ?? [], note: s.note ?? "", started: s.started, sources: (s.sources ?? []).map(({ kind, id, title }) => ({ kind, id, title })) });
-  async function startExplain(o = {}) {
-    if (!deps.aiReady?.()) return { ok: false, error: "Connect Ghost-Prime to an AI first (Memory & account in the app menu)." };
-    if (E && !["done", "error", "ended"].includes(E.phase)) endExplain("replaced");
-    const k = knowledge();
-    const concept = o.conceptId && k?.get ? k.get(o.conceptId) : null;
-    const topic = String(o.topic ?? "").trim().slice(0, 160) || concept?.name || "";
-    if (!topic) return { ok: false, error: "Say what topic you'll explain." };
-    const mode = EXPLAIN_MODES[o.mode] ? o.mode : prefs().mode;
-    const rounds = Math.max(1, Math.min(6, Number(o.rounds) || prefs().rounds));
-    setPrefs({ mode, rounds, explainVoice: o.voice !== false });
-    const sources = await gather({ sources: [...(Array.isArray(o.sources) ? o.sources : []), ...(concept ? [{ kind: "concept", id: concept.id }] : []), ...(o.notes ? [{ kind: "text", title: "Pasted notes", text: String(o.notes).slice(0, 12000) }] : [])].slice(0, 8), urls: [] });
-    const s = E = { id: `e-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, topic, mode, rounds, conceptId: concept?.id ?? null, subject: subjectId(o.subject) !== "other" ? subjectId(o.subject) : (concept?.subject ?? null),
-      sources: sources.map(({ kind, id, title }) => ({ kind, id, title })), material: sources.map((x) => wrapUntrusted(x.title || x.kind, x.text)).join("\n\n").slice(0, 10000),
-      phase: "listening", turns: [], started: Date.now(), voice: false, note: "" };
-    db.explains.unshift(s);
-    if (o.voice !== false) {
-      const vi = deps.voiceInput?.();
-      if (vi?.startConversation) {
-        try { const m = await import("./voice-input.js"); m.MODES.explain ??= { label: "Explain it back", hint: "" }; } catch {}
-        vi.setRouter((text, ro) => (E === s && ro?.source === "conversation" && !["done", "error", "ended", "finishing"].includes(s.phase) ? turnExplain(s, text, { spoken: true }) : vi.defaultRoute(text, ro)));
-        s.voice = !!vi.startConversation("explain");
-        if (!s.voice) { vi.setRouter(null); s.note = "Speech-to-text isn't set up yet, so type your explanation (ghost://voice-input downloads the offline Whisper model)."; }
-      } else s.note = "Voice input isn't available here: type your explanation.";
-    }
-    play("wave");
-    ghostEvents.emit("line", { kind: "explain", text: `Explain ${topic} to me in your own words. I'm listening.` });
-    persist();
-    return { ok: true, id: s.id };
-  }
-  /** One round: what the student said → summary, correct points, gaps, misconceptions, ONE follow-up. → the spoken reply */
-  async function turnExplain(s, text, { spoken = false } = {}) {
-    const said = String(text ?? "").trim();
-    if (!said || s !== E || !["listening", "speaking"].includes(s.phase)) return null;
-    s.phase = "thinking";
-    if (!spoken) play("think");
-    persist();
-    let t;
-    try { t = parseExplainTurn(await ask(EXPLAIN_SYSTEM, explainTurnPrompt(s, said), 1500), said); }
-    catch (err) { s.phase = "listening"; s.error = `Couldn't read that round: ${err.message}`; persist(); return `Sorry, that didn't work: ${err.message}`; }
-    s.error = null;
-    s.turns.push(t);
-    const last = s.turns.length >= s.rounds;
-    s.phase = last ? "finishing" : "listening";
-    persist();
-    if (last) setTimeout(() => finishExplain(s), 50);
-    const reply = last ? `${t.speech} That was the last round: think about that one while I sum up.` : t.speech;
-    if (!spoken) { play("nod"); if (s.voice || prefs().explainVoice) say(reply, "explain"); }
-    return reply;
-  }
-  async function finishExplain(s = E) {
-    if (!s || ["done", "error"].includes(s.phase) || s.finishing) return;
-    s.finishing = true;
-    if (!s.turns.length) { endExplain("empty"); return; }
-    s.phase = "finishing";
-    persist();
-    try {
-      s.final = parseExplainFinal(await ask(EXPLAIN_FINAL_SYSTEM, explainFinalPrompt(s), 1500), s);
-      s.grs = conceptGrs(s.topic, s.final);
-      s.phase = "done";
-      try {
-        const L = lib();
-        if (L?.add) s.libraryId = L.add({ kind: "report", title: `Explain it back: ${s.topic}`, content: explainMarkdown(s), tags: ["explain-back", "myp", "voice-tutor"], source: { kind: "tutor", id: s.id, title: "Explain it back" } })?.id ?? null;
-      } catch (err) { console.warn("[tutor] library:", err.message); }
-      s.mastery = feed(s.final.overall, "explain", { topic: s.topic, subject: s.subject, concepts: [s.conceptId], summary: s.final.summary });
-      ghostEvents.emit("celebrate", { kind: "explain", title: "Explain it back", text: `${Math.round(s.final.overall * 100)}% on ${s.topic}` });
-      // Spoken wrap-up: wait for the last reply to finish, end the call, then say it.
-      const vi = deps.voiceInput?.();
-      if (s.voice && vi) {
-        for (let i = 0; i < 60 && vi.conversation?.phase && vi.conversation.phase !== "listening"; i++) await new Promise((r) => setTimeout(r, 250));
-        vi.setRouter(null);
-        if (vi.conversation) vi.endConversation("explain-done");
-        say(s.final.speech, "explain");
-      } else if (prefs().explainVoice) say(s.final.speech, "explain");
-    } catch (err) { s.phase = "error"; s.error = `The summary failed: ${String(err?.message ?? err).slice(0, 240)}`; }
-    persist(true);
-  }
-  function endExplain(reason = "ended") {
-    const s = E;
-    if (!s) return;
-    const vi = deps.voiceInput?.();
-    try { vi?.setRouter?.(null); if (s.voice && vi?.conversation) vi.endConversation(reason); } catch {}
-    if (!["done", "error"].includes(s.phase)) s.phase = s.turns.length ? "ended" : "error";
-    if (s.phase === "error" && !s.error) s.error = "Ended before any explanation.";
-    persist();
-  }
-  function openExplain(o = {}) {
-    const q = new URLSearchParams();
-    if (o.topic) q.set("topic", o.topic);
-    if (o.conceptId) q.set("concept", o.conceptId);
-    deps.openInternal?.("explain", q.toString() ? `?${q}` : "");
-  }
-
-  // ---------- Pages ----------
+  // ---------- The page ----------
   const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   function libraryChoices() {
     try { return (lib()?.list?.({ limit: 80 }) ?? []).filter((x) => ["report", "list", "table"].includes(x.kind)).map((x) => ({ id: x.id, title: x.title, kind: x.kind, tags: x.tags, created: x.created })); } catch { return []; }
   }
-  function knowledgeChoices() {
-    const k = knowledge();
-    if (!k) return null;
-    try { return { units: (k.units?.() ?? []).slice(0, 60).map((u) => ({ id: u.id, label: u.label, subject: u.subject, count: u.count })), concepts: (k.list?.({ limit: 80 }) ?? []).map((c) => ({ id: c.id, name: c.name, unit: c.unit, level: c.level })) }; } catch { return null; }
-  }
-  function boot(host, url) {
+  function boot(url) {
     const q = url.searchParams;
-    const base = { host, token: K.token, disclaimer: DISCLAIMER, myp: mypForPage(), lengths: LENGTHS, difficulties: DIFFICULTIES, modes: Object.fromEntries(Object.entries(EXPLAIN_MODES).map(([k, v]) => [k, v.label])),
-      prefs: prefs(), library: libraryChoices(), knowledge: knowledgeChoices(), view: q.get("view") || "build", id: q.get("id") || null };
-    if (host === "exam") {
-      const from = q.get("retake") || q.get("focus");
-      base.prefill = from ? retakeSpec(from, !!q.get("focus")) : q.get("topic") ? { topic: q.get("topic").slice(0, 200) } : null;
-      if (q.get("concept")) { const c = knowledge()?.get?.(q.get("concept")); if (c) base.prefill = { subject: subjectName(c.subjectName ?? c.subject) ?? undefined, topic: c.name, sources: [{ kind: "concept", id: c.id, title: c.name }], criteria: ["A"] }; }
-      if (base.view === "history") base.history = db.exams.slice(0, MAX_KEEP).map((r) => ({ id: r.id, phase: r.phase, created: r.created, subject: r.spec.subject, topic: r.spec.topic, criteria: r.spec.criteria, minutes: r.spec.minutes,
-        title: r.exam?.title ?? null, bands: r.result?.criteria.map((c) => ({ letter: c.letter, band: c.band })) ?? null }));
-      if (base.id) base.record = pub(examById(base.id));
-    } else {
-      base.topic = q.get("topic") || "";
-      const c = q.get("concept") ? knowledge()?.get?.(q.get("concept")) : null;
-      if (c) { base.topic = c.name; base.conceptId = c.id; }
-      base.session = pubE(E) ?? null;
-      base.recent = db.explains.slice(0, 8).map((s) => ({ id: s.id, topic: s.topic, phase: s.phase, started: s.started, overall: s.final?.overall ?? null }));
-      if (base.id) base.session = pubE(explainById(base.id));
-    }
+    const base = { token: K.token, disclaimer: DISCLAIMER, myp: mypForPage(), lengths: LENGTHS, difficulties: DIFFICULTIES,
+      prefs: prefs(), library: libraryChoices(), view: q.get("view") || "build", id: q.get("id") || null };
+    const from = q.get("retake") || q.get("focus");
+    base.prefill = from ? retakeSpec(from, !!q.get("focus")) : q.get("topic") ? { topic: q.get("topic").slice(0, 200) } : null;
+    if (base.view === "history") base.history = db.exams.slice(0, MAX_KEEP).map((r) => ({ id: r.id, phase: r.phase, created: r.created, subject: r.spec.subject, topic: r.spec.topic, criteria: r.spec.criteria, minutes: r.spec.minutes,
+      title: r.exam?.title ?? null, bands: r.result?.criteria.map((c) => ({ letter: c.letter, band: c.band })) ?? null }));
+    if (base.id) base.record = pub(examById(base.id));
     return base;
   }
-  function pageHtml(host, url) {
-    const b = boot(host, url);
+  function pageHtml(url) {
+    const b = boot(url);
     const data = JSON.stringify(b).replace(/</g, "\\u003c");
-    const take = host === "exam" && b.view === "take";
+    const take = b.view === "take";
     const t = encodeURIComponent(K.token);
-    return K.page({ title: host === "exam" ? (take ? "Practice exam" : "Exam simulator") : "Explain it back", theme: deps.theme?.() ?? "night", wrapClass: `tu-wrap${take ? " tu-take" : ""}`,
+    return K.page({ title: take ? "Practice exam" : "Exam simulator", theme: deps.theme?.() ?? "night", wrapClass: `tu-wrap${take ? " tu-take" : ""}`,
       style: `${take ? ".gp-side, .gp-crumb { display: none !important; } .gp-shell { grid-template-columns: minmax(0, 1fr) !important; }" : ""}`,
       body: `<link rel="stylesheet" href="ghost://assets/ghost-render.css"><link rel="stylesheet" href="ghost://assets/tutor.css">
-<div id="tu-app" class="tu-app" data-host="${host}" data-view="${K.esc(b.view)}"><p class="tu-loading">Loading…</p></div>
+<div id="tu-app" class="tu-app" data-view="${K.esc(b.view)}"><p class="tu-loading">Loading…</p></div>
 <script id="tu-boot" type="application/json">${data}</script>
-<script src="ghost://${host}/m/ghost-render-core.js?t=${t}"></script>
-<script src="ghost://${host}/m/ghost-render.js?t=${t}"></script>
-<script src="ghost://${host}/m/tutor-page.js?t=${t}"></script>` });
+<script src="ghost://exam/m/ghost-render-core.js?t=${t}"></script>
+<script src="ghost://exam/m/ghost-render.js?t=${t}"></script>
+<script src="ghost://exam/m/tutor-page.js?t=${t}"></script>` });
   }
-  async function api(host, form) {
+  async function api(form) {
     let d = {};
     try { d = JSON.parse(String(form?.get("data") ?? "{}")); } catch {}
-    if (host === "exam") {
-      switch (d.op) {
-        case "create": return json(createExam(d.spec ?? {}));
-        case "start": return json(startExam(d.id));
-        case "save": return json(saveAnswers(d.id, d.answers));
-        case "submit": return json(submitExam(d.id, d.answers));
-        case "delete": { if (live?.id === d.id) finishMode(); db.exams = db.exams.filter((r) => r.id !== d.id); persist(); return json({ ok: true }); }
-        case "abandon": { const r = examById(d.id); if (r && r.phase === "running") { if (live?.id === d.id) finishMode(); r.phase = "ready"; r.started = null; r.endsAt = null; persist(); } return json({ ok: true }); }
-        default: return json({ ok: false, error: "unknown op" }, 400);
-      }
-    }
     switch (d.op) {
-      case "start": return json(await startExplain(d));
-      case "say": { const s = E; if (!s || s.id !== d.id) return json({ ok: false, error: "This session has ended." }); const reply = await turnExplain(s, d.text); return json({ ok: !!reply, reply, session: pubE(s) }); }
-      case "finish": { const s = E; if (s && s.id === d.id) { if (s.turns.length) finishExplain(s); else endExplain("button"); } return json({ ok: true }); }
-      case "end": endExplain("button"); return json({ ok: true });
+      case "create": return json(createExam(d.spec ?? {}));
+      case "start": return json(startExam(d.id));
+      case "save": return json(saveAnswers(d.id, d.answers));
+      case "submit": return json(submitExam(d.id, d.answers));
+      case "delete": { if (live?.id === d.id) finishMode(); db.exams = db.exams.filter((r) => r.id !== d.id); persist(); return json({ ok: true }); }
+      case "abandon": { const r = examById(d.id); if (r && r.phase === "running") { if (live?.id === d.id) finishMode(); r.phase = "ready"; r.started = null; r.endsAt = null; persist(); } return json({ ok: true }); }
       default: return json({ ok: false, error: "unknown op" }, 400);
     }
   }
@@ -460,16 +295,13 @@ export function setupTutor(deps) {
     return new Response(fs.readFileSync(path.join(root, "ui", f), "utf8"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" } });
   }
   async function page(url, o = {}) {
-    if (url.host !== "exam" && url.host !== "explain") return null;
+    if (url.host !== "exam") return null;
     const action = o.action ?? "";
     if (action === "m") return staticFile(url);
-    if (action === "api") return api(url.host, o.form);
-    if (action === "state") {
-      const id = url.searchParams.get("id");
-      return json(url.host === "exam" ? { ok: true, record: pub(examById(id)) } : { ok: true, session: pubE(id ? explainById(id) : E) });
-    }
-    if (action) return K.back(`ghost://${url.host}`);
-    return K.html(pageHtml(url.host, url));
+    if (action === "api") return api(o.form);
+    if (action === "state") return json({ ok: true, record: pub(examById(url.searchParams.get("id"))) });
+    if (action) return K.back("ghost://exam");
+    return K.html(pageHtml(url));
   }
 
   const commands = () => {
@@ -480,12 +312,9 @@ export function setupTutor(deps) {
         run: () => deps.openInternal?.("exam"), keywords: `${k} exam simulator mock timed criteria band invigilator` },
       ...(running ? [{ id: "tutor-exam-back", title: "Back to my practice exam", sub: `${running.spec.subject} · time is running`, group: g, icon: "clock", run: () => deps.openInternal?.("exam", `?view=take&id=${running.id}`), keywords: `${k} exam back` }] : []),
       { id: "tutor-exam-history", title: "Open practice exam history", sub: "Past practice exams, bands and feedback", group: g, icon: "note", run: () => deps.openInternal?.("exam", "?view=history"), keywords: `${k} exam history results` },
-      { id: "tutor-explain", title: "Explain it back…", sub: "Explain a topic out loud; the ghost finds gaps and asks one tough question", group: g, icon: "brain",
-        run: () => openExplain(), keywords: `${k} explain back voice tutor feynman teach talk out loud` },
     ];
   };
   function islandAct(action) {
-    if (action === "tutor-explain") return openExplain();
     if (action === "tutor-exam") return live ? deps.openInternal?.("exam", `?view=take&id=${live.id}`) : deps.openInternal?.("exam");
   }
   function islandState() {
@@ -495,9 +324,9 @@ export function setupTutor(deps) {
   // On start-up, an exam that was running resumes its clock (answers were autosaved).
   setTimeout(() => { const r = db.exams.find((x) => x.phase === "running"); if (r) { if (Date.now() >= r.endsAt) { r.timeUp = true; submitExam(r.id); } else startExam(r.id); } }, 3000).unref?.();
 
-  const api_ = { page, commands, islandAct, islandState, openExplain, startExplain, finishExplain, endExplain, createExam, startExam, submitExam, saveAnswers,
-    openExam: (q = "") => deps.openInternal?.("exam", q), get exams() { return db.exams; }, get explains() { return db.explains; }, get session() { return pubE(E); },
-    shutdown: () => { finishMode(); endExplain("quit"); persist(true); } };
+  const api_ = { page, commands, islandAct, islandState, createExam, startExam, submitExam, saveAnswers,
+    openExam: (q = "") => deps.openInternal?.("exam", q), get exams() { return db.exams; },
+    shutdown: () => { finishMode(); persist(true); } };
   tutorLive.api = api_;
   return api_;
 }

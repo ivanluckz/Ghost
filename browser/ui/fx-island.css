@@ -45,7 +45,7 @@ body.has-island:not(.tabs-vertical) .gp-tablist { max-width: calc(50% - 48px - 4
 .gp-island.needs-you { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 1px #ffb020, 0 0 22px -4px #ffb020; }
 .gp-island.needs-you .gp-isl-art { background: #ffb020; box-shadow: 0 0 14px #ffb020; }
 @keyframes gp-isl-breathe { 50% { box-shadow: 0 0 20px var(--gp-accent), inset 0 0 0 1px rgba(255, 255, 255, .35); transform: scale(1.06); } }
-/* A new message (Discord, Gmail, Instagram) takes the pill for a few seconds. */
+/* A popped note (an app's, a resource limit's) takes the pill for a few seconds. */
 .gp-island.is-message { --isl-w: 380px; animation: gp-isl-msg 560ms cubic-bezier(.2, 1.4, .35, 1) both;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 0 0 1px color-mix(in srgb, #7aa7ff 60%, transparent), 0 0 26px -4px #7aa7ff; }
 .gp-island.is-message .gp-isl-eq, .gp-island.is-message .gp-isl-ctl, .gp-island.is-message .gp-isl-bar, .gp-island.is-message .gp-isl-ghost { display: none; }
@@ -195,7 +195,7 @@ body.has-island:not(.tabs-vertical) .gp-tablist { max-width: calc(50% - 48px - 4
 .gp-isl-timer, .gp-isl-queue, .gp-isl-notes { flex: none; white-space: nowrap; }
 .gp-isl-text { min-width: 48px; }
 
-/* More messages waiting behind the one showing. */
+/* More notes waiting behind the one showing. */
 .gp-isl-queue { flex: none; padding: 2px 6px; border-radius: 999px; font: 700 10px/1.2 var(--gp-ui); color: #fff; background: rgba(122, 167, 255, .55); order: 5; }
 .gp-isl-queue[hidden] { display: none; }
 

@@ -63,21 +63,21 @@ try {
   await go("ghost://settings");
   check("ghost://settings opens the hub", await until(async () => (await work.locator("h1").first().innerText()).startsWith("Settings")));
   const groups = await work.locator(".hs-group h2").allInnerTexts();
-  check("it lists the seven sections", groups.length === 7 && ["General", "AI & agent", "Privacy & safety", "Browsing", "Media & island", "Messages & phone", "Performance"].every((g) => groups.includes(g)), groups.join(", "));
-  check("the sidebar groups every page", (await work.locator(".gp-side-group").count()) === 7 && (await work.locator(".gp-side a.it").count()) >= 24);
+  check("it lists the six sections", groups.length === 6 && ["General", "AI & agent", "Privacy & safety", "Browsing", "Media & island", "Performance"].every((g) => groups.includes(g)), groups.join(", "));
+  check("the sidebar groups every page", (await work.locator(".gp-side-group").count()) === 6 && (await work.locator(".gp-side a.it").count()) >= 24);
   check("rows show cheap state (counts)", /\d+ (page|bookmark|skill|password)s?/.test(await work.locator(".hs-group").first().innerText() + await work.locator("#browsing").innerText()));
   await work.setViewportSize?.({ width: 1280, height: 860 }).catch(() => {});
   await work.screenshot({ path: path.join(shots, "settings-hub-night.png") });
   await work.screenshot({ path: path.join(shots, "settings-hub-night-full.png"), fullPage: true });
 
   // Search filters the rows (and the sidebar), across sections.
-  await work.fill("#gp-side-q", "tidy");
-  const tidy = await visibleRows();
-  check("search filters entries by title", tidy.includes("Tidy tab names") && tidy.length < 6 && !tidy.includes("Theme"), tidy.join(" | "));
-  await work.fill("#gp-side-q", "ollama");
-  const oll = await visibleRows();
-  check("search matches descriptions and keywords", oll.includes("Local AI") && oll.includes("AI provider & account"), oll.join(" | "));
-  check("sections without a match hide", (await work.locator(".hs-group:not([hidden])").count()) < 7);
+  await work.fill("#gp-side-q", "splash");
+  const found = await visibleRows();
+  check("search filters entries", found.includes("Startup animation") && found.length < 6 && !found.includes("Theme"), found.join(" | "));
+  await work.fill("#gp-side-q", "openrouter");
+  const kw = await visibleRows();
+  check("search matches keywords", kw.includes("AI provider & account"), kw.join(" | "));
+  check("sections without a match hide", (await work.locator(".hs-group:not([hidden])").count()) < 6);
   await work.fill("#gp-side-q", "zzqqxx");
   check("no match says so", await work.locator(".hs-none").isVisible());
   await work.fill("#gp-side-q", "");
@@ -89,14 +89,10 @@ try {
   await sw("miniWindows").click();
   check("turning mini windows off flips the switch", await until(async () => (await sw("miniWindows").getAttribute("aria-checked")) === "false"));
   check("…and saves settings.miniWindows = false", await until(async () => saved().miniWindows === false));
-  await sw("tidyTabs").click();
-  check("tidy tab names saves settings.tidyTabs (same function as the palette)", await until(async () => saved().tidyTabs === true));
-  check("every copy of that switch updates (General and Performance)", await until(async () => (await work.locator('.hs-sw[data-id="tidyTabs"][aria-checked="true"]').count()) === 2));
   await work.selectOption('.hs-sel[data-id="planMode"]', "never");
   check("plan preview choice saves settings.planMode", await until(async () => saved().planMode === "never"));
   await work.reload();
   check("switches show the saved state after a reload", (await sw("miniWindows").getAttribute("aria-checked")) === "false" && (await work.inputValue('.hs-sel[data-id="planMode"]')) === "never");
-  check("private mode waits for a local model", (await sw("localPrivate").getAttribute("aria-disabled")) === "true");
   const forged = await work.evaluate(() => fetch("ghost://settings/set?json=1&id=miniWindows&v=1&t=nope").then((r) => r.url));
   check("a switch without the token does nothing", saved().miniWindows === false && !forged.includes("json"), forged);
 
@@ -118,7 +114,7 @@ try {
   }));
   check("the page after the action keeps the chrome", (await work.locator(".gp-side").count()) === 1 && (await work.locator(".gp-crumb a.back").count()) === 1);
   // Module pages get the same chrome too.
-  for (const p of ["boosts", "permissions", "triggers", "local-ai", "history"]) {
+  for (const p of ["boosts", "permissions", "connectors", "history"]) {
     await go(`ghost://${p}`);
     const ok = await until(async () => (await work.locator(`.gp-side a.it[aria-current=page][href="ghost://${p}"]`).count()) === 1 && (await work.locator(".gp-crumb").count()) === 1);
     check(`ghost://${p} is in the Settings chrome`, !!ok);

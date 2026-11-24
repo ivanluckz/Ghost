@@ -1,18 +1,14 @@
 // Motion helpers for the main window; the tokens and rules are in fx-motion.css.
-// - .gp-rm on <body> when the system asks for reduced motion or the app's
-//   "Reduce motion" setting is on (fx:settings from electron/main.js), which
-//   every fx-*.js checks before animating.
+// - .gp-rm on <body> when the system asks for reduced motion, which every
+//   fx-*.js checks before animating.
 // - Paused → resumed runs the colour slide in 400 ms instead of 640.
 // - Consecutive sidebar blocks stagger in; info bars fade out before leaving.
 // - window.gpMotion: { still(), ms(token), ease(token), toggleHeight(el, open) } for app.js.
 (() => {
-  const ipc = window.api;
   const body = document.body;
   const media = matchMedia("(prefers-reduced-motion: reduce)");
-  let forced = false;
-  const sync = () => body.classList.toggle("gp-rm", forced || media.matches);
+  const sync = () => body.classList.toggle("gp-rm", media.matches);
   media.addEventListener("change", sync);
-  ipc?.on("fx:settings", (s) => { forced = !!s?.reduceMotion; sync(); });
   sync();
 
   const still = () => body.classList.contains("gp-rm");

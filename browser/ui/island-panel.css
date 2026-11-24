@@ -135,34 +135,6 @@ html, body.ip-body { margin: 0; background: transparent !important; overflow: hi
 .ip-switch { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--gp-text-2); cursor: pointer; }
 .ip-switch input { accent-color: #19f5a0; }
 
-/* Messages (Discord, Gmail, Instagram): a row each, opening into a reply box. */
-.ip-n { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-left: 4px; padding: 0 4px; border-radius: 999px; box-sizing: border-box;
-  font: 700 9.5px/1 var(--gp-ui); letter-spacing: 0; color: #fff; background: var(--ip-c1); vertical-align: 1px; }
-.ip-n:empty { display: none; }
-.ip-msg { border-radius: 14px; transition: background 160ms; }
-.ip-msg.is-open { background: var(--gp-hover); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ip-c1) 40%, transparent); }
-.ip-msg .ip-item { align-items: flex-start; }
-.ip-msg .ip-item img, .ip-msg .ip-ico { margin-top: 2px; border-radius: 50%; font: 700 11px/1 var(--gp-ui); color: #fff; }
-.ip-msg.is-unread .ip-item b { color: var(--gp-text-1); }
-.ip-msg:not(.is-unread) .ip-item b { font-weight: 500; color: var(--gp-text-2); }
-.ip-msg-body { font-size: 12px; line-height: 1.35; color: var(--gp-text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.ip-msg.is-open .ip-msg-body { -webkit-line-clamp: 6; }
-.ip-msg-time { flex: none; font: 500 10.5px/1.6 var(--gp-mono); color: var(--gp-text-3); }
-.ip-msg .ip-dot { margin-top: 6px; }
-.ip-reply-box { padding: 0 10px 10px 42px; display: flex; flex-direction: column; gap: 6px; animation: ip-in 220ms var(--gp-ease-out) both; }
-.ip-reply { width: 100%; box-sizing: border-box; resize: none; padding: 9px 11px; border: 0; border-radius: 12px; outline: 0; font: 13px/1.4 var(--gp-ui); color: var(--gp-text-1);
-  background: rgba(0, 0, 0, .25); box-shadow: inset 0 0 0 1px var(--gp-line-2); transition: box-shadow 160ms; }
-.ip-reply:focus { box-shadow: inset 0 0 0 1px var(--ip-c1), 0 0 0 3px color-mix(in srgb, var(--ip-c1) 25%, transparent); }
-.ip-reply-status { min-height: 0; font-size: 11.5px; color: var(--gp-text-3); }
-.ip-reply-status:empty { display: none; }
-.ip-reply-status.is-err { color: #ff8a8a; }
-.ip-reply-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-.ip-send { color: #fff; background: linear-gradient(135deg, var(--ip-c1), var(--ip-c2)); }
-.ip-send:hover { color: #fff; background: linear-gradient(135deg, var(--ip-c1), var(--ip-c2)); filter: brightness(1.12); }
-.ip-ghost { display: inline-flex; align-items: center; gap: 5px; }
-.ip-ghost svg { width: 13px; height: 13px; color: var(--ip-c1); }
-.theme-day .ip-reply { background: rgba(255, 255, 255, .7); }
-
 .ip-quiet { margin: 0 4px 12px; text-align: center; font-size: 12px; color: var(--gp-text-3); }
 
 .theme-day .ip { background: linear-gradient(160deg, rgba(255, 255, 255, .92), rgba(255, 255, 255, .7)), var(--gp-glass-solid); }
@@ -193,6 +165,4 @@ html, body.ip-body { margin: 0; background: transparent !important; overflow: hi
 .ip.timer-break .ip-timer-dial .val { stroke: #2dd4bf; filter: drop-shadow(0 0 4px #2dd4bf); }
 .ip.timer-break .ip-timer-meta .ip-head { color: #5eead4; }
 
-/* Quick replies above a message's reply box. */
-.ip-quick { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
 .ip-chip.sm { height: 24px; padding: 0 9px; font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
