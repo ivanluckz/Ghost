@@ -17,8 +17,9 @@
 // The sidebar shows the active tab's slot; agent-run.js syncTabChats redraws it when the active tab changes.
 import { Control } from "../src/control.js";
 
-/** Sidebar runs going at once (each drives its own tab). More wait their turn, shown as "Queued". */
-export const MAX_RUNS = Math.max(1, Number(process.env.GP_TAB_RUNS) || 3);
+/** Sidebar runs going at once (each drives its own tab): no limit, unless GP_TAB_RUNS sets one (then more
+ *  wait their turn, shown as "Queued"; the e2e test uses 2). */
+export const MAX_RUNS = Math.max(1, Number(process.env.GP_TAB_RUNS) || Infinity);
 
 export class TabChats {
   slots = new Map(); // tab id -> slot
