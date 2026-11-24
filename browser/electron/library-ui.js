@@ -10,11 +10,11 @@ import { Library, KINDS, exportItem, formatsFor, toMarkdown, hostOf } from "./li
 // setupLibrary() returns the Library store with page(), commands() and toolApi() added; main.js
 // keeps it as `library`, so other modules call library.add(item) / list(query) / on("change").
 // A module whose items have their own place to go back to registers an opener:
-//   library.openers.companion = (source) => …   (used by "Open source" on ghost://library)
+//   library.openers.<kind> = (source) => …   (used by "Open source" on ghost://library)
 // Show me (electron/showme.js) registers library.scenes = { list(), reopen(id), keep(id) }: its scene history,
 // shown on ghost://library?view=scenes, and the opener for "scene" items (they reopen with no model call).
 
-const SOURCE_LABEL = { chat: "Chat", job: "Background task", schedule: "Scheduled task", companion: "Companion", research: "Research", showme: "Show me", user: "You" };
+const SOURCE_LABEL = { chat: "Chat", job: "Background task", schedule: "Scheduled task", research: "Research", showme: "Show me", user: "You" };
 const FORMAT_LABEL = { csv: "CSV", xlsx: "Excel", md: "Markdown", json: "JSON", code: "Code file" };
 const CONTEXT_MAX = 8000;
 
@@ -24,7 +24,7 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
   library.scenes = null; // Show me's scene history (electron/showme.js)
 
   const chatSource = (holder = chats.holder) => (holder?.chat ? { kind: "chat", id: holder.chat.id, title: holder.chat.title } : { kind: "chat" });
-  const jobSource = (j) => ({ kind: j.companionId || j.source === "companion" ? "companion" : j.scheduleId ? "schedule" : "job", id: j.id, title: j.title, scheduleId: j.scheduleId ?? null });
+  const jobSource = (j) => ({ kind: j.scheduleId ? "schedule" : "job", id: j.id, title: j.title, scheduleId: j.scheduleId ?? null });
   // The sites a job went to (its start page and every navigate).
   const jobSites = (j) => [j.url, ...(j.steps ?? []).filter((s) => s.name === "navigate").map((s) => s.input?.url)].filter(Boolean);
 

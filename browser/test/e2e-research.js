@@ -1,5 +1,5 @@
 // End-to-end test of deep research (electron/research.js) in the real app, with no real model or
-// search engine: a scripted stand-in for the AI (an OpenAI-compatible server set up as "Ollama"),
+// search engine: a scripted stand-in for the AI (an OpenAI-compatible server set up as a custom provider),
 // a fake search engine (GP_SEARCH_URL) and fake source pages on another address.
 //   "Research …" in the sidebar → progress on ghost://research → a report whose citations link to
 //   the sources and show their quotes · untrusted page text stays wrapped · exports · follow-ups ·
@@ -18,7 +18,7 @@ const saveDir = path.join(dir, "exports");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
 fs.mkdirSync(saveDir, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false }));
 
 // ---------- The sources (their own address, so they're "off" the search engine) ----------
 const filler = "Chili peppers are fruits of plants from the genus Capsicum, grown around the world and eaten fresh, dried or cooked. ".repeat(4);
@@ -112,8 +112,8 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_(ENTRYPOINT|SSE_PORT|SESSION)/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1",
-    GP_OLLAMA_BASE: `${web}/v1`, GP_SEARCH_URL: `${web}/search?q=%s`, GP_RESEARCH_SAVE_DIR: saveDir },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1",
+    GP_CUSTOM_BASE: `${web}/v1`, GP_SEARCH_URL: `${web}/search?q=%s`, GP_RESEARCH_SAVE_DIR: saveDir },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));

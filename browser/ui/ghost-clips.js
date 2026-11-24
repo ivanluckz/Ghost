@@ -15,7 +15,7 @@
 //   hem      { amp, speed, flare }  glow { intensity, pulse }  dim, blush, shadow, badge  (0..1)
 //   particles{ sparkle, zzz, orbit }                       orbit > .5: the thinking sparks
 // (z, swing, hem and sparkle are kept for add-ons written for the old 3D ghost; they draw nothing.)
-// ctx = { dt, time, duration, p (0..1), reduced, k (0.35 with Reduce motion), params,
+// ctx = { dt, time, duration, p (0..1), reduced, k (0.35 with reduced motion), params,
 //         emit(kind, n) ("sparkles" | "confetti"), once(key), ease, lerp, clamp, mood }
 
 import { CSS_CLIPS, TEMP_MOODS } from "./ghost-figure.js";

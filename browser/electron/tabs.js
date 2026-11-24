@@ -118,7 +118,6 @@ export class TabManager extends EventEmitter {
     wc.on("did-navigate", (_e, navUrl) => {
       if (tab.asleep) return;
       tab.favicon = null;
-      tab.readerable = false; // checked again once the new page has loaded (main.js)
       this.emit("navigated", navUrl, wc.getTitle());
       this.notify();
     });
@@ -138,15 +137,12 @@ export class TabManager extends EventEmitter {
 
     // Popups and target=_blank become tabs; adopting the webContents keeps
     // window.opener working (OAuth sign-in popups depend on it).
-    // Link routing rules (electron/routing.js) may pick its space, or take it elsewhere (a panel, a window).
     wc.setWindowOpenHandler(({ url: openUrl, disposition }) => {
-      const route = this.hooks.route?.(openUrl, disposition, tab);
-      if (route?.handled) return { action: "deny" };
       return {
         action: "allow",
         createWindow: (options) => {
           const background = disposition === "background-tab";
-          const newId = this.create(null, { webContents: options.webContents, activate: !background, space: route?.space ?? tab.space });
+          const newId = this.create(null, { webContents: options.webContents, activate: !background, space: tab.space });
           if (tab.group && this.groups.has(tab.group)) this.groupAdd(newId, tab.group); // links from a group open in it
           this.emit("event", `New tab opened${background ? " in the background" : ""}: ${openUrl}`);
           this.emit("popup", newId, id);
@@ -435,7 +431,6 @@ export class TabManager extends EventEmitter {
       space: t.space,
       pinned: !!t.pinned,
       group: t.group,
-      readerable: !!t.readerable,
       asleep: !!t.asleep,
       ...(t.asleep ? { url: t.asleep.url, title: t.asleep.title || t.asleep.url, favicon: t.asleep.favicon, loading: false, canGoBack: false, canGoForward: false } : {}),
     }));
@@ -665,10 +660,7 @@ export class TabManager extends EventEmitter {
     }
     if (p.linkURL) {
       items.push(
-        { label: "Open link in new tab", click: () => {
-          const route = this.hooks.route?.(p.linkURL, "background-tab", tab); // link routing rules
-          if (!route?.handled) this.create(p.linkURL, { activate: false, space: route?.space });
-        } },
+        { label: "Open link in new tab", click: () => this.create(p.linkURL, { activate: false }) },
         { label: "Save link as…", click: () => wc.downloadURL(p.linkURL) },
         { label: "Copy link address", click: () => clipboard.writeText(p.linkURL) },
         sep,

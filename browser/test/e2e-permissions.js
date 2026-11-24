@@ -1,5 +1,5 @@
 // End-to-end test of the agent's permission rules in the real app, with a scripted stand-in for the
-// AI (an OpenAI-compatible server set up as "Ollama", like test/e2e-features.js), so there are no
+// AI (an OpenAI-compatible server set up as a custom provider, like test/e2e-features.js), so there are no
 // real model calls: allow (an ordinary click runs), ask (an approval card naming the rule; Deny
 // stops it, Approve runs it, "Always allow on this site" saves a rule), block (refused, the model
 // is told why), ghost://permissions (editing a default, the site rules and the log), and a
@@ -16,7 +16,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-perm-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open", planMode: "never" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,planMode: "never" }));
 // One rule to start with: deleting things on the test site is blocked.
 fs.writeFileSync(path.join(userData, "permissions.json"), JSON.stringify({ rules: [{ site: "127.0.0.1", category: "delete", policy: "block" }] }));
 
@@ -78,7 +78,7 @@ web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_(ENTRYPOINT|SSE_PORT|SESSION)/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_OLLAMA_BASE: `${web}/v1` },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1", GP_CUSTOM_BASE: `${web}/v1` },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));

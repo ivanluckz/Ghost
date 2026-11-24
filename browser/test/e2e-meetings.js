@@ -17,7 +17,7 @@ const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 const meetingsDir = path.join(userData, "ghost-prime-agent", "meetings");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, sidebarAtStart: "open" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false }));
 
 const SAID = "We agreed to ship the beta on Friday. Ana will send the deck to the team.";
 const NOTES = { title: "Beta launch sync", summary: "The team planned the beta launch and agreed on a Friday ship date.",
@@ -58,7 +58,7 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_|^GP_OPENAI_|^GP_GEMINI_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1",
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1",
     GP_MEETING_HOSTS: "127.0.0.1", GP_MEETING_CHUNK_S: "3", GP_OPENAI_BASE: `${web}/v1`, GP_OPENAI_KEY: "sk-test-meetings" },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));

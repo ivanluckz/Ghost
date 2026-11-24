@@ -1,26 +1,14 @@
-// What the ghost can build for you, the pure part (no Electron here, so it runs under plain Node in tests):
+// The connectors the ghost can set up for you, the pure part (no Electron here, so it runs under plain Node in tests):
 //
-//   companions   designCompanion(args, catalog) checks a companion the agent designed (src/tools.js
-//                create_companion / update_companion): name, emoji, role, standing instructions (scanned like a
-//                marketplace companion: no turning off approvals, no sending data to web addresses), sites, skills,
-//                a schedule, up to 3 triggers, and a ghost look (a wardrobe skin, 1–2 accessories, a Kokoro voice).
-//                Study companions always get the academic-integrity rule.
-//   connectors   findConnectors(need) searches the built-in catalogue (electron/connectors.js) plus a curated list
-//                of well-known official MCP servers; proposeConnector(input) turns the agent's proposal into what
-//                the proposal card shows (the exact command or address, whether npx/uvx downloads a package,
-//                which secrets the user will type on ghost://connectors). Secret VALUES are never accepted:
-//                secretsIn(args) finds token-like strings anywhere in a tool call, and the tools refuse those calls.
-//   suggestions  Suggestions: requests sorted into categories by a light llm() call (CLASSIFY_SYSTEM); when the same
-//                category comes up 3 times in a week, the ghost offers a companion for it, once per category, at
-//                most once a day, never after "Never suggest this".
+//   findConnectors(need) searches the built-in catalogue (electron/connectors.js) plus a curated list of well-known
+//   official MCP servers; proposeConnector(input) turns the agent's proposal into what the proposal card shows (the
+//   exact command or address, whether npx/uvx downloads a package, which secrets the user will type on
+//   ghost://connectors). Secret VALUES are never accepted: secretsIn(args) finds token-like strings anywhere in a
+//   tool call, and the tools refuse those calls.
 //
-// electron/ghost-builds.js wires these to the app (the cards, the stores, the ghost's intro).
+// electron/ghost-builds.js wires these to the app (the card, the connectors page).
 
-import fs from "node:fs";
-import path from "node:path";
 import { CATALOGUE, validate, runLine, commandLine } from "./connectors.js";
-import { describeWhen } from "./schedules.js";
-import { scanInstructions } from "../src/market.js";
 
 const clip = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
@@ -155,132 +143,4 @@ export function proposeConnector(input = {}, { platform = process.platform } = {
     headerPrefill: type === "stdio" ? {} : Object.fromEntries(secrets.map((h) => [h, known?.headers?.[h] ?? ""])),
     why: clip(input.why, 300), tools: names(input.tools).map((t) => clip(t, 60)),
   };
-}
-
-// ---------- Companions: what the agent designs ----------
-const STUDY_RE = /\b(stud(y|ying|ies)|homework|assignments?|essays?|exams?|test prep|revis(e|ion|ing)|quiz(zes|zing)?|flash ?cards?|tutor(ing)?|school|class(es)?|courses?|coursework|lectures?|ib|myp|dp|criteri(a|on)|lab reports?|maths?|biology|chemistry|physics|history|geography|spanish|french|grammar|reading|writing)\b/i;
-const HAS_INTEGRITY = /academic integrity|never (write|do|complete) (graded|my|the user'?s?) (work|assignments?|essays?|homework)/i;
-export const INTEGRITY_RULE = "Academic integrity: coach me, explain and quiz me; never write graded work (essays, assignments, lab reports, answers to take-home tests or coursework) for me to hand in as my own. Help me understand, check my own drafts against the criteria, and point out what to improve. If I ask you to just do graded work, say so kindly and offer to help me do it myself.";
-const TRIGGER_EVENTS = ["message", "watcher", "download", "tab", "start"];
-const DAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-/** "When a tab opens quizlet.com → Offer a quick quiz" */
-export function triggerText(t, c = null) {
-  const when = { message: `When a new ${t.app && t.app !== "any" ? t.app[0].toUpperCase() + t.app.slice(1) : ""} message arrives`.replace("  ", " "), watcher: `When a page watcher${t.watcher ? ` "${t.watcher}"` : ""} fires`,
-    download: `When a ${t.fileType ? `${t.fileType.toUpperCase()} ` : ""}download finishes`, tab: "When a tab opens a site", start: "When the browser starts" }[t.event] ?? `When ${t.event}`;
-  const only = [t.site && `on ${t.site}`, t.from && `from ${t.from}`, t.where && `in ${t.where}`, t.contains && `containing "${t.contains}"`, t.mentionsMe && "that mentions me"].filter(Boolean).join(", ");
-  return `${when}${only ? ` (${only})` : ""} → ${t.task || c?.task || "its usual job"}`;
-}
-
-/**
- * Checks and completes a companion the agent designed. catalog: { items: [{ id, name, slot }], skins: [{ id, name }],
- * voices: [{ id, label }], skills: [names] }. → { fields, look, triggers, warnings, study }. Throws a readable Error.
- */
-export function designCompanion(a = {}, catalog = {}) {
-  const warnings = [];
-  const leaked = secretsIn({ name: a.name, role: a.role, instructions: a.instructions, task: a.task, sites: a.sites, triggers: a.triggers });
-  if (leaked.length) throw new Error("Refused: the companion's fields contain something that looks like a secret (a token, key or password). Companions never hold secrets; the user signs in themselves or uses the Vault.");
-  const name = clip(a.name, 40);
-  if (!name) throw new Error("A companion needs a name, e.g. \"Quiz Quinn\".");
-  let instructions = String(a.instructions ?? "").replace(/\r/g, "").trim().slice(0, 3600);
-  if (instructions.length < 20) throw new Error("Write the companion's standing instructions: what it does, how, and what it never does (a few specific sentences).");
-  const text = [name, a.role, instructions, a.task].filter(Boolean).join("\n");
-  const flags = scanInstructions(text, "Its instructions");
-  const blocks = flags.filter((f) => f.level === "block");
-  if (blocks.length) throw new Error(`Refused: ${blocks.map((f) => f.text).join("; ")}. A companion must work in the user's interest and keep Ghost-Prime's approvals; rewrite the instructions without that.`);
-  for (const f of flags.filter((x) => x.level === "caution")) warnings.push(f.text);
-  const study = STUDY_RE.test(text);
-  if (instructions && study && !HAS_INTEGRITY.test(instructions)) instructions = `${instructions}\n\n${INTEGRITY_RULE}`;
-
-  const skillNames = new Set((catalog.skills ?? []).map((s) => String(s).toLowerCase()));
-  const skills = (Array.isArray(a.skills) ? a.skills : []).map((s) => clip(s, 80)).filter(Boolean);
-  const okSkills = skills.filter((s) => skillNames.has(s.toLowerCase()));
-  if (okSkills.length < skills.length) warnings.push(`Left out skills that aren't saved: ${skills.filter((s) => !okSkills.includes(s)).join(", ")}`);
-
-  const every = ["day", "week", "month", "hour", "minutes"].includes(a.every) ? a.every : null;
-  const schedule = every ? { every, at: /^\d{1,2}:\d{2}$/.test(a.at ?? "") ? a.at : "09:00", ...(every === "week" ? { days: (Array.isArray(a.days) && a.days.length ? a.days : [1]).map(Number).filter((d) => d >= 0 && d <= 6) } : {}),
-    ...(every === "month" ? { date: Math.min(31, Math.max(1, Number(a.date) || 1)) } : {}), ...(every === "minutes" ? { minutes: Math.max(15, Number(a.minutes) || 60) } : {}) } : null;
-
-  const triggers = [];
-  for (const t of (Array.isArray(a.triggers) ? a.triggers : []).slice(0, 3)) {
-    if (!TRIGGER_EVENTS.includes(t?.event)) { warnings.push(`Left out a trigger with an unknown event "${clip(t?.event, 20)}" (a time of day is a schedule instead)`); continue; }
-    triggers.push({ event: t.event, ...(t.event === "message" ? { app: ["discord", "gmail", "instagram", "any"].includes(t.app) ? t.app : "any" } : {}),
-      ...Object.fromEntries(["from", "where", "contains", "site", "fileType", "watcher"].filter((k) => t[k]).map((k) => [k, clip(t[k], 120)])),
-      ...(t.mentionsMe ? { mentionsMe: true } : {}), task: clip(t.task, 300) });
-  }
-  if ((a.triggers?.length ?? 0) > 3) warnings.push("Kept the first 3 triggers");
-
-  // The ghost's look: a skin, 1–2 accessories (one per slot), a voice.
-  const items = catalog.items ?? [], skins = catalog.skins ?? [], voices = catalog.voices ?? [];
-  const look = { skin: "own", hat: null, face: null, held: null, neck: null, back: null, voice: "" };
-  if (a.skin) { if (a.skin === "own" || skins.some((s) => s.id === a.skin)) look.skin = a.skin; else warnings.push(`"${clip(a.skin, 30)}" isn't a ghost colour; it uses its own colour`); }
-  let worn = 0;
-  for (const id of (Array.isArray(a.accessories) ? a.accessories : []).slice(0, 4)) {
-    const it = items.find((i) => i.id === id);
-    if (!it || !["hat", "face", "held", "neck", "back"].includes(it.slot)) { warnings.push(`"${clip(id, 30)}" isn't a wardrobe accessory a companion can wear`); continue; }
-    if (worn >= 2) { warnings.push("A companion wears at most 2 accessories"); break; }
-    if (look[it.slot]) { warnings.push(`Only one ${it.slot} item`); continue; }
-    look[it.slot] = it.id;
-    worn++;
-  }
-  if (a.voice) { if (voices.some((v) => v.id === a.voice)) look.voice = a.voice; else warnings.push(`"${clip(a.voice, 30)}" isn't a Kokoro voice; it has no voice`); }
-
-  const sites = (Array.isArray(a.sites) ? a.sites : String(a.sites ?? "").split(/[\s,]+/)).map((s) => clip(s, 100)).filter(Boolean).slice(0, 20);
-  const fields = { name, emoji: clip(a.emoji, 8) || "🤖", role: clip(a.role, 120), instructions, task: String(a.task ?? "").trim().slice(0, 600), sites, skills: okSkills,
-    ...(a.onTrigger ? { onTrigger: String(a.onTrigger).slice(0, 600) } : {}) };
-  return { fields, look, lookGiven: !!(a.skin || a.accessories?.length || a.voice), schedule, scheduleGiven: !!every || a.every === "none", triggers, warnings, study };
-}
-
-export const scheduleText = (w) => (w ? describeWhen(w) : "");
-export const dayName = (d) => DAY[d] ?? "";
-
-// ---------- Suggestions: "You often ask me to … — want a companion for that?" ----------
-export const CLASSIFY_SYSTEM = `You sort requests a user gives their browser assistant into reusable kinds of help. Reply with ONLY JSON: {"category": "2-4 lowercase words naming the kind of help, e.g. game deals, flashcards from pages, email triage, job hunting, patch notes", "label": "a short verb phrase for it, e.g. check game deals"}. Requests on the same kind of task must get the same category. A one-off question, chit-chat, a single navigation or anything personal or sensitive gets {"category": "none"}.`;
-
-/** The classifier's reply → { category, label } or null. */
-export function parseCategory(text) {
-  const m = String(text ?? "").match(/\{[\s\S]*\}/);
-  if (!m) return null;
-  let o;
-  try { o = JSON.parse(m[0]); } catch { return null; }
-  const category = clip(o?.category, 40).toLowerCase().replace(/[^a-z0-9 &'-]/g, "").trim();
-  if (!category || category === "none" || category.split(" ").length > 5) return null;
-  return { category, label: clip(o.label, 60).replace(/[.!?]+$/, "") || category };
-}
-
-const WEEK = 7 * 86400_000, DAY_MS = 86400_000;
-export const SUGGEST_AFTER = 3;
-
-/** The suggestion log (builds.json next to companions.json). now(): the clock (a test clock in tests). */
-export class Suggestions {
-  constructor(dir, { now = () => Date.now() } = {}) {
-    this.file = path.join(dir, "builds.json");
-    this.now = now;
-    let d = {};
-    try { d = JSON.parse(fs.readFileSync(this.file, "utf8")) ?? {}; } catch {}
-    this.requests = Array.isArray(d.requests) ? d.requests : [];
-    this.offered = d.offered && typeof d.offered === "object" ? d.offered : {};
-    this.never = !!d.never;
-    this.lastOffer = Number(d.lastOffer) || 0;
-  }
-  save() { try { fs.mkdirSync(path.dirname(this.file), { recursive: true }); fs.writeFileSync(this.file, JSON.stringify({ requests: this.requests, offered: this.offered, never: this.never, lastOffer: this.lastOffer }, null, 1)); } catch {} }
-  /** One classified request. */
-  note({ category, label }) {
-    const at = this.now();
-    this.requests = [...this.requests.filter((r) => at - r.at < 4 * WEEK), { at, category, label }].slice(-300);
-    this.save();
-  }
-  /** The category to offer now, or null: SUGGEST_AFTER requests of it in the last week, never offered, no offer today. */
-  due() {
-    if (this.never) return null;
-    const at = this.now();
-    if (at - this.lastOffer < DAY_MS) return null;
-    const recent = this.requests.filter((r) => at - r.at <= WEEK && at >= r.at);
-    const counts = new Map();
-    for (const r of recent) counts.set(r.category, [...(counts.get(r.category) ?? []), r]);
-    for (const [category, rs] of counts) if (rs.length >= SUGGEST_AFTER && !this.offered[category]) return { category, label: rs.at(-1).label, count: rs.length };
-    return null;
-  }
-  markOffered(category) { this.offered[category] = this.now(); this.lastOffer = this.now(); this.save(); }
-  setNever() { this.never = true; this.save(); }
 }

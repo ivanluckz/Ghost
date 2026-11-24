@@ -1,5 +1,5 @@
 // End-to-end test of Watch-along in the real app, with a scripted stand-in for the AI (an
-// OpenAI-compatible server set up as "Ollama", as in e2e-showme.js), so there are no real model calls.
+// OpenAI-compatible server set up as a custom provider, as in e2e-showme.js), so there are no real model calls.
 // A local lecture page plays a short audio file in a <video> with a WebVTT <track> (the captions), and a
 // YouTube-like page has a player response whose caption track is served as json3. Checks: the palette
 // starts it, notes come in with timestamps from the captions, clicking a timestamp seeks the video,
@@ -20,7 +20,7 @@ const exportDir = path.join(dir, "exports");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
 fs.mkdirSync(exportDir, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, showMeMuted: true }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false, showMeMuted: true }));
 
 // 60 s of a quiet tone, 8 kHz mono.
 const RATE = 8000, SECS = 60;
@@ -100,7 +100,7 @@ const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
   env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1",
-    GP_OLLAMA_BASE: `${web}/v1`, GP_WATCH_NOTE_S: "6", GP_WATCH_EXPORT_DIR: exportDir },
+    GP_CUSTOM_BASE: `${web}/v1`, GP_WATCH_NOTE_S: "6", GP_WATCH_EXPORT_DIR: exportDir },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));

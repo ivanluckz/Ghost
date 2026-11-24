@@ -16,7 +16,7 @@ import { tokens } from "./history-index.js";
 //     { kind: "table" | "report" | "file" | "list" | "code" | "links"   (inferred when left out)
 //       title, content (markdown, or the code), columns, rows (arrays, or objects keyed by column),
 //       items (list), links ([{ url, title, note }] or urls), language (code), file ({ path, name, url, size }),
-//       source ({ kind: "chat" | "job" | "schedule" | "companion" | "research" | "user", id, title }),
+//       source ({ kind: "chat" | "job" | "schedule" | "research" | "user", id, title }),
 //       sites (["example.com"]), tags, pinned }
 //   library.list(query) → items, newest first with pinned ones on top. query: a search string, or
 //     { q, kind, tag, source (a kind or an id), site, pinned, limit }

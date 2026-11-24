@@ -1,5 +1,5 @@
 // End-to-end test of plan preview & edit in the real app, with a scripted stand-in for the AI
-// (an OpenAI-compatible server set up as "Ollama", like e2e-features.js), so no real model calls:
+// (an OpenAI-compatible server set up as a custom provider, like e2e-features.js), so no real model calls:
 //   a long task gets an editable plan card · editing, deleting, dragging and adding steps · Run
 //   sends the edited plan to the agent · the card ticks steps off as plan_progress comes in ·
 //   "Never" skips the plan · simple questions never get one · a background task's plan waits in Tasks.
@@ -15,7 +15,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-plan-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false }));
 
 const PLANS = {
   PLANTASK: ["Open shop.example.com", "Search for widgets", "Compare the top three", "Note the delivery times", "Report the cheapest"],
@@ -63,7 +63,7 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_OLLAMA_BASE: `${web}/v1` },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1", GP_CUSTOM_BASE: `${web}/v1` },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));

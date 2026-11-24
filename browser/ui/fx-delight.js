@@ -14,9 +14,8 @@
 //   - Tabs: a light glides from the old active tab to the new one; a closed tab leaves a puff
 //     of smoke; a page that finishes loading pops its icon.
 //   - Approvals: approving bursts in the success colour, denying lets the row sink in a grey puff.
-//   - Screenshots flash like a camera; zoom changes pop the zoom chip; the ad blocker's shield
-//     pings as it blocks more; opening the sidebar materialises the ghost with a light down its
-//     edge; sending a prompt draws a streak from the composer up to your message.
+//   - Screenshots flash like a camera; zoom changes pop the zoom chip; opening the sidebar
+//     materialises the ghost with a light down its edge; sending a prompt draws a streak from the composer up to your message.
 (() => {
   const ipc = window.api;
   const $ = (s) => document.querySelector(s);
@@ -238,7 +237,7 @@
     if (visible(page)) { const r = page.getBoundingClientRect(); spawn("fx-shutter", r.left, r.top, { "--w": `${r.width}px`, "--h": `${r.height}px` }); }
   });
 
-  // ---------- Zoom chip pops; the ad blocker's shield pings as the count rises ----------
+  // ---------- Zoom chip pops ----------
   const zoom = $("#zoom");
   let zoomText = zoom?.textContent;
   if (zoom) new MutationObserver(() => {
@@ -247,19 +246,6 @@
     if (!still() && visible(zoom)) replay(zoom, "fx-chip-pop");
   })
     .observe(zoom, { childList: true, characterData: true, subtree: true });
-  const shieldN = $("#shield-n");
-  let shieldLast = 0, shieldAt = 0;
-  if (shieldN) new MutationObserver(() => {
-    const n = Number(shieldN.textContent) || 0;
-    const shield = $("#shield");
-    if (n > shieldLast && performance.now() - shieldAt > 1500 && !still() && visible(shield)) {
-      shieldAt = performance.now();
-      replay(shield, "fx-chip-pop");
-      const c = center(shield);
-      spawn("fx-ring", c.x, c.y, { "--size": "26px" });
-    }
-    shieldLast = n;
-  }).observe(shieldN, { childList: true, characterData: true, subtree: true });
 
   // ---------- Opening the sidebar: the ghost materialises, a light runs down the edge ----------
   let sbClosed = body.classList.contains("sb-closed");

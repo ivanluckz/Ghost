@@ -4,7 +4,7 @@ registerAnimation("dance", {
   duration: 3.2,
   update(t, rig, ctx) {
     const beat = t * Math.PI * 2 * 1.6; // ~96 bpm
-    const k = ctx.k; // smaller moves with Reduce motion
+    const k = ctx.k; // smaller moves with reduced motion
     rig.body.x += Math.sin(beat / 2) * 0.12 * k;
     rig.body.y += Math.abs(Math.sin(beat)) * 0.07 * k;
     rig.body.rotZ += Math.sin(beat / 2) * 0.16 * k;

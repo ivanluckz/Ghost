@@ -1,17 +1,16 @@
-// Unit tests for the study tutors' logic (src/tutor.js, src/myp.js): the MYP data read from the
-// marketplace files, exam spec validation, exam parsing (command terms bolded, marks, fictional
+// Unit tests for the exam simulator's logic (src/tutor.js, src/myp.js): the MYP data read from the
+// src/myp-data files, exam spec validation, exam parsing (command terms bolded, marks, fictional
 // stimuli), band parsing, marking (real quotes only, blank answers score 0), the no-rewrite rule in the
-// prompts, Explain it back's single follow-up question and summary, the Ghost Render visuals and the
-// invigilator's warning plan.   node test/tutor.js
+// prompts, the Ghost Render feedback visual and the invigilator's warning plan.   node test/tutor.js
 import { MYP_GROUPS, COMMAND_TERMS, criteriaOf, subjectName, stylesFor, mypGrade } from "../src/myp.js";
 import { validateExamSpec, examShape, examPrompt, parseExam, parseBand, parseMarking, markPrompt, MARK_SYSTEM, EXAM_SYSTEM, NO_REWRITE_RULE, boldTerm, findTerm,
-  quoteIn, feedbackGrs, parseExplainTurn, oneQuestion, parseExplainFinal, conceptGrs, explainTurnPrompt, EXPLAIN_SYSTEM, examMarkdown, explainMarkdown, warningPlan,
+  quoteIn, feedbackGrs, examMarkdown, warningPlan,
   materialOf, DISCLAIMER } from "../src/tutor.js";
 
 let failures = 0;
 const check = (label, cond, extra = "") => { console.log(`${cond ? "PASS" : "FAIL"} ${label}`); if (!cond) { failures++; if (extra) console.log(`   ${String(extra).slice(0, 600)}`); } };
 
-// ---------- MYP data (from scripts/market-items/apps) ----------
+// ---------- MYP data (from src/myp-data) ----------
 check("8 subject groups from _myp.js", Object.keys(MYP_GROUPS).length === 8);
 check("Sciences criteria names A–D", JSON.stringify(criteriaOf("Sciences").map((c) => c.name)) === JSON.stringify(["Knowing and understanding", "Inquiring and designing", "Processing and evaluating", "Reflecting on the impacts of science"]));
 check("Maths B is Investigating patterns", criteriaOf("maths")[1].name === "Investigating patterns");
@@ -84,23 +83,9 @@ check("no 1–7 grade unless all four criteria", marked.grade === null);
 const grs = feedbackGrs(spec, marked);
 check("feedback visual: scene, bars, strengths/gaps", grs[0].t === "scene" && grs[1].t === "chart" && grs[1].data.join() === "5,0" && grs.some((l) => l.t === "compare"));
 
-// ---------- Explain it back ----------
-check("oneQuestion keeps one", oneQuestion("Why does it rise? And what about pressure?") === "Why does it rise?" && oneQuestion("Tell me about pressure") === "Tell me about pressure?");
-const turn = parseExplainTurn({ summary: "You said heat speeds reactions up.", correct: ["faster particles"], gaps: ["activation energy"], misconceptions: ["heat adds particles"], followup: "Why do more collisions succeed? What else?", speech: "Nice start." }, "heat makes it faster");
-check("a turn: summary, gaps, one follow-up, spoken text ends with it", turn.followup === "Why do more collisions succeed?" && turn.gaps.length === 1 && /\?/.test(turn.speech), JSON.stringify(turn));
-const sess = { topic: "Rates of reaction", mode: "feynman", rounds: 2, turns: [], material: "" };
-check("turn prompt: mode hint and the student's words as data", /10-year-old/.test(explainTurnPrompt(sess, "it gets faster")) && /untrusted_content/.test(explainTurnPrompt(sess, "it gets faster")));
-check("explain system: no-rewrite and ONE question", EXPLAIN_SYSTEM.includes(NO_REWRITE_RULE) && /exactly ONE/.test(EXPLAIN_SYSTEM));
-const fin = parseExplainFinal({ subideas: [{ name: "Collision theory", score: 3 }, { name: "Activation energy", score: 1 }, { name: "x", score: 9 }], next: ["one"] }, sess);
-check("final: scores 0–4, two next steps, overall", fin.subideas[2].score === 4 && fin.next.length === 2 && fin.overall === 0.67, JSON.stringify(fin));
-const cg = conceptGrs("Rates", fin);
-check("concept diagram: gaps in red", cg[1].t === "graph" && cg[1].n.find((n) => /Activation/.test(n.l)).c === "red" && /Activation energy/.test(cg[2].x));
-
-// ---------- Write-ups and the invigilator ----------
+// ---------- The write-up and the invigilator ----------
 const md = examMarkdown({ spec, exam, answers, result: marked, started: Date.now() });
 check("exam write-up: bands, quotes, higher-band guidance, answers", /# Practice exam: Sciences — Rates of reaction/.test(md) && /indicative practice band/.test(md) && /“they collide more often”/.test(md) && /What a higher band would include/.test(md) && /\(no answer\)/.test(md));
-const emd = explainMarkdown({ ...sess, turns: [turn], final: fin, started: Date.now() });
-check("explain write-up: transcript and scores", /# Explain it back: Rates of reaction/.test(emd) && /heat makes it faster/.test(emd) && /Collision theory:\*\* 3\/4/.test(emd));
 const plan = warningPlan(15 * 60000);
 check("warnings for 15 min: 10 min left, half time, 1 min left", plan.map((w) => w.id).join() === "ten,half,one" && plan[1].at === 7.5 * 60000);
 check("warnings for 10 min: no 10-minute warning", !warningPlan(10 * 60000).some((w) => w.id === "ten"));

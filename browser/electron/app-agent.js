@@ -25,11 +25,10 @@ const MAX_LOG = 120, MAX_RUNS = 20, MAX_SCHEDULES = 5, MAX_PROMPT = 40_000, MAX_
 const DAY = 86_400_000, HOUR = 3_600_000;
 const NOTIFY_PER_DAY = 40, SAVES_PER_DAY = 60;
 // Tools an app's agent task never gets: they reach past the task (memory, skills, other tasks,
-// triggers, the user's history and saved logins, files on disk).
+// the user's history and saved logins, files on disk).
 const OFF_FOR_APPS = new Set(["remember", "forget", "remember_site", "forget_site", "save_skill", "run_in_background", "schedule_task", "cancel_task",
-  "create_trigger", "delete_trigger", "create_companion", "ask_companion", "start_duel", "start_negotiation", "start_research", "make_app", "boost_site",
-  "archive_tabs", "restore_tabs", "search_history", "search_archive", "search_notes", "use_saved_login", "upload_file", "watch_page",
-  "room_read", "room_add_option", "room_propose_payment",
+  "start_research", "make_app", "boost_site",
+  "search_history", "use_saved_login", "upload_file", "watch_page",
   "list_apps", "read_app", "edit_app", "write_app", "undo_app", "rename_app", "open_app"]); // an app's task never changes the user's apps
 
 class Refusal extends Error {}
@@ -140,7 +139,7 @@ export function setupAppAgent({ dir, apps, appUrl, tabsOn, llm, aiReady = () => 
   const str = (v, n) => String(v ?? "").slice(0, n);
   async function ai(id, prompt, opts = {}) {
     need(id, "ai");
-    if (!aiReady()) refuse("No AI: Ghost-Prime isn't connected to an AI yet (Memory & account in the app menu, or a local model on ghost://local-ai).");
+    if (!aiReady()) refuse("No AI: Ghost-Prime isn't connected to an AI yet (Memory & account in the app menu).");
     checkAi(id);
     const p = str(prompt, MAX_PROMPT).trim();
     if (!p) refuse("ghostApp.ai needs a prompt.");

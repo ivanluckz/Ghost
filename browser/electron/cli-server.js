@@ -1,13 +1,13 @@
-// The `ghost` CLI (cli/ in the monorepo) drives this browser's Studio (ghost://studio) and agent the same way
-// it drives Ghost Studio: newline-delimited JSON frames over a private local socket (cli/src/frames.js).
+// The `ghost` CLI (cli/ in the monorepo) asks this browser's agent and opens tabs the same way it drives
+// Ghost Studio: newline-delimited JSON frames over a private local socket (cli/src/frames.js).
 //
 //   socket    <XDG_RUNTIME_DIR or userData>/ghost-browser/ghost.sock (mode 0600; a named pipe on Windows).
 //             Never TCP, so nothing on the network or in a web page can reach it.
 //   token     <userData>/cli.token (0600), new on every start; the first frame must be hello{token}.
 //   found by  <appData>/Ghost-Prime Link/browser-cli.json { sock, tokenFile, pid } (0600), beside the PC app's
 //             bridge.json, removed on quit.
-//   frames    hello → ready · ask → event… (the run) · answer (an approval card) · stop · open (a folder or
-//             file in Studio) · browse (a tab) · status · layout ("code" shows Studio).
+//   frames    hello → ready · ask → event… (the run) · answer (an approval card) · stop · browse (a tab) · status.
+//             (open and layout are Ghost Studio's, the code editor: the CLI sends them only there.)
 //
 // Risky steps still show their approval card in the sidebar; the terminal can answer it too. Off with
 // Settings → AI & agent → "Let the ghost CLI use this browser" (settings.cliServer, on by default).
@@ -22,26 +22,13 @@ export const cliFile = (appData) => path.join(appData, "Ghost-Prime Link", "brow
 
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 
-/** Where a path should open in Studio: { root, file|null }. A file opens with its git root (or its folder). */
-export function projectFor(target) {
-  const abs = path.resolve(String(target ?? ""));
-  const st = fs.statSync(abs); // throws for a missing path
-  if (st.isDirectory()) return { root: abs, file: null };
-  let dir = path.dirname(abs);
-  for (let d = dir; ; d = path.dirname(d)) {
-    if (fs.existsSync(path.join(d, ".git"))) { dir = d; break; }
-    if (path.dirname(d) === d) break;
-  }
-  return { root: dir, file: path.relative(dir, abs).split(path.sep).join("/") };
-}
-
 /** One agent event → the CLI's event frame fields (cli/src/frames.js describeEvent), or null to skip. */
 export function toCliEvent(e) {
   switch (e.type) {
     case "text": return e.text ? { kind: "text", text: e.text.endsWith("\n") ? e.text : `${e.text}\n` } : null;
     case "tool_start": return ["ask_user", "request_approval"].includes(e.name) ? null : { kind: "tool_start", name: e.name, input: e.input ?? {} };
     case "tool_end": return e.isError ? { kind: "tool_end", id: e.name ?? e.id, isError: true, preview: String(e.preview ?? "") } : null;
-    case "approval": return { kind: "approval", approvalId: e.id, req: { kind: e.perm?.category ?? (e.kind === "studio" ? "studio" : "approve"), title: String(e.action ?? "Approve this?"), detail: String(e.details ?? "") } };
+    case "approval": return { kind: "approval", approvalId: e.id, req: { kind: e.perm?.category ?? "approve", title: String(e.action ?? "Approve this?"), detail: String(e.details ?? "") } };
     case "ask": return { kind: "text", text: `\n? ${e.question} (answer it in the browser's sidebar)\n` };
     case "auto-approved": return { kind: "text", text: `  ✓ Full mode approved: ${e.action}\n` };
     case "injection": return { kind: "injection", source: e.source, kinds: e.kinds ?? [] };
@@ -55,8 +42,8 @@ export function toCliEvent(e) {
 
 export class CliServer {
   /**
-   * host: { run(text) → bool (false: busy), stop(), answer(id, ok), running() → bool, studio: { root, open(dir) },
-   *         showStudio({ file, line }), browse(url) → tab id, tabs() → count, version }
+   * host: { run(text) → bool (false: busy), stop(), answer(id, ok), running() → bool, browse(url) → tab id,
+   *         tabs() → count, version }
    */
   constructor({ userData, appData, host }) {
     Object.assign(this, { userData, appData, host });
@@ -142,7 +129,7 @@ export class CliServer {
       if (f.type !== "hello" || !this.token || !same(f.token, this.token)) { c.send({ type: "error", message: "bad token" }); c.sock.destroy(); return; }
       c.ok = true;
       c.attached = true; // every connection sees the browser's runs (ghost attach); `ask` marks its own run by id
-      c.send({ type: "ready", protocol: PROTOCOL, app: "ghost-prime-browser", version: h.version, project: h.studio?.root ?? null });
+      c.send({ type: "ready", protocol: PROTOCOL, app: "ghost-prime-browser", version: h.version });
       return;
     }
     const done = (extra = {}) => c.send({ type: "result", id: f.id, ...extra });
@@ -151,10 +138,8 @@ export class CliServer {
         const text = String(f.text ?? "").trim();
         if (!text) throw new Error("ask needs text");
         if (h.running()) throw new Error("Ghost-Prime is already working on something; `ghost stop` stops it.");
-        if (f.cwd) { const p = projectFor(f.cwd); if (p.root !== h.studio?.root) await this.#switch(p.root); }
         this.run = { id: f.id, client: c };
-        const where = h.studio?.root ? `\n\n(Asked from the ghost CLI in a terminal: the Studio project is ${h.studio.root}. Use the studio_* tools for its files; writing a file or running a command shows the user the change first.)` : "\n\n(Asked from the ghost CLI in a terminal.)";
-        if (!h.run(text + where)) { this.run = null; throw new Error("Couldn't start: set up an AI in the browser first."); }
+        if (!h.run(`${text}\n\n(Asked from the ghost CLI in a terminal.)`)) { this.run = null; throw new Error("Couldn't start: set up an AI in the browser first."); }
         return;
       }
       case "answer": {
@@ -166,32 +151,15 @@ export class CliServer {
         return done();
       }
       case "stop": h.stop(); return done();
-      case "open": {
-        const p = projectFor(f.path);
-        if (p.root !== h.studio?.root) await this.#switch(p.root);
-        h.showStudio({ file: p.file, line: Number(f.line) || null });
-        return done({ kind: p.file ? "file" : "folder", opened: p.file ? path.join(p.root, p.file) : p.root, project: p.root });
-      }
       case "browse": {
         const url = String(f.url ?? "").trim();
         if (!url) throw new Error("browse needs a url");
         const full = /^[a-z][\w+.-]*:/i.test(url) ? url : /^(localhost|127\.|\[::1\])/.test(url) ? `http://${url}` : `https://${url}`;
         return done({ tab: h.browse(full), url: full });
       }
-      case "status": return done({ app: "ghost-prime-browser", version: h.version, project: h.studio?.root ?? null, tabs: h.tabs(), agent: { status: h.running() ? "working" : "idle", cost: 0 } });
-      case "layout": {
-        if (f.mode === "code") { h.showStudio({}); return done({ mode: "code" }); }
-        return done({ mode: f.mode, note: "The browser has one layout: `ghost layout code` shows Studio." });
-      }
+      case "status": return done({ app: "ghost-prime-browser", version: h.version, tabs: h.tabs(), agent: { status: h.running() ? "working" : "idle", cost: 0 } });
       default: throw new Error(`unknown frame "${f.type}"`);
     }
-  }
-
-  // Another project in Studio, unless the open one has unsaved changes (they'd be lost).
-  async #switch(root) {
-    const n = await this.host.unsaved?.();
-    if (n) throw new Error(`Studio has ${n} unsaved file${n === 1 ? "" : "s"} in ${this.host.studio?.root}; save or close them first.`);
-    this.host.studio.open(root);
   }
 
   /** Every agent event of the sidebar: to the CLI that asked for the run (by its id) and to attached ones. */

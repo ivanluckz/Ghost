@@ -1,7 +1,7 @@
 // Draws the Ghost-Prime agent cursor and target highlight inside the page so the
 // user can see what the agent is about to do. It lives in a closed shadow root
 // with pointer-events:none, so it never intercepts clicks or shows up in snapshots.
-const SHOW = ({ x, y, box, label, accent, reduced }) => {
+const SHOW = ({ x, y, box, label, accent }) => {
   const MARK = '<svg class="mk" viewBox="0 0 32 32"><path class="mkb" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"/><path fill="#0d0d0f" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"/></svg>';
   let host = document.getElementById("__ghost_prime_cursor");
   let root = host?.__root;
@@ -44,7 +44,7 @@ const SHOW = ({ x, y, box, label, accent, reduced }) => {
         box-shadow: 0 0 12px color-mix(in srgb, var(--a) 60%, transparent), inset 0 0 8px color-mix(in srgb, var(--a) 40%, transparent); animation: r 600ms cubic-bezier(.22,1,.36,1) forwards; }
       .ripple.r2 { border-color: var(--e); animation-delay: 90ms; }
       @keyframes r { 0% { transform: scale(.1); opacity: 1; } 40% { opacity: .9; } 100% { transform: scale(1); opacity: 0; } }
-      /* Reduced motion (system or the app's setting): jump to the target, no trail, one static ring on click. */
+      /* Reduced motion (the system's setting): jump to the target, no trail, one static ring on click. */
       .wrap.rm .box, .wrap.rm .at { transition: none; }
       .wrap.rm .ripple { animation: none; transform: scale(.7); opacity: .85; }
       .wrap.rm .ripple.r2 { display: none; }
@@ -68,7 +68,7 @@ const SHOW = ({ x, y, box, label, accent, reduced }) => {
 
   const wrap = root.querySelector(".wrap");
   const at = root.querySelector(".at");
-  const still = !!reduced || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches; // the system's reduced-motion setting
   wrap.classList.toggle("rm", still);
   wrap.classList.remove("idle");
   const from = at.getBoundingClientRect();
@@ -124,6 +124,7 @@ const SHOW = ({ x, y, box, label, accent, reduced }) => {
   // Fade out when the agent has been quiet for 1.6 s, so the cursor doesn't linger over the page.
   clearTimeout(host.__idle);
   host.__idle = setTimeout(() => wrap.classList.add("idle"), 1600);
+  return still;
 };
 
 // Press animation + double ripple at the cursor, played as the click happens.
@@ -150,13 +151,10 @@ export const HIDE_POINTER = `(() => {
 // The accent colours the cursor is drawn in; set by the browser app, crimson otherwise.
 let pointerAccent = null;
 export function setPointerAccent(colors) { pointerAccent = colors; }
-// The browser's "Reduce motion" setting; the page's own media query is checked too.
-let pointerReduced = false;
-export function setPointerMotion({ reduced }) { pointerReduced = !!reduced; }
 
 export async function showPointer(page, { x, y, box, label }) {
-  await page.evaluate(SHOW, { x, y, box, label, accent: pointerAccent, reduced: pointerReduced }).catch(() => {});
-  await page.waitForTimeout(pointerReduced ? 120 : 440); // let the cursor glide (420 ms) before acting
+  const still = await page.evaluate(SHOW, { x, y, box, label, accent: pointerAccent }).catch(() => false); // true: the system asks for reduced motion
+  await page.waitForTimeout(still ? 120 : 440); // let the cursor glide (420 ms) before acting
 }
 
 export function showClick(page) {

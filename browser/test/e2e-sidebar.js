@@ -1,4 +1,4 @@
-// The sidebar starts closed by default (settings.sidebarAtStart), Ctrl+E opens it, and Escape
+// The sidebar always starts closed, Ctrl+E opens it, and Escape
 // outside the sidebar never stops a task.  node test/e2e-sidebar.js
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";

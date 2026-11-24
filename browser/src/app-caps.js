@@ -1,21 +1,19 @@
 // Agentic mini apps (electron/app-agent.js): the capabilities an app made with "Make an app" can
-// ask for, the manifest it declares them in, and the per-app limits. No Electron here, so the
-// marketplace scanner (src/market.js) and plain-Node tests use it too.
+// ask for, the manifest it declares them in, and the per-app limits. No Electron here, so
+// plain-Node tests use it too.
 //
 // The manifest lives in the app's own HTML, so share codes carry it:
 //   <meta name="ghost-capabilities" content="ai,agent,schedule,notify,library">
 //   <meta name="ghost-sites" content="amazon.com, store.steampowered.com">   (where the agent may work)
 
 export const CAPS = {
-  ai: { label: "Use the AI", short: "AI", desc: "one-shot answers from your AI provider (private mode keeps it on your local model)" },
+  ai: { label: "Use the AI", short: "AI", desc: "one-shot answers from your AI provider" },
   agent: { label: "Run the agent", short: "Agent", desc: "start Ghost-Prime's browsing agent as a background task; every step goes through your permission rules, and buying, sending or deleting always asks you" },
   schedule: { label: "Schedule tasks", short: "Schedules", desc: "run its tasks by themselves on a schedule (they show in the Tasks drawer)" },
   notify: { label: "Show notifications", short: "Notifications", desc: "short pop-ups on the island" },
   library: { label: "Save to your Library", short: "Library", desc: "add reports, tables and lists to ghost://library" },
 };
 export const CAP_IDS = Object.keys(CAPS);
-// Capabilities that let an app act on the web by itself: the marketplace rates them at least Caution.
-export const AGENTIC = new Set(["agent", "schedule"]);
 
 export const DEFAULT_LIMITS = { aiPerHour: 30, aiPerDay: 200, tokensPerDay: 150_000, jobsPerDay: 12, maxConcurrent: 1 };
 export const LIMIT_TEXT = {
@@ -66,7 +64,7 @@ export function covers(grant, m) {
   return m.sites.length > 0 && m.sites.every((s) => grant.sites.includes(s));
 }
 
-/** Plain-language lines for a manifest (the consent card, the marketplace's check). */
+/** Plain-language lines for a manifest (the consent card). */
 export function describeManifest(m) {
   return m.caps.map((c) => {
     if (c === "agent") return `${CAPS.agent.label} ${m.sites.length ? `on ${m.sites.join(", ")}` : "on any site"}: ${CAPS.agent.desc}`;

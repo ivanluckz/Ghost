@@ -13,8 +13,8 @@ const MAX_SITES = 8;
 const hostKey = (url) => { try { return new URL(url).host.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
 
 // Dashboard widgets, in page order. A fresh page is calm: the clock, greeting, search and shortcuts;
-// the rest is in Customize. ("glance": a row of small cards for a running focus timer, the next thing
-// due from the daily check-in and what's playing, shown only when there is something to show.)
+// the rest is in Customize. ("glance": a row of small cards for a running focus timer and what's
+// playing, shown only when there is something to show.)
 export const WIDGETS = ["shortcuts", "glance", "bookmarks", "weather", "ask", "recent", "note", "ghost"];
 const DEFAULT_WIDGETS = { shortcuts: true, glance: false, bookmarks: false, weather: false, ask: false, recent: false, note: false, ghost: true };
 // How the page looks (Customize): the clock's style and format, the greeting, and the ambient effects.
@@ -48,7 +48,7 @@ export class NewTabData {
   #timer = null;
 
   /** opts: { dir, store, wallpapers, settings, saveSettings, closed() → recently closed tabs, ask(text),
-   *    greeting() → the lock greeting's words, extras() → { timer, media, due } for the glance row } */
+   *    greeting() → the lock greeting's words, extras() → { timer, media } for the glance row } */
   constructor(opts) {
     Object.assign(this, opts);
     this.file = path.join(opts.dir, "newtab.json");
@@ -193,17 +193,15 @@ export class NewTabData {
     try { return String(this.greeting?.() ?? "").slice(0, 200) || null; } catch { return null; }
   }
 
-  /** The glance row: a running timer, the next thing due, what's playing. Only what exists, nothing fetched. */
+  /** The glance row: a running timer, what's playing. Only what exists, nothing fetched. */
   glance() {
     let g = {};
     try { g = this.extras?.() ?? {}; } catch {}
     const t = g.timer;
     const m = g.media;
-    const d = g.due;
     return {
       timer: t ? { kind: t.kind, label: String(t.label ?? ""), total: t.total, endsAt: t.endsAt, left: t.left, paused: !!t.paused } : null,
       media: m?.title ? { title: String(m.title).slice(0, 120), artist: String(m.artist ?? "").slice(0, 80), playing: !!m.playing, host: m.host ?? null } : null,
-      due: d?.title ? { title: String(d.title).slice(0, 120), due: d.due, course: d.course ?? "" } : null,
     };
   }
 

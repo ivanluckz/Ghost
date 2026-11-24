@@ -14,11 +14,9 @@
     "Ctrl+E opens me in the sidebar.",
     "Rest on the collapsed tab rail to peek at your tabs.",
     "Right-click a tab to pin it or group it.",
-    "Ctrl+Alt+R reads an article without clutter.",
     "Each profile keeps its own logins. Try the chip at the top right.",
     "I can fill in forms, compare prices and shop. Just ask.",
     "Tabs you're not using fall asleep to save memory.",
-    "Click the book in the address bar on articles.",
   ];
 
   const wrap = document.createElement("div");

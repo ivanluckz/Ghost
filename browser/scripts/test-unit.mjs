@@ -2,7 +2,7 @@
 // Runs the browser's unit tests that need no display, no network and no model (the e2e:* ones launch
 // the real app and are run by hand). Used by CI and by `npm run check` at the repo root.
 //   node scripts/test-unit.mjs            run them all, stop at the first failure
-//   node scripts/test-unit.mjs triggers   only the ones whose name contains "triggers"
+//   node scripts/test-unit.mjs tricks     only the ones whose name contains "tricks"
 // Not in the list because they need something this machine may lack: test:ghost-render,
 // test:screen-overlay, test:tts and test:stt (models, GPU or a display).
 import { spawnSync } from "node:child_process";
@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SUITES = ["epipe-guard", "mcp-server", "mcp-proxy", "appchat", "providers", "local-models", "extensions", "injection", "permissions", "agent-mode", "mini-apps-edit", "ghost-manual", "profile-chats", "chromebook-keys", "visual-claude", "typing-speed", "library", "triggers", "twin", "ghostmode", "habits", "project", "render-eval", "three-vendor", "knowledge", "tutor", "connectors", "market", "lock", "tricks", "together", "typing-interrupt", "connectors-oauth", "userscripts", "own-pages"];
+const SUITES = ["epipe-guard", "mcp-server", "mcp-proxy", "appchat", "providers", "extensions", "injection", "permissions", "agent-mode", "mini-apps-edit", "ghost-manual", "profile-chats", "chromebook-keys", "visual-claude", "typing-speed", "library", "render-eval", "three-vendor", "tutor", "connectors", "lock", "tricks", "typing-interrupt", "connectors-oauth", "userscripts", "own-pages"];
 const only = process.argv[2] || "";
 const failures = [];
 for (const name of SUITES.filter((n) => n.includes(only))) {

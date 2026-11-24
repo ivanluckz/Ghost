@@ -15,11 +15,8 @@ export class Downloads extends EventEmitter {
   constructor(ses, dir) {
     super();
     this.dir = dir;
-    ses.on("will-download", (_e, item, wc) => this.#track(item, wc));
+    ses.on("will-download", (_e, item) => this.#track(item));
   }
-
-  // (item, webContents) → { name, refine?: Promise<name> } for a meaningless file name (download-names.js).
-  namer = null;
 
   #uniquePath(name) {
     fs.mkdirSync(this.dir, { recursive: true });
@@ -30,11 +27,9 @@ export class Downloads extends EventEmitter {
     return file;
   }
 
-  #track(item, wc) {
+  #track(item) {
     const id = `d${++this.#n}`;
-    let named = null;
-    try { named = this.namer?.(item, wc); } catch {}
-    const file = this.#uniquePath(named?.name ?? item.getFilename());
+    const file = this.#uniquePath(item.getFilename());
     item.setSavePath(file);
     const d = { id, item, file, name: path.basename(file), url: item.getURL(), total: item.getTotalBytes(), received: 0, state: "progressing", paused: false, ts: Date.now() };
     this.items.set(id, d);
@@ -45,26 +40,14 @@ export class Downloads extends EventEmitter {
       d.paused = item.isPaused();
       this.#changed();
     });
-    item.once("done", async (_e, state) => {
+    item.once("done", (_e, state) => {
       d.received = item.getReceivedBytes();
-      // A name the AI suggested meanwhile: the finished file takes it (a few seconds at most).
-      if (state === "completed" && named?.refine) await this.#rename(d, named.refine);
       d.state = state; // completed | cancelled | interrupted
       this.#changed();
       this.emit("done", this.#public(d));
       this.emit("event", state === "completed" ? `Downloaded file saved to ${d.file}` : `Download of ${d.name} ${state}`);
     });
     this.#changed();
-  }
-
-  async #rename(d, refine) {
-    const name = await Promise.race([refine, new Promise((r) => setTimeout(() => r(null), 8000))]).catch(() => null);
-    if (!name || name === d.name) return;
-    try {
-      const to = this.#uniquePath(name);
-      fs.renameSync(d.file, to);
-      Object.assign(d, { file: to, name: path.basename(to) });
-    } catch {}
   }
 
   #public(d) {

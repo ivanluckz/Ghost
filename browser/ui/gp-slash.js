@@ -1,6 +1,6 @@
 // "/" commands: an autocomplete popover for a text box (the sidebar's composer, the ghost chat).
 // The list comes from electron/slash.js ("slash:list"): built-ins (/flash, /research, /show…), installed
-// skills, companions (/@name) and tricks, grouped, each with a description and an argument hint.
+// skills and tricks, grouped, each with a description and an argument hint.
 // Fuzzy match on the name (then the description); ↑/↓ move, Tab completes, Enter runs a command that
 // needs nothing more (or completes one that does), Esc closes. Running is the page's job (onRun).
 //
@@ -9,7 +9,7 @@
 // The sidebar attaches itself below (window.api + #prompt). window.__slash: what's shown, for tests.
 (() => {
   if (window.GpSlash) return;
-  const ORDER = ["Study", "Page", "Agent", "Skills", "Companions", "Tricks"];
+  const ORDER = ["Study", "Page", "Agent", "Skills", "Tricks"];
   const css = `
     .gp-slash { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); z-index: 30; max-height: 300px; overflow: auto; padding: 6px; border-radius: 14px;
       background: var(--gp-sheen), var(--gp-glass-4, rgba(30,12,16,.92)); box-shadow: inset 0 1px 0 var(--gp-spec, rgba(255,255,255,.08)), inset 0 0 0 1px var(--gp-line-2, rgba(255,255,255,.12)), var(--gp-shadow-2, 0 12px 32px rgba(0,0,0,.4));
@@ -21,9 +21,7 @@
     .gp-slash .n { flex: none; font-weight: 600; color: var(--gp-text-1, #fff); }
     .gp-slash .n b { color: var(--gp-accent, #ff1a3c); font-weight: 700; }
     .gp-slash .a { flex: none; color: var(--gp-text-3, #a99); font: 12px var(--gp-mono, ui-monospace, monospace); }
-    .gp-slash .d { flex: 1; min-width: 0; color: var(--gp-text-2, #cbb); font-weight: 400; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .gp-slash .off { opacity: .55; }
-    .gp-slash-hint { position: absolute; left: 12px; bottom: calc(100% + 4px); z-index: 29; padding: 3px 9px; border-radius: 8px; pointer-events: none;
+    .gp-slash .d { flex: 1; min-width: 0; color: var(--gp-text-2, #cbb); font-weight: 400; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }    .gp-slash-hint { position: absolute; left: 12px; bottom: calc(100% + 4px); z-index: 29; padding: 3px 9px; border-radius: 8px; pointer-events: none;
       background: var(--gp-glass-4, rgba(30,12,16,.92)); box-shadow: inset 0 0 0 1px var(--gp-line-2, rgba(255,255,255,.12)); color: var(--gp-text-2, #cbb); font: 12px var(--gp-ui, system-ui); }
     .gp-slash-hint code { font: 12px var(--gp-mono, ui-monospace, monospace); color: var(--gp-text-1, #fff); }`;
   const style = document.createElement("style");
@@ -35,7 +33,7 @@
     if (!q) return 1;
     const n = name.toLowerCase(), d = String(desc ?? "").toLowerCase();
     if (n.startsWith(q)) return 300 - n.length;
-    if (n.split(/[-@]/).some((w) => w.startsWith(q))) return 220 - n.length;
+    if (n.split("-").some((w) => w.startsWith(q))) return 220 - n.length;
     if (n.includes(q)) return 160 - n.indexOf(q);
     let k = -1, gaps = 0;
     for (const c of q) { const i = n.indexOf(c, k + 1); if (i < 0) { gaps = -1; break; } if (k >= 0) gaps += i - k - 1; k = i; }
@@ -65,8 +63,8 @@
 
     function render() {
       const h = head();
-      const typing = h.match(/^\/(@?[\p{L}\p{N}_-]*)$/u); // still on the name
-      const withArg = !typing && input.value.match(/^\/(@?[\p{L}\p{N}_-]+)\s+(.*)$/su); // the name is done: a hint for its arguments
+      const typing = h.match(/^\/([\p{L}\p{N}_-]*)$/u); // still on the name
+      const withArg = !typing && input.value.match(/^\/([\p{L}\p{N}_-]+)\s+(.*)$/su); // the name is done: a hint for its arguments
       if (withArg) {
         pop.hidden = true; test.open = false;
         const c = list.find((x) => x.name.toLowerCase() === withArg[1].toLowerCase() || x.alias?.includes(withArg[1].toLowerCase()));
@@ -94,9 +92,9 @@
         for (const c of cs) {
           const k = i++;
           const b = document.createElement("button");
-          b.type = "button"; b.setAttribute("role", "option"); b.className = `${k === at ? "is-on" : ""}${c.off ? " off" : ""}`; b.dataset.name = c.name;
+          b.type = "button"; b.setAttribute("role", "option"); b.className = k === at ? "is-on" : ""; b.dataset.name = c.name;
           const nm = q && c.name.toLowerCase().startsWith(q) ? `<b>${esc(c.name.slice(0, q.length))}</b>${esc(c.name.slice(q.length))}` : esc(c.name);
-          b.innerHTML = `<span class="n">${c.emoji ? `${esc(c.emoji)} ` : ""}/${nm}</span>${c.args ? `<span class="a">${esc(c.args)}</span>` : ""}<span class="d">${esc(c.desc)}</span>`;
+          b.innerHTML = `<span class="n">/${nm}</span>${c.args ? `<span class="a">${esc(c.args)}</span>` : ""}<span class="d">${esc(c.desc)}</span>`;
           b.onmousedown = (e) => { e.preventDefault(); at = k; pick(false); };
           pop.append(b);
         }

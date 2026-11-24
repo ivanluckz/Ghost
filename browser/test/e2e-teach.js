@@ -20,11 +20,11 @@ const AGENT_PASSWORD = "pw-Agent-123"; // what the test answers when Ghost-Prime
 if (withAgent) {
   // Ghost-Prime on the Claude Code login, on Sonnet (cheaper than the default Opus).
   fs.mkdirSync(userData, { recursive: true });
-  fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "login", lastClaudeAuth: "login", model: "claude-sonnet-5-5", sidebarAtStart: "open" }));
+  fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "login", lastClaudeAuth: "login", model: "claude-sonnet-5-5" }));
 } else {
   // The teach button is in the sidebar, which starts closed by default.
   fs.mkdirSync(userData, { recursive: true });
-  fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ sidebarAtStart: "open" }));
+  fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({}));
 }
 
 const orders = []; // what reached /done: the shop's form as the Buy button sent it
@@ -49,7 +49,7 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
   // Without the markers of a Claude Code session this test may be running in, like an app opened from the desktop.
-  env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_(ENTRYPOINT|SSE_PORT|SESSION)/.test(k))), ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "downloads"), GP_OFFLINE: "1", GP_NO_INTRO: "1" },
+  env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_(ENTRYPOINT|SSE_PORT|SESSION)/.test(k))), ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "downloads"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1" },
 });
 app.stderr.on("data", (d) => appLog.push(d.toString()));
 app.stdout.on("data", (d) => appLog.push(d.toString()));

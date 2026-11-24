@@ -1,5 +1,5 @@
 // End-to-end test of the ghost buddy (electron/ghost-buddy.js, ui/ghost-buddy.*) in the real app, with a
-// scripted stand-in for the AI (an OpenAI-compatible server set up as "Ollama", as in e2e-features.js):
+// scripted stand-in for the AI (an OpenAI-compatible server set up as a custom provider, as in e2e-features.js):
 //   it appears in the page's bottom corner · a slow agent run → thinking · done → celebrate (confetti) ·
 //   request_approval → waving, a click opens the sidebar's approval · the agent's show_visual points at an
 //   element → the ghost flies there on a curve (window positions sampled) and back · gaming mode → tiny,
@@ -23,7 +23,7 @@ fs.mkdirSync(shots, { recursive: true });
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open", showMeMuted: true, planMode: "never" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,showMeMuted: true, planMode: "never" }));
 // The user's own buddy add-ons (README "Buddy add-ons"): one that works, one that breaks on purpose.
 fs.mkdirSync(path.join(userData, "buddy-addons"), { recursive: true });
 fs.writeFileSync(path.join(userData, "buddy-addons", "wiggle.js"), `registerAnimation("wiggle", { duration: 1.2, update(t, rig, ctx) { rig.body.rotZ += Math.sin(t * 30) * 0.15 * (1 - ctx.p); rig.eyes.happy = 1; } });`);
@@ -118,8 +118,8 @@ async function grab(name, { n = 1, every = 0 } = {}) {
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1",
-    GP_OLLAMA_BASE: `${web}/v1`, GP_GHOST_HOUR_MS: "1000", GP_GHOST_TICK_MS: "400" },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1",
+    GP_CUSTOM_BASE: `${web}/v1`, GP_GHOST_HOUR_MS: "1000", GP_GHOST_TICK_MS: "400" },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -302,7 +302,7 @@ try {
   await ghost.click("#ghost .hit", { button: "right" });
   const menu =await until(() => ghost.evaluate(() => window.__ghost.menu && !document.getElementById("menu").hidden), 3000);
   const items = (await ghost.locator("#menu button b").allTextContents()).join("|");
-  check("a right-click opens the quick menu (Ask / Show me / Wardrobe / Pause agent / Hide)", !!menu && items.startsWith("Ask Ghost-Prime|Show me|Wardrobe|Pause agent|Hide for 1 hour"), JSON.stringify({ menu, items }));
+  check("a right-click opens the quick menu (Ask / Show me / Pause agent / Hide)", !!menu && items.startsWith("Ask Ghost-Prime|Show me|Pause agent|Hide for 1 hour"), JSON.stringify({ menu, items }));
   check("…Pause agent is off while nothing runs", await ghost.locator('#menu button[data-act="pause"]').isDisabled());
   await grab("08-menu");
   await ghost.click("#ghost .hit"); // closes it

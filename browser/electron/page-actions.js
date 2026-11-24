@@ -1,4 +1,4 @@
-// Page actions: navigate, zoom, bookmark, save, screenshot, reader, picture-in-picture, clear data.
+// Page actions: navigate, zoom, bookmark, save, screenshot, picture-in-picture, clear data.
 // Split out of main.js. Shared state is S (state.js); helpers that stayed in main.js are imported from it.
 import * as electronApi from "electron";
 import { app, clipboard, dialog, session } from "electron";
@@ -6,7 +6,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { S } from "./state.js";
 import { resolveInput } from "./omnibox.js";
-import { PARTITION, newTabUrl, reader, screenshots, send } from "./main.js";
+import { PARTITION, newTabUrl, screenshots, send } from "./main.js";
 
 export function navigate(action, value) {
   const wc = S.tabs.active?.wc;
@@ -76,21 +76,6 @@ export async function clearData(what) {
   if (what === "cookies") await ses.clearStorageData();
   if (what === "cache") await ses.clearCache();
   if (what === "permissions") S.store.clearPermissions();
-}
-
-// Reader mode on the active tab: open the article view, or go back to the page from it.
-export async function toggleReader() {
-  const t = S.tabs.active;
-  if (!t) return;
-  const url = t.wc.getURL();
-  if (url.startsWith("ghost://reader")) {
-    if (t.wc.navigationHistory.canGoBack()) t.wc.navigationHistory.goBack();
-    else t.wc.loadURL(reader.sourceOf(url) ?? newTabUrl());
-    return;
-  }
-  const to = await reader.open(t.wc);
-  if (to) t.wc.loadURL(to);
-  else send("ui:toast", "This page doesn't have an article to show in reader mode.");
 }
 
 // Picture in picture for any video: the one under the pointer, else the page's biggest one.

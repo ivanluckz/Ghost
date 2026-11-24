@@ -12,7 +12,7 @@ const $ = (s) => document.querySelector(s);
 const ghost = $("#ghost"), bubble = $("#bubble"), menu = $("#menu"), fx = $("#fx");
 const T = { gaming: false, personality: "normal", mood: "idle", size: 62, room: null, running: false, paused: false, off: false, hidden: false };
 const test = window.__ghost = Object.assign(window.__ghost ?? {}, { mood: "idle", react: null, reacts: [], bubble: "", point: null, menu: false, flights: 0, confetti: 0, log: [], acts: [], size: 62, gaming: false,
-  renderer: "svg", anims: [], expr: null, voice: null });
+  renderer: "svg", anims: [], voice: null });
 let reactTimer = null, bubbleTimer = null, menuTimer = null, flyTimer = null, tempTimer = null, pointing = null, hit = false, flying = false, voiceNow = { state: null, level: 0 }, litLevel = null;
 
 // ---------- The ghost (ui/ghost-figure.js) ----------
@@ -60,21 +60,13 @@ function playAnim(name, params = {}) {
   return false;
 }
 bridge.on("ghost:anim", (m) => { if (m?.name && !T.hidden) playAnim(String(m.name), m.params ?? {}); });
-// electron/ghost-events.js moods and electron/voice-events.js (listening / thinking / speaking + mic level).
-bridge.on("ghost:expr", (m) => { test.expr = m?.mood ?? null; fig.expr(test.expr); });
+// electron/voice-events.js (listening / thinking / speaking + mic level).
 bridge.on("ghost:voice", (v) => { voiceNow = { state: v?.state ?? null, level: v?.level ?? 0 }; test.voice = voiceNow.state; applyVoice(); document.body.classList.toggle("listening", voiceNow.state === "listening"); });
 function applyVoice() {
   if (litLevel != null) fig.voice("listening", litLevel);
   else fig.voice(voiceNow.state, voiceNow.level);
   test.voiceShown = ghost.dataset.voice ?? null;
 }
-// The wardrobe (electron/ghost-wardrobe.js): what it wears, drawn in 2D.
-bridge.on("ghost:outfit", (m) => {
-  if (!m) return;
-  fig.setOutfit(m.outfit ?? {}, m.colors ?? {}, { music: !!m.music });
-  test.outfitAt = Date.now();
-});
-Object.defineProperty(test, "wardrobe", { get: () => fig.info(), enumerable: true, configurable: true });
 
 const note = (x) => { test.log.push(x); if (test.log.length > 40) test.log.shift(); }; // for tests (window.__ghost)
 const act = (a) => { test.acts.push(a); if (test.acts.length > 20) test.acts.shift(); bridge.send("ghost:act", a); };
@@ -280,6 +272,4 @@ bubble.addEventListener("click", () => { if (bubble.classList.contains("need")) 
 
 document.addEventListener("visibilitychange", () => document.body.classList.toggle("paused", document.hidden || !!T.hidden));
 bridge.send("ghost:ready");
-bridge.send("ghost:wardrobe"); // what to wear (electron/ghost-wardrobe.js answers with "ghost:outfit")
-setTimeout(() => { if (!test.outfitAt) bridge.send("ghost:wardrobe"); }, 2500);
 setTimeout(() => { if (!gotAddons) bridge.send("ghost:ready"); }, 3000); // the first answer can be lost while the page loads

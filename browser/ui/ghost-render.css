@@ -493,7 +493,7 @@ ol.gr-ul .gr-li::before { content: counter(gr); width: 18px; height: 18px; left:
 .gr-beat-on:not(g) { background: var(--gr-tint); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gr-accent) 45%, transparent); border-radius: 9px; transition: background .3s, box-shadow .3s; }
 g.gr-beat-on .gr-node-shape, g.gr-beat-on .gr-venn-c { stroke: var(--gr-accent); stroke-width: 2.4; }
 g.gr-beat-on { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--gr-accent) 55%, transparent)); }
-/* Reduced motion: the system setting, the app's "Reduce motion" (.gp-rm on <body>, ui/fx-motion.js) or the
+/* Reduced motion: the system setting (also as .gp-rm on <body>, ui/fx-motion.js) or the
    renderer's own opts.reduceMotion (.is-still). Everything lands in its final state at once. */
 @media (prefers-reduced-motion: reduce) {
   .gr-root *, .gr-root .gr-el { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }

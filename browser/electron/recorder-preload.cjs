@@ -8,13 +8,10 @@
 const { ipcRenderer } = require("electron");
 
 if (window.top === window) {
-  // on: a recording, or Habit autopilot capturing on an allowed site (electron/habits.js).
-  let on = false, rec = false, habit = false;
-  const setOn = () => { on = rec || habit; };
-  ipcRenderer.invoke("recorder:state").then((v) => { rec = !!v; setOn(); }).catch(() => {});
-  ipcRenderer.on("recorder:state", (_e, v) => { rec = !!v; setOn(); });
-  ipcRenderer.invoke("habits:capture").then((v) => { habit = !!v; setOn(); }).catch(() => {});
-  ipcRenderer.on("habits:capture", (_e, v) => { habit = !!v; setOn(); });
+  // on: while a recording is going.
+  let on = false;
+  ipcRenderer.invoke("recorder:state").then((v) => { on = !!v; }).catch(() => {});
+  ipcRenderer.on("recorder:state", (_e, v) => { on = !!v; });
 
   const send = (step) => ipcRenderer.send("recorder:step", step);
   const clean = (s, n = 80) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);

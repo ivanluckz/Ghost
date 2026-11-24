@@ -1,5 +1,5 @@
 // End-to-end test of voice input (electron/voice-input.js) in the real app, with a scripted stand-in
-// for the AI (an OpenAI-compatible server set up as "Ollama", as in e2e-features.js) and
+// for the AI (an OpenAI-compatible server set up as a custom provider, as in e2e-features.js) and
 // GP_TEST_STT=fake: canned transcripts and a scripted microphone, so no model or real mic is needed.
 //   push-to-talk: hold → the pill listens → release → the text goes to the sidebar agent (with a
 //   voice hint only the AI sees) → the answer is spoken with gpVoice; a short press and a key combo
@@ -19,8 +19,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-voicein-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false,
-  sidebarAtStart: "open", ghostBuddy: { on: false }, voice: { engine: "windows", volume: 0 }, voiceInput: { callSilenceS: 10 } }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,
+  ghostBuddy: { on: false }, voice: { engine: "windows", volume: 0 }, voiceInput: { callSilenceS: 10 } }));
 fs.writeFileSync(path.join(userData, "lock.json"), JSON.stringify({ v: 1, startup: false, password: await hashSecret(PASSWORD) }));
 
 const TEXTS = ["PTT ONE what is six times seven", "CONVO ONE hello there", "CONVO TWO tell me a long story", "CONVO THREE okay stop", "CONVO FOUR are you there"];
@@ -51,8 +51,8 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_(ENTRYPOINT|SSE_PORT|SESSION)/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), [".", "--autoplay-policy=no-user-gesture-required"], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1",
-    GP_OLLAMA_BASE: `${web}/v1`, GP_TEST_STT: "fake", GP_TEST_STT_TEXT: JSON.stringify(TEXTS), GP_NO_GLOBAL_HOTKEYS: "1" },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1",
+    GP_CUSTOM_BASE: `${web}/v1`, GP_TEST_STT: "fake", GP_TEST_STT_TEXT: JSON.stringify(TEXTS), GP_NO_GLOBAL_HOTKEYS: "1" },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -220,13 +220,13 @@ if (fs.existsSync(path.join(MODEL_DIR, "onnx-community", "whisper-base", ".compl
   fs.writeFileSync(micWav, toWav16(padded, 16000));
   const user2 = path.join(dir, "profile2");
   fs.mkdirSync(user2, { recursive: true });
-  fs.writeFileSync(path.join(user2, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false,
-    sidebarAtStart: "open", ghostBuddy: { on: false }, voice: { engine: "windows", volume: 0 }, voiceInput: { ptt: false } }));
+  fs.writeFileSync(path.join(user2, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,
+    ghostBuddy: { on: false }, voice: { engine: "windows", volume: 0 }, voiceInput: { ptt: false } }));
   const log2 = [];
   const app2 = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"),
     [".", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${micWav}`], {
-      env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: user2, GP_DOWNLOADS: path.join(dir, "dl2"), GP_OFFLINE: "1", GP_NO_INTRO: "1",
-        GP_OLLAMA_BASE: `${web}/v1`, GP_STT_DIR: MODEL_DIR, GP_NO_PTT: "1", GP_NO_GLOBAL_HOTKEYS: "1" } });
+      env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: user2, GP_DOWNLOADS: path.join(dir, "dl2"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1",
+        GP_CUSTOM_BASE: `${web}/v1`, GP_STT_DIR: MODEL_DIR, GP_NO_PTT: "1", GP_NO_GLOBAL_HOTKEYS: "1" } });
   app2.stderr.on("data", (d) => log2.push(String(d)));
   app2.stdout.on("data", (d) => log2.push(String(d)));
   const conns = [];

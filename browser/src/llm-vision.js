@@ -6,7 +6,7 @@ import { complete } from "./llm.js";
 // One-shot completions that can also look at an image (a screenshot of the tab, for "Show me":
 // electron/showme.js). Same routes as complete() in src/llm.js — Ghost-Prime's own Anthropic key,
 // the Claude login through the Agent SDK, or another provider (OpenAI-compatible or Gemini) —
-// with the image added in each one's own format. A model that can't take images (many local
+// with the image added in each one's own format. A model that can't take images (many open
 // ones) gets the same request without it; that's remembered, so the next call skips the try.
 
 const FAST_CLAUDE = "claude-haiku-5-5";

@@ -1,5 +1,5 @@
 // End-to-end test of the game sidekick (electron/sidekick.js) in the real app, with a scripted
-// stand-in for the AI (an OpenAI-compatible server set up as "Ollama") and a local search page:
+// stand-in for the AI (an OpenAI-compatible server set up as a custom provider) and a local search page:
 //   gaming mode on a canvas "game" · Ctrl+Alt+H in the game opens the ask box · the AI gets the
 //   frame (an image) and asks for a search · the answer cites the result · the card appears without
 //   taking focus from the game · Ctrl+Alt+C saves a non-empty webm to the downloads folder · the
@@ -18,7 +18,7 @@ const dl = path.join(dir, "dl");
 const portFile = path.join(userData, "DevToolsActivePort");
 const CAP_MB = 1;
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open",
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,
   sidekick: { clips: true, clipMaxMB: CAP_MB, clipSeconds: 30 } }));
 
 const seen = []; // what the fake AI was sent
@@ -57,8 +57,8 @@ const web = `http://127.0.0.1:${port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: dl, GP_OFFLINE: "1", GP_NO_INTRO: "1",
-    GP_OLLAMA_BASE: `${web}/v1`, GP_SEARCH_URL: `${web}/search?q=%s`, GP_TEST_SIDEKICK: "1" },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: dl, GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1",
+    GP_CUSTOM_BASE: `${web}/v1`, GP_SEARCH_URL: `${web}/search?q=%s`, GP_TEST_SIDEKICK: "1" },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));

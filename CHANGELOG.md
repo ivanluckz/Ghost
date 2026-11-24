@@ -3,6 +3,15 @@
 User-visible changes across the four apps, newest first. Add a line when you change behaviour.
 
 ## Unreleased
+- browser: **31 features and 3 settings removed** (about 29,000 lines), with their pages, settings rows, palette and menu entries, agent tools, tests and docs:
+  - AI and agent: Local AI and the Ollama provider (with private mode and "local model for small features"), companions and companion ghosts, agent duels, negotiations, run timelines (Rewind), the shadow agent, triggers, habit autopilot, Ghost Mode, the digital twin.
+  - Study and everyday: Together (journal, streaks, the ghost's mood and personality), the daily check-in, the concept map, the memory palace, Explain it back (the exam simulator stays), the process journal, notes and highlights, the ghost wardrobe.
+  - Browsing: the ad blocker, reader mode and page translation, the marketplace, the tab archive and "Clean up my tabs", tidy tab names, link routing, descriptive download names, Studio (the CLI's `ghost open`/`layout`/`studio` now need the standalone Ghost Studio).
+  - Messages and phone: Discord/Gmail/Instagram messages in the island, Drop, Rooms.
+  - Settings that are now fixed: Reduce motion follows the system setting, the sidebar starts closed, and dictated prompts wait for Enter.
+  - Old data files stay on disk, and stale settings keys are ignored. A saved Ollama provider falls back to the Claude login. npm packages removed: `@ghostery/adblocker-electron`, `monaco-editor`, `@xterm/xterm`, `@xterm/addon-fit`.
+- browser: **no limit on sidebar chats running side by side** (it was three). `GP_TAB_RUNS` still sets one; background tasks keep their limit of three.
+- browser: `npm install` works on Linux (`browser/.npmrc` skips onnxruntime-node's CUDA download, which 404s), and `npm run build` fetches Electron's binary itself.
 - browser: **Claude can control the browser over MCP.** New setting "Let Claude control this browser" (off by default) starts a local MCP server (`127.0.0.1:8765`, token, Host/Origin checks) offering 17 web tools: tabs, navigate, snapshot, screenshot, get_text, click, type and the rest, with the agent's per-site permissions and approval cards. Palette commands copy the Claude Code command or the Claude Desktop config; `browser/mcp/ghost-browser-mcp.mjs` is the stdio bridge for Desktop; `.mcp.json` registers it for Claude Code in this repo. Tests: `test:mcp-server`, `test:mcp-proxy`, `e2e:mcp`.
 - browser: **the soap-bubble UI is gone; the browser uses frosted glass only.** Removed the soap-bubble engine, the "Glass style" setting, the "Soap bubble" site boost (saved ones are dropped) and the `e2e:bubble` test. Fixes the agent sidebar dropping down: after Enter, or after picking a chat from history, the bubble canvas lost its absolute positioning, became a 838 px flex child, pushed the header down and squeezed the chat log to 32 px.
 - Fixed (both apps): a closed stdout/stderr (app started from a terminal or launcher that went away) crashed the main process with "write EPIPE" ("JavaScript error occurred in the main process"). `epipe-guard.js` now ignores EPIPE, and only EPIPE, on both streams. Tests added in both apps.

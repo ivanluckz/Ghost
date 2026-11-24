@@ -2,13 +2,10 @@
 // other files). Everything that used to be a module-level `let` in main.js is a property of S now:
 // read it as S.tabs, assign it as S.tabs = new TabManager(...). Set up by main.js at startup.
 export const S = {
-  wardrobe: null,
-  knowledge: null,
   tutor: null,
   ghostBuddy: null,
   ghostChat: null,
   slash: null,
-  ghostCrew: null,
   lock: null,
   videoWall: null, // video wallpapers (electron/video-wallpaper.js)
   everyday: null,
@@ -22,51 +19,34 @@ export const S = {
   chats: undefined,
   vault: undefined,
   link: undefined,
-  adblock: undefined,
   media: undefined,
   browser: undefined,
-  tabChats: null, // the sidebar's chats, one per tab, running side by side (electron/tab-chats.js); each has its own tools, run, session id
+  tabChats: null, // the sidebar's chats, one per tab, running side by side (electron/tab-chats.js); each has its own tools, session id
   siteNotes: undefined, // memory for each site, taught skills, teach by showing
   skills: undefined, // memory for each site, taught skills, teach by showing
   recorder: undefined, // memory for each site, taught skills, teach by showing
   jobs: undefined, // background agents, scheduled tasks, page watchers
   schedules: undefined, // background agents, scheduled tasks, page watchers
   watchers: undefined, // background agents, scheduled tasks, page watchers
-  triggers: undefined, // "when X happens, do Y" (electron/triggers-ui.js; triggers.triggers is the engine)
-  habits: null, // Habit autopilot: routines noticed on-device, offered once (electron/habits.js)
-  project: null, // Personal Project process journal: opt-in evidence log on allowed sites (electron/project.js)
-  companions: null, // named specialist agents: "@Iris …" (electron/companions.js)
-  builds: null, // the ghost designs companions and proposes connectors; suggests a companion after 3 alike requests (electron/ghost-builds.js)
-  negotiator: null, // "Negotiate <goal>": drafted messages within a walk-away limit (electron/negotiator.js)
-  ghostMode: null, // Ghost Mode: away tasks and rule-bound auto-replies, ghost://away (electron/ghost-mode.js)
+  builds: null, // the ghost proposes connectors (electron/ghost-builds.js)
   voice: null, // the app's voice: speak IPC, ghost://voice, "Change voice…" (electron/voice.js)
   voiceInput: null, // speech-to-text, push-to-talk, conversation mode, ghost://voice-input (electron/voice-input.js)
   research: null, // deep research reports on ghost://research (electron/research.js)
-  duels: null, // agent duels on ghost://duels (electron/duels.js)
   plans: undefined, // plan preview & progress (electron/plans.js)
-  historyIndex: undefined, // history by meaning, tab cleanup, highlights & notes, the in-page tools
-  tabArchive: undefined, // history by meaning, tab cleanup, highlights & notes, the in-page tools
-  highlights: undefined, // history by meaning, tab cleanup, highlights & notes, the in-page tools
-  pageTools: undefined, // history by meaning, tab cleanup, highlights & notes, the in-page tools
+  historyIndex: undefined, // history by meaning
   boosts: undefined, // per-site CSS/JS (electron/boosts.js) and apps the AI makes (electron/mini-apps.js)
   miniApps: undefined, // per-site CSS/JS (electron/boosts.js) and apps the AI makes (electron/mini-apps.js)
   userscripts: null, // Tampermonkey-style userscripts on ghost://userscripts (electron/userscripts-page.js)
-  market: null, // the marketplace on ghost://market (electron/market.js)
   showme: null, // "Show me" (electron/showme.js)
   watchAlong: null, // Watch-along: notes, "Wait, what?" and flashcards for a video (electron/watchalong.js)
-  drop: undefined, // send to phone / receive from it (electron/drop-ui.js, drop.js)
-  rooms: undefined, // shared agent rooms: plan together over the LAN (electron/rooms-ui.js, rooms.js)
   meetings: undefined, // meeting notes from a call in a tab (electron/meetings.js)
-  rewind: null, // every run's timeline, ghost://runs, redo from a step (electron/rewind.js)
   library: undefined, // everything the agents made: library.add(item) / list(query) / on("change") (electron/library.js, library-ui.js)
   permissions: undefined, // what the agent may do on each site: allow / ask / block (electron/permissions.js)
-  messages: undefined, // Discord, Gmail, Instagram messages in the island (messages.js)
   sidekick: null, // the game sidekick in gaming mode (electron/sidekick.js)
-  twin: null, // digital twin: your writing style, drafts in your voice, auto-replies, ghost://twin (electron/twin.js)
   gaming: undefined, // gaming mode (gaming.js) and its latest readout
   gamingStats: null, // gaming mode (gaming.js) and its latest readout
-  tabNames: undefined, // tidy tab names (tab-names.js), resource limits and hot tabs (resource-limits.js)
-  limits: undefined, // tidy tab names (tab-names.js), resource limits and hot tabs (resource-limits.js)
+  tabNames: undefined, // tab names typed by the user (tab-names.js), resource limits and hot tabs (resource-limits.js)
+  limits: undefined, // tab names typed by the user (tab-names.js), resource limits and hot tabs (resource-limits.js)
   islandPanel: undefined, // the media island's expanded panel; what's playing; the agent's current step
   lastMedia: null, // the media island's expanded panel; what's playing; the agent's current step
   lastStep: null, // the media island's expanded panel; what's playing; the agent's current step
@@ -78,11 +58,9 @@ export const S = {
   volume: undefined, // per-tab volume and mute-all (electron/tab-volume.js)
   overlays: undefined, // command palette, tab previews, split view (overlays.js)
   panels: undefined, // web panels beside the page (panels.js)
-  spaces: undefined, // spaces of tabs and link routing rules (spaces.js, routing.js)
-  routing: undefined, // spaces of tabs and link routing rules (spaces.js, routing.js)
+  spaces: undefined, // spaces of tabs (spaces.js)
   minimap: undefined, // Ghost mode's floating step card (fx-minimap.js)
   linkPeek: null, // link peek card: open(url) (peek.js), for the page menu's "Peek at link"
-  shadow: null, // the Shadow agent's offers beside the island (electron/shadow.js)
   seq: 0,
   wallpaperAccent: null,
   browserIdle: null,

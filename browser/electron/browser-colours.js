@@ -23,12 +23,12 @@ import "../ui/gradient-theme.js";
 const G = globalThis.gpGradientTheme;
 const palette = globalThis.gpAccentPalette;
 
-let api = null; // the one instance, for appearance.js, main.js and studio.js
+let api = null; // the one instance, for appearance.js and main.js
 /** The accent the gradient suggests ({ name: "custom", vars, pointer, hexNight, hexDay }), or null. */
 export const gradientAccent = () => api?.accent() ?? null;
 /** The new-tab URL's ".g…" part ("" for the default gradient). */
 export const gradientHash = (settings) => G.toHash(settings?.gradient);
-/** The look for views outside the main window (overlays, Studio): follows the tab only in "everything". */
+/** The look for views outside the main window (overlays): follows the tab only in "everything". */
 export const overlayGradient = () => api?.pageLook() ?? null;
 
 /**
@@ -64,7 +64,8 @@ export function dominantColour(img, width = 48) {
 
 /**
  * ctx: { settings, saveSettings, send, store, kit (internal.js internalKit), liveAccent(), accentNow() → { name, vars, hex },
- *        reduced() → bool, isNewTab(url), setTheme(theme), openInternal(name) }
+ *        isNewTab(url), setTheme(theme), openInternal(name) }
+ * The glide (anim) is skipped by the pages themselves when the system asks for reduced motion (.gp-rm, ui/fx-accent.css).
  */
 export function setupBrowserColours(ctx) {
   const { settings, send, store, kit } = ctx;
@@ -134,7 +135,7 @@ export function setupBrowserColours(ctx) {
     winLook = lookOf(current.colour, "window");
     pageLookV = lookOf(current.colour, "page");
     const w = JSON.stringify(winLook), p = JSON.stringify(pageLookV), a = JSON.stringify(winLook.accent);
-    if (w !== sent.win || edited) { sent.win = w; send("ui:gradient", { ...winLook, anim: anim && !ctx.reduced?.() }); stats.pushes++; }
+    if (w !== sent.win || edited) { sent.win = w; send("ui:gradient", { ...winLook, anim }); stats.pushes++; }
     store.gradient = { cls: pageLookV.cls, vars: pageLookV.vars };
     const accentChanged = a !== sent.accent;
     sent.accent = a;
@@ -144,7 +145,7 @@ export function setupBrowserColours(ctx) {
   let timer = null;
   const soon = () => { if (!timer) timer = setTimeout(() => { timer = null; refresh(); }, 30); };
   function pushPages(anim) {
-    const msg = JSON.stringify({ grad: { cls: pageLookV.cls, vars: pageLookV.vars }, accent: ctx.accentNow?.() ?? null, anim: anim && !ctx.reduced?.() }).replace(/</g, "\\u003c");
+    const msg = JSON.stringify({ grad: { cls: pageLookV.cls, vars: pageLookV.vars }, accent: ctx.accentNow?.() ?? null, anim }).replace(/</g, "\\u003c");
     for (const t of tabs?.tabs.values() ?? []) {
       const url = urlOf(t);
       if (!(url.startsWith("ghost://") || ctx.isNewTab?.(url))) continue;

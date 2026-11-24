@@ -305,7 +305,7 @@
   }
 
   // ---------- Compact form for the new-tab page's URL hash ----------
-  // Only hex digits, "x", "z" and "-", so the page's own hash tests (#day, .violet, .rm, .c<hex>) can't misfire.
+  // Only hex digits, "x", "z" and "-", so the page's own hash tests (#day, .violet, .c<hex>) can't misfire.
   function toHash(s) {
     const c = cleanSettings(s);
     if (isDefault(c.night, "night") && isDefault(c.day, "day")) return "";

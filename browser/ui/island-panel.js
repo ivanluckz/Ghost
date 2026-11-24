@@ -1,7 +1,7 @@
 // The expanded media island (electron/island-panel.js sends "island:state"; actions go back as
 // "island:act"). Media: artwork, a scrubber, ±10 s, volume, picture in picture and other playing
 // tabs. Live: what Ghost-Prime is doing, background tasks, a skill being recorded, downloads.
-// Then messages, the timer, gaming mode and the quick actions grid (island-panel.html).
+// Then the timer, gaming mode and the quick actions grid (island-panel.html).
 (() => {
   const ov = window.overlay;
   const $ = (id) => document.getElementById(id);
@@ -105,20 +105,19 @@
         s.downloads.progress != null ? el("span", { className: "bar", style: `--p:${Math.round(s.downloads.progress * 100)}%` }, el("i")) : el("small", { textContent: "Starting…" }))));
     $("acts").hidden = !items.length;
     $("act-list").replaceChildren(...items);
-    renderMessages(s.messages ?? [], s.unread ?? 0);
     renderGaming(s.gaming);
     renderTimer(s.timer);
     $("q-gaming").setAttribute("aria-pressed", String(!!s.gaming));
     $("q-gaming").title = s.gaming ? "Turn gaming mode off" : "Gaming mode: frees up the computer for a game";
-    // Drop and meeting notes (drop-island.js, meetings-island.js) hide this too when they add a row.
-    $("quiet").hidden = !!m || items.length > 0 || !!s.messages?.length || !!s.gaming || !!s.timer;
+    // Meeting notes (meetings-island.js) hide this too when they add a row.
+    $("quiet").hidden = !!m || items.length > 0 || !!s.gaming || !!s.timer;
     window.ipSize();
   }
   // Tell the main process how tall the card wants to be (up to MAX; past that it scrolls inside),
   // so the view covers only it. Also used by the section scripts when they change size.
   const MAX = 640;
   window.ipSize = () => requestAnimationFrame(() => {
-    // Live folds away when none of its groups (here, Drop, meeting notes) has anything.
+    // Live folds away when none of its groups (here, meeting notes) has anything.
     $("live").hidden = ![...$("live").querySelectorAll(":scope > [id]")].some((g) => !g.hidden);
     ov.send("island:size", Math.ceil(Math.min(MAX, panel.scrollHeight) + 30));
   });
@@ -151,7 +150,7 @@
   $("t-stop").onclick = () => act("timer-stop");
 
   // ---------- Gaming mode (electron/gaming.js): the readout and its switches ----------
-  const GAME_OPTS = [["freezeTabs", "Freeze background tabs"], ["pauseTasks", "Hold background tasks & watchers"], ["onlyDiscord", "Only Discord pops the island"],
+  const GAME_OPTS = [["freezeTabs", "Freeze background tabs"], ["pauseTasks", "Hold background tasks & watchers"],
     ["muteOthers", "Mute other tabs"], ["pauseDownloads", "Pause downloads"], ["hud", "Show FPS"]];
   let gameSig = "";
   function renderGaming(g) {
@@ -169,75 +168,6 @@
       el("input", { type: "checkbox", checked: !!g.options[key], onchange: (e) => act("gaming-option", { key, value: e.target.checked }) }), el("span", { textContent: label }))));
   }
   $("game-off").onclick = () => act("gaming-toggle");
-
-  // ---------- Messages: Discord, Gmail, Instagram (electron/messages.js) ----------
-  // Rebuilt only when the messages change, so a reply being typed survives playback updates.
-  let msgSig = "", openId = null;
-  const drafts = new Map(); // message id -> text being typed
-  const QUICK = ["👍", "On my way!", "Thanks!", "Can't talk right now, I'll get back to you soon."];
-  const ago = (ts) => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? "now" : m < 60 ? `${m}m` : `${Math.round(m / 60)}h`; };
-  function renderMessages(list, unread) {
-    $("msgs").hidden = !list.length;
-    $("msg-n").textContent = unread ? String(unread) : "";
-    $("msg-all").hidden = !unread;
-    const sig = JSON.stringify(list.map((x) => [x.id, x.read, x.replied ?? "", x.canReply])) + openId;
-    if (sig === msgSig) return;
-    msgSig = sig;
-    $("msg-list").replaceChildren(...list.slice(0, 12).map(messageRow));
-    if (openId) $("msg-list").querySelector(`[data-id="${openId}"] textarea`)?.focus();
-  }
-  function messageRow(x) {
-    const where = x.server ? `${x.channel} · ${x.server}` : x.channel || x.subject || x.label;
-    const row = el("div", { className: `ip-msg${x.read ? "" : " is-unread"}${x.id === openId ? " is-open" : ""}` });
-    row.dataset.id = x.id;
-    const head = el("button", { className: "ip-item", type: "button", onclick: () => { openId = openId === x.id ? null : x.id; msgSig = ""; if (!x.read) act("msg-read", x.id); render(st); } },
-      x.icon ? el("img", { src: x.icon, alt: "", onerror: (e) => e.target.replaceWith(el("span", { className: "ip-ico", textContent: x.label[0] })) }) : el("span", { className: "ip-ico", textContent: x.label[0] }),
-      el("span", { className: "t" }, el("b", { textContent: x.sender || x.label }), el("small", { textContent: `${x.label} · ${where}` }),
-        el("span", { className: "ip-msg-body", textContent: x.replied ? `You: ${x.replied}` : x.body })),
-      el("small", { className: "ip-msg-time", textContent: ago(x.at) }),
-      x.read ? null : el("i", { className: "ip-dot" }));
-    row.append(head);
-    if (x.id === openId) {
-      const ta = el("textarea", { className: "ip-reply", rows: 2, placeholder: x.canReply ? `Reply to ${x.sender}…` : "Tell Ghost-Prime what to say (optional)", value: drafts.get(x.id) ?? "" });
-      const status = el("small", { className: "ip-reply-status" });
-      ta.oninput = () => drafts.set(x.id, ta.value);
-      const send = () => {
-        if (!ta.value.trim() || !x.canReply) return;
-        status.textContent = "Sending…"; status.className = "ip-reply-status";
-        act("msg-reply", { id: x.id, text: ta.value });
-      };
-      ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === "Escape") { e.stopPropagation(); openId = null; msgSig = ""; render(st); } };
-      // One tap fills a common answer in; Enter (or Send) sends it.
-      const quick = x.canReply ? el("div", { className: "ip-quick" }, ...QUICK.map((q) => el("button", { className: "ip-chip sm", type: "button", textContent: q,
-        onclick: () => { ta.value = ta.value.trim() ? `${ta.value.trim()} ${q}` : q; drafts.set(x.id, ta.value); ta.focus(); } }))) : null;
-      row.append(el("div", { className: "ip-reply-box" }, quick, ta, status,
-        el("div", { className: "ip-reply-btns" },
-          x.canReply ? el("button", { className: "ip-chip ip-send", type: "button", textContent: "Send", onclick: send }) : null,
-          x.canReply ? el("button", { className: "ip-chip", type: "button", textContent: "Suggest", title: "Draft a reply for me to edit", onclick: () => { status.textContent = "Writing a draft…"; act("msg-suggest", x.id); } }) : null,
-          el("button", { className: "ip-chip ip-ghost", type: "button", title: "Ghost-Prime opens the conversation, writes the reply (from what you typed, or on its own) and asks before sending",
-            onclick: () => act("msg-agent", { id: x.id, intent: ta.value }) }, svg(GHOST), "Ask Ghost-Prime"),
-          el("button", { className: "ip-chip", type: "button", textContent: "Open", onclick: () => act("msg-open", x.id) }),
-          el("button", { className: "ip-chip", type: "button", textContent: "Dismiss", onclick: () => { openId = null; act("msg-dismiss", x.id); } }))));
-    }
-    return row;
-  }
-  $("msg-all").onclick = () => act("msg-read");
-  $("msg-gear").onclick = () => act("msg-settings");
-  ov.on("island:draft", ({ id, text, error }) => {
-    const box = $("msg-list").querySelector(`[data-id="${id}"]`);
-    const ta = box?.querySelector("textarea"), status = box?.querySelector(".ip-reply-status");
-    if (error) { if (status) { status.textContent = error; status.className = "ip-reply-status is-err"; } return; }
-    drafts.set(id, text);
-    if (ta) { ta.value = text; ta.focus(); ta.setSelectionRange(text.length, text.length); }
-    if (status) status.textContent = "Draft ready: edit it, then Send.";
-  });
-  ov.on("island:reply-result", ({ id, ok, error }) => {
-    const status = $("msg-list").querySelector(`[data-id="${id}"] .ip-reply-status`);
-    if (ok) { drafts.delete(id); openId = null; msgSig = ""; if (st) render(st); return; }
-    if (status) { status.textContent = error || "Couldn't send."; status.className = "ip-reply-status is-err"; }
-  });
-  // Opened from a message popping in the pill: go straight to its reply box.
-  ov.on("island:focus-message", (id) => { openId = id; msgSig = ""; if (st) render(st); });
 
   $("play").onclick = () => { if (st?.media) { st.media = { ...st.media, position: now() ?? st.media.position, at: Date.now(), playing: !st.media.playing }; render(st); } act("toggle"); };
   $("prev").onclick = () => act("previoustrack");

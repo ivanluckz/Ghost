@@ -4,7 +4,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 import { skillToCode, skillFromCode } from "../src/skills.js";
-import { APPS } from "../src/message-filter.js";
 import { chrome, CHROME_STYLE, CHROME_SCRIPT, handleHub, PAGES } from "./settings-hub.js";
 
 // Built-in pages served on ghost:// : history, bookmarks, downloads, vault, extensions, memory. They are
@@ -104,7 +103,8 @@ ${refresh ? '<meta http-equiv="refresh" content="1">' : ""}
 ${CHROME_STYLE}
 ${style}
 </style></head>
-<body class="gp${theme === "day" ? " theme-day" : ""}${accent && accent !== "crimson" ? ` accent-${esc(accent)}` : ""}${pageMotion ? " gp-rm" : ""}${gradClass()}"${bodyStyle(accent)}>
+<body class="gp${theme === "day" ? " theme-day" : ""}${accent && accent !== "crimson" ? ` accent-${esc(accent)}` : ""}${gradClass()}"${bodyStyle(accent)}>
+<script>if (matchMedia("(prefers-reduced-motion: reduce)").matches) document.body.classList.add("gp-rm"); // the system's reduced motion (ui/fx-motion.css)</script>
 <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
 <div class="gp-smoke" aria-hidden="true"></div>
 ${pageBackdrop(host)}
@@ -129,7 +129,6 @@ const favTile = (url) => {
 let pageAccent = "crimson";
 // A colour from the wallpaper (accent "custom"): its --gpa-* tokens, inlined on <body> for fx-accent.css.
 let pageAccentVars = null;
-let pageMotion = false; // the app's "Reduce motion" setting
 // Extra HTML behind every page: the video wallpaper (electron/video-wallpaper.js pageBackdrop), set by main.js.
 let pageBackdrop = () => "";
 export function setPageBackdrop(fn) { pageBackdrop = (host) => { try { return fn(host) ?? ""; } catch { return ""; } }; }
@@ -270,11 +269,11 @@ function providersCard({ providers, getAuth }) {
   const rows = providers.list().map((p) => {
     const using = auth === p.id;
     const status = p.connected ? `${using ? "In use" : "Connected"} · <code class="gp-code">${esc(p.model ?? "")}</code>` : "Not connected";
-    const keyField = p.noKey ? "" : `<label class="search"><input name="key" type="password" autocomplete="off" placeholder="${esc(p.hasKey ? `Replace key (blank keeps it): ${p.keyHint}` : p.keyHint)}"${p.hasKey || p.optionalKey ? "" : " required"}></label>`;
+    const keyField = `<label class="search"><input name="key" type="password" autocomplete="off" placeholder="${esc(p.hasKey ? `Replace key (blank keeps it): ${p.keyHint}` : p.keyHint)}"${p.hasKey || p.optionalKey ? "" : " required"}></label>`;
     const baseField = p.editBase ? `<label class="search"><input name="base" value="${esc(p.base)}" placeholder="http://localhost:1234/v1" spellcheck="false"${p.needsBase ? " required" : ""}></label>` : "";
     const list = p.models.length ? `<datalist id="models-${p.id}">${p.models.map((m) => `<option value="${esc(m)}">`).join("")}</datalist>` : "";
     return `<details class="prov"${using ? " open" : ""}><summary><b>${esc(p.label)}</b><span class="prov-st${p.connected ? " on" : ""}">${status}</span></summary>
-      <p>${esc(p.note)}${p.keyUrl ? ` <a href="${esc(p.keyUrl)}" style="color:var(--gp-accent-ink)">${p.noKey ? "Get it" : "Get a key"}</a>` : ""}${p.id === "ollama" ? ` · <a href="ghost://local-ai" style="color:var(--gp-accent-ink)">Local AI settings &amp; privacy</a>` : ""}</p>
+      <p>${esc(p.note)}${p.keyUrl ? ` <a href="${esc(p.keyUrl)}" style="color:var(--gp-accent-ink)">Get a key</a>` : ""}</p>
       <form method="post" action="ghost://memory/provider" class="bar" style="margin:0 0 8px">
         <input type="hidden" name="t" value="${TOKEN}"><input type="hidden" name="id" value="${p.id}">
         ${baseField}${keyField}
@@ -439,91 +438,6 @@ function skillsPage(store, { skills, siteNotes }, notice, confirmId, preview = n
       </form>
       <p style="margin:10px 0 0">Files: <code class="gp-code">${esc(siteNotes.file)}</code>, <code class="gp-code">${esc(skills.file)}</code></p>
     </div>` });
-}
-
-// ghost://messages: what the island shows from Discord, Gmail and Instagram, and how.
-function messagesPage(store, messages, notice) {
-  const p = messages.prefs;
-  const box = (name, on, label, hint = "") => `<label class="msg-opt"><input type="checkbox" name="${name}"${on ? " checked" : ""}><span><b>${label}</b>${hint ? `<small>${hint}</small>` : ""}</span></label>`;
-  const sel = (name, value, opts) => `<select name="${esc(name)}" class="msg-sel">${opts.map(([v, l]) => `<option value="${v}"${v === value ? " selected" : ""}>${l}</option>`).join("")}</select>`;
-  const apps = Object.entries(APPS).map(([id, a]) => `<div class="row" style="align-items:center">
-      <label class="msg-opt" style="flex:1"><input type="checkbox" name="app:${id}"${p.apps[id] !== false ? " checked" : ""}><span><b>${a.label}</b><small>${id === "instagram" ? "Direct messages; the tab's unread count when it doesn't notify" : id === "gmail" ? "New email: sender, subject and the first line" : "DMs, group chats and server channels"}</small></span></label>
-      <a class="gp-btn gp-btn-glass sm" href="ghost://messages/connect?app=${id}&t=${TOKEN}" title="Allow its notifications and keep it open as a web panel">Connect</a></div>`).join("");
-  const servers = messages.servers();
-  const recent = messages.list().slice(0, 6);
-  return page({ title: "Messages", theme: store.theme, style: `
-    .msg-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
-    .msg-opt input { margin-top: 3px; accent-color: var(--gp-accent); }
-    .msg-opt b { display: block; font-weight: 600; font-size: 13.5px; } .msg-opt small { display: block; font-size: 12px; color: var(--gp-text-3); margin-top: 2px; }
-    .msg-sel { height: 32px; padding: 0 10px; border-radius: 9px; border: 0; color: var(--gp-text-1); background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); font: inherit; }
-    .msg-field { width: 100%; box-sizing: border-box; height: 34px; padding: 0 12px; border-radius: 10px; border: 0; color: var(--gp-text-1); background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); font: inherit; outline: 0; }
-    .msg-grid { display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; align-items: center; }`, body: `
-    <h1>Messages<span>.</span></h1>
-    <p class="lede">New messages from the Discord, Gmail and Instagram you keep open in a tab or web panel show in the media island, where you can read and reply without leaving what you're doing, or ask Ghost-Prime to reply. Nothing reads your accounts directly: the island catches the sites' own notifications. Messages stay in memory until you close the browser.</p>
-    ${notice === "saved" ? '<div class="card" style="padding:12px 16px">Saved.</div>' : notice === "connected" ? '<div class="card" style="padding:12px 16px">Connected: it\'s open as a web panel. Sign in there if you need to, and keep it in the panel strip.</div>' : ""}
-    <form method="post" action="ghost://messages/save"><input type="hidden" name="t" value="${TOKEN}">
-    <div class="card danger-zone"><h2>The island</h2>
-      ${box("enabled", p.enabled, "Show messages in the island")}
-      ${box("pop", p.pop, "Pop the island open for a new message", "It shows who and what for a few seconds, then goes back to what was there.")}
-      ${box("dnd", p.dnd, "Do not disturb", "Collect messages quietly: no pop, no Windows notification. Keywords below still get through.")}
-      ${box("windows", p.windows, "Also show a Windows notification")}
-      <p style="margin:10px 0 6px">Always show, even when muted (comma-separated: names, words)</p>
-      <input class="msg-field" name="keywords" value="${esc(p.keywords.join(", "))}" placeholder="e.g. Mum, urgent, deploy">
-    </div>
-    <div class="card danger-zone"><h2>Apps</h2><p>Connect opens the app as a web panel (so it stays loaded) and allows its notifications.</p>${apps}</div>
-    <div class="card danger-zone"><h2>Discord</h2>
-      <div class="msg-grid">
-        <span>Your Discord name, for “only when I'm mentioned”</span><input class="msg-field" style="width:220px" name="myName" value="${esc(p.discord.myName)}" placeholder="your username">
-        <span>Direct messages and group chats</span>${sel("dms", p.discord.dms, [["all", "Show"], ["muted", "Mute"]])}
-      </div>
-      <h2 style="font-size:13px;margin:16px 0 6px">Servers</h2>
-      ${servers.length ? `<div class="msg-grid">${servers.map((v) => `<span>${esc(v.name)}</span>${sel(`server:${v.name}`, v.rule, [["all", "All messages"], ["mentions", "Only when I'm mentioned"], ["muted", "Muted"]])}`).join("")}</div>`
-        : "<p>Servers show up here after their first message reaches the island.</p>"}
-    </div>
-    <div class="card danger-zone"><h2>Gmail</h2>
-      <p>Leave out email from these senders (names or parts of addresses, comma-separated)</p>
-      <input class="msg-field" name="gmailMuted" value="${esc(p.gmail.muted.join(", "))}" placeholder="e.g. newsletter, noreply@">
-    </div>
-    <div class="btns" style="margin:0 0 18px"><button class="gp-btn gp-btn-primary sm" type="submit">Save</button></div>
-    </form>
-    ${recent.length ? `<div class="card"><p class="day">Recent</p>${recent.map((m) => `<div class="row"><time>${fmtTime(m.at)}</time>
-      <div class="main"><b style="font-weight:600">${esc(m.sender)}</b><small>${esc(m.label)}${m.server ? ` · ${esc(m.channel)} · ${esc(m.server)}` : ""} · ${esc((m.subject || m.body).slice(0, 90))}</small></div></div>`).join("")}</div>` : ""}` });
-}
-
-// ghost://notes: highlights and notes from every page, by site.
-function notesPage(store, highlights, q) {
-  const items = highlights.search(q);
-  const bySite = new Map();
-  for (const h of items) { const k = hostOf(h.page) || h.page; if (!bySite.has(k)) bySite.set(k, []); bySite.get(k).push(h); }
-  const COLOR = { yellow: "#ffe066", green: "#8ce99a", pink: "#ffa8c5", blue: "#a5d8ff" };
-  // A link that scrolls to the highlight (text fragment).
-  const jump = (h) => `${h.page}#:~:text=${encodeURIComponent(h.text.slice(0, 80))}`;
-  const cards = [...bySite].map(([site, list]) => `<div class="card"><p class="day">${esc(site)}</p>${list.map((h) => `<div class="row" style="align-items:flex-start">
-      <span style="flex:none;width:4px;align-self:stretch;border-radius:4px;background:${COLOR[h.color] ?? COLOR.yellow}"></span>
-      <div class="main"><a href="${esc(jump(h))}" style="white-space:normal">“${esc(h.text.slice(0, 400))}”</a>
-        ${h.note ? `<small style="white-space:normal;color:var(--gp-text-1)">${esc(h.note)}</small>` : ""}
-        <small>${esc(h.title || h.page)} · ${esc(fmtDay(h.at))}</small></div>
-      <a class="gp-ibtn sm del" title="Delete" aria-label="Delete" href="ghost://notes/delete?id=${h.id}&q=${encodeURIComponent(q)}&t=${TOKEN}">${ICON.x}</a></div>`).join("")}</div>`).join("");
-  return page({ title: "Notes", theme: store.theme, body: `
-    <h1>Notes<span>.</span></h1><p class="lede">Text you highlighted on web pages, and your notes. Select text on any page to highlight it or add a note; it shows again when you come back.</p>
-    <form class="bar" action="ghost://notes"><label class="search">${ICON.search}<input name="q" value="${esc(q)}" placeholder="Search highlights and notes" autofocus></label></form>
-    ${cards || `<div class="card">${q ? emptyState("Nothing matches that search.") : emptyState("No highlights yet.", "Select text on any page and pick a colour, or Note.")}</div>`}` });
-}
-
-// ghost://archive: tabs closed by "clean up my tabs", by task, with their summaries.
-function archivePage(store, archive, q) {
-  const items = q ? archive.search(q) : archive.items;
-  const groups = new Map();
-  for (const i of items) { const k = i.batch; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
-  const cards = [...groups].map(([batch, list]) => `<div class="card"><p class="day" style="display:flex;align-items:center;gap:10px">${esc(list[0].group || "Archived tabs")} · ${esc(fmtDay(list[0].at))}
-      <a class="gp-btn gp-btn-glass sm" style="margin-left:auto" href="ghost://archive/restore-group?batch=${batch}&t=${TOKEN}">Reopen all</a></p>${list.map((i) => `<div class="row" style="align-items:flex-start">${favTile(i.url)}
-      <div class="main"><a href="${esc(i.url)}">${esc(i.title || i.url)}</a><small style="white-space:normal">${esc(i.summary)}</small><small>${esc(hostOf(i.url))}</small></div>
-      <a class="gp-btn gp-btn-glass sm" href="ghost://archive/restore?id=${i.id}&t=${TOKEN}">Reopen</a>
-      <a class="gp-ibtn sm del" title="Forget" aria-label="Forget" href="ghost://archive/delete?id=${i.id}&t=${TOKEN}">${ICON.x}</a></div>`).join("")}</div>`).join("");
-  return page({ title: "Archive", theme: store.theme, body: `
-    <h1>Archive<span>.</span></h1><p class="lede">Tabs Ghost-Prime closed when you asked it to clean up, each with a note on what it was. Reopen them here, or just ask ("bring back my Lisbon tabs").</p>
-    <form class="bar" action="ghost://archive"><label class="search">${ICON.search}<input name="q" value="${esc(q)}" placeholder="Search archived tabs" autofocus></label></form>
-    ${cards || `<div class="card">${q ? emptyState("Nothing matches that search.") : emptyState("Nothing archived.", "Ask Ghost-Prime to clean up your tabs, or use Ctrl+K → Clean up my tabs.")}</div>`}` });
 }
 
 const EXT_STYLE = `
@@ -749,7 +663,6 @@ export function serveInternalPages(ses, ctx) {
     pageAccent = store.accent ?? "crimson";
     pageAccentVars = store.accentVars ?? null;
     pageGrad = store.gradient ?? null;
-    pageMotion = !!store.reduceMotion;
     pageHost = url.host;
     // ghost://hub is another name for ghost://settings (one origin, so its switches can fetch).
     if (url.host === "hub") return back(`ghost://settings${url.search}`);
@@ -760,10 +673,7 @@ export function serveInternalPages(ses, ctx) {
     // ghost://research/<id> is a report, not an action; its actions check the token themselves (electron/research.js).
     // ghost://meetings/m-… is a meeting's notes, a page to read; its actions carry the token (electron/meetings.js).
     const meetingView = url.host === "meetings" && /^m-[a-z0-9-]+$/.test(action) && !form;
-    const runView = url.host === "runs" && /^r-[a-z0-9-]+$/.test(action) && !form; // ghost://runs/<id>, a run's timeline (electron/rewind.js)
-    const studioAsset = url.host === "studio" && ["ui", "vs", "xterm"].includes(action) && !form; // ghost://studio's own scripts and styles, read-only (electron/studio.js)
-    const wardrobeModule = (url.host === "wardrobe" || url.host === "concepts" || url.host === "palace") && action === "m" && !form; // ghost://wardrobe/m/…, ghost://concepts/m/…, ghost://palace/m/…: read-only modules (electron/ghost-wardrobe.js, electron/knowledge.js)
-    if (action && url.host !== "assets" && url.host !== "research" && url.host !== "duels" /* ghost://duels/<id>: checks its own token (electron/duels.js) */ && !meetingView && !runView && !wardrobeModule && !studioAsset && token !== TOKEN) return back(`ghost://${url.host}`);
+    if (action && url.host !== "assets" && url.host !== "research" && !meetingView && token !== TOKEN) return back(`ghost://${url.host}`);
     // Pages served by other modules (ghost://boosts, ghost://apps and the apps themselves).
     const extra = await ctx.extraPage?.(url, { action, form, q, req });
     if (extra) return extra;
@@ -810,40 +720,10 @@ export function serveInternalPages(ses, ctx) {
         }
         return html(skillsPage(store, ctx, url.searchParams.get("n"), url.searchParams.get("confirm")));
       }
-      case "messages": {
-        const m = ctx.messages?.();
-        if (!m) return new Response("Not found", { status: 404 });
-        if (action === "connect") { m.connect(url.searchParams.get("app")); return back("ghost://messages?n=connected"); }
-        if (action === "save" && form) {
-          const list = (k) => String(form.get(k) ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 50);
-          const servers = {};
-          for (const [k, v] of form) if (k.startsWith("server:") && ["all", "mentions", "muted"].includes(v)) servers[k.slice(7)] = v;
-          m.setPrefs({
-            enabled: form.has("enabled"), pop: form.has("pop"), windows: form.has("windows"), dnd: form.has("dnd"), keywords: list("keywords"),
-            apps: Object.fromEntries(Object.keys(APPS).map((a) => [a, form.has(`app:${a}`)])),
-            discord: { myName: String(form.get("myName") ?? "").trim().slice(0, 60), dms: form.get("dms") === "muted" ? "muted" : "all", servers },
-            gmail: { muted: list("gmailMuted") },
-          });
-          return back("ghost://messages?n=saved");
-        }
-        return html(messagesPage(store, m, url.searchParams.get("n")));
-      }
-      case "notes": {
-        const id = url.searchParams.get("id");
-        if (action === "delete" && id) { ctx.highlights.remove(id); ctx.highlightsChanged?.(); return back(`ghost://notes${q ? `?q=${encodeURIComponent(q)}` : ""}`); }
-        return html(notesPage(store, ctx.highlights, q));
-      }
       case "performance": { // hot tabs and resource limits (electron/resource-limits.js)
         const p = ctx.performance?.();
         if (!p) return new Response("Not found", { status: 404 });
         return p({ action, url, form }, { html, back, page, token: TOKEN, theme: store.theme });
-      }
-      case "archive": {
-        const id = url.searchParams.get("id"), batch = url.searchParams.get("batch");
-        if (action === "restore" && id) { ctx.restoreArchived([id]); return back("ghost://archive"); }
-        if (action === "restore-group" && batch) { ctx.restoreArchived(ctx.tabArchive.batch(batch).map((i) => i.id)); return back("ghost://archive"); }
-        if (action === "delete" && id) { ctx.tabArchive.remove([id]); return back("ghost://archive"); }
-        return html(archivePage(store, ctx.tabArchive, q));
       }
       case "memory": {
         if (action === "save" && form) { ctx.memory.write(form.get("content") ?? ""); return back("ghost://memory?n=saved"); }
@@ -912,8 +792,6 @@ export function serveInternalPages(ses, ctx) {
         if (action === "remove") { pr.remove(url.searchParams.get("id")); return back("ghost://profiles?n=deleted"); }
         return html(profilesPage(store, pr, url.searchParams));
       }
-      case "reader": // reader mode's article view (electron/reader.js); its key is in the address
-        return ctx.reader ? ctx.reader.response(url, { theme: store.theme, accent: store.accent }) : new Response("Not found", { status: 404 });
       case "vault": {
         const v = ctx.vault;
         const id = url.searchParams.get("id");
@@ -937,10 +815,9 @@ export function serveInternalPages(ses, ctx) {
         } catch (e) { return done(`error:${e.message}`); }
         return html(vaultPage(store, v, { q, n: url.searchParams.get("n"), confirm: url.searchParams.get("confirm"), add: url.searchParams.has("add") }));
       }
-      // Spaces and link routing rules render themselves (electron/spaces.js, routing.js).
-      case "spaces":
-      case "routing": {
-        const owner = url.host === "spaces" ? ctx.spaces?.() : ctx.routing?.();
+      // Spaces render themselves (electron/spaces.js).
+      case "spaces": {
+        const owner = ctx.spaces?.();
         if (!owner) return new Response("Not found", { status: 404 });
         return owner.handle({ action, url, form, token: TOKEN, esc, back,
           render: (title, body, style) => html(page({ title, theme: store.theme, body, style })) });

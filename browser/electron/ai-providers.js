@@ -1,6 +1,5 @@
 import { PROVIDERS, PROVIDER_IDS, isProvider, chatModels, preferredModel } from "../src/providers.js";
 import { GEMINI_DEFAULT_MODEL, GEMINI_MODELS } from "../src/gemini-runner.js";
-import { LOCAL_ID, LOCAL_EMPTY, localV1, listLocalModels } from "../src/local-models.js";
 
 /**
  * The other AI providers Ghost-Prime can run on (src/providers.js): checks a key with the
@@ -29,7 +28,7 @@ export class AiProviders {
   connected(id) {
     const p = PROVIDERS[id];
     if (!p) return false;
-    if (p.noKey || p.optionalKey) return !!this.settings.providers[id];
+    if (p.optionalKey) return !!this.settings.providers[id];
     return !!this.key(id);
   }
 
@@ -64,8 +63,8 @@ export class AiProviders {
   }
 
   /**
-   * Checks and saves a provider. key: blank keeps the saved one. base: for Ollama and custom
-   * servers. model: optional; otherwise the saved one, or the provider's preferred model.
+   * Checks and saves a provider. key: blank keeps the saved one. base: for custom servers.
+   * model: optional; otherwise the saved one, or the provider's preferred model.
    */
   async connect(id, { key, base, model } = {}) {
     const p = PROVIDERS[id];
@@ -73,7 +72,7 @@ export class AiProviders {
     let k = String(key ?? "").trim();
     const fresh = !!k;
     if (!k) k = this.key(id) ?? "";
-    if (!k && !p.noKey && !p.optionalKey) throw new Error(`Paste your ${p.label} API key${p.keyUrl ? ` (get one at ${p.keyUrl.replace(/^https:\/\//, "")})` : ""}.`);
+    if (!k && !p.optionalKey) throw new Error(`Paste your ${p.label} API key${p.keyUrl ? ` (get one at ${p.keyUrl.replace(/^https:\/\//, "")})` : ""}.`);
     const a = /^[aeiou]/i.test(p.label) ? "an" : "a";
     if (fresh && (/\s/.test(k) || k.length < 8)) throw new Error(`That doesn't look like ${a} ${p.label} API key.`);
     if (fresh && p.keyRe && !p.keyRe.test(k)) throw new Error(`That doesn't look like ${a} ${p.label} API key (they start with ${p.keyHint.replace("…", "")}).`);
@@ -84,11 +83,8 @@ export class AiProviders {
       if (!/^https?:\/\/[^\s/]+/i.test(addr)) throw new Error("The server address should start with http:// or https://");
     }
     if (p.needsBase && !addr) throw new Error("Enter the server's address, e.g. http://localhost:1234/v1");
-    if (id === LOCAL_ID) addr = localV1(addr); // "http://127.0.0.1:11434" or ".../v1" (src/local-models.js)
 
-    const listed = p.kind === "gemini" ? await this.#geminiModels(k)
-      : id === LOCAL_ID ? (await listLocalModels(addr)).models.map((m) => m.id) : await this.#openaiModels(id, p, addr, k);
-    if (id === LOCAL_ID && !listed.length && !String(model ?? "").trim()) throw new Error(LOCAL_EMPTY);
+    const listed = p.kind === "gemini" ? await this.#geminiModels(k) : await this.#openaiModels(id, p, addr, k);
     const wanted = String(model ?? "").trim();
     const saved = this.#saved(id);
     const choice = wanted || (listed.includes(saved.model) ? saved.model : null)
@@ -114,7 +110,7 @@ export class AiProviders {
       r = await fetch(`${base}/models`, { headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(p.headers ?? {}) },
         signal: AbortSignal.timeout(15000) });
     } catch {
-      throw new Error(p.noKey || p.needsBase ? `Couldn't reach ${base}. Is the server running?` : `Couldn't reach ${p.label} to check the key. Are you online?`);
+      throw new Error(p.needsBase ? `Couldn't reach ${base}. Is the server running?` : `Couldn't reach ${p.label} to check the key. Are you online?`);
     }
     if (r.status === 401 || r.status === 403) throw new Error(`${p.label} rejected that key. Check it and try again.`);
     // Some self-hosted servers have no model list: then the model has to be typed.

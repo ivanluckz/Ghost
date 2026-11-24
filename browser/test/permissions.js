@@ -15,7 +15,7 @@ check("navigate is navigate/read", cat("navigate", { url: "https://x.com" }) ===
 check("snapshot, get_text, screenshot are read", ["snapshot", "get_text", "screenshot", "read_tabs"].every((t) => cat(t, {}) === "read"));
 check("request_approval and ask_user are never gated", cat("request_approval", {}) === null && cat("ask_user", {}) === null && cat("remember", {}) === null);
 check("plan_progress is never gated", cat("plan_progress", { step: 1 }) === null);
-check("an unknown tool falls back to click/type", cat("create_trigger", { x: 1 }) === "interact" && cat("ask_companion", undefined) === "interact");
+check("an unknown tool falls back to click/type", cat("some_new_tool", { x: 1 }) === "interact" && cat("another_tool", undefined) === "interact");
 check("a plain click is click/type", cat("click", { ref: "e1" }, { label: "Next page", submit: false }) === "interact");
 check("clicking 'Buy now' is a purchase", cat("click", { ref: "e1" }, { label: "Buy now" }) === "purchase");
 check("clicking 'Place your order' is a purchase", cat("click", { ref: "e1" }, { label: "Place your order" }) === "purchase");

@@ -9,9 +9,9 @@
   if (!island) return;
   let state = null; // media
   let activity = null;
-  let popped = null; // a new message showing in the pill: { id, sender, label, where, preview, icon }
+  let popped = null; // a note showing in the pill (an app's, a limit's, meeting notes', a timer running out): { id, sender, label, where, preview, icon }
   let popTimer = 0;
-  const queue = []; // messages that arrived while another was showing
+  const queue = []; // notes that arrived while another was showing
   let raf = 0;
   let timerTick = 0;
   let volumes = {}; // tab id -> 0..1 (tab-volume.js)
@@ -57,10 +57,9 @@
     if (a.recording) return ["Recording a skill", `${a.recording.count} step${a.recording.count === 1 ? "" : "s"}`, false];
     if (a.jobs?.running) return [`${a.jobs.running} task${a.jobs.running === 1 ? "" : "s"} in the background`, "Working…", false];
     if (a.downloads) return [`Downloading ${a.downloads.active} file${a.downloads.active === 1 ? "" : "s"}`, a.downloads.progress != null ? `${Math.round(a.downloads.progress * 100)}%` : "", false];
-    if (a.messages) return [`${a.messages.unread} new message${a.messages.unread === 1 ? "" : "s"}`, a.messages.latest ? `${a.messages.latest.sender} · ${a.messages.latest.label}` : "", false];
     return null;
   }
-  const activityCount = (a) => (a ? (a.agent ? 1 : 0) + (a.jobs?.running ?? 0) + (a.recording ? 1 : 0) + (a.downloads ? 1 : 0) + (a.messages?.unread ?? 0) : 0);
+  const activityCount = (a) => (a ? (a.agent ? 1 : 0) + (a.jobs?.running ?? 0) + (a.recording ? 1 : 0) + (a.downloads ? 1 : 0) : 0);
 
   function show(on) {
     document.body.classList.toggle("has-island", on);
@@ -77,7 +76,7 @@
     const s = state;
     const line = activityLine(activity);
     cancelAnimationFrame(raf);
-    // Gaming mode's readout takes the pill (a new message or a question for you still come first).
+    // Gaming mode's readout takes the pill (a popped note or a question for you still come first).
     const g = activity?.gaming;
     island.classList.toggle("is-gaming", !!g && !popped && !line?.[2]);
     if (g && !popped && !line?.[2]) {
@@ -97,7 +96,7 @@
     }
     $("isl-title").classList.remove("gp-fps-low");
     if (island.title.startsWith("Playing for")) island.title = ""; // the sidekick's play time (above)
-    // A new message takes the pill for a moment: who, where and the first words.
+    // A popped note takes the pill for a moment: who, where and the first words.
     island.classList.toggle("is-message", !!popped);
     island.classList.toggle("is-done", !!popped?.done);
     $("isl-queue").hidden = !popped || !queue.length;
@@ -179,7 +178,7 @@
   }
 
   // Extra chips beside the title, in order of importance: the "Notes on" light (fx-meetings.js),
-  // a count that needs you, the timer, waiting messages, then the plain activity count. At most two
+  // a count that needs you, the timer, waiting notes, then the plain activity count. At most two
   // show, so the title keeps its room; the pill widens a little for each.
   const CHIPS = ["isl-notes", "isl-act", "isl-timer", "isl-queue"];
   const rank = (c) => (c.id === "isl-notes" ? 0 : c.id === "isl-act" ? (c.classList.contains("is-alert") ? 1 : 4) : c.id === "isl-timer" ? 2 : 3);
@@ -223,7 +222,7 @@
     } catch {}
   }
 
-  // Shows a popped item (a message, or a timer running out), then the next in line.
+  // Shows a popped item (an app's or a limit's note, or a timer running out), then the next in line.
   function pop(m) {
     popped = m;
     clearTimeout(popTimer);
@@ -255,7 +254,7 @@
   const act = (action, arg) => ipc.send("media:act", { action, arg });
   const openPanel = () => {
     const r = island.getBoundingClientRect();
-    const messageId = popped?.id;
+    const messageId = popped?.id; // a meeting-notes note opens the panel on its card (ui/meetings-island.js)
     if (popped) { popped = null; queue.length = 0; clearTimeout(popTimer); paint(); }
     ipc.send("island:toggle", { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), messageId });
   };

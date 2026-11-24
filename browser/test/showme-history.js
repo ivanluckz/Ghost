@@ -47,13 +47,13 @@ try {
 
   // ---------- The cache key and expiry ----------
   const page = { url: "https://example.com/a#top", title: "Plants", selection: "" };
-  const k1 = cacheKey({ question: "How does this work?", page, model: "ollama|auto|m1" });
+  const k1 = cacheKey({ question: "How does this work?", page, model: "custom|auto|m1" });
   check("same question (spacing and case aside), page and model → same key",
-    k1 === cacheKey({ question: "  how does THIS   work? ", page: { ...page, url: "https://example.com/a" }, model: "ollama|auto|m1" }));
-  check("another question → another key", k1 !== cacheKey({ question: "What is this?", page, model: "ollama|auto|m1" }));
-  check("another page → another key", k1 !== cacheKey({ question: "How does this work?", page: { ...page, url: "https://example.com/b" }, model: "ollama|auto|m1" }));
-  check("another selection → another key", k1 !== cacheKey({ question: "How does this work?", page: { ...page, selection: "chlorophyll" }, model: "ollama|auto|m1" }));
-  check("another model → another key", k1 !== cacheKey({ question: "How does this work?", page, model: "ollama|auto|m2" }));
+    k1 === cacheKey({ question: "  how does THIS   work? ", page: { ...page, url: "https://example.com/a" }, model: "custom|auto|m1" }));
+  check("another question → another key", k1 !== cacheKey({ question: "What is this?", page, model: "custom|auto|m1" }));
+  check("another page → another key", k1 !== cacheKey({ question: "How does this work?", page: { ...page, url: "https://example.com/b" }, model: "custom|auto|m1" }));
+  check("another selection → another key", k1 !== cacheKey({ question: "How does this work?", page: { ...page, selection: "chlorophyll" }, model: "custom|auto|m1" }));
+  check("another model → another key", k1 !== cacheKey({ question: "How does this work?", page, model: "custom|auto|m2" }));
   check("no page context still makes a key", /^[0-9a-f]{32}$/.test(cacheKey({ question: "x" })));
   const c = new SceneHistory(null, { now: () => clock });
   const e1 = c.add({ question: "How does this work?", grs: GRS, key: k1 });

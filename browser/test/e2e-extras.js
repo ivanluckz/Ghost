@@ -56,11 +56,11 @@ fs.writeFileSync(path.join(extDir, "manifest.json"), JSON.stringify({ manifest_v
   action: { default_popup: "popup.html" }, content_scripts: [{ matches: ["<all_urls>"], js: ["cs.js"] }] }));
 fs.writeFileSync(path.join(extDir, "cs.js"), 'document.documentElement.dataset.gpExt = "on";');
 fs.writeFileSync(path.join(extDir, "popup.html"), "<p>popup</p>");
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ extensions: [{ id: "pending", path: extDir, enabled: true, source: "unpacked" }], sidebarAtStart: "open" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ extensions: [{ id: "pending", path: extDir, enabled: true, source: "unpacked" }] }));
 
 const appLog = [];
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...process.env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1",
+  env: { ...process.env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1",
     GP_OPENAI_BASE: `${web}/v1`, GP_MISTRAL_BASE: `${web}/v1` },
 });
 app.stderr.on("data", (d) => appLog.push(d.toString()));
@@ -145,13 +145,13 @@ try {
   const chips = (await ui.locator(".gp-setup .gp-chip").allTextContents()).join("|");
   check("it offers Gemini, OpenAI and OpenRouter", ["Gemini", "OpenAI", "OpenRouter"].every((c) => chips.includes(c)), chips);
   await ui.locator(".gp-setup .gp-chip", { hasText: "More…" }).click();
-  check("More… shows Groq, Mistral, Grok, DeepSeek, Ollama and custom servers",
+  check("More… shows Groq, Mistral, Grok, DeepSeek and custom servers",
     await until(async () => {
-      for (const c of ["Groq", "Mistral", "Grok", "DeepSeek", "Ollama", "Custom server"]) if (!(await ui.locator(".gp-setup-more .gp-chip", { hasText: c }).isVisible())) return false;
+      for (const c of ["Groq", "Mistral", "Grok", "DeepSeek", "Custom server"]) if (!(await ui.locator(".gp-setup-more .gp-chip", { hasText: c }).isVisible())) return false;
       return true;
     }));
-  await ui.locator(".gp-setup .gp-chip", { hasText: "Ollama" }).click();
-  check("Ollama needs no key, but shows its address", (await ui.locator("#setup-key").isDisabled()) && (await ui.locator(".gp-setup input[type=url]").inputValue()).includes("11434"));
+  await ui.locator(".gp-setup .gp-chip", { hasText: "Custom server" }).click();
+  check("a custom server asks for its address", (await ui.locator(".gp-setup input[type=url]").isVisible()) && !(await ui.locator("#setup-key").isDisabled()));
   await shot(ui, "setup-providers");
   await ui.locator(".gp-setup .gp-chip", { hasText: /^OpenAI$/ }).click();
   await ui.fill("#setup-key", "sk-wrong-key-000");

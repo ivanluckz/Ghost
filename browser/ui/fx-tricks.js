@@ -20,7 +20,7 @@
     const phrases = el("input", { name: "phrases", value: (d.phrases ?? []).join(", "), placeholder: "grind mode" });
     const err = el("p", { className: "gp-trick-err", role: "alert" });
     const card = el("div", { className: "gp-trick", id: `trick-${d.id}` },
-      el("div", { className: "gp-trick-head" }, el("b", { textContent: "New trick" }), el("span", { textContent: d.via === "ai" ? "drafted by the AI" : d.via === "rewind" ? "from your last run" : "from your words" })),
+      el("div", { className: "gp-trick-head" }, el("b", { textContent: "New trick" }), el("span", { textContent: d.via === "ai" ? "drafted by the AI" : "from your words" })),
       el("label", {}, "Name", name), el("label", {}, "Say (comma-separated)", phrases),
       el("ol", { className: "gp-trick-steps" }, ...(d.steps ?? []).map((s) => el("li", { textContent: s.text }))),
       d.dropped?.length ? el("p", { className: "gp-trick-note", textContent: `Left out: ${d.dropped.join("; ")}` }) : null,

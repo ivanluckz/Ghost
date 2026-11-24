@@ -1,9 +1,9 @@
 // End-to-end test of "talk to the ghost" (electron/ghost-chat.js, ui/ghost-chat.*) and the "/" commands
 // (electron/slash.js, ui/gp-slash.js) in the real app, with a scripted stand-in for the AI (an OpenAI-compatible
-// server set up as "Ollama", as in e2e-ghost-buddy.js):
+// server set up as a custom provider, as in e2e-ghost-buddy.js):
 //   a click on the ghost opens the chat beside it (not over it) · a message gets a reply bubble, spoken with gpVoice,
 //   the ghost thinks then nods · the same conversation is in the sidebar · an approval shows in the chat and Allow
-//   works (the sidebar's card resolves too) · "/" lists /flash, /research and a companion, /research starts research,
+//   works (the sidebar's card resolves too) · "/" lists /flash and /research, /research starts research,
 //   the sidebar's composer lists them too · Esc collapses it · "show me …" → the ghost flies next to the target and
 //   Show me's card sits beside the ghost, not over the target.
 //   node test/e2e-ghost-chat.js
@@ -18,10 +18,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-gchat-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(path.join(userData, "ghost-prime-agent"), { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open", showMeMuted: true, planMode: "never" }));
-// A companion, for the "/" list (/@Sam).
-fs.writeFileSync(path.join(userData, "ghost-prime-agent", "companions.json"), JSON.stringify([{ id: "c-sam", name: "Study Sam", emoji: "📚", role: "Flashcards and quizzes", color: "#8e4ec6",
-  enabled: true, instructions: "Help me study.", sites: [], skills: [], notes: [], created: Date.now() }]));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,showMeMuted: true, planMode: "never" }));
 
 const reply = (res, message) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { role: "assistant", ...message } }] })); };
 const call = (name, args) => ({ content: "", tool_calls: [{ id: `call_${name}_${Date.now()}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
@@ -62,7 +59,7 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_OLLAMA_BASE: `${web}/v1` },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1", GP_CUSTOM_BASE: `${web}/v1` },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -156,9 +153,9 @@ try {
   // ---------- "/" commands ----------
   await panel.fill("#input", "/");
   const list = await until(() => panel.evaluate(() => (window.__slash.open && window.__slash.shown.length > 5 ? window.__slash.shown : null)), 5000);
-  check("typing / lists commands: /flash, /research and a companion (/@Sam)", !!list && ["flash", "research", "@Sam"].every((n) => list.includes(n)), JSON.stringify(list));
+  check("typing / lists commands: /flash and /research", !!list && ["flash", "research"].every((n) => list.includes(n)), JSON.stringify(list));
   const groups = await panel.evaluate(() => [...document.querySelectorAll(".gp-slash .g")].map((g) => g.textContent));
-  check("…grouped, with descriptions", groups.includes("Study") && groups.includes("Companions") && (await panel.evaluate(() => !!document.querySelector(".gp-slash button .d")?.textContent)), JSON.stringify(groups));
+  check("…grouped, with descriptions", groups.includes("Study") && groups.includes("Agent") && (await panel.evaluate(() => !!document.querySelector(".gp-slash button .d")?.textContent)), JSON.stringify(groups));
   await panel.fill("#input", "/rsrch");
   const fuzzy = await until(() => panel.evaluate(() => window.__slash.shown[0] === "research"), 3000);
   check("…fuzzy (/rsrch → /research first)", !!fuzzy, JSON.stringify(await panel.evaluate(() => window.__slash.shown)));

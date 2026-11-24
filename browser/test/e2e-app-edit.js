@@ -1,6 +1,6 @@
 // End-to-end test of the sidebar agent editing the user's mini apps directly (electron/mini-apps.js
 // ops, src/tools.js list_apps / read_app / edit_app / undo_app) in the real app, with a scripted
-// stand-in for the AI (an OpenAI-compatible server set up as "Ollama", as in e2e-agent-mode.js):
+// stand-in for the AI (an OpenAI-compatible server set up as a custom provider, as in e2e-agent-mode.js):
 //   make an app on ghost://apps · save some data in it · the agent lists the apps (the active tab's is
 //   marked), reads the app with line numbers (no app named: the one in the active tab) and edits a
 //   button label · the open tab reloads with the change and its saved data · a breaking edit is refused
@@ -17,7 +17,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-appedit-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open", planMode: "never", showMeMuted: true }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,planMode: "never", showMeMuted: true }));
 
 const APP = `<!doctype html><html><head><title>Tally</title><style>button{font-size:14px}</style></head>
 <body><h1>Tally</h1>
@@ -73,7 +73,7 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_OLLAMA_BASE: `${web}/v1` },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1", GP_CUSTOM_BASE: `${web}/v1` },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));

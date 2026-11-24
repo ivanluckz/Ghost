@@ -57,7 +57,7 @@ const { tools, newTask } = createBrowserServer(browser, {
   siteNotes,
   skills,
   vault: { logins: (url) => fakeVault.logins(url), fill: (id, url) => (fakeVault.fill(id, url), true) },
-  // Stand-ins for the app's task, history and notes features (electron/main.js).
+  // Stand-ins for the app's task and history features (electron/main.js).
   tasks: {
     background: (spec) => (hostCalls.push(["background", spec]), { title: spec.title ?? spec.prompt }),
     schedule: (spec) => (hostCalls.push(["schedule", spec]), "scheduled"),
@@ -65,7 +65,6 @@ const { tools, newTask } = createBrowserServer(browser, {
     list: () => "the list", cancel: (name) => `cancelled ${name}`,
   },
   history: { search: (q) => (q.includes("pool") ? [{ url: "https://a.test/h", title: "Casa Azul", at: Date.now(), snippet: "rooftop pool" }] : []) },
-  notes: { search: () => [{ text: "a highlight", note: "my note", title: "Page", page: "https://a.test/" }] },
 });
 const hostCalls = [];
 const defs = new Map(tools.map((t) => [t.name, t]));
@@ -212,7 +211,7 @@ check("recorded steps read as instructions", described.join("\n") === [
   'Start on "Shop" — https://shop.test/', 'Type "usb hub" into "Search"', 'Press Enter in "Search"', "   → that opens https://shop.test/s?q=usb+hub",
   'Click the link "Anker hub"', `Fill in "Password" with the user's secret (a password or code; it wasn't recorded: use use_saved_login, or ask_user)`,
   "Go to https://other.test/", 'Tick "Gift wrap"'].join("\n"), described.join("\n"));
-// Background tasks, schedules, watchers, history and notes tools hand off to the host.
+// Background tasks, schedules, watchers and history tools hand off to the host.
 out = await call("run_in_background", { task: "Compare flights", title: "Flights" });
 check("run_in_background starts a job", /Started "Flights" in the background/.test(out) && hostCalls.at(-1)?.[0] === "background", out);
 out = await call("schedule_task", { title: "News", task: "Read the news", every: "week", at: "09:00", days: [1] });
@@ -224,8 +223,6 @@ out = await call("watch_page", { label: "Nothing", selector: "#nope", kind: "num
 check("watch_page refuses a selector that isn't on the page", /No element matches "#nope"/.test(out), out);
 out = await call("search_history", { query: "rooftop pool" });
 check("search_history lists matching pages", /Casa Azul — https:\/\/a\.test\/h[\s\S]*rooftop pool/.test(out), out);
-out = await call("search_notes", { query: "anything" });
-check("search_notes lists highlights with notes", /"a highlight"[\s\S]*note: my note/.test(out), out);
 out = await call("tabs", { action: "list" });
 
 // Pure logic behind the features.
@@ -240,25 +237,6 @@ check("schedules read like a person wrote them", describeWhen({ every: "week", a
 check("prices parse in either style", parseNumber("$1,299.00") === 1299 && parseNumber("1.299,50 €") === 1299.5 && parseNumber("Now only £89!") === 89 && parseNumber("no price") === null);
 check("watch conditions", meets({ kind: "number", op: "below", value: 50 }, { text: "$40" }) && !meets({ kind: "number", op: "below", value: 50 }, { text: "$80" })
   && meets({ kind: "text", op: "missing", value: "Out of stock" }, { text: "In stock, ships today" }) && meets({ kind: "number", op: "changes" }, { text: "$5" }, { value: 6 }));
-// Messages in the island: which app, who and where, and the filters.
-const mf = await import("../src/message-filter.js");
-check("message apps by address", mf.appOf("https://discord.com/channels/1/2") === "discord" && mf.appOf("https://mail.google.com/mail/u/0/") === "gmail"
-  && mf.appOf("https://www.instagram.com/direct/t/1") === "instagram" && mf.appOf("https://example.com/") === null);
-const srv = mf.parseMessage("discord", "Sam (#general, Gamers Hub)", "hi"), grp = mf.parseMessage("discord", "Ana (Weekend plans)", "hi"), dm = mf.parseMessage("discord", "Lee", "hi");
-check("Discord titles: server, group chat, DM", srv.server === "Gamers Hub" && srv.channel === "#general" && srv.sender === "Sam" && grp.kind === "group" && dm.kind === "dm", JSON.stringify([srv, grp, dm]));
-const mail = mf.parseMessage("gmail", "New email from Priya", "Invoice for October\nHere's the invoice we talked about");
-check("Gmail: sender, subject, first line", mail.sender === "Priya" && mail.subject === "Invoice for October" && /invoice we talked/.test(mail.snippet), JSON.stringify(mail));
-const prefs = { discord: { myName: "ivan", servers: { "Gamers Hub": "mentions", Spam: "muted" } }, gmail: { muted: ["newsletter"] }, keywords: ["urgent"] };
-const cls = (m, p = prefs) => mf.classify(m, p);
-check("muted server hidden, mentions-only needs @you, @everyone counts", !cls({ app: "discord", kind: "server", server: "Spam", body: "x" }).show
-  && !cls({ app: "discord", kind: "server", server: "Gamers Hub", body: "anyone up?" }).show
-  && cls({ app: "discord", kind: "server", server: "Gamers Hub", body: "@ivan you in?" }).show
-  && cls({ app: "discord", kind: "server", server: "Gamers Hub", body: "@everyone raid at 9" }).show
-  && cls({ app: "discord", kind: "server", server: "New server", body: "x" }).show);
-check("keywords beat mutes and Do Not Disturb", cls({ app: "discord", kind: "server", server: "Spam", body: "URGENT: call me" }).pop
-  && !cls({ app: "discord", kind: "dm", body: "hi" }, { ...prefs, dnd: true }).pop && cls({ app: "discord", kind: "dm", body: "hi" }, { ...prefs, dnd: true }).show);
-check("Gmail muted senders; apps can be turned off", !cls({ app: "gmail", sender: "The Weekly Newsletter", body: "" }).show && !cls({ app: "instagram", kind: "dm", body: "hey" }, { apps: { instagram: false } }).show);
-check("unread counts from titles", mf.titleCount("(3) Discord") === 3 && mf.titleCount("Inbox (12) - me@gmail.com - Gmail") === 12 && mf.titleCount("Instagram") === 0);
 
 const sharing = await import("../src/skills.js");
 const code = sharing.skillToCode({ name: "Demo", description: "d", params: [{ name: "City Name", question: "Which city?", example: "Lisbon" }], steps: ["Go to x", "Type {{city_name}}"] });

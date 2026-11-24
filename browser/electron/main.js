@@ -20,47 +20,30 @@ import { Skills, describeSteps } from "../src/skills.js";
 import { Recorder } from "./recorder.js";
 import { Jobs } from "./jobs.js";
 import { Research } from "./research.js";
-import { Duels } from "./duels.js"; // agent duels: two strategies race on one task, a judge picks (ghost://duels)
 import { setupPlans } from "./plans.js";
 import { Schedules } from "./schedules.js";
-import { setupTriggers } from "./triggers-ui.js";
-import { setupHabits } from "./habits.js"; // Habit autopilot
-import { setupProject } from "./project.js"; // Personal Project process journal (ghost://project)
-import { setupGhostMode } from "./ghost-mode.js";
-import { setupTwin } from "./twin.js";
 import { Watchers, parseNumber, describeCondition } from "./watchers.js";
 import { HistoryIndex } from "./history-index.js";
-import { TabArchive } from "./tab-archive.js";
-import { Highlights } from "./highlights.js";
 import { setupLibrary } from "./library-ui.js";
 import { setupPageTools } from "./page-tools.js";
 import { setupBoosts } from "./boosts.js";
 import { setupUserscripts } from "./userscripts-page.js"; // Tampermonkey-style userscripts, off until turned on (ghost://userscripts)
 import { setupMiniApps } from "./mini-apps.js";
-import { setupMarket } from "./market.js"; // ghost://market: share, check and install (electron/market.js)
-import { setupDrop } from "./drop-ui.js";
-import { setupRooms } from "./rooms-ui.js"; // shared agent rooms (electron/rooms.js)
 import { setupMeetings } from "./meetings.js";
-import { setupRewind } from "./rewind.js";
-import { complete, parseJson } from "../src/llm.js";
+import { parseJson } from "../src/llm.js";
 import { IslandPanel } from "./island-panel.js";
 import { IslandTimer } from "./island-timer.js";
-import { Messages } from "./messages.js";
 import { logPerf } from "./perf.js";
 import { GamingMode } from "./gaming.js";
 import { setupSidekick } from "./sidekick.js"; // game sidekick: ask while playing, clip that, deals & patches
 import { TabNames } from "./tab-names.js";
-import { downloadNamer } from "./download-names.js";
 import { ResourceLimits, performancePage } from "./resource-limits.js";
-import { appOf } from "../src/message-filter.js";
 import { ChatStore, profileChatsDir } from "./chats.js";
 import { Vault } from "./vault.js";
 import { GhostLink } from "./ghost-link.js";
-import { AdBlocker } from "./adblock.js";
 import { MediaIsland } from "./media.js";
 import { WebPanels } from "./panels.js";
 import { Spaces } from "./spaces.js";
-import { LinkRouter, routeExternalLinks } from "./routing.js";
 import { setupLyrics } from "./lyrics.js";
 import { setupMediaExtras } from "./media-extras.js";
 import { setupTabVolume } from "./tab-volume.js";
@@ -71,7 +54,7 @@ import { BrowserSession } from "../src/browser.js";
 import { createBrowserServer } from "../src/tools.js";
 import { typingDelay, withTypingSpeed, cleanTyping, wpmLabel, TYPING_CHOICES } from "../src/typing-speed.js";
 import { siteOf } from "../src/site-notes.js";
-import { setPointerAccent, setPointerMotion, HIDE_POINTER } from "../src/overlay.js";
+import { setPointerAccent, HIDE_POINTER } from "../src/overlay.js";
 import { accentForWallpaper } from "./accent-from-wallpaper.js";
 import { setupVideoWallpaper } from "./video-wallpaper.js"; // video wallpapers, their effects and colour pickup
 import { setPageBackdrop } from "./internal.js";
@@ -82,16 +65,12 @@ import { runOpenAI } from "../src/openai-runner.js";
 import { PROVIDERS, isProvider, fastModel } from "../src/providers.js";
 import { AiProviders } from "./ai-providers.js";
 import { createConnectors } from "./connectors-page.js";
-import { LOCAL_ID, privateAuth, privateMode, smallFeaturesAuth } from "../src/local-models.js";
-import { setupLocalAi } from "./local-ai.js";
 import { Extensions, storeId } from "./extensions.js";
 import { Usage, fmtTokens } from "./usage.js";
-import { Reader } from "./reader.js";
 import { Profiles, PROFILE_COLORS } from "./profiles.js";
 import { spawn } from "node:child_process";
 import { showExtensionPopup } from "./extension-popup.js";
 import { setupPeek } from "./peek.js";
-import { setupShadow } from "./shadow.js"; // the Shadow agent: offers help on the island, never acts by itself
 import { setupShowMe } from "./showme.js"; // "Show me": Alt+S, answers drawn over the page
 import { setupVoice } from "./voice.js"; // the natural voice (Kokoro in a utility process), window.gpVoice, ghost://voice
 import { setupVoiceInput } from "./voice-input.js"; // speech-to-text (local Whisper), push-to-talk anywhere, "Talk with Ghost-Prime" calls
@@ -100,42 +79,35 @@ import { completeSee } from "../src/llm-vision.js";
 import { streamSee, prewarm } from "../src/llm-stream.js"; // streaming completions for Ghost Render (Show me)
 import { createScreenOverlay, SCREEN_PROMPT } from "./screen-overlay.js"; // Show me on the whole screen (global hotkey)
 import { setupGhostBuddy } from "./ghost-buddy.js"; // the ghost as a live companion character on screen
-import { setupWardrobe } from "./ghost-wardrobe.js"; // its wardrobe: ghost://wardrobe, the outfit on the live buddy
-import { setupKnowledge } from "./knowledge.js"; // the study knowledge graph: ghost://concepts, ghost://palace (off until turned on)
-import { setupTutor } from "./tutor.js"; // MYP study tutors: the exam simulator (ghost://exam) and Explain it back (ghost://explain)
+import { setupTutor } from "./tutor.js"; // the MYP exam simulator (ghost://exam)
 import { setupGhostDrop } from "./ghost-drop.js"; // drag anything onto the ghost
-import { setupGhostSuggest } from "./ghost-suggest.js"; // Shadow's offers on the ghost
 import { setupGhostChat } from "./ghost-chat.js"; // talk to the ghost: a chat beside it, the sidebar's conversation (electron/ghost-chat.js)
 import { setupSlash } from "./slash.js"; // "/" commands in the sidebar and the ghost chat (electron/slash.js)
-import { setupGhostCrew } from "./ghost-crew.js"; // companion ghosts: each companion's own little ghost beside the buddy while it works
 import { setupLock } from "./lock.js"; // "Lock Ghost-Prime": Windows Hello or a password before any tab shows (electron/lock.js)
-import { setupEveryday } from "./everyday.js"; // ghost tricks, the "together" journal & moods, the daily check-in (electron/everyday.js)
+import { setupEveryday } from "./everyday.js"; // ghost tricks (electron/everyday.js → tricks.js)
 import { MiniWindows, claimInstance, mini } from "./mini-window.js";
-import { setupCompanions } from "./companions.js";
-import { setupGhostBuilds } from "./ghost-builds.js"; // companions and connectors the ghost designs, always as a card you confirm
-import { setupNegotiator } from "./negotiator.js";
+import { setupGhostBuilds } from "./ghost-builds.js"; // connectors the ghost proposes, always as a card you confirm
 import { randomUUID } from "node:crypto";
 import { Permissions, permissionsPage } from "./permissions.js";
 
 import { S } from "./state.js"; // shared mutable state: see state.js
-import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, liveAccent, saveGradient, setAccent, setBackdrop, setDarkPages, setFx, setReduceMotion, setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
-import { islandAct, islandState, refreshIsland, setupGaming, setupMessages, setupTidyAndLimits, stepText, tidyCommands } from "./island.js";
-import { agentEvent, anyRunning, askUI, authReady, companion, currentAuth, llm, llmSee, llmStream, resetSessions, resolvePending, runTask, setAgentAuth, shownChat, stopAll, stopTask, syncTabChats, visualClaude } from "./agent-run.js";
+import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, liveAccent, saveGradient, setAccent, setBackdrop, setDarkPages, setFx, setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
+import { islandAct, islandState, refreshIsland, setupGaming, setupTabNamesAndLimits, stepText, limitCommands } from "./island.js";
+import { agentEvent, anyRunning, authReady, companion, currentAuth, llm, llmSee, llmStream, resetSessions, resolvePending, runTask, setAgentAuth, shownChat, stopAll, stopTask, syncTabChats, visualClaude } from "./agent-run.js";
 import { MAX_RUNS, TabChats } from "./tab-chats.js"; // a sidebar chat per tab, running side by side
-import { askAboutTabs, cleanUpTabs, notify, pickSkillFile, runSkillFlow, saveRecording, saveSkillFile, setupTasks, startRecording } from "./tasks-flow.js";
+import { askAboutTabs, notify,pickSkillFile, runSkillFlow, saveRecording, saveSkillFile, setupTasks, startRecording } from "./tasks-flow.js";
 import { answerVault, offerSave, vaultChanged, vaultExport, vaultImport } from "./vault-flow.js";
-import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, toggleReader, viewSource } from "./page-actions.js";
-import { modelItems, pageMenuItems, showAdblockMenu, showAppMenu, showExtensionsMenu, showGroupMenu, showProfileMenu, showTabMenu, typingSuggestions } from "./menus.js";
+import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, viewSource } from "./page-actions.js";
+import { modelItems, pageMenuItems, showAppMenu, showExtensionsMenu, showGroupMenu, showProfileMenu, showTabMenu, typingSuggestions } from "./menus.js";
 import { sendLinkStatus, setAppLink, startAppChat } from "./app-link.js";
 import { cleanStale as cleanIncognito, closeAll as closeIncognito, isIncognito, openCount as incognitoCount, openIncognito, prepare as prepareIncognito, startUrl as incognitoStartUrl, wipe as wipeIncognito, wipeAfterExit } from "./incognito.js"; // incognito windows: a throwaway data folder
 import { isChromebook, topRowAction, topRowOn } from "./chromebook-keys.js"; // the Chromebook top row does what its icons say
-import { setupStudio } from "./studio.js"; // ghost://studio: a code editor, terminal and the agent on a project folder
 import { setupAgentMode } from "./agent-mode.js"; // PLAN / AUTO / FULL for the sidebar agent
 import { mcpCommands, setMcp, setupMcp } from "./mcp-setup.js";
 import { setupNowPlaying } from "./now-playing.js";
 import { setManualLive } from "../src/ghost-manual.js"; // what Ghost-Prime can do, for the agents (ghost_help, research)
 import { manualRows } from "./settings-hub.js"; // the floating Spotify pill over the page (replaces the title-bar island)
-import { setCli, setupCli } from "./cli-setup.js"; // the ghost CLI drives Studio and the agent over a private socket // Claude controls this browser over MCP
+import { setCli, setupCli } from "./cli-setup.js"; // the ghost CLI asks the agent and opens tabs over a private socket // Claude controls this browser over MCP
 import { answerPermission, setupPermissions, setupUiPermissions } from "./permissions-flow.js";
 import { omniClose, omniInput, preconnect } from "./omnibox.js";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -173,7 +145,6 @@ setupIdentity(); // present as standard Chrome, so sites like Google let you sig
 registerInternalScheme(); // ghost://history, ghost://bookmarks, ghost://downloads
 
 export const timer = new IslandTimer(); // a countdown or focus session on the island (island-timer.js)
-export const reader = new Reader(); // reader mode (electron/reader.js)
 // Conversations on providers other than Claude live here, keyed by a "mem:…" session id, so the
 // rest of the app treats them like Agent SDK sessions (they last until the app quits).
 export const providerConvs = new Map();
@@ -192,13 +163,12 @@ export const settings = (() => {
     darkPages: "match", darkExceptions: [], backdrop: false, // darkPages: "match" (the theme) | "force" | "off"
     // How the agent authenticates: "key" (own API key, isolated) | "token" (your Claude login via
     // `claude setup-token`, isolated) | "login" (your Claude Code login, shared) | null (not chosen yet)
-    // | a provider id from src/providers.js ("gemini", "openai", "openrouter", "ollama"…)
+    // | a provider id from src/providers.js ("gemini", "openai", "openrouter", "groq"…)
     agentAuth: null,
     lastClaudeAuth: null, // the Claude mode to go back to after trying another provider
     providers: {}, // other providers' model lists, chosen models and addresses (electron/ai-providers.js)
     fallback: true, fallbackOrder: [], // when an AI fails (key, credit, limits, outage), continue on the next connected one
     restoreTabs: true, // reopen last session's tabs on startup
-    sidebarAtStart: "closed", // the Ghost-Prime sidebar when the window opens: "closed" | "open"
     // The browser is its own app: its sidebar chat runs its own AI ("browser"), and the
     // Ghost-Prime PC app can't drive its tabs, unless the user turns these on.
     appLink: false, // let the Ghost-Prime PC app work in our tabs (ghost-link.js)
@@ -208,9 +178,7 @@ export const settings = (() => {
     model: null, // the agent's model from the picker; null = BROWSER_AGENT_MODEL or Opus 5.5
     userName: "", wallpaper: "ghost", startupAnimation: true, // new-tab greeting, wallpaper (electron/wallpaper.js), startup animation
     accent: "crimson", // UI accent colour (ui/fx-accent.css): crimson | violet | cyan | mint | amber | rose | auto (match wallpaper)
-    reduceMotion: false, // force the calm, reduced-motion variants (ui/fx-motion.*) whatever the system says
-    sounds: false, voiceAutoSend: false, // quiet UI sounds (ui/fx-sound.js); send dictated prompts without Enter
-    adblock: true, adblockAllow: [], // block ads & trackers; hosts where the user allowed them
+    sounds: false, // quiet UI sounds (ui/fx-sound.js)
     customGradients: [], // the user's own gradient wallpapers (wallpaper.js cleanGradient)
     webPanels: [], webPanelLast: null, webPanelOpen: false, webPanelsStrip: true, // web panels (panels.js): [{ id, url, title, mobile, width }]
     extensions: [], // Chrome extensions to load on start (extensions.js): [{ id, path, enabled, source }]
@@ -226,19 +194,19 @@ export const settings = (() => {
 export const saveSettings = () => { try { fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2)); } catch {} };
 // ?k= unlocks the page's data on ghost://newtab (electron/newtab-data.js).
 // The hash carries the theme, plus the accent when it isn't the default: #night or #day.violet;
-// a colour taken from the wallpaper travels as .c<hex> (#night.c3366ff, rebuilt by ui/accent-palette.js),
-// and .rm asks for reduced motion.
+// a colour taken from the wallpaper travels as .c<hex> (#night.c3366ff, rebuilt by ui/accent-palette.js).
 export const newTabUrl = () => {
   const look = accentLook();
   const accent = look.name === "custom" ? `.c${look.hex.slice(1)}` : look.name !== "crimson" ? `.${look.name}` : "";
-  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${settings.reduceMotion ? ".rm" : ""}${gradientHash(settings)}`; // .g…: the browser gradient (ui/gradient-theme.js)
+  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${gradientHash(settings)}`; // .g…: the browser gradient (ui/gradient-theme.js)
 };
 
 // Theme for the views drawn above the page (palette, tab preview), like the suggestion popup's.
 export function overlayLook() {
   const look = accentLook();
   const accent = look.name !== "crimson" ? `accent-${look.name}` : null; // ui/fx-accent.css
-  return { theme: settings.theme, accentClass: accent, vars: look.vars ?? null, reduced: !!settings.reduceMotion, grad: overlayGradient(), // grad: the browser gradient (ui/overlay-look.js)
+  return { theme: settings.theme, accentClass: accent, vars: look.vars ?? null, grad: overlayGradient(), // grad: the browser gradient (ui/overlay-look.js)
+    reduced: !!electronApi.systemPreferences?.getAnimationSettings?.().prefersReducedMotion, // the system's reduced motion, for main-side motion (palette.js, ghost-buddy.js)
     video: S.videoWall?.payload("lock") ?? null }; // the lock screen plays the video wallpaper (ui/lock.js)
 }
 
@@ -290,8 +258,6 @@ export function status() {
   send("agent:status", { tab: slot?.tabId ?? null, running: !!(slot?.abortController || slot?.queued), queued: !!slot?.queued, paused: !!slot?.control.paused,
     agentTab: slot?.abortController ? slot.tabId : null, chats: S.tabChats?.summary() ?? [], max: MAX_RUNS });
 }
-/** A tab a sidebar chat or a background job is working in. */
-const agentWorksIn = (id) => !!S.tabChats?.running().some((s) => s.tabId === id) || S.jobs.running.some((j) => j.tabId === id);
 
 
 
@@ -325,8 +291,8 @@ export const aiLabel = (auth) => (isProvider(auth) ? `${PROVIDERS[auth].short} (
 
 // The Claude login's Agent SDK takes seconds to start: Show me starts it when Alt+S opens (src/llm-stream.js prewarm).
 llmStream.warm = ({ system }) => {
-  const auth = smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID));
-  if (settings.visualModel === "local" || !authReady(auth) || isProvider(auth) || auth === "key") return null;
+  const auth = currentAuth();
+  if (!authReady(auth) || isProvider(auth) || auth === "key") return null;
   try { return prewarm({ system, env: envFor(auth), ...visualClaude() }); } catch { return null; }
 };
 
@@ -360,25 +326,6 @@ export const tasksApi = {
     : S.watchers.remove(name) ? `Stopped watching "${name}".` : `There's no scheduled task or watcher called "${name}". Use list_tasks to see them.`),
 };
 
-// Tab cleanup (tab-archive.js): archived tabs close, and a bar offers to undo.
-export const archiveApi = {
-  archive: (entries) => {
-    // Never the tab someone is looking at, the agent is working in, or one playing sound.
-    const keep = new Set([S.tabs.activeId, ...(S.tabChats?.running().map((c) => c.tabId) ?? []), ...[...S.tabs.tabs.values()].filter((t) => t.wc.isCurrentlyAudible()).map((t) => t.id)]);
-    const items = S.tabArchive.add(entries.filter((e) => !keep.has(e.id)));
-    for (const e of entries) if (!keep.has(e.id)) S.tabs.close(e.id);
-    if (items.length) send("archive:done", { batch: items[0].batch, count: items.length, group: items[0].group });
-    return items.length;
-  },
-  search: (q) => S.tabArchive.search(q),
-  restore: (ids) => {
-    const items = S.tabArchive.items.filter((i) => ids.includes(i.id));
-    for (const i of items) S.tabs.create(i.url, { activate: false });
-    S.tabArchive.remove(items.map((i) => i.id));
-    return items.length;
-  },
-};
-
 
 
 
@@ -401,10 +348,6 @@ timer.on("done", ({ kind, label }) => {
 
 
 
-// "#general · Gamers Hub", "Weekend plans", "Re: invoice"
-export const messageWhere = (m) => (m.server ? `${m.channel} · ${m.server}` : m.channel || m.subject || m.label);
-
-
 // What a task's system prompt gets: GHOST.md, which sites have notes, and the saved skills.
 export const agentMemory = () => ({ ghost: S.memory.read(), sites: S.siteNotes.sites(),
   skills: S.skills.list().map(({ name, description }) => ({ name, description })) });
@@ -425,7 +368,7 @@ export function modelInfo() {
   const auth = currentAuth();
   if (isProvider(auth)) {
     const id = S.aiProviders.model(auth);
-    return { id, label: `${PROVIDERS[auth].short} · ${shortModel(id)}`, provider: auth, privateMode: privateMode(settings) };
+    return { id, label: `${PROVIDERS[auth].short} · ${shortModel(id)}`, provider: auth };
   }
   const id = currentModel();
   const m = MODELS.find((x) => x.id === id);
@@ -566,7 +509,6 @@ export const ACTIONS = {
   zoomIn: () => zoom(0.5),
   zoomOut: () => zoom(-0.5),
   zoomReset: () => zoom(0),
-  reader: () => toggleReader(),
   find: () => send("ui:find", "open"),
   findNext: () => send("ui:find", "next"),
   findPrev: () => send("ui:find", "prev"),
@@ -630,7 +572,6 @@ const SHORTCUTS = [
   [{ ctrl: true, shift: true, key: "+" }, "zoomIn"],
   [{ ctrl: true, key: "-" }, "zoomOut"],
   [{ ctrl: true, key: "0" }, "zoomReset"],
-  [{ ctrl: true, alt: true, key: "r" }, "reader"],
   [{ ctrl: true, key: "f" }, "find"],
   [{ key: "F3" }, "findNext"],
   [{ shift: true, key: "F3" }, "findPrev"],
@@ -690,9 +631,7 @@ function handleShortcuts(wc) {
     if (input.key === "Escape" && S.win.isFullScreen() && !S.tabs.fullscreenId) S.win.setFullScreen(false);
     // Esc typed into a page leaves focus mode (the UI handles its own Esc, see ui/fx-theme.js).
     if (input.key === "Escape" && S.focusMode && wc !== S.win.webContents && !S.tabs.fullscreenId) setFocusMode(false);
-    let action = matchShortcut(input);
-    // ghost://studio keeps the editor's own keys: Ctrl+S saves the file, Ctrl+F finds in it (electron/studio.js).
-    if ((action === "savePage" || action === "find") && wc !== S.win.webContents && wc.getURL().startsWith("ghost://studio")) action = null;
+    const action = matchShortcut(input);
     if (!action) { if (!S.lock?.locked && S.everyday?.hotkey(input)) event.preventDefault(); return; } // a trick's own hotkey; built-in shortcuts win (electron/tricks.js)
     event.preventDefault();
     if (S.lock?.locked && !["quit", "closeWindow"].includes(action)) return; // nothing behind the lock screen
@@ -760,8 +699,6 @@ setInterval(() => {
   S.tabs.sleepIdle(settings.sleepAfter, (t) => !!S.tabChats?.busy(t.id) || t.id === S.media?.current || t.id === S.linkActive);
 }, Number(process.env.GP_SLEEP_CHECK_MS) || 60_000);
 
-ipcMain.on("reader:toggle", () => toggleReader());
-
 // ---------- Profiles ----------
 
 // Opens a profile in its own window (its own process); if it's already open, that window comes up.
@@ -794,28 +731,6 @@ export function restartToUpdate() {
 }
 updater.on("ready", (info) => send("update:ready", info));
 
-// ---------- Ad & tracker blocker ----------
-
-export function adblockCount(id) {
-  const wc = S.tabs.tabs.get(id)?.wc;
-  return wc && !wc.isDestroyed() ? S.adblock.count(wc) : 0;
-}
-
-// Changes apply on reload: the page's requests and hiding CSS were decided when it loaded.
-export function setAdblock(on) {
-  settings.adblock = on;
-  saveSettings();
-  S.tabs.active?.wc.reload();
-}
-
-export function toggleAdAllow(url) {
-  const host = hostOf(url);
-  if (!host) return;
-  settings.adblockAllow = settings.adblockAllow.includes(host) ? settings.adblockAllow.filter((h) => h !== host) : [...settings.adblockAllow, host];
-  saveSettings();
-  S.tabs.active?.wc.reload();
-}
-
 
 // ---------- Ghost-Prime app link ----------
 
@@ -837,7 +752,7 @@ export const linkWanted = () => settings.appLink || S.linkFromApp;
 
 // ---------- Ghost mode, voice, sounds ----------
 
-export const fxSettings = () => ({ sounds: settings.sounds, voiceAutoSend: settings.voiceAutoSend, reduceMotion: !!settings.reduceMotion });
+export const fxSettings = () => ({ sounds: settings.sounds });
 
 
 ipcMain.on("fx:minimap", (e, data) => { if (e.sender === S.win?.webContents) S.minimap?.update(data); });
@@ -874,7 +789,7 @@ function releaseIntro() {
 }
 
 ipcMain.handle("intro:config", (_e, { reduced } = {}) => {
-  const play = !!settings.startupAnimation && process.env.GP_NO_INTRO !== "1" && !reduced && !settings.reduceMotion;
+  const play = !!settings.startupAnimation && process.env.GP_NO_INTRO !== "1" && !reduced;
   if (play) {
     S.introHold = true;
     S.tabs?.setBounds({ x: 0, y: 0, width: 0, height: 0 });
@@ -943,8 +858,6 @@ function createWindow() {
   const ses = session.fromPartition(PARTITION);
   S.store = new Store(app.getPath("userData"));
   S.store.theme = settings.theme;
-  S.store.reduceMotion = !!settings.reduceMotion;
-  setPointerMotion({ reduced: !!settings.reduceMotion });
   // Video wallpapers (electron/video-wallpaper.js): gp-wall:// on both sessions, before the first accent.
   try {
     S.videoWall = setupVideoWallpaper({ win: S.win, root: ROOT, userData: app.getPath("userData"), settings, saveSettings, send, sessions: [ses],
@@ -953,7 +866,7 @@ function createWindow() {
     setPageBackdrop((host) => S.videoWall?.pageBackdrop(host));
   } catch (err) { console.warn("[video-wall] not available:", err?.message ?? err); }
   // Browser colours (electron/browser-colours.js): the gradient, before the first accent (a custom one suggests it).
-  S.colours = setupBrowserColours({ settings, saveSettings, send, store: S.store, kit: internalKit, liveAccent, accentNow: accentPayload, reduced: () => !!settings.reduceMotion,
+  S.colours = setupBrowserColours({ settings, saveSettings, send, store: S.store, kit: internalKit, liveAccent, accentNow: accentPayload,
     isNewTab: (url) => url.startsWith(NEW_TAB_URL), setTheme: (t) => setTheme(t), openInternal: (name) => openInternal(name) });
   applyAccent(); // store.accent, the cursor's colours (no tabs yet, so nothing to re-skin)
   // The lock screen goes up now, before any tab exists, when "Lock Ghost-Prime at startup" is on (electron/lock.js).
@@ -973,8 +886,6 @@ function createWindow() {
   S.siteNotes = new SiteNotes(S.account.dir);
   S.skills = new Skills(S.account.dir);
   S.historyIndex = new HistoryIndex(S.account.dir);
-  S.tabArchive = new TabArchive(S.account.dir);
-  S.highlights = new Highlights(S.account.dir);
   // Each profile's chats are its own (electron/chats.js); the default profile keeps the chats from before.
   S.chats = new ChatStore(profileChatsDir(profile.dir, { isDefault: profile.id === "default" && !INCOGNITO, sharedDir: S.account.dir }));
   S.vault = new Vault(app.getPath("userData"));
@@ -985,52 +896,35 @@ function createWindow() {
   S.extensions.loadAll().catch((err) => console.warn("[extensions]", err.message));
   // A new key starts a new conversation: sessions belong to the account.
   const onKeyChange = () => { resetSessions(); send("agent:account", { hasKey: S.account.hasKey() }); };
-  // ghost://local-ai: Ollama / LM Studio and the privacy options (electron/local-ai.js).
-  const localAi = setupLocalAi({ kit: internalKit, store: S.store, settings, saveSettings, providers: () => S.aiProviders, getAuth: currentAuth, setAuth: setAgentAuth,
-    onRouteChange: (agentChanged) => { if (agentChanged) resetSessions({ newChat: true }); send("agent:model", modelInfo()); } });
-  S.studio = setupStudio({ settings, saveSettings, kit: internalKit, uiDir: path.join(ROOT, "ui"), nodeModules: path.join(ROOT, "node_modules"),
-    win: () => S.win, theme: () => S.store.theme, ask: (text) => { S.win?.webContents.focus(); send("ui:ask", { text, run: true }); } });
-  app.on("will-quit", () => S.studio?.stop()); // its terminals end with the browser
   serveInternalPages(ses, { store: S.store, downloads: S.downloads, uiDir: path.join(ROOT, "ui"), clearData, memory: S.memory, account: S.account, onKeyChange,
-    siteNotes: S.siteNotes, skills: S.skills, runSkill: (s) => runSkillFlow(s), startRecording, historyIndex: S.historyIndex, tabArchive: S.tabArchive, highlights: S.highlights,
-    spaces: () => S.spaces, routing: () => S.routing, // ghost://spaces, ghost://routing
-    restoreArchived: (ids) => archiveApi.restore(ids), openUrl: (url) => S.tabs.create(url), ask: (payload) => { S.win?.webContents.focus(); send("ui:ask", payload); },
-    importSkillFile: pickSkillFile, exportSkillFile: saveSkillFile, highlightsChanged: () => S.pageTools?.highlightsChanged(),
-    messages: () => S.messages,
+    siteNotes: S.siteNotes, skills: S.skills, runSkill: (s) => runSkillFlow(s), startRecording, historyIndex: S.historyIndex,
+    spaces: () => S.spaces, // ghost://spaces
+    openUrl: (url) => S.tabs.create(url), ask: (payload) => { S.win?.webContents.focus(); send("ui:ask", payload); },
+    importSkillFile: pickSkillFile, exportSkillFile: saveSkillFile,
     // ghost://settings: the hub's switches call the same functions as the palette and app menu (electron/settings-hub.js).
-    hub: () => ({ settings, saveSettings, send, nowPlaying: S.nowPlaying, typingSuggestions, setTheme, setAccent, setReduceMotion, setTabLayout, setAdblock, setDarkPages, setBackdrop, setFx, setAppLink, setMcp, setCli,
-      tabNames: S.tabNames, gaming: S.gaming, messages: () => S.messages, limits: S.limits, showme: S.showme, localAi, habits: S.habits, modelLabel: () => modelInfo().label, ghostMode: () => S.ghostMode, twin: () => S.twin, voice: () => S.voice, voiceInput: () => S.voiceInput, lock: () => S.lock, everyday: () => S.everyday, videoWall: () => S.videoWall, colours: () => S.colours,
-      counts: () => ({ boosts: S.boosts?.boosts?.list().length, userscripts: S.userscripts?.store.list().length, apps: S.miniApps?.apps?.list().length,spaces: S.spaces?.list?.length, routing: S.routing?.rules?.length,
-        triggers: S.triggers?.triggers.list().length, companions: S.companions?.companions.list().length, library: S.library?.items?.length,
+    hub: () => ({ settings, saveSettings, send, nowPlaying: S.nowPlaying, typingSuggestions, setTheme, setAccent, setTabLayout, setDarkPages, setBackdrop, setFx, setAppLink, setMcp, setCli,
+      gaming: S.gaming, limits: S.limits, showme: S.showme, modelLabel: () => modelInfo().label, voice: () => S.voice, voiceInput: () => S.voiceInput, lock: () => S.lock, videoWall: () => S.videoWall, colours: () => S.colours,
+      counts: () => ({ boosts: S.boosts?.boosts?.list().length, userscripts: S.userscripts?.store.list().length, apps: S.miniApps?.apps?.list().length,spaces: S.spaces?.list?.length,
+        library: S.library?.items?.length,
         connectors: S.connectors?.all().length, permissions: S.permissions?.rules().length, research: S.research?.list().length }) }),
     performance: () => S.limits &&((req, h) => performancePage(S.limits, { ...req, tabs: S.tabs }, h)), // ghost://performance
     // Each module's own ghost:// pages, tried in turn. A handler answers its hosts and returns null
     // (or a Promise of null) for the rest, so sync and async handlers mix in any order.
     extraPage: async (url, o) => {
       const pages = [
-        () => S.twin?.page(url, o), // ghost://twin (electron/twin.js)
-        () => S.rewind?.page(url, o), // ghost://runs (electron/rewind.js)
-        () => S.market?.page(url, o), // ghost://market (electron/market.js)
-        () => S.library?.page(url, o), () => S.companions?.page(url, o), () => S.research?.page(url, o), () => S.duels?.page(url, o),
-        () => S.boosts?.page(url, o), () => S.miniApps?.page(url, o), () => S.drop?.page(url, o), () => S.rooms?.page(url, o),
-        () => S.triggers?.page(url, o), () => S.habits?.page(url, o), () => S.project?.page(url, o), () => localAi.page(url, o),
+        () => S.library?.page(url, o), () => S.research?.page(url, o),
+        () => S.boosts?.page(url, o), () => S.miniApps?.page(url, o),
         () => S.meetings?.page(url, o), // ghost://meetings (electron/meetings.js)
         () => S.sidekick?.page(url, o), // ghost://clips (electron/sidekick.js)
-        () => S.negotiator?.page(url, o), // ghost://negotiations (electron/negotiator.js)
-        () => S.shadow?.page(url, o), // ghost://shadow (electron/shadow.js)
-        () => S.ghostMode?.page(url, o), // ghost://away (electron/ghost-mode.js)
         () => S.voice?.page(url, o), // ghost://voice (electron/voice.js)
         () => S.voiceInput?.page(url, o), // ghost://voice-input (electron/voice-input.js)
         () => S.lock?.page(url, o), // ghost://lock (electron/lock.js)
         () => S.videoWall?.page(url, o), // ghost://video-wallpaper (electron/video-wallpaper.js)
-        () => S.everyday?.page(url, o), // ghost://tricks, ghost://together (electron/everyday.js)
+        () => S.everyday?.page(url, o), // ghost://tricks (electron/everyday.js)
         () => permissionsPage(S.permissions, url, o, { theme: S.store.theme }), // ghost://permissions (electron/permissions.js)
         () => S.connectorsPage?.(url, o), // ghost://connectors (electron/connectors-page.js)
         () => S.userscripts?.page(url, o), // ghost://userscripts (electron/userscripts-page.js)
-        () => S.wardrobe?.page(url, o), // ghost://wardrobe (electron/ghost-wardrobe.js)
-        () => S.knowledge?.page(url, o), // ghost://concepts, ghost://palace (electron/knowledge.js)
-        () => S.tutor?.page(url, o), // ghost://exam, ghost://explain (electron/tutor.js)
-        () => S.studio?.page(url, o), // ghost://studio (electron/studio.js)
+        () => S.tutor?.page(url, o), // ghost://exam (electron/tutor.js)
         () => S.colours?.page(url, o), // ghost://appearance (electron/browser-colours.js)
       ];
       for (const page of pages) {
@@ -1040,7 +934,7 @@ function createWindow() {
       return null;
     },
     getAuth: currentAuth, setAuth: setAgentAuth, providers: S.aiProviders,
-    usage: S.usage, reader,
+    usage: S.usage,
     profiles: { list: () => profiles.list, current: () => profile.id, open: openProfile, colors: PROFILE_COLORS,
       add: (name, color) => profiles.add(name, color),
       update: (id, ch) => { profiles.update(id, ch); if (id === profile.id) { Object.assign(profile, profiles.get(id)); send("ui:profile", profileInfo()); S.win?.setTitle(windowTitle()); } },
@@ -1060,19 +954,10 @@ function createWindow() {
       // The greeting's words from the lock screen settings, and the glance row (a timer, the next thing due, what's playing).
       greeting: () => S.lock?.greetingWords?.() ?? null,
       extras: () => {
-        const cal = S.everyday?.together?.journal?.meta?.calendar;
-        const today = new Date().toISOString().slice(0, 10);
-        const due = (cal?.items ?? []).filter((i) => i?.title && String(i.due ?? "") >= today).sort((a, b) => String(a.due).localeCompare(String(b.due)))[0] ?? null;
         const m = S.lastMedia;
-        return { timer: timer.state, due, media: m && m.title ? { title: m.title, artist: m.artist, playing: m.playing, host: m.tabId ? hostOf(S.tabs?.tabs.get(m.tabId)?.wc.getURL() ?? "") : null } : null };
+        return { timer: timer.state, media: m && m.title ? { title: m.title, artist: m.artist, playing: m.playing, host: m.tabId ? hostOf(S.tabs?.tabs.get(m.tabId)?.wc.getURL() ?? "") : null } : null };
       } })) });
   setupPermissions(ses);
-  S.adblock = new AdBlocker({ dir: app.getPath("userData"), enabled: () => settings.adblock, allowed: (host) => settings.adblockAllow.includes(host) });
-  S.adblock.attach(ses);
-  S.adblock.load();
-  // Counts change many times a second while a page loads: redraw the tab strip at most every 300ms.
-  let countTimer = null;
-  S.adblock.on("count", () => { countTimer ??= setTimeout(() => { countTimer = null; S.tabs?.notify(); }, 300); });
   setupSignInIdentity(ses);
 
   S.tabs = new TabManager(S.win, { partition: PARTITION, newTabUrl: newTabUrl(), preload: path.join(ROOT, "electron/vault-preload.cjs"),
@@ -1083,8 +968,6 @@ function createWindow() {
       ready: (wc, url) => {
         wc.__gpBackdropCss = null;
         if (backdropFor(url)) applyBackdrop(wc, true);
-        const css = S.adblock.cssFor(url); // hide the boxes ads would have filled
-        if (css) wc.insertCSS(css).catch(() => {});
       },
     } });
   S.colours.attachTabs(S.tabs); // "Match the current tab" listens to tab switches and pages' theme colours
@@ -1100,7 +983,7 @@ function createWindow() {
   ipcMain.on("island:toggle", (e, rect) => {
     if (e.sender !== S.win?.webContents || !rect) return;
     S.islandPanel.update(islandState());
-    // From a message popping in the pill: open the panel on its reply box.
+    // From a note popping in the pill (meeting notes, electron/meetings.js): open the panel on it.
     if (rect.messageId) { if (!S.islandPanel.visible) S.islandPanel.show(rect); S.islandPanel.send("island:focus-message", rect.messageId); return; }
     S.islandPanel.toggle(rect);
   });
@@ -1109,10 +992,9 @@ function createWindow() {
   S.recorder = new Recorder({ tabs: S.tabs, session: ses, root: ROOT, ipcMain, paused: () => anyRunning(),
     isInternal: (url) => url.startsWith(NEW_TAB_URL) });
   S.recorder.on("change", (s) => send("recorder:ui", { ...s, last: s.last ? describeSteps([s.last])[0] ?? null : null }));
-  // Selection toolbar, highlights, translation, history text (electron/page-tools.js).
-  S.pageTools = setupPageTools({ session: ses, root: ROOT, ipcMain, tabs: S.tabs, highlights: S.highlights, historyIndex: S.historyIndex, llm, settings, locale: app.getLocale() || "en-US",
-    ask: (payload) => { S.win?.webContents.focus(); send("ui:ask", payload); },
-    offerTranslate: (offer) => { if (offer.tabId === S.tabs.activeId) send("translate:offer", offer); } });
+  // Selection toolbar, history text (electron/page-tools.js).
+  setupPageTools({ session: ses, root: ROOT, ipcMain, tabs: S.tabs, historyIndex: S.historyIndex, settings,
+    ask: (payload) => { S.win?.webContents.focus(); send("ui:ask", payload); } });
   // Boosts (per-site CSS/JS) and mini-apps, both made with the AI (electron/boosts.js, mini-apps.js).
   S.boosts = setupBoosts({ session: ses, root: ROOT, ipcMain, tabs: S.tabs, dir: S.account.dir, llm, store: S.store, openInternal });
   // Userscripts: off by default, and the agent has no tool for them; installing always shows the
@@ -1121,12 +1003,9 @@ function createWindow() {
     isAppPage: (url) => url.startsWith(pathToFileURL(ROOT).href) });
   S.miniApps = setupMiniApps({ session: ses, root: ROOT, ipcMain, tabs: S.tabs, dir: S.account.dir, llm, store: S.store, openInternal,
     // Agentic apps (electron/app-agent.js): ghostApp.ai on the small-features AI, ghostApp.agent as background jobs, notify on the island.
-    aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID))), agentReady: () => authReady(currentAuth()),
+    aiReady: () => authReady(currentAuth()), agentReady: () => authReady(currentAuth()),
     permissions: () => S.permissions, aiLabel: () => modelInfo().label,
     island: ({ label, text }) => { send("island:message", { id: null, label, sender: label, where: "App", preview: text }); if (!S.win?.isFocused()) notify(label, text); } });
-  // Send to phone / receive from it, over the Wi-Fi; off until turned on (electron/drop-ui.js).
-  S.drop = setupDrop({ app, tabs: S.tabs, store: S.store, send, openInternal, clipboard, shell, dialog, root: ROOT, win: () => S.win,
-    hidePanel: () => S.islandPanel?.hide(), refreshIsland, notify });
   // Meeting notes: "Take notes" on the island for a tab in a call, only ever on a click (electron/meetings.js).
   S.meetings = setupMeetings({ app, tabs: S.tabs, store: S.store, settings, saveSettings, send, providers: S.aiProviders, llm, aiReady: () => authReady(currentAuth()),
     dir: S.account.dir, root: ROOT, openInternal, refreshIsland, hidePanel: () => S.islandPanel?.hide(), dialog, clipboard, win: () => S.win,
@@ -1140,68 +1019,21 @@ function createWindow() {
     openChat: (id) => { if (S.tabChats?.busy(S.tabs.activeId)) return false; ipcMain.emit("chats:open", { sender: S.win?.webContents }, id); S.win?.webContents.focus(); send("fx:open-sidebar"); return true; } });
   S.miniApps.agent.attach({ jobs: S.jobs, schedules: S.schedules, library: S.library }); // agentic apps' background tasks, schedules and Library saves (electron/app-agent.js)
   S.plans = setupPlans({ win: () => S.win, settings, saveSettings, send, llm, aiReady: () => authReady(currentAuth()), runTask, isShown: (h) => !S.tabChats || S.tabChats.isShown(h) });
-  // Run timelines and "Redo from here" / "Copy as skill" on ghost://runs (electron/rewind.js).
-  S.rewind = setupRewind({ dir: S.account.dir, tabs: S.tabs, settings, skills: S.skills, chats: S.chats, send, stepText, openInternal, theme: () => S.store.theme, busy: () => !!S.tabChats?.busy(S.tabs.activeId),
-    newChat: () => ipcMain.emit("agent:new", { sender: S.win?.webContents }), focusUI: () => S.win?.webContents.focus() });
-  // Shared agent rooms: off until a room is created or joined (electron/rooms-ui.js).
-  S.rooms = setupRooms({ app, tabs: S.tabs, jobs: S.jobs, store: S.store, openInternal, root: ROOT, notify, win: () => S.win, stepText, rewind: () => S.rewind,
-    permissionRules: () => S.permissions?.rules() ?? [] });
-  setupMessages(ses);
   setupGaming();
-  // While locked, jobs, schedules and watchers hold (triggers follow jobs.isPaused); they pick up again on unlock.
-  S.lock?.attach({ tabs: S.tabs, jobs: S.jobs, schedules: S.schedules, watchers: S.watchers, pump: () => { S.jobs.pump(); S.triggers?.pump?.(); } });
-  setupTidyAndLimits();
-  // Event triggers: messages, watchers, downloads and tabs start tasks, skills, notifications (electron/triggers-ui.js).
-  S.triggers = setupTriggers({ dir: S.account.dir, jobs: S.jobs, schedules: S.schedules, messages: S.messages, watchers: S.watchers, downloads: S.downloads, tabs: S.tabs, skills: S.skills, store: S.store, notify, send, openInternal,
-    isPaused: () => !!S.jobs.isPaused?.() });
-  S.gaming.on("change", () => { if (!S.gaming.isOn) S.triggers.pump(); });
-  // Companions: named specialists with their own instructions, sites, notes and schedule (electron/companions.js).
-  S.companions = setupCompanions({ dir: S.account.dir, jobs: S.jobs, schedules: S.schedules, skills: S.skills, send, openInternal, copy: (text) => clipboard.writeText(text),
-    theme: () => S.store.theme, win: () => S.win, ask: (payload) => { S.win?.webContents.focus(); send("ui:ask", payload); },
-    drafts: () => S.builds?.pageDrafts }); // ghost://companions?draft=…: "Edit" on the ghost's preview card (electron/ghost-builds.js)
-  S.companions.hookTriggers(S.triggers?.triggers); // a "companion" trigger action, when triggers are there
-  // The ghost designs companions and proposes connectors, always as a card you confirm (electron/ghost-builds.js).
+  // While locked, jobs, schedules and watchers hold; they pick up again on unlock.
+  S.lock?.attach({ tabs: S.tabs, jobs: S.jobs, schedules: S.schedules, watchers: S.watchers, pump: () => S.jobs.pump() });
+  setupTabNamesAndLimits();
+  // The ghost proposes connectors, always as a card you confirm (electron/ghost-builds.js).
   try {
-    S.builds = setupGhostBuilds({ dir: S.account.dir, companions: () => S.companions, triggers: () => S.triggers, connectors: () => S.connectors, skills: S.skills, schedules: S.schedules, llm, openInternal,
-      aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID))), running: () => !!S.tabChats?.busy(S.tabs.activeId),
-      ask: (payload) => { S.win?.webContents.focus(); send("ui:ask", payload); }, offer: (payload) => askUI("approval", payload), // the offer is a card in the sidebar and the ghost chat
-      quiet: () => S.shadow?.prefs?.()?.on === false || !!S.gaming?.isOn || !!S.lock?.locked, // Shadow's off switch, gaming mode, the lock
-      senders: () => [S.win?.webContents, S.ghostChat?.window?.webContents].filter(Boolean) });
+    S.builds = setupGhostBuilds({ connectors: () => S.connectors, openInternal, ask: (payload) => { S.win?.webContents.focus(); send("ui:ask", payload); } });
   } catch (err) { console.warn("[builds] not available:", err?.message ?? err); }
-  S.market = setupMarket({ dir: S.account.dir, root: ROOT, skills: S.skills, companions: () => S.companions, boosts: () => S.boosts, miniApps: () => S.miniApps, tabs: S.tabs, store: S.store,
-    copy: (text) => clipboard.writeText(text), openInternal }); // ghost://market (electron/market.js)
-  // The Negotiator: "Negotiate <goal>", start_negotiation, cards in the sidebar and island, ghost://negotiations (electron/negotiator.js).
-  try {
-    S.negotiator = setupNegotiator({ dir: S.account.dir, tabs: S.tabs, messages: () => S.messages, llm, send, notify, openInternal, win: () => S.win, permissions: S.permissions,
-      theme: () => S.store.theme, refreshIsland, copy: (text) => clipboard.writeText(text), testHosts: (() => { try { return JSON.parse(process.env.GP_TEST_APP_HOSTS || "{}"); } catch { return {}; } })() });
-  } catch (err) { console.warn("[negotiator] not available:", err?.message ?? err); }
-  // Habit autopilot: off by default; logs sites (and allowed sites' actions) on-device, offers routines once (electron/habits.js).
-  try {
-    S.habits = setupHabits({ dir: S.account.dir, settings, saveSettings, tabs: S.tabs, ipcMain, skills: S.skills, schedules: S.schedules, triggers: () => S.triggers?.triggers, send, openInternal,
-      refreshIsland, hidePanel: () => S.islandPanel?.hide(), store: S.store, paused: () => anyRunning(), agentTab: agentWorksIn });
-  } catch (err) { console.warn("[habits]", err.message); }
-  // Personal Project process journal: off until a project exists and logging is on; allowed sites only (electron/project.js).
-  try {
-    S.project = setupProject({ dir: S.account.dir, root: ROOT, tabs: S.tabs, highlights: S.highlights, library: S.library, downloads: S.downloads, downloadsDir: () => app.getPath("downloads"), llm,
-      aiReady: () => authReady(currentAuth()), send, notify, openInternal, refreshIsland, win: () => S.win, store: S.store, copy: (text) => clipboard.writeText(text),
-      agentTab: agentWorksIn });
-  } catch (err) { console.warn("[project]", err.message); }
-  // Ghost Mode: while you're away, away tasks and replies only within your rules; a recap on return (electron/ghost-mode.js).
-  S.ghostMode = setupGhostMode({ dir: S.account.dir, settings, saveSettings, messages: S.messages, jobs: S.jobs, permissions: S.permissions, llm, aiReady: () => authReady(currentAuth()), send, notify, openInternal,
-    refreshIsland, theme: () => S.store.theme, showIsland: () => { if (!S.win || S.win.isDestroyed()) return; S.islandPanel.update(islandState()); if (!S.islandPanel.visible) S.islandPanel.show(S.islandPanel.rect); } });
-  // Digital twin: learns how you write (opt-in, on this computer), drafts in your voice, routine auto-replies with undo (electron/twin.js).
-  // Drafts prefer the local model whenever one is connected, for privacy.
-  S.twin = setupTwin({ dir: S.account.dir, settings, saveSettings, messages: S.messages, tabs: S.tabs, panels: { all: () => S.panels?.all?.() ?? [] }, store: S.store, send, refreshIsland, openInternal,
-    hidePanel: () => S.islandPanel?.hide(), away: () => !!S.ghostMode?.isAway?.(), local: () => S.aiProviders.connected(LOCAL_ID), permissions: S.permissions, // "block send" rules stop auto-replies
-    llm: (o) => (S.aiProviders.connected(LOCAL_ID) ? complete({ ...o, provider: S.aiProviders.runtime(LOCAL_ID) }) : llm(o)) });
   if (process.env.GP_PERF === "1") logPerf(); // per-process CPU and memory, every 5 s
   for (const em of [S.jobs, S.recorder, S.downloads]) em.on("change", refreshIsland);
   S.tabs.on("change", refreshIsland);
   // Web panels share the tabs' session, Vault preload, dark mode, shortcuts and the media island.
   S.panels = new WebPanels({ win: S.win, tabs: S.tabs, settings, saveSettings, send, root: ROOT, look: overlayLook,
     preload: path.join(ROOT, "electron/vault-preload.cjs"),
-    hooks: { shortcuts: handleShortcuts, media: S.media, dark: (wc, url) => applyDarkMode(wc, darkModeFor(url)), ready: (wc, url) => S.tabs.hooks.ready?.(wc, url),
-      created: (wc) => S.messages?.watchPanel(wc) } });
+    hooks: { shortcuts: handleShortcuts, media: S.media, dark: (wc, url) => applyDarkMode(wc, darkModeFor(url)), ready: (wc, url) => S.tabs.hooks.ready?.(wc, url) } });
   // Lyrics, media keys, artwork colours and per-tab volume (electron/lyrics.js, media-extras.js, tab-volume.js).
   setupLyrics({ media: S.media, send });
   setupMediaExtras({ app, media: S.media, tabs: S.tabs, ipcMain });
@@ -1220,12 +1052,6 @@ function createWindow() {
   });
   // Link peek (Shift+click / long-press a link) and mini windows for links from other apps (electron/peek.js, mini-window.js).
   S.linkPeek = setupPeek({ win: S.win, tabs: S.tabs, root: ROOT, partition: PARTITION, llm, aiReady: () => authReady(currentAuth()), look: overlayLook });
-  // Shadow agent: spots where Ghost-Prime could help and offers it in a chip; a tap is a normal task (electron/shadow.js).
-  S.shadow = setupShadow({ session: ses, root: ROOT, ipcMain, tabs: S.tabs, send, settings, saveSettings, dir: S.account.dir, memory: S.memory, llm, jobs: S.jobs, openInternal,
-    isLocal: () => { const a = smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID)); return a === LOCAL_ID && authReady(a); },
-    gaming: () => !!S.gaming?.isOn, translate: (wc) => S.pageTools.translate(wc), locale: app.getLocale() || "en-US", kit: internalKit, theme: () => S.store.theme,
-    langName: (c) => { try { return new Intl.DisplayNames([app.getLocale() || "en"], { type: "language" }).of(c) ?? c; } catch { return c; } } });
-  S.gaming?.on("change", () => S.shadow?.refresh());
   // The voice every spoken feature uses: Kokoro, started on the first speak, unloaded when idle (electron/voice.js).
   try { S.voice = setupVoice({ userData: app.getPath("userData"), settings, saveSettings, gaming: S.gaming, openInternal, theme: () => S.store.theme }); }
   catch (err) { console.warn("[voice] the natural voice isn't available:", err?.message ?? err); }
@@ -1248,7 +1074,7 @@ function createWindow() {
     } catch (err) { return { error: err?.code === "no-model" ? "no-model" : String(err?.message ?? err) }; }
   });
   // "Show me": hold Alt+S over a page and ask; the answer is spoken and drawn over it (electron/showme.js).
-  S.showme = setupShowMe({ win: S.win, tabs: S.tabs, root: ROOT, llmSee, aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID))),
+  S.showme = setupShowMe({ win: S.win, tabs: S.tabs, root: ROOT, llmSee, aiReady: () => authReady(currentAuth()),
     providers: S.aiProviders, settings, saveSettings, look: overlayLook, stt: S.voiceInput?.stt ?? null, // stt: the shared speech-to-text (electron/stt.js)
     llmStream, // Ghost Render: visuals streamed from a compact scene description (electron/ghost-render-ai.js)
     dir: S.account.dir, library: () => S.library }); // kept scenes (showme-history.json) and "Save to Library" scenes
@@ -1261,37 +1087,24 @@ function createWindow() {
   // The game sidekick: Ctrl+Alt+H asks about the game frame, Ctrl+Alt+C clips the last 30 s, deals & patches in the island (electron/sidekick.js).
   try {
     S.sidekick = setupSidekick({ win: S.win, tabs: S.tabs, gaming: S.gaming, root: ROOT, settings, saveSettings, llmSee, store: S.store, look: overlayLook, refreshIsland, openInternal,
-      aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID))), companions: () => S.companions, hidePanel: () => S.islandPanel?.hide(),
+      aiReady: () => authReady(currentAuth()), hidePanel: () => S.islandPanel?.hide(),
       locked: () => !!S.lock?.locked, // Ctrl+Alt+H / Ctrl+Alt+C do nothing while locked
       showme: S.showme }); // a visual with the answer, drawn by Ghost Render over the game tab (electron/showme.js renderGrs)
   } catch (err) { console.warn("[sidekick] not available:", err?.message ?? err); }
-  // The ghost buddy: reacts to the agent, timers, gaming and messages; flies to what Show me points at (electron/ghost-buddy.js).
+  // The ghost buddy: reacts to the agent, timers and gaming; flies to what Show me points at (electron/ghost-buddy.js).
   try {
     S.ghostBuddy = setupGhostBuddy({ win: S.win, tabs: S.tabs, root: ROOT, settings, saveSettings, look: overlayLook, timer, gaming: S.gaming, showme: S.showme, downloads: S.downloads,
-      actions: { openSidebar: () => send("fx:open-sidebar"), openTasks: () => send("tasks:open"), openSettings: () => openInternal("settings"), openWardrobe: () => openInternal("wardrobe"), paused: () => !!shownChat()?.control.paused,
+      actions: { openSidebar: () => send("fx:open-sidebar"), openTasks: () => send("tasks:open"), openSettings: () => openInternal("settings"), paused: () => !!shownChat()?.control.paused,
         chat: () => S.ghostChat?.toggle(), // a click on the ghost: the ghost chat (electron/ghost-chat.js)
         lock: () => S.lock?.lockNow("manual"), locked: () => !!S.lock?.locked, canLock: () => !!S.lock?.store.hasPassword, // "Lock Ghost-Prime" in its menu; hidden while locked (electron/lock.js)
         togglePause: () => { const c = shownChat(); if (!c?.abortController) return; if (c.control.paused) c.control.resume(); else { c.control.pause(); S.tabs?.tabs.get(c.tabId)?.wc.executeJavaScript(HIDE_POINTER).catch(() => {}); } status(); } } }); // the active tab's run
   } catch (err) { console.warn("[ghost] The ghost buddy isn't available:", err?.message ?? err); }
-  try { S.wardrobe = setupWardrobe({ settings, saveSettings, root: ROOT, theme: () => S.store.theme, openInternal }); } // ghost://wardrobe (electron/ghost-wardrobe.js)
-  catch (err) { console.warn("[ghost] The wardrobe isn't available:", err?.message ?? err); }
-  // The study knowledge graph (electron/knowledge.js): off until turned on; other modules use knowledgeApi().
+  // The MYP exam simulator (electron/tutor.js; practice and feedback only).
   try {
-    S.knowledge = setupKnowledge({ dir: S.account.dir, llm, kit: internalKit, root: ROOT, theme: () => S.store.theme, openInternal, openUrl: (u) => S.tabs.create(u), showme: S.showme,
-      ask: (p) => { S.win?.webContents.focus(); send("ui:ask", p); }, outfit: () => S.wardrobe?.effective() ?? null, quality: () => settings.ghostBuddy?.quality ?? "balanced" });
-    S.knowledge.attach({ tabs: S.tabs, historyIndex: S.historyIndex, highlights: S.highlights, library: S.library });
-  } catch (err) { console.warn("[knowledge] not available:", err?.message ?? err); }
-  // MYP study tutors: the exam simulator and Explain it back (electron/tutor.js; practice and feedback only).
-  try {
-    S.tutor = setupTutor({ dir: S.account.dir, root: ROOT, settings, saveSettings, llm, library: () => S.library, tabs: S.tabs, timer, gaming: () => S.gaming, messages: () => S.messages,
-      shadow: () => S.shadow, voiceInput: () => S.voiceInput, buddy: () => S.ghostBuddy, wardrobe: () => S.wardrobe, knowledge: () => S.knowledge, openInternal, theme: () => S.store.theme,
-      focusMode: (on) => setFocusMode(on), win: () => S.win, aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID))) });
+    S.tutor = setupTutor({ dir: S.account.dir, root: ROOT, settings, saveSettings, llm, library: () => S.library, tabs: S.tabs, timer, gaming: () => S.gaming,
+      voiceInput: () => S.voiceInput, buddy: () => S.ghostBuddy, openInternal, theme: () => S.store.theme,
+      focusMode: (on) => setFocusMode(on), win: () => S.win, aiReady: () => authReady(currentAuth()) });
   } catch (err) { console.warn("[tutor] not available:", err?.message ?? err); }
-  // Companion ghosts beside the buddy while a companion works (electron/ghost-crew.js).
-  try {
-    S.ghostCrew = setupGhostCrew({ win: S.win, root: ROOT, settings, saveSettings, look: overlayLook, jobs: S.jobs, companions: () => S.companions, buddy: () => S.ghostBuddy,
-      actions: { openSidebar: () => send("fx:open-sidebar"), openTasks: () => send("tasks:open"), openInternal } });
-  } catch (err) { console.warn("[crew] Companion ghosts aren't available:", err?.message ?? err); }
   // Talk to the ghost: a chat beside it with the sidebar's conversation; "show me" questions presented by the ghost (electron/ghost-chat.js).
   try {
     S.ghostChat = setupGhostChat({ win: S.win, root: ROOT, settings, saveSettings, look: overlayLook, tabs: S.tabs, showme: S.showme, buddy: () => S.ghostBuddy,
@@ -1302,9 +1115,9 @@ function createWindow() {
   } catch (err) { console.warn("[ghost-chat] not available:", err?.message ?? err); }
   // "/" commands for the sidebar's composer and the ghost chat: shortcuts into existing features (electron/slash.js).
   try {
-    S.slash = setupSlash({ tabs: S.tabs, skills: () => S.skills.list(), runSkill: (s) => runSkillFlow(s), companions: () => S.companions?.companions.list() ?? [],
-      tricks: () => S.everyday?.tricks ?? null, palette: () => S.overlays?.palette?.sources?.commands?.() ?? [], highlights: S.highlights,
-      translate: (wc, lang) => S.pageTools.translate(wc, lang ?? S.pageTools.target), showMe: S.ghostChat ? (q) => { S.ghostChat.present(q, { quiet: true }); return true; } : null,
+    S.slash = setupSlash({ tabs: S.tabs, skills: () => S.skills.list(), runSkill: (s) => runSkillFlow(s),
+      tricks: () => S.everyday?.tricks ?? null, palette: () => S.overlays?.palette?.sources?.commands?.() ?? [],
+      showMe: S.ghostChat ? (q) => { S.ghostChat.present(q, { quiet: true }); return true; } : null,
       say: (text) => agentEvent({ type: "text", text }), openSidebar: () => send("fx:open-sidebar") });
   } catch (err) { console.warn("[slash] not available:", err?.message ?? err); }
   S.lock?.on("change", () => { S.ghostBuddy?.sync?.(); if (S.lock.locked) S.islandPanel?.hide(); }); // the buddy and the island panel stay out of sight while locked
@@ -1317,47 +1130,39 @@ function createWindow() {
   S.tabs.on("created", (wc) => { if (S.lock?.locked && !lockMuted.has(wc)) { lockMuted.set(wc, false); wc.setAudioMuted(true); } });
   // Watch-along: notes beside a playing video, "Wait, what?" through Show me, flashcards to the Library (electron/watchalong.js).
   S.watchAlong = setupWatchAlong({ win: S.win, tabs: S.tabs, root: ROOT, media: S.media, llmSee, showme: S.showme, library: () => S.library, settings, saveSettings, look: overlayLook, openInternal, dialog,
-    aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID))),
+    aiReady: () => authReady(currentAuth()),
     // The shared speech-to-text (local Whisper first, electron/stt.js), else meeting notes' OpenAI / Gemini path.
     transcribe: (wav, previous) => (S.voiceInput?.canTranscribe() ? S.voiceInput.transcribeWav(wav, { previous, purpose: "lecture" }) : S.meetings.transcribe(wav, previous)),
     canTranscribe: () => !!S.voiceInput?.canTranscribe() || !!S.meetings?.canTranscribe?.() });
-  // Drag anything onto the ghost buddy → a ring of actions; Shadow's offers in the ghost's bubble (electron/ghost-drop.js, ghost-suggest.js).
+  // Drag anything onto the ghost buddy → a ring of actions (electron/ghost-drop.js).
   try {
-    setupGhostDrop({ session: ses, root: ROOT, ipcMain, tabs: S.tabs, win: S.win, buddy: () => S.ghostBuddy, llm, llmSee, jobs: S.jobs, library: () => S.library, drop: () => S.drop, peek: () => S.linkPeek,
-      watchAlong: () => S.watchAlong, showme: () => S.showme, pageTools: () => S.pageTools, send, clipboard, shell, openInternal });
-    S.shadow?.attach({ ghost: setupGhostSuggest({ ipcMain, buddy: () => S.ghostBuddy, shadow: S.shadow }).sink, watchAlong: (tabId) => S.watchAlong?.start(tabId) });
-  } catch (err) { console.warn("[ghost-drop] not available:", err?.message ?? err); }
+    setupGhostDrop({ session: ses, root: ROOT, ipcMain, tabs: S.tabs, win: S.win, buddy: () => S.ghostBuddy, llm, llmSee, jobs: S.jobs, library: () => S.library, peek: () => S.linkPeek,
+      watchAlong: () => S.watchAlong, showme: () => S.showme, send, clipboard, shell, openInternal });  } catch (err) { console.warn("[ghost-drop] not available:", err?.message ?? err); }
   new MiniWindows({ win: () => S.win, tabs: S.tabs, root: ROOT, partition: PARTITION, settings, saveSettings, look: overlayLook,
     locked: () => !!S.lock?.locked, whenUnlocked: (fn) => (S.lock ? S.lock.whenUnlocked(fn) : fn()) }); // links from other apps wait while locked (electron/lock.js)
-  // Spaces (sets of tabs) and link routing rules (electron/spaces.js, routing.js).
+  // Spaces (sets of tabs) (electron/spaces.js).
   S.spaces = new Spaces({ win: S.win, tabs: S.tabs, settings, saveSettings, send, openInternal });
-  S.routing = new LinkRouter({ tabs: S.tabs, settings, saveSettings, spaces: S.spaces, panels: () => S.panels });
-  routeExternalLinks(S.routing);
-  // Everyday AI: ghost tricks, the "together" journal and moods, the daily check-in after the greeting (electron/everyday.js).
+  // Everyday AI: ghost tricks, phrases that run routines (electron/everyday.js → tricks.js).
   try {
-    S.everyday = setupEveryday({ dir: S.account.dir, userData: app.getPath("userData"), settings, saveSettings, tabs: S.tabs, spaces: () => S.spaces, panels: () => S.panels, timer,
-      gaming: () => S.gaming, messages: () => S.messages, skills: S.skills, companions: () => S.companions, rewind: () => S.rewind, library: () => S.library, jobs: S.jobs, schedules: S.schedules, watchers: S.watchers,
-      research: () => S.research, ghostMode: () => S.ghostMode, sidekick: () => S.sidekick, lock: S.lock, llm, send, win: () => S.win, openInternal, theme: () => S.store.theme,
-      aiReady: () => authReady(smallFeaturesAuth(settings, currentAuth(), S.aiProviders.connected(LOCAL_ID))), runSkill: (s) => runSkillFlow(s),
-      ask: (text) => { S.win?.webContents.focus(); send("ui:ask", { text, run: true }); }, openTasks: () => { S.win?.webContents.focus(); send("tasks:open"); },
-      showIsland: () => { if (!S.win || S.win.isDestroyed() || S.lock?.locked) return; S.islandPanel.update(islandState()); if (!S.islandPanel.visible) S.islandPanel.show(S.islandPanel.rect, { focus: false }); }, // no focus: typing isn't interrupted
-      hideIsland: () => S.islandPanel?.hide(), refreshIsland, islandFocused: () => !!S.islandPanel?.visible && !!S.islandPanel.lazy?.exists && S.islandPanel.view.webContents.isFocused() });
+    S.everyday = setupEveryday({ dir: S.account.dir, tabs: S.tabs, spaces: () => S.spaces, panels: () => S.panels, timer,
+      gaming: () => S.gaming, skills: S.skills, schedules: S.schedules, llm, send, win: () => S.win, openInternal, theme: () => S.store.theme,
+      aiReady: () => authReady(currentAuth()), runSkill: (s) => runSkillFlow(s),
+      ask: (text) => { S.win?.webContents.focus(); send("ui:ask", { text, run: true }); } });
   } catch (err) { console.warn("[everyday] not available:", err?.message ?? err); }
   S.suggest = new SuggestPopup(S.win, { preload: path.join(ROOT, "electron/preload.cjs"), file: path.join(ROOT, "ui/suggest.html") });
   S.overlays = setupOverlays({ win: S.win, tabs: S.tabs, store: S.store, settings, saveSettings, send, root: ROOT, dataDir: app.getPath("userData"), newTabBase: NEW_TAB_URL,
     actions: ACTIONS, incognitoCount, matchShortcut, look: overlayLook, isBookmarked: (url) => S.store.isBookmarked(url), openInternal,
-    setTheme, setAdblock, setDarkPages, setBackdrop,
+    setTheme, setDarkPages, setBackdrop,
     skills: () => S.skills.list(), runSkill: (s) => runSkillFlow(s), startRecording, recording: () => S.recorder.recording, askAboutTabs,
-    creations: { commands: (web) => [...mcpCommands(), ...S.boosts.commands(web), ...S.miniApps.commands(), ...(S.market?.commands() ?? []),...(S.habits?.commands() ?? []), ...(S.project?.commands() ?? []), ...(S.companions?.commands() ?? []), ...(S.negotiator?.commands() ?? []), ...(S.library?.commands() ?? []), ...(S.showme?.commands() ?? []), ...(S.voice?.commands() ?? []), ...(S.voiceInput?.commands() ?? []), ...(S.sidekick?.commands() ?? []),...(S.ghostBuddy?.commands() ?? []), ...(S.ghostPet?.commands() ?? []), ...(S.ghostCrew?.commands() ?? []), ...(S.wardrobe?.commands() ?? []), ...(S.knowledge?.commands(web) ?? []), ...(S.tutor?.commands() ?? []),...(S.ghostChat?.commands() ?? []), ...(S.lock?.commands() ?? []), ...(S.videoWall?.commands() ?? []), ...(S.colours?.commands() ?? []), ...(S.everyday?.commands() ?? []), ...(S.watchAlong?.commands() ?? []), ...(S.rewind?.commands() ?? []), ...(S.duels?.commands() ?? []), ...(S.shadow?.commands() ?? []),
-      ...(S.builds?.commands() ?? []), // Ask the ghost to connect an app… / to make a companion… (electron/ghost-builds.js)
+    creations: { commands: (web) => [...mcpCommands(), ...S.boosts.commands(web), ...S.miniApps.commands(), ...(S.library?.commands() ?? []), ...(S.showme?.commands() ?? []), ...(S.voice?.commands() ?? []), ...(S.voiceInput?.commands() ?? []), ...(S.sidekick?.commands() ?? []),...(S.ghostBuddy?.commands() ?? []), ...(S.ghostPet?.commands() ?? []),...(S.tutor?.commands() ?? []),...(S.ghostChat?.commands() ?? []), ...(S.lock?.commands() ?? []), ...(S.videoWall?.commands() ?? []), ...(S.colours?.commands() ?? []), ...(S.everyday?.commands() ?? []), ...(S.watchAlong?.commands() ?? []),
+      ...(S.builds?.commands() ?? []), // Ask the ghost to connect an app… (electron/ghost-builds.js)
       { id: "connectors", title: "Manage connectors", sub: "MCP servers Ghost-Prime can use", group: "Agent & tasks", icon: "code", run: () => openInternal("connectors"), keywords: "connectors mcp server tools github notion slack integrations plugins" },
-      ...(S.userscripts?.commands() ?? [])] }, // Manage userscripts (electron/userscripts-page.js) + Companions, Ask <name>…
-    cleanUpTabs, translatePage: () => S.pageTools.translate(S.tabs.active?.wc), messagesSettings: () => openInternal("messages"), startTimer: (m, kind) => timer.start(m, { kind }),
+      ...(S.userscripts?.commands() ?? [])] }, // Manage userscripts (electron/userscripts-page.js)
+    startTimer: (m, kind) => timer.start(m, { kind }),
     gaming: () => !!S.gaming?.isOn, openTasks: () => { S.win?.webContents.focus(); send("tasks:open"); },
-    tidyCommands: () => tidyCommands(), // tidy tab names, download names, resource limits, hot tabs
+    limitCommands: () => limitCommands(), // resource limits, hot tabs, renaming a tab (electron/island.js)
     spaceCommands: () => S.spaces?.paletteCommands() ?? [], // electron/spaces.js
-    dropCommands: () => [...(S.drop?.commands() ?? []), ...(S.meetings?.commands() ?? []), ...(S.rooms?.commands() ?? [])], // send to phone (electron/drop-ui.js), meeting notes (meetings.js), shared rooms (rooms-ui.js, group "Agent & tasks")
-    triggerCommands: () => [...(S.triggers?.commands() ?? []), ...(S.ghostMode?.commands() ?? []), ...(S.twin?.commands() ?? [])], // electron/triggers-ui.js, ghost-mode.js
+    meetingCommands: () => S.meetings?.commands() ?? [], // meeting notes (electron/meetings.js)
     researchCommands: () => S.research?.commands() ?? [], // Deep research… (electron/research.js)
     prefill: (text) => { S.win?.webContents.focus(); send("ui:ask", { text, prefill: true }); } });
   // Ghost-Prime's manual for the agents (src/ghost-manual.js): the README plus what the app reports live.
@@ -1372,18 +1177,11 @@ function createWindow() {
   S.win.on("resize", omniClose);
   S.tabs.on("created", handleShortcuts);
   S.tabs.on("created", (wc) => wc.on("update-target-url", (_e, url) => { if (url) preconnect(url); })); // a link under the pointer
-  // Reader mode: after each load, whether the page looks like an article (the address bar's book button).
-  S.tabs.on("created", (wc) => wc.on("did-stop-loading", async () => {
-    const tab = [...S.tabs.tabs.values()].find((t) => t.wc === wc);
-    if (!tab || tab.asleep) return;
-    const ok = await reader.check(wc);
-    if (tab.wc === wc && tab.readerable !== ok) { tab.readerable = ok; S.tabs.notify(); }
-  }));
   // Each tab's sidebar chat (electron/tab-chats.js): the sidebar follows the active tab; a closed tab's run stops.
   S.tabChats = new TabChats({ tabs: S.tabs });
   S.tabs.on("change", syncTabChats);
   S.tabs.on("change", (list) => {
-    send("tabs", { list: S.spaces.strip(list).map((t) => ({ ...t, ...S.tabNames?.decorate(t), ...S.limits?.decorate(t), ...S.meetings?.decorate(t), bookmarked: S.store.isBookmarked(t.url), blocked: adblockCount(t.id) })), groups: S.tabs.groupList(), newTabUrl: NEW_TAB_URL });
+    send("tabs", { list: S.spaces.strip(list).map((t) => ({ ...t, ...S.tabNames?.decorate(t), ...S.limits?.decorate(t), ...S.meetings?.decorate(t), bookmarked: S.store.isBookmarked(t.url) })), groups: S.tabs.groupList(), newTabUrl: NEW_TAB_URL });
     const active = list.find((t) => t.active);
     // Tabs keep closing after the window is gone (win is null then).
     if (active && S.win && !S.win.isDestroyed()) S.win.setTitle(active.url.startsWith(NEW_TAB_URL) ? "Ghost-Prime Browser" : `${active.title} · Ghost-Prime Browser`);
@@ -1406,7 +1204,8 @@ function createWindow() {
   // On dom-ready (the UI's scripts have run), not did-finish-load: that also waits for web fonts,
   // which on a slow or offline connection would leave the window without tabs for a long time.
   S.win.webContents.once("dom-ready", () => {
-    if (settings.sidebarAtStart === "open") send("ui:sidebar", true); // the UI starts with it closed
+    // The sidebar always starts closed (Ctrl+E or the ghost opens it); e2e tests that type into it start with it open.
+    if (process.env.GP_TEST_SIDEBAR === "1") send("ui:sidebar", true);
     send("ui:theme", settings.theme);
     send("ui:accent", accentPayload());
     send("fx:settings", fxSettings());
@@ -1564,7 +1363,7 @@ function restoreSession() {
   return true;
 }
 
-// The setup card's other providers: Gemini, OpenAI, OpenRouter, Groq, Ollama…
+// The setup card's other providers: Gemini, OpenAI, OpenRouter, Groq…
 ipcMain.on("agent:provider", async (_e, { id, key, base, model, prompt } = {}) => {
   try {
     if (!isProvider(id)) throw new Error("Unknown provider.");
@@ -1607,7 +1406,6 @@ ipcMain.on("win:min", () => S.win?.minimize());
 ipcMain.on("win:max", () => S.win && (S.win.isMaximized() ? S.win.unmaximize() : S.win.maximize()));
 ipcMain.on("win:close", () => S.win?.close());
 ipcMain.on("app:menu", (_e, pos) => showAppMenu(pos));
-ipcMain.on("adblock:menu", (_e, pos) => showAdblockMenu(pos));
 ipcMain.on("update:restart", restartToUpdate);
 ipcMain.on("media:act", (_e, { action, arg } = {}) => S.media?.act(String(action), Number(arg)));
 ipcMain.on("media:focus", () => {

@@ -1,7 +1,7 @@
 // Look of the browser: theme, accent, dark pages, wallpaper, and effects.
 // Split out of main.js. Shared state is S (state.js); helpers that stayed in main.js are imported from it.
 import { accentForWallpaper } from "./accent-from-wallpaper.js";
-import { setPointerAccent, setPointerMotion } from "../src/overlay.js";
+import { setPointerAccent } from "../src/overlay.js";
 import { applyBackdrop, applyDarkMode } from "./darkmode.js";
 import { dialog, screen } from "electron";
 import { CUSTOM_RE, GRADIENTS, LIVE, MAX_CUSTOM, cleanGradient, isWallpaperId, resolveWallpaper } from "./wallpaper.js";
@@ -210,15 +210,5 @@ export function setFx(changes) {
   Object.assign(settings, changes);
   saveSettings();
   send("fx:settings", fxSettings());
-}
-
-// "Reduce motion": the main UI (ui/fx-motion.js), the in-page cursor, overlays (overlayLook),
-// and new-tab/ghost:// pages, which pick it up from their URL or the store when re-skinned.
-export function setReduceMotion(on) {
-  setFx({ reduceMotion: !!on });
-  setPointerMotion({ reduced: !!on });
-  if (S.store) S.store.reduceMotion = !!on;
-  reskinPages();
-  S.videoWall?.refresh(); // a still frame instead of the playing video
 }
 

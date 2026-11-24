@@ -1,5 +1,5 @@
 // End-to-end test of Ghost Render in the real app, with a scripted fake AI (an OpenAI-compatible server set
-// up as "Ollama") that STREAMS its GRS answer slowly, line by line: the first element must be on screen
+// up as a custom provider) that STREAMS its GRS answer slowly, line by line: the first element must be on screen
 // before the stream ends; a diagram, a chart, a 3D parts scene and a page annotation render; an invalid
 // line is dropped and counted; an answer with no usable GRS falls back to the legacy custom visual; the
 // agent's show_visual draws GRS lines.
@@ -17,7 +17,7 @@ fs.mkdirSync(shots, { recursive: true });
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open", showMeMuted: true, ghostRenderDebug: true }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,showMeMuted: true, ghostRenderDebug: true }));
 
 const LINE_MS = 450; // the fake model's pace: one line every 450 ms
 const asks = []; // { kind: "grs" | "legacy", stream, user }
@@ -101,7 +101,7 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_|^ELECTRON_RUN_AS_NODE$/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_OLLAMA_BASE: `${web}/v1`, GP_TEST_OPEN_SHADOW: "1" },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1", GP_CUSTOM_BASE: `${web}/v1`, GP_TEST_OPEN_SHADOW: "1" },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));

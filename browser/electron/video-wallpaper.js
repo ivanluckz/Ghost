@@ -19,7 +19,8 @@ import { internalKit as K } from "./internal.js";
 // (ui/accent-palette.js, contrast-checked) and pushes them everywhere without reloading pages,
 // at most once a second and only when the colour really changed. With a fixed accent nothing is
 // sampled. The video pauses (last frame stays) when the window is hidden, unfocused for a minute,
-// on battery, in gaming mode, behind the lock screen, and shows a still frame with Reduce motion.
+// on battery, in gaming mode, behind the lock screen, and shows a still frame when the system asks
+// for reduced motion (ui/fx-video-wall.js).
 //
 // INTEGRATION (main.js): videoWall = setupVideoWallpaper({ win, root, userData, settings, saveSettings,
 //   send, tabs: () => tabs, sessions: [ses], gaming: () => gaming, lock: () => lock, isNewTab(url),
@@ -167,7 +168,7 @@ export function setupVideoWallpaper(ctx) {
       effect: o.effect, strength: o.strength, blur: o.blur, bright: o.bright, dim: o.dim, animate: o.animate, duo: o.duo,
       gradient: o.effect === "gradient" ? gradientFor(o) : null, blend: o.blend,
       pickup: where === "chrome" && settings.accent === "auto" && o.pickup, sampleMs: Math.round(o.sampleSec * 1000),
-      fps: o.fps, maxWidth: o.maxWidth, paused: !!reason, reason, still: !!settings.reduceMotion };
+      fps: o.fps, maxWidth: o.maxWidth, paused: !!reason, reason };
   }
 
   // ---------- Accent ----------
@@ -454,7 +455,7 @@ export function setupVideoWallpaper(ctx) {
         <label class="vw-row"><span><b>Pause in gaming mode</b></span><input type="checkbox" data-k="pauseGaming"></label>
         <label class="vw-row"><span><b>Pause on the lock screen</b></span><input type="checkbox" data-k="pauseLocked"></label>
         <label class="vw-row"><span><b>Copy videos into Ghost-Prime</b><small>Off: link to the file where it is. Over ${Math.round(SIZE_WARN / 1048576)} MB, it asks.</small></span><input type="checkbox" data-k="copy"></label>
-        <p class="lk-note">Reduce motion shows a still frame. Videos are decoded by your graphics card where it can.</p>
+        <p class="lk-note">With your system's reduce-motion setting on, a still frame shows. Videos are decoded by your graphics card where it can.</p>
       </div>
       <script src="ghost://video-wallpaper/engine.js?t=${esc(token)}"></script>
       <script>${PAGE_SCRIPT(token)}</script>` });

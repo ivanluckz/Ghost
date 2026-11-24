@@ -14,6 +14,6 @@ window.applyLook = (look = {}) => {
   for (const c of [...b.classList]) if (c === "gp-grad" || c === "gp-follow" || c.startsWith("gpf-")) b.classList.remove(c);
   for (const [k, v] of Object.entries(look.grad?.vars ?? {})) if (/^--gp[gf]-/.test(k)) b.style.setProperty(k, v);
   for (const c of look.grad?.cls ?? []) if (/^(gp-grad|gp-follow|gpf-[a-z]+)$/.test(c)) b.classList.add(c);
-  // Reduced motion: the app's setting or the system's (fx-motion.css styles .gp-rm).
-  b.classList.toggle("gp-rm", !!look.reduced || matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // Reduced motion: the system's setting (fx-motion.css styles .gp-rm).
+  b.classList.toggle("gp-rm", matchMedia("(prefers-reduced-motion: reduce)").matches);
 };

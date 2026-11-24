@@ -39,8 +39,5 @@ export function ghostHubControls(d) {
       options: [["quiet", "Quiet"], ["normal", "Normal"], ["chatty", "Chatty"]], get: () => ghostOptions(s).personality, set: (v) => set({ personality: v }) },
     buddyNudges: { title: "Wellbeing nudges", desc: "Gentle reminders, like a break after three hours of gaming. Turn off for no nudges at all.", k: `${k} wellbeing nudges break gaming reminder`,
       get: () => ghostOptions(s).nudges, set: (v) => set({ nudges: !!v }) },
-    // The companion ghosts (electron/ghost-crew.js).
-    buddyCrew: { title: "Companion ghosts", desc: "When a companion works (Study Sam, Deal Dan…), its own little ghost pops in next to yours with its name tag. Looks: ghost://companions → Edit.", k: `${k} companions crew name tag`,
-      get: () => s.ghostCrew?.on !== false, set: (v) => { if (ghostLive.crew) return ghostLive.crew.setOn(!!v); s.ghostCrew = { ...(s.ghostCrew ?? {}), on: !!v }; d.saveSettings(); } },
   };
 }

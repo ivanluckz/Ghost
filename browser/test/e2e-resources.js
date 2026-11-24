@@ -1,7 +1,6 @@
-// End-to-end test of tidy tab names, descriptive download names, resource limits and hot tabs in
-// the real app, with a scripted stand-in for the AI (an OpenAI-compatible server set up as
-// "Ollama", as in e2e-features.js), so there are no real model calls. Also unit-tests the
-// heuristics (tab names without an AI, meaningless download names).
+// End-to-end test of resource limits and hot tabs in the real app, plus renaming a tab by hand and
+// downloads keeping their own names. An OpenAI-compatible server set up as a custom provider (as in
+// e2e-features.js) stands in for the AI, so there are no real model calls.
 //   node test/e2e-resources.js
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -9,8 +8,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { heuristicName, needsTidy, baseTitle } from "../electron/tab-names.js";
-import { isMeaningless, suggestName, cleanFileName } from "../electron/download-names.js";
 
 let failures = 0;
 const check = (label, cond, extra = "") => {
@@ -18,33 +15,14 @@ const check = (label, cond, extra = "") => {
   if (!cond) { failures++; if (extra) console.log(`   ${String(extra).slice(0, 800)}`); }
 };
 
-// ---------- The heuristics, without the app ----------
-check("heuristic: Gmail's noisy title → \"Gmail inbox\"", heuristicName("Inbox (3) - jes@example.com - Gmail", "https://mail.google.com/mail/u/0/#inbox") === "Gmail inbox");
-check("heuristic: a truncated email is dropped too", heuristicName("Inbox (12) - jes@… - Gmail", "https://mail.google.com/") === "Gmail inbox");
-check("heuristic: Amazon's product title → the product", heuristicName("Amazon.com: Anker USB C Hub, 7-in-1 USB C Adapter with 4K HDMI", "https://www.amazon.com/dp/B0") === "Anker USB C Hub");
-check("heuristic: \"Artist - Song (Official Video) - YouTube\" → the song", heuristicName("Rick Astley - Never Gonna Give You Up (Official Music Video) - YouTube", "https://www.youtube.com/watch?v=1") === "Never Gonna Give You Up");
-check("short titles are left alone", !needsTidy("GitHub", "https://github.com") && !needsTidy("New Tab", "file:///x"));
-check("long or noisy titles get tidied", needsTidy("(2) Feed | LinkedIn", "https://www.linkedin.com/feed") && needsTidy("Inbox - jes@x.org - Mail", "https://mail.x.org"));
-check("counts don't change a page's key (so the cached name survives a new email)", baseTitle("Inbox (3) - a@b.com - Gmail") === baseTitle("Inbox (4) - a@b.com - Gmail"));
-for (const n of ["download", "file.pdf", "document(3).pdf", "3f2b1c9a-1d2e-4f5a-9b8c-7d6e5f4a3b2c.pdf", "IMG_2931.jpg", "untitled (2).docx", "a8f3k2l9x0q7w1e5r6t4y.bin", "20240311_101500.jpg"])
-  check(`meaningless download name: ${n}`, isMeaningless(n));
-for (const n of ["quarterly_sales_report_2024.xlsx", "Invoice 2024-03 Acme.pdf", "resume.pdf", "ghost-prime-setup.exe"])
-  check(`meaningful download name kept: ${n}`, !isMeaningless(n));
-const dlInfo = { url: "https://acme.com/files/9f8e7d6c5b4a39281706f5e4d3c2b1a0/download", mime: "application/pdf", pageTitle: "Q3 Sales Summary - Acme Portal", pageUrl: "https://acme.com/reports/q3" };
-check("the page's title names a meaningless download, extension kept", suggestName({ ...dlInfo, name: "file.pdf" }) === "Q3 Sales Summary.pdf");
-check("no extension: the content type gives one", suggestName({ ...dlInfo, name: "download" }) === "Q3 Sales Summary.pdf");
-check("no page title: the address names it", suggestName({ name: "download.pdf", url: "https://x.com/reports/annual-budget-2025/download", mime: "application/pdf", pageTitle: "", pageUrl: "" }) === "annual budget 2025.pdf");
-check("a good name is kept as it is", suggestName({ ...dlInfo, name: "Acme contract signed.pdf" }) === null);
-check("file names lose reserved characters", cleanFileName('Report: "Q3" <final>/v2?') === "Report Q3 final v2");
-
 // ---------- The app ----------
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-res-"));
 const userData = path.join(dir, "profile");
 const dlDir = path.join(dir, "dl");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, agentAuth: "ollama", providers: { ollama: { model: "fake-model" } },
-  tidyTabs: false, limits: { on: false, ramGb: 64, cpu: 100 } }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, agentAuth: "custom", providers: { custom: { model: "fake-model" } },
+  limits: { on: false, ramGb: 64, cpu: 100 } }));
 
 const seen = []; // what the fake AI was sent
 const ticks = { burn: 0, hog: 0 };
@@ -59,12 +37,6 @@ const server = http.createServer(async (req, res) => {
     const b = JSON.parse(body);
     const system = b.messages[0]?.content ?? "", user = b.messages.at(-1).content;
     seen.push({ system, user });
-    if (/shorten browser tab titles/.test(system)) {
-      const list = JSON.parse(user.slice(user.indexOf("[")));
-      const name = (t) => (/Inbox/.test(t) ? "Gmail inbox" : /Memory Hog/i.test(t) ? "Memory hog test" : /Sales/.test(t) ? "Q3 sales report" : "Some page");
-      return reply(res, `Here you go:\n\`\`\`json\n${JSON.stringify(Object.fromEntries(list.map((x) => [x.i, name(x.title)])))}\n\`\`\``);
-    }
-    if (/name downloaded files/.test(system)) return reply(res, "Acme Q3 sales summary");
     return reply(res, "ok");
   }
   if (req.url.startsWith("/tick?")) { const k = new URL(req.url, "http://x").searchParams.get("k"); ticks[k] = (ticks[k] ?? 0) + 1; return res.end("ok"); }
@@ -94,7 +66,7 @@ const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
   env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_PERF: "1", GP_USER_DATA: userData, GP_DOWNLOADS: dlDir, GP_OFFLINE: "1", GP_NO_INTRO: "1",
-    GP_OLLAMA_BASE: `${ip}/v1`, GP_LIMITS_TICK: "1000" },
+    GP_CUSTOM_BASE: `${ip}/v1`, GP_LIMITS_TICK: "1000" },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -169,43 +141,30 @@ try {
   await open(`${ip}/burn`);
   check("the pages load with their long titles", !!(await until(async () => /Memory Hog Test Page/.test(await stripText()) && /Inbox \(3\)/.test(await stripText()))), await stripText().catch(() => ""));
   await sleep(2500);
-  check("with tidy names off, no title goes to the AI", seen.length === 0, JSON.stringify(seen).slice(0, 300));
+  check("tabs keep their page titles, and no title goes to the AI", /Inbox \(3\)/.test(await stripText()) && seen.length === 0, JSON.stringify(seen).slice(0, 300));
 
-  // ---------- Tidy tab names ----------
-  await palette("Turn on tidy tab names");
-  check("turned on from the palette, the AI's short names show in the strip", !!(await until(async () => /Gmail inbox/.test(await stripText()) && /Memory hog test/.test(await stripText()), 15000)), await stripText().catch(() => ""));
-  const tidyCalls = seen.filter((s) => /shorten browser tab titles/.test(s.system));
-  check("both titles went in one batched call", tidyCalls.some((s) => /Memory Hog/.test(s.user) && /Inbox/.test(s.user)), JSON.stringify(tidyCalls.map((s) => s.user)));
-  // The hover card (preview.js) shows the page's own title; the strip keeps it as the tab's description.
-  const tip = await tab("Gmail inbox").evaluate((n) => n.title || n.getAttribute("aria-description"));
-  check("hovering keeps the original title", /Inbox \(3\) - jes@example\.com - Gmail/.test(tip ?? ""), tip);
-  // Rename by hand (the palette runs the same thing as the tab's "Rename tab…").
-  await tab("Gmail inbox").click();
+  // ---------- Renaming a tab by hand (the palette runs the same thing as the tab's "Rename tab…") ----------
+  await tab("Inbox").click();
   await palette("Rename this tab");
   const box = ui.locator(".gp-tab-rename");
   check("Rename opens a box over the tab's title", !!(await until(() => box.isVisible())));
   await box.fill("My burner");
   await box.press("Enter");
   check("the typed name shows", !!(await until(async () => /My burner/.test(await stripText()))), await stripText());
+  // The hover card (preview.js) shows the page's own title; the strip keeps it as the tab's description.
+  const tip = await tab("My burner").evaluate((n) => n.title || n.getAttribute("aria-description"));
+  check("hovering keeps the original title", /Inbox \(3\) - jes@example\.com - Gmail/.test(tip ?? ""), tip);
   await palette("Restore this tab's original name");
-  check("Restore original name brings the page's own title back", !!(await until(async () => /Inbox \(3\)/.test(await stripText()) && !/My burner|Gmail inbox/.test(await stripText()))), await stripText());
-  const calls = tidyCalls.length;
-  await sleep(2500);
-  check("…and it isn't tidied again (nor asked again)", /Inbox \(3\)/.test(await stripText()) && seen.filter((s) => /shorten browser tab titles/.test(s.system)).length === calls);
+  check("Restore original name brings the page's own title back", !!(await until(async () => /Inbox \(3\)/.test(await stripText()) && !/My burner/.test(await stripText()))), await stripText());
 
-  // ---------- Download names ----------
+  // ---------- Downloads keep their own names ----------
   await open(`${ip}/report`);
   const report = await pageWhere((u) => u.endsWith("/report"));
   await report.waitForLoadState("domcontentloaded");
-  await report.click("#a");
-  check("a download called \"download\" gets the AI's name, as a PDF", !!(await until(async () => fs.existsSync(path.join(dlDir, "Acme Q3 sales summary.pdf")), 15000)), fs.existsSync(dlDir) ? fs.readdirSync(dlDir).join(", ") : "no folder");
-  await report.click("#a");
-  check("the same again doesn't overwrite it", !!(await until(async () => fs.existsSync(path.join(dlDir, "Acme Q3 sales summary (1).pdf")), 15000)), fs.existsSync(dlDir) ? fs.readdirSync(dlDir).join(", ") : "");
-  await palette("Turn off tidy tab names");
-  await sleep(500);
   await report.click("#b");
-  check("with the AI off, the heuristic names it from the page (extension kept)", !!(await until(async () => fs.existsSync(path.join(dlDir, "Q3 Sales Summary.jpg")), 15000)), fs.readdirSync(dlDir).join(", "));
-  check("tidy names off: the strip shows the original titles", !!(await until(async () => /Memory Hog Test Page/.test(await stripText()))));
+  check("a download keeps the name it came with", !!(await until(async () => fs.existsSync(path.join(dlDir, "IMG_2931.jpg")), 15000)), fs.existsSync(dlDir) ? fs.readdirSync(dlDir).join(", ") : "no folder");
+  await report.click("#b");
+  check("the same again doesn't overwrite it", !!(await until(async () => fs.existsSync(path.join(dlDir, "IMG_2931 (1).jpg")), 15000)), fs.existsSync(dlDir) ? fs.readdirSync(dlDir).join(", ") : "");
 
   // ---------- Hot tabs page and the RAM limit ----------
   await open("ghost://performance");
@@ -263,8 +222,8 @@ try {
   await sleep(800);
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 }
-if (failures) console.log("   app log ([limits], [tab-names]):", (appLog.join("").match(/\[(limits|tab-names|gaming)\][^\n]*/g) ?? ["none"]).slice(0, 30).join("\n     "));
+if (failures) console.log("   app log ([limits], [gaming]):", (appLog.join("").match(/\[(limits|gaming)\][^\n]*/g) ?? ["none"]).slice(0, 30).join("\n     "));
 const uncaught = appLog.join("").match(/Uncaught[^\n]*|Error occurred in handler[^\n]*|TypeError[^\n]*/g);
 if (uncaught) { failures++; console.log(`FAIL errors in the app log:\n   ${[...new Set(uncaught)].join("\n   ")}`); }
-console.log(failures ? `\n${failures} failure(s)` : "\nAll resource and naming checks passed");
+console.log(failures ? `\n${failures} failure(s)` : "\nAll resource checks passed");
 process.exit(failures ? 1 : 0);

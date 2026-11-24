@@ -56,7 +56,7 @@ poll and queued commands, and warnings such as the default token or no browser c
   Two brains chosen per turn (`pickBrain`): Claude via the Agent SDK, Gemini via an OpenAI-compatible
   endpoint. Modes: PLAN (read-only), AUTO, FULL.
 - **browser**: `electron/` main-process modules (`main.js` plus the files split from it; see `electron/README.md`), `ui/` pages and overlays,
-  `src/` the agent (runners, providers, tools, memory), `market/` starter skills, `test/` unit and e2e.
+  `src/` the agent (runners, providers, tools, memory), `test/` unit and e2e.
 - **extension**: `background.js` (command executor, bridge client), `agent.js` + `sidepanel.js`
   (standalone agent), `popup`/`options`.
 - **phone-app**: Kotlin. `BridgeService` (poll loop), `CommandExecutor`, `GhostAccessibilityService`,

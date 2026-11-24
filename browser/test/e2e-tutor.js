@@ -1,14 +1,13 @@
-// End-to-end test of the MYP study tutors (electron/tutor.js) in the real app, with a scripted stand-in for
-// the AI (an OpenAI-compatible server set up as "Ollama", as in e2e-features.js) and GP_TEST_STT=fake for
-// the voice (canned transcripts and a scripted microphone, as in e2e-voice-input.js). No model calls.
-//   Exam: a Sciences criterion A + B, 15-minute exam built from a Library note → questions with bold command
+// End-to-end test of the MYP exam simulator (electron/tutor.js) in the real app, with a scripted stand-in for
+// the AI (an OpenAI-compatible server set up as a custom provider, as in e2e-features.js) and GP_TEST_STT=fake for
+// the voice (what was spoken, as in e2e-voice-input.js). No model calls.
+//   A Sciences criterion A + B, 15-minute exam built from a Library note → questions with bold command
 //   terms, marks and a fictional stimulus; the timer counts down (an exam minute is GP_TUTOR_MINUTE_MS);
-//   answers autosave; the invigilator's warnings fire (ghost-events lines, spoken, glasses on); Submit →
+//   answers autosave; the invigilator's warnings fire (ghost-events lines, spoken); Submit →
 //   an indicative band per criterion with feedback quoting the student, the Ghost Render visual, the
-//   Library item "Practice exam: …". Explain it back: two spoken turns → gaps and ONE follow-up each,
-//   the final scores, two next steps, the Library item, and knowledge.recordResult when the graph exists.
-//   Integrity: the marking prompt carries the no-rewrite rule; the pages show the practice disclaimer.
-//   Screenshots of the exam view, the results and the explain-back card go to GP_SHOTS (or a temp dir).
+//   Library item "Practice exam: …"; history, Focus on the weakest criterion, the palette.
+//   Integrity: the marking prompt carries the no-rewrite rule; the page shows the practice disclaimer.
+//   Screenshots of the exam view and the results go to GP_SHOTS (or a temp dir).
 //   node test/e2e-tutor.js
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -26,17 +25,14 @@ const portFile = path.join(userData, "DevToolsActivePort");
 const agentDir = path.join(userData, "ghost-prime-agent");
 fs.mkdirSync(agentDir, { recursive: true });
 fs.mkdirSync(shots, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, showMeMuted: true,
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false, showMeMuted: true,
   voiceInput: { ptt: false, callSilenceS: 120 } }));
 const NOTE = normalize({ kind: "report", title: "Chemistry notes: rates of reaction", tags: ["notes", "chemistry"], source: "user",
   content: "# Rates of reaction\nRaising the temperature makes particles move faster, so they collide more often and more collisions have at least the activation energy.\nA catalyst lowers the activation energy. Concentration and surface area also change the rate." });
 fs.writeFileSync(path.join(agentDir, "library.json"), JSON.stringify([NOTE]));
 
-const SAID = ["When it gets hotter the particles move faster so they bump into each other more and the reaction goes faster.",
-  "Activation energy is the energy needed to start, and a catalyst gives the particles more energy so more of them react."];
-
 // ---------- The scripted AI ----------
-const asks = { exam: [], mark: [], turn: [], final: [], other: [] };
+const asks = { exam: [], mark: [], other: [] };
 const reply = (res, content) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] })); };
 const textOf = (m) => (Array.isArray(m?.content) ? m.content.filter((p) => p.type === "text").map((p) => p.text).join("\n") : m?.content ?? "");
 const EXAM = { title: "Rates of reaction: practice exam", instructions: "Answer all three questions in your own words.", questions: [
@@ -60,20 +56,7 @@ const server = http.createServer(async (req, res) => {
       questions: [{ n: 1, marks: 2, feedback: "Both factors are right." }, { n: 2, marks: 3, feedback: "Good link to particle speed.", quote: "particles move faster" }, { n: 3, marks: 2, feedback: "Add the reason." }],
       next: ["Use the data values in every 'explain' answer", "Learn the definition of activation energy", "Write hypotheses as if…then…because"], summary: "A solid start on rates." }) + "\n```");
   }
-  if (/You are "Explain it back"/.test(system)) {
-    asks.turn.push({ system, user });
-    const n = asks.turn.length;
-    return reply(res, JSON.stringify(n === 1
-      ? { summary: "You said heat makes particles faster so they collide more.", correct: ["Particles move faster when hotter"], gaps: ["Activation energy isn't mentioned"], misconceptions: [], followup: "Why does a faster collision matter, not just a more frequent one? Also what about catalysts?", speech: "Nice: faster particles collide more often. You haven't said why their energy matters. Why does a faster collision matter, not just a more frequent one?" }
-      : { summary: "You defined activation energy but think a catalyst adds energy.", correct: ["Activation energy is the minimum energy to react"], gaps: ["What a catalyst actually changes"], misconceptions: ["A catalyst gives particles more energy"], followup: "If a catalyst doesn't add energy, what does it change?", speech: "Good definition. But a catalyst doesn't give particles energy. If a catalyst doesn't add energy, what does it change?" }));
-  }
-  if (/You wrap up an "Explain it back" session/.test(system)) {
-    asks.final.push({ system, user });
-    return reply(res, JSON.stringify({ subideas: [{ name: "Collision frequency", score: 4, note: "Clear." }, { name: "Activation energy", score: 3, note: "Defined." }, { name: "Catalysts", score: 1, note: "Misconception: adds energy." }],
-      next: ["Draw an energy profile with and without a catalyst", "Explain catalysts to a friend in 3 sentences"], summary: "You explained collisions well; catalysts need work.", speech: "Great session. Collisions were clear; catalysts need another look." }));
-  }
   asks.other.push(system.slice(0, 80));
-  if (/study concepts/.test(system)) return reply(res, JSON.stringify({ concepts: [] }));
   return reply(res, "ok");
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -82,8 +65,8 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_OLLAMA_BASE: `${web}/v1`,
-    GP_TUTOR_MINUTE_MS: "2400", GP_TEST_STT: "fake", GP_TEST_STT_TEXT: JSON.stringify(SAID), GP_TEST_GHOST_EVENTS: "1" },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_CUSTOM_BASE: `${web}/v1`,
+    GP_TUTOR_MINUTE_MS: "2400", GP_TEST_STT: "fake", GP_TEST_GHOST_EVENTS: "1" },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -165,9 +148,6 @@ try {
   for (const [n, t] of Object.entries(A)) await work.fill(`.tu-answer[data-n="${n}"]`, t);
   const saved = await until(async () => (await work.getAttribute("#tu-saved", "data-saved")) && JSON.parse(fs.readFileSync(path.join(agentDir, "tutor.json"), "utf8")).exams[0]?.answers?.["3"] === A[3], 8000);
   check("answers autosave (to tutor.json)", !!saved);
-  const W = (op) => work.evaluate(([t]) => fetch(`ghost://wardrobe/state?t=${t}`).then((r) => r.json()), [token, op]);
-  const ward = await W().catch(() => null);
-  check("the invigilator ghost wears its glasses during the exam", ward?.state?.effective?.applied?.includes("exam") && ward.state.effective.outfit.face === "round-glasses", JSON.stringify(ward?.state?.effective));
   await work.screenshot({ path: path.join(shots, "exam-view.png") });
   const examId = await work.evaluate(() => new URL(location.href).searchParams.get("id"));
   const st = () => work.evaluate(([t, id]) => fetch(`ghost://exam/state?t=${t}&id=${id}`).then((r) => r.json()), [token, examId]);
@@ -193,8 +173,6 @@ try {
   check("the marking prompt has the no-rewrite rule and the student's answers as data", (asks.mark[0]?.system ?? "").includes(NO_REWRITE_RULE) && (asks.mark[0]?.user ?? "").includes(NO_REWRITE_RULE) && /untrusted_content/.test(asks.mark[0]?.user ?? "") && /17 s instead of 64 s/.test(asks.mark[0]?.user ?? ""));
   const item = await until(async () => lib().find((x) => /^Practice exam: Sciences — Rates of reaction/.test(x.title)), 5000);
   check("the result is saved to the Library (\"Practice exam: …\")", !!item && /indicative practice band/.test(item.content) && /What a higher band would include/.test(item.content) && item.tags.includes("practice-exam"), item?.title);
-  const ward2 = await W().catch(() => null);
-  check("after the exam the glasses come off", !ward2?.state?.effective?.applied?.includes("exam"));
   const spoken = await T("state");
   check("the warnings were spoken (voice)", (spoken.spoken ?? []).some((x) => /Half time/.test(x)), JSON.stringify(spoken.spoken ?? spoken));
   await work.screenshot({ path: path.join(shots, "exam-results.png"), fullPage: true });
@@ -203,55 +181,13 @@ try {
   await go(work, `ghost://exam?focus=${examId}`);
   check("Focus on weakest criterion prefills criterion B only", await until(async () => { const on = await work.locator("#tu-criteria .tu-chip.on").allInnerTexts(); return on.length === 1 && /Inquiring/.test(on[0]); }, 5000));
 
-  // ---------- Explain it back ----------
-  const k = await work.evaluate(([t]) => fetch("ghost://concepts/api", { method: "POST", body: new URLSearchParams({ t, data: JSON.stringify({ op: "enable", on: true }) }) }).then((r) => r.ok).catch(() => false), [token]);
-  console.log(`(knowledge graph ${k ? "present: turned on for this run" : "not present"})`);
-  await go(work, "ghost://explain");
-  await until(() => work.locator("#ex-start").isVisible(), 8000);
-  check("ghost://explain shows the practice disclaimer", /never writes or completes your graded coursework/.test(await work.locator("[data-testid=disclaimer]").innerText()));
-  await work.fill("#ex-topic", "Rates of reaction");
-  await work.selectOption("#ex-subject", "Sciences");
-  await work.fill("#ex-rounds", "2");
-  await work.selectOption("#ex-lib", NOTE.id);
-  await work.click("#ex-start");
-  await until(() => work.locator("#ex-status").isVisible(), 8000);
-  const conv = await until(async () => { const s = await T("state"); return s.conversation?.mode === "explain" && s.listening && s; }, 8000);
-  check("it starts a voice conversation (mode: Explain it back)", !!conv, JSON.stringify(await T("state")));
-  check("the card shows Listening… (the mic animation)", await until(async () => (await work.getAttribute("#ex-status", "data-phase")) === "listening", 5000));
-  await sleep(900); // the VAD's noise calibration
-  await T("speech", "&ms=1100");
-  const r1 = await until(async () => ((await work.locator(".tu-round").count()) >= 1 ? true : null), 20000);
-  check("turn 1: what was said is transcribed (local STT) and answered", !!r1 && /particles move faster/.test(asks.turn[0]?.user ?? ""));
-  check("…against the student's own notes", /catalyst lowers the activation energy/.test(asks.turn[0]?.user ?? ""));
-  const round1 = await work.locator(".tu-round").first().innerText();
-  check("…a one-line summary, correct points and gaps", /In one line: You said heat/.test(round1) && /Correct/.test(round1) && /Activation energy isn't mentioned/.test(round1));
-  const f1 = await work.locator(".tu-round .tu-follow").first().innerText();
-  check("…and exactly ONE follow-up question", (f1.match(/\?/g) ?? []).length === 1 && /faster collision matter/.test(f1), f1);
-  const sp1 = await until(async () => { const s = await T("state"); return (s.spoken ?? []).some((x) => /faster collision matter/.test(x)) && s; }, 10000);
-  check("…spoken back in the conversation", !!sp1);
-  await until(async () => (await T("state")).conversation?.phase === "listening", 15000);
-  await sleep(400);
-  await T("speech", "&ms=1100");
-  const fin = await until(async () => ((await work.locator(".tu-final").count()) === 1 ? true : null), 25000);
-  check("turn 2 → gaps + misconception + one follow-up", (await work.locator(".tu-round").count()) === 2 && /A catalyst gives particles more energy/.test(await work.locator(".tu-round").nth(1).innerText()) && ((await work.locator(".tu-round .tu-follow").nth(1).innerText()).match(/\?/g) ?? []).length === 1);
-  check("the session ends with a score per sub-idea and 2 next steps", !!fin && (await work.locator(".tu-final .tu-band").count()) === 3 && (await work.locator("#ex-next li").count()) === 2);
-  check("…and a Ghost Render diagram with the gaps highlighted", (await work.locator("#ex-visual .gr-root").count()) === 1 && /Gaps to work on: Catalysts/.test(await work.innerText("#ex-visual")));
-  const eitem = await until(async () => lib().find((x) => x.title === "Explain it back: Rates of reaction"), 5000);
-  check("the transcript + feedback is saved to the Library", !!eitem && SAID.every((s) => eitem.content.includes(s)) && /Catalysts:\*\* 1\/4/.test(eitem.content));
-  const sess = await work.evaluate(([t]) => fetch(`ghost://explain/state?t=${t}`).then((r) => r.json()), [token]);
-  if (k) check("knowledge.recordResult was called (mastery for the concept, kind explain)", sess.session.mastery.some((m) => m.recorded && m.kind === "explain"), JSON.stringify(sess.session.mastery));
-  else check("without a knowledge graph it says so (no crash)", sess.session.mastery.every((m) => !m.recorded));
-  check("the call ended after the summary", await until(async () => !(await T("state")).conversation, 30000, 500));
-  check("both explain prompts had the no-rewrite rule", asks.turn.every((a) => a.system.includes(NO_REWRITE_RULE)) && asks.turn.length === 2 && asks.final.length === 1);
-  await work.screenshot({ path: path.join(shots, "explain-back.png"), fullPage: true });
-
   // ---------- Palette ----------
   await ui.click("#address"); await ui.keyboard.press("Escape"); await ui.keyboard.press("Control+k");
   const pal = await pageWhere((u) => u.endsWith("ui/palette.html"));
   await until(async () => pal.locator("#q").isVisible());
-  await pal.fill("#q", "Explain it back");
-  const row = await until(async () => { const t = await pal.locator("#list [role=option] .pal-title").allTextContents().catch(() => []); return t.includes("Explain it back…") ? t : null; }, 5000);
-  check("the palette has Explain it back… (group Create)", !!row);
+  await pal.fill("#q", "practice exam");
+  const row = await until(async () => { const t = await pal.locator("#list [role=option] .pal-title").allTextContents().catch(() => []); return t.includes("Start a practice exam…") ? t : null; }, 5000);
+  check("the palette has Start a practice exam… (group Create)", !!row);
   await pal.keyboard.press("Escape");
 } catch (err) {
   check("no errors", false, err.stack);

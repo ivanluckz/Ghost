@@ -1,9 +1,10 @@
 // Packaging check for three.js (no build needed): electron-builder drops every node_modules "examples"
-// folder, so each three/examples module the memory palace imports must be in THREE_EXAMPLES
-// (electron/three-files.js), which scripts/build.js copies into electron/vendor/three. This does that
-// copy into a temp folder (the packaged layout), then follows every import from ui/palace-page.js
-// (static and dynamic, through the palace's import map) and fails on anything that wouldn't resolve.
-// It also checks the ghosts stay 2D: no three.js and no import map on the buddy or crew pages.
+// folder, so each three/examples module Show me's scene frames read (electron/showme.js and
+// electron/screen-overlay.js, through readThree) must be in THREE_EXAMPLES (electron/three-files.js),
+// which scripts/build.js copies into electron/vendor/three. This does that copy into a temp folder (the
+// packaged layout), then follows every import from those modules and fails on anything that wouldn't
+// resolve, or on a THREE_EXAMPLES entry nothing uses.
+// It also checks the ghost stays 2D: no three.js and no import map on the buddy page.
 //   node test/three-vendor-check.js
 import fs from "node:fs";
 import os from "node:os";
@@ -20,27 +21,25 @@ const check = (label, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} 
 const pkg = fs.mkdtempSync(path.join(os.tmpdir(), "gp-three-vendor-"));
 const vendor = path.join(pkg, "electron", "vendor", "three");
 for (const f of THREE_EXAMPLES) { const to = path.join(vendor, f); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(threeRoot, f), to); }
-fs.cpSync(path.join(root, "ui"), path.join(pkg, "ui"), { recursive: true, filter: (s) => !/node_modules/.test(s) });
 fs.cpSync(path.join(threeRoot, "build"), path.join(pkg, "node_modules", "three", "build"), { recursive: true }); // a production dependency: kept
 
-// 2. The palace's import map (electron/knowledge.js serves ghost://palace/m/three/ from the same files),
-// in the packaged layout; and the ghost pages have none (the ghost is 2D: ui/ghost-figure.js).
-const map = { three: "../node_modules/three/build/three.module.js", "three/addons/": "../electron/vendor/three/examples/jsm/" };
-for (const page of ["ghost-buddy.html", "ghost-crew.html"]) {
+// 2. The ghost page has no three.js (the ghost is 2D: ui/ghost-figure.js).
+for (const page of ["ghost-buddy.html"]) {
   const html = fs.readFileSync(path.join(root, "ui", page), "utf8");
   check(`${page} loads no three.js (the ghost is 2D)`, !/importmap|three/i.test(html));
 }
 
-// 3. Follow every import.
-const pageDir = path.join(pkg, "ui");
+// 3. What Show me reads: every read("examples/…") in the files that build its scene frames. Their bare
+// "three" import is the frame's import map, i.e. three/build/three.module.js.
+const readers = ["electron/showme.js", "electron/screen-overlay.js"];
+const entries = [...new Set(readers.flatMap((f) => [...fs.readFileSync(path.join(root, f), "utf8").matchAll(/read\(\s*"(examples\/[^"]+)"\s*\)/g)].map((m) => m[1])))];
+check(`Show me reads three/examples modules (${entries.join(", ")})`, entries.length > 0);
+
+// 4. Follow every import.
 const resolve = (spec, fromFile) => {
-  if (spec === "three" || spec.startsWith("three/")) {
-    const key = spec === "three" ? "three" : "three/addons/";
-    if (!map[key]) return null;
-    return path.resolve(pageDir, spec === "three" ? map.three : map[key] + spec.slice("three/addons/".length));
-  }
+  if (spec === "three") return path.join(pkg, "node_modules", "three", "build", "three.module.js");
   if (spec.startsWith(".")) return path.resolve(path.dirname(fromFile), spec);
-  return null; // a bare name the map doesn't know: unresolvable in the page
+  return null; // a bare name the frame's import map doesn't know
 };
 const seen = new Set(), missing = [], unknown = [];
 const walk = (file) => {
@@ -51,12 +50,14 @@ const walk = (file) => {
   const specs = [...src.matchAll(/(?:^|[\s;])(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]/g), ...src.matchAll(/import\(\s*['"]([^'"]+)['"]\s*\)/g), ...src.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
   for (const s of new Set(specs)) { const r = resolve(s, file); if (r) walk(r); else unknown.push(`${s} (in ${path.relative(pkg, file)})`); }
 };
-walk(path.join(pageDir, "palace-page.js"));
+for (const f of entries) walk(path.join(vendor, f));
 const examples = [...seen].filter((f) => f.includes(`${path.sep}examples${path.sep}`)).map((f) => path.relative(vendor, f).split(path.sep).join("/"));
-check(`every module the memory palace imports resolves in the packaged layout (${seen.size} files, ${examples.length} from three/examples)`, !missing.length && !unknown.length,
+check(`every module Show me reads resolves in the packaged layout (${seen.size} files, ${examples.length} from three/examples)`, !missing.length && !unknown.length,
   [...missing.map((m) => `missing: ${m}`), ...unknown.map((u) => `unresolved: ${u}`)].join("\n   "));
 const notListed = examples.filter((f) => !THREE_EXAMPLES.includes(f));
 check("…and each three/examples module is listed in THREE_EXAMPLES", !notListed.length, notListed.join(", "));
+const unused = THREE_EXAMPLES.filter((f) => !examples.includes(f));
+check("…and THREE_EXAMPLES lists nothing else", !unused.length, unused.join(", "));
 console.log(`   examples used: ${examples.sort().join(", ")}`);
 try { fs.rmSync(pkg, { recursive: true, force: true }); } catch {}
 console.log(failures ? `\n${failures} check(s) failed` : "\nThree.js vendor files: all good");

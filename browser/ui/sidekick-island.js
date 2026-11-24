@@ -25,7 +25,7 @@
   function render(d) {
     box.hidden = !d;
     if (!d) { sig = ""; return; }
-    const s = JSON.stringify([d.game, Math.floor(d.played / 60000), d.options?.clips, d.options?.breakMinutes, d.clipping, d.intel, d.dismissed, d.loading, d.pat]);
+    const s = JSON.stringify([d.game, Math.floor(d.played / 60000), d.options?.clips, d.options?.breakMinutes, d.clipping, d.intel, d.dismissed, d.loading]);
     if (s === sig) return;
     sig = s;
     const o = d.options ?? {};
@@ -40,9 +40,7 @@
           links("Patch notes", d.intel.patches), links("Deals", d.intel.deals),
           !d.intel.patches?.length && !d.intel.deals?.length ? el("small", { textContent: "Nothing found today." }) : null)
         : el("div", { className: "ip-sk-row" },
-          chip(d.loading ? "Looking…" : `Deals & patches for ${d.game}`, () => act("sk-intel"), { disabled: !!d.loading, title: "A quick web search, kept for today" }),
-          chip(d.pat ? "Ask Patch Pat" : "Set up Patch Pat", () => act("sk-pat"), { title: "The companion that follows patch notes, events and sales" }),
-          chip("×", () => act("sk-intel-dismiss"), { title: "Hide for today" }));
+          chip(d.loading ? "Looking…" : `Deals & patches for ${d.game}`, () => act("sk-intel"), { disabled: !!d.loading, title: "A quick web search, kept for today" }),          chip("×", () => act("sk-intel-dismiss"), { title: "Hide for today" }));
     }
     box.replaceChildren(
       el("div", { className: "ip-sk-row" }, el("span", { className: "ip-sk-time", textContent: `Sidekick · playing ${mins(d.played)}` }),

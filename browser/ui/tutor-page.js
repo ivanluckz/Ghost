@@ -1,7 +1,7 @@
-// The study tutors' pages (electron/tutor.js): ghost://exam (build, take, result, history) and ghost://explain
-// (Explain it back). Everything is built with createElement/textContent: nothing the AI wrote is parsed as
-// HTML. Ghost Render (ui/ghost-render*.js) draws the feedback visuals. Actions are token-checked POSTs to
-// ghost://<host>/api; the page polls ghost://<host>/state while something is running.
+// The exam simulator's page (electron/tutor.js): ghost://exam (build, take, result, history). Everything
+// is built with createElement/textContent: nothing the AI wrote is parsed as HTML. Ghost Render
+// (ui/ghost-render*.js) draws the feedback visual. Actions are token-checked POSTs to ghost://exam/api;
+// the page polls ghost://exam/state while something is running.
 (() => {
   "use strict";
   const B = JSON.parse(document.getElementById("tu-boot").textContent);
@@ -18,9 +18,9 @@
   };
   /** **bold** → <b>, the rest as text. */
   const rich = (s) => { const f = document.createDocumentFragment(); String(s ?? "").split(/(\*\*[^*]+\*\*)/).forEach((p) => f.append(/^\*\*[^*]+\*\*$/.test(p) ? H("b", { class: "tu-term", text: p.slice(2, -2) }) : p)); return f; };
-  const post = (op, data = {}) => fetch(`ghost://${B.host}/api`, { method: "POST", body: new URLSearchParams({ t: B.token, data: JSON.stringify({ op, ...data }) }) }).then((r) => r.json());
-  const state = (id) => fetch(`ghost://${B.host}/state?t=${encodeURIComponent(B.token)}${id ? `&id=${encodeURIComponent(id)}` : ""}`).then((r) => r.json());
-  const go = (q) => { location.href = `ghost://${B.host}${q}`; };
+  const post = (op, data = {}) => fetch("ghost://exam/api", { method: "POST", body: new URLSearchParams({ t: B.token, data: JSON.stringify({ op, ...data }) }) }).then((r) => r.json());
+  const state = (id) => fetch(`ghost://exam/state?t=${encodeURIComponent(B.token)}${id ? `&id=${encodeURIComponent(id)}` : ""}`).then((r) => r.json());
+  const go = (q) => { location.href = `ghost://exam${q}`; };
   const subjectOf = (name) => B.myp.subjects.find((s) => s.name === name) ?? B.myp.subjects[3];
   const disclaimer = () => H("aside", { class: "tu-integrity", role: "note", "data-testid": "disclaimer" }, H("b", { text: "Practice & feedback only. " }), B.disclaimer.replace(/^Practice and feedback only\.\s*/, ""));
   const fmt = (ms) => { ms = Math.max(0, ms); const s = Math.ceil(ms / 1000), m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, "0")}`; };
@@ -63,7 +63,6 @@
         onchange: (e) => (e.target.checked ? sel.sources.set(key, { kind: "library", id: x.id, title: x.title }) : sel.sources.delete(key)) }), H("span", { text: x.title }), H("small", { text: (x.tags ?? []).slice(0, 3).join(" · ") || x.kind })); })
         : [H("p", { class: "tu-muted", text: B.library.length ? "Nothing matches." : "Your Library is empty: notes, flashcards and reports you save show up here." })]));
     }
-    const unitSel = B.knowledge?.units?.length ? H("select", { id: "tu-unit", "aria-label": "Unit from your knowledge graph" }, H("option", { value: "", text: "— none —" }), B.knowledge.units.map((u) => H("option", { value: u.id, text: `${u.label} (${u.count})` }))) : null;
     const topic = H("input", { class: "tu-input", id: "tu-topic", placeholder: "e.g. Rates of reaction", value: pre.topic ?? "", maxlength: 200 });
     const notes = H("textarea", { class: "tu-input", id: "tu-notes", rows: 4, placeholder: "Paste notes (optional)" }, pre.notes ?? "");
     const urls = H("textarea", { class: "tu-input", id: "tu-urls", rows: 2, placeholder: "Links to read, one per line (optional)" });
@@ -73,18 +72,17 @@
     form.append(
       H("section", { class: "card tu-box" }, H("h2", { text: "1. Subject and criteria" }), H("div", { class: "tu-row" }, subj), critBox, H("h3", { text: "Question styles" }), styleBox),
       H("section", { class: "card tu-box" }, H("h2", { text: "2. Topic and your sources" }), H("p", { class: "tu-muted", text: "Questions are written only from these. Anything extra (data, sources, extracts) is fictional and labelled so." }),
-        H("label", { class: "tu-field" }, H("span", { text: "Topic or unit" }), topic), unitSel ? H("label", { class: "tu-field" }, H("span", { text: "Unit from your knowledge graph" }), unitSel) : null,
+        H("label", { class: "tu-field" }, H("span", { text: "Topic" }), topic),
         H("div", { class: "tu-field" }, H("span", { text: "From your Library" }), search, libList), H("label", { class: "tu-field" }, H("span", { text: "Pasted notes" }), notes), H("label", { class: "tu-field" }, H("span", { text: "Links" }), urls)),
       H("section", { class: "card tu-box" }, H("h2", { text: "3. Length and difficulty" }), radio("minutes", B.lengths.map((m) => [m, `${m} min`]), pre.minutes ?? 30),
         radio("difficulty", Object.entries(B.difficulties), pre.difficulty ?? "standard"),
-        H("div", { class: "tu-opts" }, opt("tu-lock", "Lock distractions", "Mutes other tabs, do-not-disturb, gaming mode off, Shadow quiet (all restored after)", pre.lock ?? B.prefs.lock),
-          opt("tu-invig", "Ghost invigilator", "The ghost puts its glasses on, sits in the corner and warns you at half time, 10 min and 1 min", pre.invigilator ?? B.prefs.invigilator),
+        H("div", { class: "tu-opts" }, opt("tu-lock", "Lock distractions", "Mutes other tabs, gaming mode off (all restored after)", pre.lock ?? B.prefs.lock),
+          opt("tu-invig", "Ghost invigilator", "The ghost sits in the corner and warns you at half time, 10 min and 1 min", pre.invigilator ?? B.prefs.invigilator),
           opt("tu-voice", "Spoken time warnings", "In the natural voice", pre.voice ?? B.prefs.voice))),
       err, H("div", { class: "tu-actions" }, btn, H("a", { class: "gp-btn gp-btn-ghost", href: "ghost://exam?view=history", text: "History" })));
     form.onsubmit = async (e) => {
       e.preventDefault();
       const sources = [...sel.sources.values()];
-      if (unitSel?.value) sources.push({ kind: "unit", id: unitSel.value, title: unitSel.selectedOptions[0].textContent });
       const spec = { subject: subject.name, criteria: [...sel.criteria], styles: [...sel.styles], minutes: Number(form.querySelector("[name=minutes]:checked")?.value), difficulty: form.querySelector("[name=difficulty]:checked")?.value,
         topic: topic.value, notes: notes.value, urls: urls.value.split(/\s+/).filter(Boolean), sources, lock: form.querySelector("#tu-lock").checked, invigilator: form.querySelector("#tu-invig").checked, voice: form.querySelector("#tu-voice").checked };
       btn.disabled = true; err.textContent = "";
@@ -185,7 +183,6 @@
     const weakest = res.weakest;
     app.replaceChildren(...head("Your", "feedback", `${r.spec.subject}${r.spec.topic ? ` · ${r.spec.topic}` : ""} · ${r.spec.minutes} minutes`), disclaimer(), bands, vis, ...per, qs, next,
       r.libraryId ? H("p", { class: "tu-muted", id: "tu-lib-saved", text: "Saved to your Library as a practice exam." }) : null,
-      r.mastery?.some((m) => m.recorded) ? H("p", { class: "tu-muted", text: `Added to your knowledge graph: ${r.mastery.filter((m) => m.recorded).map((m) => m.name || "a concept").join(", ")}` }) : null,
       H("div", { class: "tu-actions" }, H("a", { class: "gp-btn gp-btn-primary", href: `ghost://exam?retake=${encodeURIComponent(r.id)}`, text: "Retake (new questions)" }),
         weakest ? H("a", { class: "gp-btn gp-btn-glass", id: "tu-focus", href: `ghost://exam?focus=${encodeURIComponent(r.id)}`, text: `Focus on criterion ${weakest}` }) : null,
         H("a", { class: "gp-btn gp-btn-ghost", href: "ghost://exam?view=history", text: "History" })));
@@ -199,84 +196,8 @@
       H("a", { class: "gp-btn gp-btn-primary", href: "ghost://exam", text: "New practice exam" }));
   }
 
-  // ================= ghost://explain =================
-  function explainSetup() {
-    const topic = H("input", { class: "tu-input", id: "ex-topic", placeholder: "e.g. How vaccines work", value: B.topic ?? "", maxlength: 160 });
-    const subject = H("select", { id: "ex-subject" }, H("option", { value: "", text: "Subject (optional)" }), B.myp.subjects.map((s) => H("option", { value: s.name, text: s.name })));
-    const mode = H("div", { class: "tu-seg", role: "radiogroup" }, Object.entries(B.modes).map(([k, v]) => H("label", {}, H("input", { type: "radio", name: "mode", value: k, checked: k === B.prefs.mode }), H("span", { text: v }))));
-    const rounds = H("input", { type: "number", id: "ex-rounds", min: 1, max: 6, value: B.prefs.rounds, class: "tu-input tu-num" });
-    const lib = H("select", { id: "ex-lib", multiple: true, size: Math.min(5, Math.max(2, B.library.length)), "aria-label": "Notes from your Library" }, B.library.slice(0, 40).map((x) => H("option", { value: x.id, text: x.title })));
-    const notes = H("textarea", { class: "tu-input", id: "ex-notes", rows: 3, placeholder: "Or paste your notes (optional): the tutor checks your explanation against them" });
-    const voice = H("input", { type: "checkbox", id: "ex-voice", checked: B.prefs.explainVoice });
-    const err = H("p", { class: "tu-err", role: "alert" });
-    const btn = H("button", { class: "gp-btn gp-btn-primary", id: "ex-start", type: "submit", text: "Start explaining" });
-    const form = H("form", { class: "card tu-box tu-excard" }, H("label", { class: "tu-field" }, H("span", { text: "What will you explain?" }), topic), H("div", { class: "tu-row" }, subject, H("label", { class: "tu-inline" }, "Rounds ", rounds)),
-      H("div", { class: "tu-field" }, H("span", { text: "Mode" }), mode), B.library.length ? H("label", { class: "tu-field" }, H("span", { text: "Check against your Library notes" }), lib) : null, H("label", { class: "tu-field" }, H("span", { text: "Notes" }), notes),
-      H("label", { class: "tu-opt" }, voice, H("span", {}, H("b", { text: "Talk (offline Whisper)" }), H("small", { text: "Conversation mode: just speak, pause when you're done. Unticked: type instead." }))), err, btn);
-    form.onsubmit = async (e) => {
-      e.preventDefault(); btn.disabled = true; err.textContent = "";
-      const r = await post("start", { topic: topic.value, subject: subject.value, mode: form.querySelector("[name=mode]:checked")?.value, rounds: Number(rounds.value), voice: voice.checked, notes: notes.value, conceptId: B.conceptId ?? null,
-        sources: [...lib.selectedOptions].map((o) => ({ kind: "library", id: o.value, title: o.textContent })) }).catch((x) => ({ ok: false, error: String(x) }));
-      if (!r.ok) { err.textContent = r.error; btn.disabled = false; return; }
-      explainLive(r.id);
-    };
-    app.replaceChildren(...head("Explain it", "back", "Explain a topic out loud in your own words. The ghost listens, finds the gaps and asks one tough question each round."), disclaimer(), form,
-      B.recent?.length ? H("section", { class: "card tu-box" }, H("h3", { text: "Recent" }), B.recent.map((s) => H("a", { class: "tu-hist", href: `ghost://explain?id=${encodeURIComponent(s.id)}` }, H("b", { text: s.topic }), H("small", { text: `${new Date(s.started).toLocaleString()} · ${s.overall != null ? `${Math.round(s.overall * 100)}%` : s.phase}` })))) : null);
-  }
-  function roundCard(t, i) {
-    return H("article", { class: "card tu-round", "data-round": i + 1 }, H("p", { class: "tu-said" }, H("b", { text: `Round ${i + 1} · you said: ` }), t.said),
-      H("p", { class: "tu-sum" }, H("b", { text: "In one line: " }), t.summary),
-      t.correct.length ? H("div", { class: "tu-ok" }, H("h4", { text: "Correct" }), H("ul", {}, t.correct.map((x) => H("li", { text: x })))) : null,
-      t.gaps.length ? H("div", { class: "tu-gap" }, H("h4", { text: "Gaps" }), H("ul", {}, t.gaps.map((x) => H("li", { text: x })))) : null,
-      t.misconceptions.length ? H("div", { class: "tu-mis" }, H("h4", { text: "Misconceptions" }), H("ul", {}, t.misconceptions.map((x) => H("li", { text: x })))) : null,
-      H("p", { class: "tu-follow" }, H("b", { text: "Follow-up: " }), t.followup));
-  }
-  function explainLive(id) {
-    let s = null, typed = null;
-    const status = H("div", { class: "tu-listen", id: "ex-status" }, H("i", { class: "tu-mic" }), H("span", { id: "ex-status-text" }));
-    const rounds = H("div", { id: "ex-rounds" });
-    const box = H("textarea", { class: "tu-input", id: "ex-typed", rows: 3, placeholder: "Type your explanation (or just talk if voice is on)" });
-    const send = H("button", { class: "gp-btn gp-btn-glass", id: "ex-send", type: "button", text: "Send" });
-    const fin = H("button", { class: "gp-btn gp-btn-ghost", id: "ex-finish", type: "button", text: "Finish now" });
-    const end = H("div", { id: "ex-final" });
-    send.onclick = async () => { const text = box.value.trim(); if (!text) return; send.disabled = true; box.value = ""; typed = text; paint({ ...s, phase: "thinking" }); await post("say", { id, text }).catch(() => null); send.disabled = false; };
-    fin.onclick = () => post("finish", { id });
-    app.replaceChildren(H("div", { class: "tu-excard-live card" }, H("div", { class: "tu-exhead" }, H("h2", { id: "ex-topic-h" }), H("span", { class: "tu-chip on", id: "ex-mode" })), status, disclaimer(), rounds,
-      H("div", { class: "tu-typed" }, box, H("div", { class: "tu-actions" }, send, fin)), end));
-    const LABEL = { listening: "Listening… explain it in your own words", thinking: "Thinking about what you said…", finishing: "Summing up…", done: "Done", ended: "Ended", error: "Something went wrong" };
-    function paint(x) {
-      s = x;
-      document.getElementById("ex-topic-h").textContent = x.topic;
-      document.getElementById("ex-mode").textContent = `${x.modeLabel} · round ${Math.min(x.turns.length + 1, x.rounds)} of ${x.rounds}${x.voice ? " · voice" : " · typed"}`;
-      status.dataset.phase = x.phase;
-      document.getElementById("ex-status-text").textContent = `${LABEL[x.phase] ?? x.phase}${x.note ? ` — ${x.note}` : ""}${x.error ? ` — ${x.error}` : ""}`;
-      if (rounds.children.length !== x.turns.length) rounds.replaceChildren(...x.turns.map(roundCard));
-      const open = ["listening", "thinking"].includes(x.phase);
-      box.disabled = !open; send.disabled = x.phase !== "listening"; fin.hidden = !open;
-      box.closest(".tu-typed").hidden = ["done", "error", "ended"].includes(x.phase);
-      if (x.phase === "done" && x.final && !end.childElementCount) {
-        const vis = H("div", { class: "tu-visual", id: "ex-visual" });
-        end.append(H("section", { class: "card tu-box tu-final" }, H("h2", {}, "Your scores ", H("small", { text: `${Math.round(x.final.overall * 100)}% overall · practice feedback` })),
-          x.final.subideas.map((i) => H("div", { class: "tu-band" }, H("span", { class: "tu-bn", text: i.name }), H("span", { class: "tu-meter" }, H("i", { style: `width:${(i.score / 4) * 100}%` })), H("b", { class: "tu-bv", text: `${i.score}/4` }), H("small", { text: i.note }))),
-          x.final.summary ? H("p", { text: x.final.summary }) : null, H("h3", { text: "Next steps" }), H("ol", { id: "ex-next" }, x.final.next.map((n) => H("li", { text: n }))), vis,
-          x.libraryId ? H("p", { class: "tu-muted", id: "ex-saved", text: "Transcript and feedback saved to your Library." }) : null,
-          x.mastery?.some((m) => m.recorded) ? H("p", { class: "tu-muted", text: `Mastery updated in your knowledge graph: ${x.mastery.filter((m) => m.recorded).map((m) => m.name || "a concept").join(", ")}` }) : null,
-          H("div", { class: "tu-actions" }, H("a", { class: "gp-btn gp-btn-primary", href: "ghost://explain", text: "Explain another topic" }))));
-        grs(x.grs, vis);
-      }
-    }
-    async function loop() {
-      const r = await state(id).catch(() => null);
-      if (r?.session) paint(r.session);
-      if (!r?.session || !["done", "error", "ended"].includes(r.session.phase)) setTimeout(loop, 700);
-    }
-    loop();
-  }
-
   // ---------- Route ----------
   try {
-    if (B.host === "exam") ({ build: buildView, take: takeView, result: resultView, history: historyView }[B.view] ?? buildView)();
-    else if (B.session && (B.id || !["done", "error", "ended"].includes(B.session.phase))) explainLive(B.session.id);
-    else explainSetup();
+    ({ build: buildView, take: takeView, result: resultView, history: historyView }[B.view] ?? buildView)();
   } catch (err) { app.replaceChildren(H("p", { class: "tu-err", text: `The page failed: ${err.message}` })); console.error(err); }
 })();

@@ -35,8 +35,8 @@ export const DEFAULT_RULES = [
 // Tools that don't touch a site at all (the agent's own memory, tasks, notes…), and the ones that
 // already are the user's say (request_approval, ask_user): never gated.
 const UNGATED = new Set(["request_approval", "ask_user", "remember", "forget", "remember_site", "forget_site", "get_skill", "save_skill",
-  "list_tasks", "cancel_task", "search_history", "search_archive", "search_notes", "run_in_background", "schedule_task", "save_to_library", "plan_progress", "buddy_animate", "ghost_help", "pause_for"]); // ghost_help: the manual, no site
-// Any other tool (ones added later: research, triggers, companions…) counts as click/type.
+  "list_tasks", "cancel_task", "search_history", "run_in_background", "schedule_task", "save_to_library", "plan_progress", "buddy_animate", "ghost_help", "pause_for"]); // ghost_help: the manual, no site
+// Any other tool (ones added later: research…) counts as click/type.
 const READS = new Set(["snapshot", "screenshot", "get_text", "read_tabs", "wait", "scroll", "hover", "watch_page"]);
 
 // What a button or link's label says it does. Order matters: paying beats sending ("Pay and send").
@@ -90,7 +90,7 @@ export function classify(tool, args = {}, target = null) {
   if (tool === "history" || tool === "tabs" || READS.has(tool)) return { category: "read", what: tool === "tabs" ? `Tabs: ${args.action}` : tool };
   if (tool === "use_saved_login") return { category: "login", what: "Sign in with a saved login from the Vault" };
   if (tool === "upload_file") return { category: "files", what: `Upload ${(args.paths ?? []).map((p) => String(p).split(/[\\/]/).pop()).join(", ")}` };
-  if (tool === "boost_site" || tool === "make_app" || tool === "archive_tabs" || tool === "restore_tabs") return { category: "interact", what: tool };
+  if (tool === "boost_site" || tool === "make_app") return { category: "interact", what: tool };
   if (tool === "click") {
     const byLabel = labelCategory(label);
     const category = byLabel ?? (target?.download ? "files" : target?.submit ? "submit" : "interact");

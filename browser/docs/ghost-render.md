@@ -13,7 +13,7 @@ Files:
 - `ui/ghost-render-core.js`: the schema (`validate`), the streaming parser (`createParser`), the layout engine (`layoutGraph`), the safe expression parser (`compileExpr`) and molecule helpers. It is pure logic, shared by the page and the main process.
 - `ui/ghost-render.js` and `ui/ghost-render.css`: the component library, plus `build3d`, the 3D parts kit.
 - `electron/ghost-render-ai.js`: the system prompt (built from this document) and the GRS-to-answer mapping.
-- `src/llm-stream.js`: streaming completions for Anthropic (API key), the Claude login (Agent SDK partial messages), OpenAI-compatible providers (OpenAI, OpenRouter, Ollama, LM Studio) and Gemini.
+- `src/llm-stream.js`: streaming completions for Anthropic (API key), the Claude login (Agent SDK partial messages), OpenAI-compatible providers (OpenAI, OpenRouter, Groq, custom servers) and Gemini.
 - `electron/showme.js` (`grsRun`, `pageSink`, `renderGrs`, `streamVisual`, `screenAsk`) and `ui/showme.js` (the `showme:grs` messages).
 - `ui/ghost-render-gallery.html` and `ui/ghost-render-fixtures.js`: a gallery with one fixture for every component.
 
@@ -176,7 +176,7 @@ The renderer dispatches DOM events; the host (`ui/showme.js`) decides what to do
 
 ## Accessibility and motion
 - Text elements are read as they are. Every drawing (charts, diagrams, science and maths components) carries a summary of its data, built by `GhostRenderCore.summary(el)`: on the SVG as `aria-label`, or as a visually hidden line. For example: "Bar chart, Moons per planet: Earth 1, Mars 2, Jupiter 95…".
-- Animations are switched off (everything appears in its final state) under `prefers-reduced-motion`, under the app's **Reduce motion** setting (`.gp-rm` on `<body>`, from `ui/fx-motion.js`), or with `GhostRender.create(host, { reduceMotion: true })`.
+- Animations are switched off (everything appears in its final state) under `prefers-reduced-motion` (also as `.gp-rm` on `<body>`, from `ui/fx-motion.js`), or with `GhostRender.create(host, { reduceMotion: true })`.
 
 ## Performance
 The renderer never loads three.js itself. A 3D element (or `molecule` with `3d: true`) is handed to the host's `make3d`, which builds a sandboxed frame and asks the main process for three.js (`showme:three`); the main process reads the files once, on that first request. A 3D element that isn't on screen yet (on a later slide, or waiting for its sentence) is only a placeholder until it's shown, so a scene without 3D, or one whose 3D slide is never opened, never loads three.js.
@@ -206,11 +206,10 @@ The gallery has an Arduino Uno in 3D and a PCB's layers as a diagram (real colou
 ## Model routing
 
 Settings → AI → **Visual model**:
-- `auto` (the default): **Opus 5.5 (good visuals, quick)** on a Claude login or key: `claude-opus-5-5` at effort `low`, normal speed; if Opus fails before writing anything, the same request goes to Haiku 5.5 so Show me never breaks. On OpenAI, Gemini or OpenRouter a quick model from the provider; always the local model in private mode.
+- `auto` (the default): **Opus 5.5 (good visuals, quick)** on a Claude login or key: `claude-opus-5-5` at effort `low`, normal speed; if Opus fails before writing anything, the same request goes to Haiku 5.5 so Show me never breaks. On OpenAI, Gemini or OpenRouter a quick model from the provider.
 - `haiku`: **Cheapest and fastest: Haiku 5.5** (thinking off). Elsewhere, like `auto`.
 - `fast`: **Best: Opus 5.5 in fast mode**, opt-in, because on a Claude plan fast mode draws on paid usage credits. API key: `speed: "fast"`, and a refusal (429/400) is asked again at normal speed. Claude login: the Agent SDK's `settings: { fastMode: true }`, and an error result is asked again at normal speed, then on Haiku.
 - `main`: the agent's own model.
-- `local`: the local model whenever one is connected.
 
 **Show me visuals** switches between Ghost Render and Custom code (legacy).
 

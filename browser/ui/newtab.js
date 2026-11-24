@@ -36,8 +36,8 @@
     if (m?.grad) GT?.apply(root, m.grad, { accent: false });
     if (m?.accent) applyAccent(m.accent);
   };
-  // .rm in the hash: the app's "Reduce motion" setting (fx-motion.css styles .gp-rm).
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || /\.rm\b/.test(location.hash);
+  // The system's reduced-motion setting (fx-motion.css styles .gp-rm).
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   root.classList.toggle("gp-rm", reduced);
 
   // The design's web fonts, added here rather than in the page head: a stylesheet there would hold every
@@ -367,23 +367,15 @@
     toast(`Removed ${siteName(site)}`, () => api("add-site", { url: site.url, title: site.title === site.host ? "" : site.title }).then((r) => renderTiles(r.sites)).catch(() => {}));
   }
 
-  // ---------- Glance: a running timer, the next thing due, what's playing (only what exists) ----------
+  // ---------- Glance: a running timer, what's playing (only what exists) ----------
 
   let glance = null;
   const fmtLeft = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`; };
-  const dueText = (due) => {
-    const d = new Date(/T/.test(due) ? due : `${due}T12:00`);
-    if (Number.isNaN(+d)) return String(due ?? "");
-    const days = Math.round((new Date(d.toDateString()) - new Date(new Date().toDateString())) / 86400000);
-    const when = days === 0 ? "today" : days === 1 ? "tomorrow" : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
-    return /T/.test(due) ? `${when}, ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : when;
-  };
   function glanceCard(kind, label, value, extra) {
     const c = el("div", `nt-gl nt-glass nt-gl-${kind}`);
     const ic = el("span", "nt-gl-icon");
     ic.innerHTML = {
       timer: '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="15"></circle><circle class="arc" cx="18" cy="18" r="15" pathLength="100"></circle></svg>',
-      due: '<svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="3"></rect><path d="M8 3.5v4M16 3.5v4M4 10h16"></path></svg>',
       media: '<span class="nt-eq"><i></i><i></i><i></i></span>',
     }[kind];
     const text = el("span", "nt-gl-text");
@@ -403,7 +395,6 @@
       c.querySelector(".arc").style.strokeDasharray = `${Math.max(0, Math.min(100, (left / g.timer.total) * 100))} 100`;
       cards.push(c);
     }
-    if (g.due) cards.push(glanceCard("due", `Next due · ${dueText(g.due.due)}`, g.due.course ? `${g.due.title} (${g.due.course})` : g.due.title));
     if (g.media) {
       const c = glanceCard("media", g.media.playing ? "Now playing" : "Paused", g.media.artist ? `${g.media.title} · ${g.media.artist}` : g.media.title);
       c.classList.toggle("is-paused", !g.media.playing);
@@ -564,7 +555,7 @@
 
   // ---------- Widgets on/off ----------
 
-  const NAMES = { shortcuts: "Shortcuts", glance: "At a glance (timer, due, music)", weather: "Weather", bookmarks: "Bookmarks", ask: "Ask Ghost-Prime card", recent: "Jump back in", note: "Quick note", ghost: "Ghost companion" };
+  const NAMES = { shortcuts: "Shortcuts", glance: "At a glance (timer, music)", weather: "Weather", bookmarks: "Bookmarks", ask: "Ask Ghost-Prime card", recent: "Jump back in", note: "Quick note", ghost: "Ghost companion" };
   let widgets = { shortcuts: true };
   const cards = [...document.querySelectorAll(".nt-card[data-w]")];
 

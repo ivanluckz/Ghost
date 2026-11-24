@@ -2,7 +2,7 @@ import { z } from "zod";
 import { systemPrompt } from "./runner.js";
 
 // Ghost-Prime's agent on any provider that speaks the OpenAI Chat Completions API with tool
-// calls: OpenAI, OpenRouter, Groq, Mistral, xAI, DeepSeek, Ollama, LM Studio… (src/providers.js).
+// calls: OpenAI, OpenRouter, Groq, Mistral, xAI, DeepSeek, custom servers… (src/providers.js).
 // Like the Gemini runner it calls the browser tools' handlers directly and reports progress
 // through the same onEvent shapes as runAgent, so the sidebar can't tell the difference.
 // The conversation lives in `history` (OpenAI messages, without the system message), which

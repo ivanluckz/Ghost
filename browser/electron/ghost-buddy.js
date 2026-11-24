@@ -9,13 +9,12 @@
 //   moods      idle (floats, blinks, eyes follow the pointer) · working (swirls) · waiting (waves; a
 //              click opens the approval) · doze (focus timer) · sleep (long inactivity) · minimal (gaming
 //              mode: tiny, quiet, parked in the toolbar strip, never over the page)
-//   reactions  celebrate (task done) · peek (new message) · cheer (focus session done) · yawn + bubble
+//   reactions  celebrate (task done) · cheer (focus session done) · yawn + bubble
 //              (wellbeing nudge after hours of gaming) · point (Show me / the agent's show_visual)
 //   pointing   flies along a curved Bézier path (~60 fps, scales up mid-flight) next to the target,
 //              points at it with the label, then floats home.
-//   drawing    2D: SVG layers moved by CSS animations (ui/ghost-figure.js, shared with the companion
-//              ghosts, the wardrobe and the memory palace). Nothing is drawn per frame; it all pauses
-//              while the layer is hidden.
+//   drawing    2D: SVG layers moved by CSS animations (ui/ghost-figure.js). Nothing is drawn per
+//              frame; it all pauses while the layer is hidden.
 //   add-ons    extra animations from ui/buddy-addons/ and <userData>/buddy-addons/ (*.js, each run in a
 //              worker in the buddy page), read here and sent to the page at start (ui/ghost-addons.js,
 //              ui/ghost-clips.js, README "Buddy add-ons"). play(name) / the agent's buddy_animate /
@@ -76,7 +75,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   let gw = null, ready = null, scopeOf = null;
   let wide = false; // the bubble or menu is open: the layer has room for it (otherwise it's just the ghost)
   const st = { agent: "idle", step: null, jobsWaiting: 0, gaming: false, focus: false, asleep: false };
-  let lastEnd = null, lastUnread = null, gamingSince = 0, nudges = 0, lastChat = 0;
+  let lastEnd = null, gamingSince = 0, nudges = 0, lastChat = 0;
   let pos = null; // the ghost's centre, screen DIP
   let mode = "rest"; // rest | drag | fly | point
   let closing = false, anim = null, drag = null, pointHold = null, hideTimer = null, lastSig = "", lastCursor = "";
@@ -308,12 +307,6 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
       else if (lastEnd !== "stopped") react("celebrate", { text: pick(DONE), kind: "done" });
     }
     if ((agent === "waiting" && prev !== "waiting") || (st.jobsWaiting > prevJobs)) react("say", { text: agent === "waiting" ? "I need your OK — click me" : "A background task needs you", kind: "need", ms: 6000 });
-    const unread = s.unread ?? 0;
-    if (lastUnread !== null && unread > lastUnread && !st.gaming) {
-      const m = (s.messages ?? []).find((x) => !x.read);
-      react("peek", { text: m ? `${m.from ?? m.label ?? "New message"}${m.app ? ` · ${m.label ?? m.app}` : ""}` : "New message", kind: "message" });
-    }
-    lastUnread = unread;
     push();
   }
   /** An agent event (main.js agentEvent). */
@@ -327,16 +320,15 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   gaming?.on?.("change", () => setGaming(!!gaming.isOn));
 
   // ---------- Other features' events (both modules optional: the buddy works without them) ----------
-  // electron/ghost-events.js (tricks, moods, the daily check-in): trick/animation → a clip by name;
-  // mood → an expression on the idle pose; celebrate → the celebrate clip + bubble; line → a bubble; checkin → nod + its first line.
-  let feeling = null, voice = { state: null, level: 0 }, lastLevel = 0; // the ghost-events mood (mood() is the agent mood)
+  // electron/ghost-events.js (tricks, the exam invigilator, game clips): trick/animation → a clip by name;
+  // celebrate → the celebrate clip + bubble; line → a bubble.
+  let voice = { state: null, level: 0 }, lastLevel = 0;
   const unhook = [];
   const hook = (em, ev, fn) => { em.on(ev, fn); unhook.push(() => em.removeListener(ev, fn)); };
   const quietNow = () => st.gaming || !wanted();
   // ---------- The browser's own state (not only the agent's) ----------
   // A finished or failed download and a crashed tab: the ghost says so in a short bubble, at most one
-  // every 4 s, nothing while gaming or hidden. (A page that didn't load is Shadow's "retry?" card,
-  // electron/shadow-core.js, which can act on it.)
+  // every 4 s, nothing while gaming or hidden.
   let lastBrowserBubble = 0;
   const browserSay = (type, text, kind = "done") => {
     if (quietNow() || Date.now() - lastBrowserBubble < 4000) return;
@@ -359,13 +351,10 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
 
   import("./ghost-events.js").then(({ ghostEvents: ge }) => {
     if (closing || !ge) return;
-    feeling = ge.current?.mood ?? null;
     hook(ge, "trick", ({ animation } = {}) => { if (animation && !quietNow()) play(animation); });
     hook(ge, "animation", ({ name } = {}) => { if (name && !quietNow()) play(name); });
-    hook(ge, "mood", ({ mood: m } = {}) => { feeling = m ?? null; toGhost("ghost:expr", { mood: feeling }); });
     hook(ge, "celebrate", ({ title, text } = {}) => { if (!st.gaming) react("celebrate", { text: String(title || text || pick(DONE)).slice(0, 120), kind: "done" }); });
     hook(ge, "line", ({ text } = {}) => { if (text && !st.gaming) react("say", { text: String(text).slice(0, 160), kind: "message", ms: 4500 }); });
-    hook(ge, "checkin", ({ lines } = {}) => { if (quietNow()) return; play("nod"); const l = Array.isArray(lines) ? lines.find((x) => typeof x === "string" ? x : x?.text) : null; if (l) react("say", { text: String(typeof l === "string" ? l : l.text).slice(0, 160), kind: "message", ms: 5000 }); });
   }).catch(() => {});
   // electron/voice-events.js: perks up while listening (eyes wide, arms up, glow with the mic level), looks
   // up while the agent thinks, talks (mouth + glow pulse) while speaking.
@@ -419,7 +408,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
 
   // ---------- From the renderer ----------
   const on = {
-    "ghost:ready": (e) => { if (!fromGhost(e)) return; push(true); toGhost("ghost:addons", readBuddyAddons(root)); if (feeling) toGhost("ghost:expr", { mood: feeling }); if (voice.state) toGhost("ghost:voice", voice); },
+    "ghost:ready": (e) => { if (!fromGhost(e)) return; push(true); toGhost("ghost:addons", readBuddyAddons(root)); if (voice.state) toGhost("ghost:voice", voice); },
     "ghost:clips": (e, names) => { if (fromGhost(e) && Array.isArray(names)) clips = names.filter((n) => typeof n === "string" && n.length <= 32).slice(0, 80); },
     "ghost:hit": () => {}, // a separate window had to let clicks through; the layer is only as big as what's showing
     // The bubble or menu opened or closed: room for it, or back to just the ghost.
@@ -456,7 +445,6 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
       case "pause": return actions.togglePause?.();
       case "approval": focusWin(); return st.agent === "waiting" ? actions.openSidebar?.() : st.jobsWaiting ? actions.openTasks?.() : actions.openSidebar?.();
       case "settings": focusWin(); return actions.openSettings?.();
-      case "wardrobe": focusWin(); return actions.openWardrobe?.(); // ghost://wardrobe (electron/ghost-wardrobe.js)
       case "hide": return hideFor(3_600_000);
       case "lock": return actions.lock?.(); // Lock Ghost-Prime (electron/lock.js)
       case "home": return goHome();

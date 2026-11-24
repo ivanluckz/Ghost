@@ -1,11 +1,10 @@
 // End-to-end test of agentic mini apps (electron/app-agent.js) in the real app, with a scripted
-// stand-in for the AI (an OpenAI-compatible server set up as "Ollama", as in e2e-boosts.js): making
+// stand-in for the AI (an OpenAI-compatible server set up as a custom provider, as in e2e-boosts.js): making
 // an app that declares ai/agent/schedule/notify/library, the consent card on first run, Don't
 // allow → its calls reject, Allow → ghostApp.ai answers (text and JSON), ghostApp.agent starts a
 // background job tagged with the app whose approval card names it, an irreversible step asks even
 // where a rule says Allow, the app's declared sites hold, limits (tasks at once, AI calls an hour),
-// schedules (an agent one and a callback one), notify and Library saves, the activity log, revoking,
-// and a marketplace agentic app that shows Caution + its capabilities and asks after install.
+// schedules (an agent one and a callback one), notify and Library saves, the activity log and revoking.
 //   node test/e2e-agentic-apps.js
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -19,7 +18,7 @@ const userData = path.join(dir, "profile");
 const agentDir = path.join(userData, "ghost-prime-agent");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false }));
 // The user lets the agent buy on the test shop without asking, and turned "always ask before anything
 // irreversible" off: an app's task must still ask.
 fs.writeFileSync(path.join(userData, "permissions.json"), JSON.stringify({ rules: [{ site: "127.0.0.1", category: "purchase", policy: "allow" }], irreversibleAsk: false }));
@@ -87,7 +86,7 @@ web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_OLLAMA_BASE: `${web}/v1` },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_CUSTOM_BASE: `${web}/v1` },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -267,21 +266,6 @@ try {
   const r4 = await inApp(() => ghostApp.ai("hello again"));
   const r5 = await inApp(() => ghostApp.notify("hi"));
   check("revoked: the API rejects again", !r4.ok && /^Not allowed/.test(r4.error) && !r5.ok && /^Not allowed/.test(r5.error), JSON.stringify([r4, r5]));
-
-  // ---------- The marketplace: an agentic starter app ----------
-  await go("ghost://market");
-  await until(async () => (await work.locator(".mk-item").count()) >= 8);
-  await clickTo(`.mk-item[data-key="app:price-watch"] .mk-check`, (h) => h.includes("/view?"));
-  const verdict = await until(() => work.getAttribute("#verdict", "data-verdict"));
-  const report = await work.textContent("#report").catch(() => "");
-  check("Price Watch is rated Caution: this app can run the agent", verdict === "caution" && /Caution: this app can run the agent/.test(report), report.slice(0, 900));
-  check("its requested capabilities are shown prominently", (await work.getAttribute("#capabilities", "data-caps").catch(() => "")) === "agent,schedule,notify" && /Installing grants none of it/.test(report));
-  await clickTo("#install", (h) => h.includes("n=installed"));
-  const installed = await until(async () => (readJson(path.join(agentDir, "apps.json")) ?? []).find((a) => a.name === "Price Watch" && a.status === "ready"));
-  check("installing adds it", !!installed);
-  check("installing grants nothing", !!installed && (!grants()[installed.id] || grants()[installed.id].status === "pending"));
-  await go(`ghost://app-${installed?.id}/`);
-  check("its first run asks for consent", !!(await until(async () => (await href()).includes(`consent=${installed?.id}`))) && /Price Watch wants to/.test(await work.textContent("#consent").catch(() => "")));
 } catch (err) {
   check("no errors", false, err.stack);
 } finally {

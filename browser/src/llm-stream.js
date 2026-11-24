@@ -6,7 +6,7 @@ import { maxTokens as tokenLimit, deadline, slowOr } from "./providers.js";
 // (onText) so each GRS line can be drawn the moment it's complete. The same routes as complete() in
 // src/llm.js and completeSee() in src/llm-vision.js — Ghost-Prime's Anthropic key, the Claude login
 // through the Agent SDK (partial messages), OpenAI-compatible chat completions (OpenAI, OpenRouter,
-// Ollama, LM Studio: stream: true, SSE) and Gemini (streamGenerateContent, SSE) — with an optional
+// Groq, custom servers: stream: true, SSE) and Gemini (streamGenerateContent, SSE) — with an optional
 // screenshot. A model that refuses the image is asked again without it, and remembered.
 
 const FAST_CLAUDE = "claude-haiku-5-5";
@@ -68,7 +68,7 @@ export function openaiReasoning(base, model, level = "minimal", id = null) {
     const minimal = level === "minimal" && /^gpt-5(-mini|-nano)?(-\d{4}-\d\d-\d\d)?$/.test(m);
     return [...(minimal ? [{ reasoning_effort: "minimal" }] : []), { reasoning_effort: "low" }, null];
   }
-  return [null]; // Ollama, LM Studio, Groq, Mistral… : never sent
+  return [null]; // Groq, Mistral, custom servers… : never sent
 }
 const thinkingRejected = (status, msg) => status === 400 && /think|reason|effort|budget/i.test(msg ?? "");
 /** Runs send(rung) down a ladder: a 400 about thinking moves to the next rung (and is remembered). */
@@ -187,7 +187,7 @@ async function openaiOnce({ system, prompt, image, provider: p, maxTokens = 2000
     body: JSON.stringify({ model: p.model, ...tokenLimit(p.base, limit), ...(reasoning ?? {}), ...usage, stream: true, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content }] }),
   }).catch((err) => {
     if (signal?.aborted || err.name === "TimeoutError") throw err;
-    throw new Error(/\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(p.base) ? `${p.label ?? "The local model"} isn't answering at ${p.base}. Is it running? (ghost://local-ai)` : `Couldn't reach ${p.label ?? "the provider"}. Are you online?`);
+    throw new Error(/\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(p.base) ? `${p.label ?? "The server"} isn't answering at ${p.base}. Is it running?` :`Couldn't reach ${p.label ?? "the provider"}. Are you online?`);
   });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw httpError((typeof j?.error === "string" ? j.error : j?.error?.message) ?? `${p.label ?? "The provider"} error ${r.status}`, r.status); }
   const count = (u) => { if (u) meta.usage = { input: u.prompt_tokens ?? 0, output: u.completion_tokens ?? 0, thinking: u.completion_tokens_details?.reasoning_tokens ?? 0 }; };

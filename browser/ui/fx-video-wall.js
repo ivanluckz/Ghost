@@ -9,7 +9,8 @@
 //   window.gpVideoWall.create(container, opts) → wall { set(cfg), destroy(), canvas, state }
 //     opts: { maxWidth, fps, onColours({ accent, colors }), sampleMs, onError(message), onReady() }
 //     cfg (main's videoWallPayload): { src, kind: "video"|"anim", effect, strength, blur, bright, dim,
-//       animate, duo: [hex, hex], gradient ({ style, colors, angle, intensity }), blend, paused, still, pickup }
+//       animate, duo: [hex, hex], gradient ({ style, colors, angle, intensity }), blend, paused, pickup }
+//     The system's reduced-motion setting shows a still frame.
 //   window.gpVideoWall.EFFECTS, .dominant(rgba, n?), .probe(src, kind), .Renderer
 (() => {
   if (window.gpVideoWall) return;
@@ -181,7 +182,7 @@ void main() {
       const effect = EFFECT_NUM[cfg.effect] ?? 0;
       const strength = Math.max(0, Math.min(1, cfg.strength ?? 0.85));
       const blur = (cfg.blur ?? 0) + (cfg.effect === "glass" ? 6 : 0) + (cfg.extraBlur ?? 0);
-      const hue = cfg.animate && !cfg.still ? (t * 0.06) % (Math.PI * 2) : 0;
+      const hue = cfg.animate && !rmq.matches ?(t * 0.06) % (Math.PI * 2) : 0;
       const bright = (cfg.bright ?? 0), dim = Math.max(0, Math.min(0.9, (cfg.dim ?? 0) + (cfg.extraDim ?? 0)));
       if (this.gl) {
         const gl = this.gl, u = this.u;
@@ -357,7 +358,7 @@ void main() {
     const ro = new ResizeObserver(resize);
     ro.observe(container);
 
-    const shouldPlay = () => !!cfg && !cfg.paused && !cfg.still && !document.hidden && !rmq.matches;
+    const shouldPlay = () => !!cfg && !cfg.paused && !document.hidden && !rmq.matches;
     function sync() {
       if (!source) return;
       if (shouldPlay()) source.play(); else source.pause();

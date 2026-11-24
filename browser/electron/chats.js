@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 // object with a `chat` property (the conversation, or null before the first message). The methods
 // below act on the holder they are given, or on `this.holder`, the chat the sidebar shows (the active
 // tab's, set by agent-run.js syncTabChats). `current` is that holder's chat, for code that only knows
-// "the sidebar's chat" (rewind, the library).
+// "the sidebar's chat" (the library).
 
 const MAX_EVENTS = 4000;
 

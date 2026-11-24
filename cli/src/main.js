@@ -1,24 +1,29 @@
-// Command dispatch. Studio commands stream over the socket; PC-app commands go over its bridge.
+// Command dispatch. Agent and Studio commands stream over a socket (Ghost Studio's, or the browser's for
+// ask/attach/browse/stop); open, layout and studio are Ghost Studio's alone. PC-app commands go over its bridge.
 import { createInterface } from 'node:readline/promises'
 import { stdin, stdout, stderr } from 'node:process'
 import { resolve } from 'node:path'
-import { connectAny, connectBrowser, connectStudio, startStudio, studioPaths, waitForStudio } from './studio.js'
+import { connectAny, connectBrowser, connectStudio, connectStudioFor, startStudio, studioPaths, waitForStudio } from './studio.js'
 import { answerConfirm, listConfirms, pingPcApp, taskPcApp } from './pcapp.js'
 import { describeEvent } from './frames.js'
 
-const HELP = `ghost — the terminal companion for Ghost Studio, the Ghost-Prime Browser and the Ghost PC app.
+export const HELP = `ghost — the terminal companion for Ghost Studio, the Ghost-Prime Browser and the Ghost PC app.
 
-  ghost ask "<prompt>" [--cwd <dir>] [--yes]   run the agent on your code; approvals asked here (or in the app)
+  ghost ask "<prompt>" [--cwd <dir>] [--yes]   run the agent; approvals asked here (or in the app)
   ghost attach                                  watch the current run and answer approvals
-  ghost open <path[:line]>                      open a file (or a folder as the project) in Studio
   ghost browse <url>                            open a page in a Ghost-Prime tab
-  ghost layout <code|research|preview|debug>    arrange Studio
   ghost stop                                    stop the agent's current turn
-  ghost status [--json]                         Studio, browser and PC app status
+
+  These go to Ghost Studio when it's running, else to the Ghost-Prime Browser's agent.
+  --studio or --browser (or GHOST_TARGET=studio|browser) picks one.
+
+  ghost open <path[:line]>                      open a file (or a folder as the project) in Ghost Studio
+  ghost layout <code|research|preview|debug|overview>   arrange Ghost Studio
   ghost studio start                            launch Ghost Studio if it is not running
 
-  These go to Ghost Studio when it's running, else to the Ghost-Prime Browser's own Studio
-  (ghost://studio). --studio or --browser (or GHOST_TARGET=studio|browser) picks one.
+  These need Ghost Studio, the code editor: the Ghost-Prime Browser has none.
+
+  ghost status [--json]                         Studio, browser and PC app status
 
   ghost pc "<prompt>"                           queue a task for the Ghost PC app's agent
   ghost pc confirms                             list the PC app's pending "Are you sure?" cards
@@ -75,7 +80,8 @@ export async function main(argv) {
   const [cmd, ...rest] = f._
   if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') { say(HELP); return 0 }
 
-  if (cmd === 'studio' && rest[0] === 'start') {
+  if (cmd === 'studio') { // Ghost Studio, the code editor (the browser has none)
+    if (rest[0] !== 'start') throw new Error('ghost studio start')
     try { const s = await connectStudio(); s.close(); say('Ghost Studio is already running.'); return 0 } catch {}
     const bin = startStudio()
     say(`starting ${bin}…`)
@@ -86,13 +92,13 @@ export async function main(argv) {
   if (cmd === 'status') {
     const out = { studio: null, browser: null, pcApp: null }
     try { const s = await connectStudio(); const r = await s.call({ type: 'status' }); out.studio = { project: r.project, agent: r.agent, tabs: r.tabs, version: r.version, socket: s.paths.sock }; s.close() } catch (e) { out.studio = { error: e.message } }
-    try { const s = await connectBrowser(); const r = await s.call({ type: 'status' }); out.browser = { project: r.project, agent: r.agent, tabs: r.tabs, version: r.version, socket: s.paths.sock }; s.close() } catch (e) { out.browser = { error: e.message } }
+    try { const s = await connectBrowser(); const r = await s.call({ type: 'status' }); out.browser = { agent: r.agent, tabs: r.tabs, version: r.version, socket: s.paths.sock }; s.close() } catch (e) { out.browser = { error: e.message } }
     out.pcApp = (await pingPcApp()) ?? { error: 'not running' }
     if (f.json) { say(JSON.stringify(out, null, 2)); return 0 }
     const st = out.studio
     say(st.error ? `Ghost Studio: ${st.error}` : `Ghost Studio ${st.version}: project ${st.project ?? 'none'} · agent ${st.agent?.status ?? '?'} ($${Number(st.agent?.cost ?? 0).toFixed(3)}) · ${st.tabs} Ghost tab${st.tabs === 1 ? '' : 's'}`)
     const br = out.browser
-    say(br.error ? `Ghost-Prime Browser: ${br.error}` : `Ghost-Prime Browser ${br.version}: Studio project ${br.project ?? 'none'} · agent ${br.agent?.status ?? '?'} · ${br.tabs} tab${br.tabs === 1 ? '' : 's'}`)
+    say(br.error ? `Ghost-Prime Browser: ${br.error}` : `Ghost-Prime Browser ${br.version}: agent ${br.agent?.status ?? '?'} · ${br.tabs} tab${br.tabs === 1 ? '' : 's'}`)
     const pc = out.pcApp
     say(pc.error ? `Ghost PC app: ${pc.error}` : `Ghost PC app: up · browser ${pc.browser ? 'connected' : 'not connected'} · phone ${pc.phone ? 'connected' : 'not connected'} · ${(pc.devices || []).length} device${(pc.devices || []).length === 1 ? '' : 's'}`)
     return 0
@@ -108,7 +114,23 @@ export async function main(argv) {
     say('queued for the Ghost PC app.'); return 0
   }
 
-  // Everything below goes to Ghost Studio, or the browser's ghost://studio (--studio / --browser to choose).
+  // open and layout are Ghost Studio's alone (the code editor); the browser has no editor to open a file in.
+  if (cmd === 'open' || cmd === 'layout') {
+    const studio = await connectStudioFor(cmd, f.target ?? process.env.GHOST_TARGET)
+    try {
+      if (cmd === 'open') {
+        const target = rest[0]
+        if (!target) throw new Error('ghost open <path[:line]>')
+        const m = /^(.*?)(?::(\d+))?$/.exec(target)
+        const r = await studio.call({ type: 'open', path: resolve(m[1]), ...(m[2] && { line: Number(m[2]) }) })
+        say(`opened ${r.kind}: ${r.opened}`); return 0
+      }
+      if (!['code', 'research', 'preview', 'debug', 'overview'].includes(rest[0])) throw new Error('ghost layout <code|research|preview|debug|overview>')
+      const r = await studio.call({ type: 'layout', mode: rest[0] }); say(r.note ?? `layout: ${rest[0]}`); return 0
+    } finally { studio.close() }
+  }
+
+  // Everything below goes to Ghost Studio, or the Ghost-Prime Browser's agent (--studio / --browser to choose).
   const studio = await connectAny({ target: f.target })
   try {
     switch (cmd) {
@@ -133,21 +155,10 @@ export async function main(argv) {
           process.on('SIGINT', () => resolve(0))
         })
       }
-      case 'open': {
-        const target = rest[0]
-        if (!target) throw new Error('ghost open <path[:line]>')
-        const m = /^(.*?)(?::(\d+))?$/.exec(target)
-        const r = await studio.call({ type: 'open', path: resolve(m[1]), ...(m[2] && { line: Number(m[2]) }) })
-        say(`opened ${r.kind}: ${r.opened}`); return 0
-      }
       case 'browse': {
         if (!rest[0]) throw new Error('ghost browse <url>')
         const r = await studio.call({ type: 'browse', url: rest[0] })
         say(studio.target === 'browser' ? `opened ${r.url} in the browser.` : `opened in Ghost Prime (tab ${r.tab}).`); return 0
-      }
-      case 'layout': {
-        if (!['code', 'research', 'preview', 'debug', 'overview'].includes(rest[0])) throw new Error('ghost layout <code|research|preview|debug|overview>')
-        const r = await studio.call({ type: 'layout', mode: rest[0] }); say(r.note ?? `layout: ${rest[0]}`); return 0
       }
       case 'stop': { await studio.call({ type: 'stop' }); say('stopped.'); return 0 }
       default: throw new Error(`unknown command "${cmd}" — try \`ghost help\``)

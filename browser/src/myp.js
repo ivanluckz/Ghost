@@ -1,9 +1,9 @@
-// IB MYP reference data for the study tutors (electron/tutor.js: the exam simulator and Explain it back).
+// IB MYP reference data for the exam simulator (electron/tutor.js).
 //
 // The subject groups, their four criteria (A-D, each 0-8), the 1-7 boundaries and the command terms are
-// NOT retyped here: they are read from the marketplace's MYP files, which are the one source of truth
-// (scripts/market-items/apps/_myp.js: MYP_GROUPS, MYP_BOUNDS, MYP_DESC; command-terms.html: TERMS, the
-// IB command-term glossary paraphrased, with a depth level 1-3). package.json's build "files" ships them.
+// NOT retyped here: they are read from the MYP data files, which are the one source of truth
+// (src/myp-data/_myp.js: MYP_GROUPS, MYP_BOUNDS, MYP_DESC; command-terms.html: TERMS, the
+// IB command-term glossary paraphrased, with a depth level 1-3). package.json's build "files" ships them (src/**).
 // What this file adds is what the tutors need on top: short ids, which question styles suit each
 // subject, a one-line focus for each criterion and the achievement-level ladder used in marking.
 // Plain Node (no Electron), so test/tutor.js runs it directly.
@@ -12,16 +12,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const APPS = path.join(ROOT, "scripts", "market-items", "apps");
+const DATA = path.join(path.dirname(fileURLToPath(import.meta.url)), "myp-data");
 
 function loadGroups() {
-  const src = fs.readFileSync(path.join(APPS, "_myp.js"), "utf8");
-  // A plain snippet of const declarations (it's inlined into the marketplace apps by build-app.js).
+  const src = fs.readFileSync(path.join(DATA, "_myp.js"), "utf8");
+  // A plain snippet of const declarations, not a module.
   return new Function(`${src}\nreturn { MYP_GROUPS, MYP_BOUNDS, MYP_DESC };`)();
 }
 function loadTerms() {
-  const html = fs.readFileSync(path.join(APPS, "command-terms.html"), "utf8");
+  const html = fs.readFileSync(path.join(DATA, "command-terms.html"), "utf8");
   const m = html.match(/const TERMS = (\[[\s\S]*?\n\s*\]);/);
   if (!m) throw new Error("command-terms.html: TERMS not found");
   return new Function(`return ${m[1]};`)().map(([term, def, level, tip]) => ({ term, def, level, tip }));
@@ -38,7 +37,7 @@ export const COMMAND_TERMS = loadTerms();
 const TERM_BY = new Map(COMMAND_TERMS.map((t) => [t.term.toLowerCase(), t]));
 export const LETTERS = ["A", "B", "C", "D"];
 
-// Short ids for URLs and the knowledge graph (its SUBJECTS ids in src/knowledge.js).
+// Short ids for URLs and Library tags.
 export const SUBJECT_IDS = {
   "Language and literature": "langlit", "Language acquisition": "langacq", "Individuals and societies": "is", "Sciences": "sciences",
   "Mathematics": "maths", "Arts": "arts", "Physical and health education": "phe", "Design": "design",

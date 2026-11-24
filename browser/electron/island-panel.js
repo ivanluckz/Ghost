@@ -14,13 +14,12 @@ export class IslandPanel {
   #hiddenAt = 0;
   #height = 420;
   #state = null;
-  #calmUntil = 0; // opened without focus (show(rect, { focus: false })): losing focus doesn't close it until then
 
   constructor(win, { preload, file, onAct, onToggle }) {
     this.win = win;
     this.onToggle = onToggle;
     // Made the first time the pill is clicked (electron/lazy-view.js).
-    this.lazy = new LazyView(win, { preload, file, setup: (wc) => wc.on("blur", () => { if (Date.now() >= this.#calmUntil) this.hide(); }) });
+    this.lazy = new LazyView(win, { preload, file, setup: (wc) => wc.on("blur", () => this.hide()) });
     const mine = (e) => this.lazy.owns(e.sender);
     ipcMain.on("island:act", (e, a) => { if (mine(e)) onAct(a ?? {}); });
     ipcMain.on("island:close", (e) => { if (mine(e)) this.hide(); });
@@ -41,16 +40,14 @@ export class IslandPanel {
     this.show(rect);
   }
 
-  /** focus: false opens it without taking the keyboard (the daily check-in, electron/checkin.js); it closes itself then. */
-  show(rect, { focus = true } = {}) {
+  show(rect) {
     this.rect = rect;
-    this.#calmUntil = focus ? 0 : Date.now() + 12_000;
     this.visible = true;
     this.#place();
     this.win.contentView.addChildView(this.view); // on top of everything
     this.lazy.send("island:enter");
     if (this.#state) this.lazy.send("island:state", this.#state);
-    this.lazy.ready().then(() => { if (!this.visible) return; this.view.setVisible(true); if (focus) this.view.webContents.focus(); });
+    this.lazy.ready().then(() => { if (!this.visible) return; this.view.setVisible(true); this.view.webContents.focus(); });
     this.onToggle?.(true);
   }
 

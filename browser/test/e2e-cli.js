@@ -1,12 +1,12 @@
 // End-to-end test of the ghost CLI (../cli) driving this browser (electron/cli-server.js, cli-setup.js) in the
 // real app, with a scripted stand-in for the AI. Its own socket folder and appData, so it never touches
 // the user's real browser or CLI files:
-//   the connection file and owner-only socket/token · a wrong token is refused · ghost status · ghost open
-//   (a file → Studio on that project and file) · ghost browse · ghost ask streams the run · approvals:
-//   declined without a terminal, allowed with --yes · ghost stop.
+//   the connection file and owner-only socket/token · a wrong token is refused · ghost status · ghost open and
+//   ghost layout say they need Ghost Studio (the browser has no code editor) · ghost browse · ghost ask streams
+//   the run · approvals: declined without a terminal, allowed with --yes · ghost stop.
 //   node test/e2e-cli.js
 import { chromium } from "playwright";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,12 +14,10 @@ import http from "node:http";
 import net from "node:net";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-cli-"));
-const userData = path.join(dir, "profile"), appData = path.join(dir, "appData"), run = path.join(dir, "run"), proj = path.join(dir, "proj");
-for (const d of [userData, appData, run, path.join(proj, "src")]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-fs.writeFileSync(path.join(proj, "src", "app.js"), "export const add = (a, b) => a + b;\n// NEEDLE_7\n");
-execFileSync("git", ["-C", proj, "init", "-q"]);
+const userData = path.join(dir, "profile"), appData = path.join(dir, "appData"), run = path.join(dir, "run");
+for (const d of [userData, appData, run]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 const portFile = path.join(userData, "DevToolsActivePort");
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "open", planMode: "never", showMeMuted: true }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,planMode: "never", showMeMuted: true }));
 const GHOST = path.resolve("../cli/bin/ghost");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,8 +36,8 @@ const server = http.createServer(async (req, res) => {
   const at = msgs.findLastIndex((m) => m.role === "user" && typeof m.content === "string");
   const task = msgs[at]?.content ?? "";
   const results = msgs.slice(at + 1).filter((m) => m.role === "tool");
-  if (/READIT/.test(task)) return results.length ? reply(res, { content: `RESULT ${textOf(results[0]).replace(/\s+/g, " ").slice(0, 200)}` }) : reply(res, call("studio_read", { path: "src/app.js" }));
-  if (/WRITEIT/.test(task)) return results.length ? reply(res, { content: `RESULT ${textOf(results[0]).replace(/\s+/g, " ").slice(0, 120)}` }) : reply(res, call("studio_write", { path: "notes.md", content: "from the CLI\n" }));
+  if (/READIT/.test(task)) return results.length ? reply(res, { content: `RESULT ${textOf(results[0]).replace(/\s+/g, " ").slice(0, 4000)}` }) : reply(res, call("tabs", { action: "list" }));
+  if (/SENDIT/.test(task)) return results.length ? reply(res, { content: `RESULT ${textOf(results[0]).replace(/\s+/g, " ").slice(0, 120)}` }) : reply(res, call("request_approval", { action: "Send the report", details: "To sam@example.com" }));
   return reply(res, { content: "Hello from the browser." });
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -48,7 +46,7 @@ const web = `http://127.0.0.1:${server.address().port}`;
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_OLLAMA_BASE: `${web}/v1`, GP_MCP_APPDATA: appData, GP_CLI_SOCK_DIR: run },
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1", GP_CUSTOM_BASE: `${web}/v1`, GP_MCP_APPDATA: appData, GP_CLI_SOCK_DIR: run },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -93,21 +91,20 @@ try {
   const st = await ghost(["status", "--json"]);
   const sj = (() => { try { return JSON.parse(st.out); } catch { return null; } })();
   check("ghost status sees the browser", sj?.browser?.version && sj.browser.agent?.status === "idle", st.out);
-  const op = await ghost(["open", `${path.join(proj, "src", "app.js")}:2`, "--browser"]);
-  check("ghost open <file:line> answers", op.code === 0 && /opened file/.test(op.out), op.out);
-  const studio = await until(async () => pages().find((p) => p.url().startsWith("ghost://studio")), 15000);
-  check("…Studio opens on that file's project", !!studio && (await until(async () => (await studio.textContent("#project-name")) === proj)), studio && (await studio.textContent("#project-name").catch(() => "")));
-  check("…with the file open", !!(await until(async () => (await studio.evaluate(() => window.__studio?.current)) === "src/app.js", 30000)));
+  const op = await ghost(["open", `${path.join(dir, "app.js")}:2`, "--browser"]);
+  check("ghost open --browser says it needs Ghost Studio", op.code === 1 && /works only with Ghost Studio, the code editor/.test(op.out), op.out);
+  const ly = await ghost(["layout", "code"]);
+  check("ghost layout, with no Ghost Studio running, says so instead of trying the browser", ly.code === 1 && /works only with Ghost Studio[\s\S]*not running[\s\S]*ghost studio start/.test(ly.out), ly.out);
   const br = await ghost(["browse", `${web}/page`, "--browser"]);
   check("ghost browse opens a tab", br.code === 0 && !!(await until(async () => pages().find((p) => p.url() === `${web}/page`))), br.out);
 
   // ---------- ask ----------
-  const a1 = await ghost(["ask", "READIT the file", "--browser"]);
-  check("ghost ask streams the run: the step and the answer", a1.code === 0 && /▸ studio_read/.test(a1.out) && /RESULT .*NEEDLE_7/.test(a1.out) && /— done/.test(a1.out), a1.out);
-  const a2 = await ghost(["ask", "WRITEIT now", "--browser"]);
-  check("an approval with no terminal to answer it is declined", /┌ STUDIO: Create notes\.md/.test(a2.out) && /✗ declined/.test(a2.out) && !fs.existsSync(path.join(proj, "notes.md")), a2.out);
-  const a3 = await ghost(["ask", "WRITEIT again", "--browser", "--yes"]);
-  check("--yes allows it, and the file is written", /✓ allowed/.test(a3.out) && fs.existsSync(path.join(proj, "notes.md")), a3.out);
+  const a1 = await ghost(["ask", "READIT my tabs", "--browser"]);
+  check("ghost ask streams the run: the step and the answer", a1.code === 0 && /▸ tabs/.test(a1.out) && /RESULT .*CLI page/.test(a1.out) && /— done/.test(a1.out), a1.out);
+  const a2 = await ghost(["ask", "SENDIT now", "--browser"]);
+  check("an approval with no terminal to answer it is declined", /┌ APPROVE: Send the report/.test(a2.out) && /✗ declined/.test(a2.out) && /RESULT .*declined/.test(a2.out), a2.out);
+  const a3 = await ghost(["ask", "SENDIT again", "--browser", "--yes"]);
+  check("--yes allows it", /✓ allowed/.test(a3.out) && /RESULT Approved/.test(a3.out), a3.out);
   const sp = await ghost(["stop", "--browser"]);
   check("ghost stop answers", sp.code === 0 && /stopped/.test(sp.out), sp.out);
 } catch (err) {

@@ -3,9 +3,9 @@
    480/640 ms, --gp-ease-out/in/io/spring/glide), so this file only adds the
    few durations the board names that the kit doesn't, shared keyframes, the
    fixes that keep native page bounds from animating, and the reduced-motion
-   variants (.gp-rm: set by ui/fx-motion.js from the system setting or the app's
-   "Reduce motion" menu item). Loaded last by the main window, and by the
-   new-tab page, the overlays and the ghost:// pages. */
+   variants (.gp-rm: set from the system's prefers-reduced-motion by ui/fx-motion.js,
+   and likewise by the new-tab page, the overlays and the ghost:// pages). Loaded
+   last by the main window, and by the new-tab page, the overlays and the ghost:// pages. */
 
 /* ---------- Tokens ---------- */
 .gp {

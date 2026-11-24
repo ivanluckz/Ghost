@@ -1,4 +1,4 @@
-// Show me, timed in the real app: a scripted AI (an OpenAI-compatible server set up as "Ollama") streams a
+// Show me, timed in the real app: a scripted AI (an OpenAI-compatible server set up as a custom provider) streams a
 // realistic Ghost Render answer token by token (30–80 ms a chunk, test/fixtures/showme-stream-answer.js), a
 // stand-in voice in the overlay speaks at a natural pace (55 ms a character), and the overlay records when
 // the caption first shows, when each sentence starts being spoken, when each element and each beat's part
@@ -19,7 +19,7 @@ fs.mkdirSync(shots, { recursive: true });
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "ollama", providers: { ollama: { model: "fake-model" } }, restoreTabs: false, sidebarAtStart: "closed", showMeMuted: false, reduceMotion: true }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false, showMeMuted: false }));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let sentAt = { first: 0, last: 0, start: 0 };
@@ -55,8 +55,9 @@ const web = `http://127.0.0.1:${server.address().port}`;
 
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
-const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_OLLAMA_BASE: `${web}/v1`, DISCORD_BOT_TOKEN: "" },
+// --force-prefers-reduced-motion: the calm variant, as a system set to reduce motion asks for.
+const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), [".", "--force-prefers-reduced-motion"], {
+  env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_CUSTOM_BASE: `${web}/v1`, DISCORD_BOT_TOKEN: "" },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));

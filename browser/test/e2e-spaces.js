@@ -1,7 +1,7 @@
-// End-to-end test of spaces and link routing rules in the real app (no model calls).
+// End-to-end test of spaces in the real app (no model calls).
 //   node test/e2e-spaces.js
 // Creates a space, keeps tabs apart, switches by click and Ctrl+Alt+N, moves a tab from the
-// palette, routes a target=_blank link into a space with a rule, then restarts the app and
+// palette, keeps a target=_blank link in the space it came from, then restarts the app and
 // checks that the spaces and their tabs came back.
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -14,14 +14,13 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-spaces-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: true, sidebarAtStart: "open" }));
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: true }));
 
-// Pages with a title from the path; /links has a target=_blank link into /routed/.
+// Pages with a title from the path; each has a target=_blank link to /plain.
 const server = http.createServer((req, res) => {
   res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
   const name = req.url.split("/").filter(Boolean).join(" ") || "root";
   res.end(`<!doctype html><title>${name} page</title><h1>${name}</h1>
-    <a id="go" href="/routed/x" target="_blank" style="display:block;font-size:40px">routed link</a>
     <a id="plain" href="/plain" target="_blank" style="display:block;font-size:40px">plain link</a>`);
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -33,7 +32,7 @@ let app;
 const launch = () => {
   fs.rmSync(portFile, { force: true });
   app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-    env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1" },
+    env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1" },
   });
   app.stderr.on("data", (d) => appLog.push(String(d)));
   app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -139,40 +138,23 @@ try {
   await keys("Control+Alt+2");
   check("…and it is in Work", await until(async () => { const x = await view(); return x.space === work && has(x, "mover page") && has(x, "work page"); }));
 
-  // A routing rule: links to /routed/ open in Work.
+  // A target=_blank link opens in the space it came from.
   await keys("Control+Alt+1");
   await until(async () => (await view()).space === "home");
-  await go("ghost://routing");
-  const rp = await pageWhere((u) => u.startsWith("ghost://routing"));
-  check("ghost://routing opens", !!rp);
-  if (rp) {
-    await rp.waitForSelector("#add-rule");
-    await rp.fill("#add-rule input[name=pattern]", `${web.replace("http://", "")}/routed`);
-    await rp.selectOption("#add-rule select[name=target]", "space");
-    await rp.selectOption("#add-rule select[name=space]", work);
-    await rp.click("#add-rule button[type=submit]");
-    check("the rule is saved", await until(async () => (await rp.locator(".rule").count()) === 1));
-  }
   await go(`${web}/links`);
   const links = await pageWhere((u) => u.endsWith("/links"));
   check("the links page loads", !!links);
   if (links) {
-    await links.waitForSelector("#go");
-    await links.click("#go");
-    v = await until(async () => { const x = await view(); return x.space === work && has(x, "routed x page") ? x : null; });
-    check("a target=_blank link with a rule opens in its space", !!v, JSON.stringify(await view()));
-    // Without a rule, links stay in the space they came from.
-    await keys("Control+Alt+1");
-    await until(async () => (await view()).space === "home");
+    await links.waitForSelector("#plain");
     await links.click("#plain");
-    check("a link without a rule stays in its space", await until(async () => { const x = await view(); return x.space === "home" && has(x, "plain page"); }), JSON.stringify(await view()));
+    check("a target=_blank link stays in its space", await until(async () => { const x = await view(); return x.space === "home" && has(x, "plain page"); }), JSON.stringify(await view()));
   }
 
   // Pin the plain page (the active tab): it moves to the front of Home's strip.
   await palette("Pin tab");
   check("a pinned tab goes first", await until(async () => { const f = await first(); return f?.pinned && f.title.includes("plain page"); }), JSON.stringify(await first()));
 
-  // Restart: spaces, their tabs and the rule come back.
+  // Restart: spaces and their tabs come back.
   // Close the window like a user (the session is saved as it closes), so the profile is free
   // for the next launch (one app per profile); kill it only if it hangs.
   await sleep(1200);
@@ -190,10 +172,8 @@ try {
   check("…and not Work's", v && !has(v, "work page") && !has(v, "mover page"), JSON.stringify(v?.tabs));
   check("…with its pinned tab still first", await until(async () => { const f = await first(); return f?.pinned && f.title.includes("plain page"); }), JSON.stringify(await first()));
   await keys("Control+Alt+2");
-  v = await until(async () => { const x = await view(); return x.space === work && has(x, "work page") && has(x, "mover page") && has(x, "routed x page") ? x : null; });
-  check("…Work has its three tabs", !!v, JSON.stringify(await view()));
-  const rules = JSON.parse(fs.readFileSync(path.join(userData, "settings.json"), "utf8")).routingRules ?? [];
-  check("…and the routing rule is kept", rules.length === 1 && rules[0].space === work, JSON.stringify(rules));
+  v = await until(async () => { const x = await view(); return x.space === work && has(x, "work page") && has(x, "mover page") ? x : null; });
+  check("…Work has its two tabs", !!v, JSON.stringify(await view()));
 } catch (err) {
   failures++;
   console.log("FAIL", err.stack || err);

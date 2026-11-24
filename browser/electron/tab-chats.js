@@ -10,7 +10,7 @@
 //   control        pause / take over for this tab's run (src/control.js)
 //   pending        question/approval ids waiting in this tab
 //   tools, session the run's browser tools and CDP session, bound to this tab (agent-run.js tabsFor)
-//   run            the run's timeline (electron/rewind.js); plan: its approved plan (electron/plans.js)
+//   plan           its approved plan (electron/plans.js)
 //   queued         { prompt, at, go } while it waits for a free place (MAX_RUNS)
 //   attention      null | "approval" | "ask" (it needs you while you look at another tab) | "done" (finished unseen)
 //   via            "cli" | "voice" | null: who started the run (their events go back to them)
@@ -33,7 +33,7 @@ export class TabChats {
 
   #make(tabId) {
     return { id: `c${++this.#seq}`, tabId, chat: null, saveTimer: null, sessionId: undefined, abortController: null, control: new Control(), pending: new Map(),
-      tools: null, session: null, adapter: null, run: null, plan: null, lastStep: null, queued: null, attention: null, via: null };
+      tools: null, session: null, adapter: null, plan: null, lastStep: null, queued: null, attention: null, via: null };
   }
 
   /** A tab's slot; made when `create` (an empty slot costs nothing and goes with its tab). */

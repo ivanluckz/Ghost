@@ -102,9 +102,7 @@
         <input id="address" spellcheck="false" autocomplete="off" aria-label="Search or enter address" placeholder="Search or enter address">
         <span id="address-pretty" class="gp-omni-url" aria-hidden="true"></span>
       </div>
-      <button id="reader" class="gp-omni-chip gp-reader" type="button" title="Reader mode (Ctrl+Alt+R)" aria-label="Reader mode" aria-pressed="false" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7.2 4.5 4 4.8v13c3.2-.3 6 .2 8 1.7 2-1.5 4.8-2 8-1.7v-13c-3.2-.3-6 .2-8 1.7z"></path><path d="M12 6.5v13"></path></svg></button>
       <button id="zoom" class="gp-omni-chip" type="button" title="Reset zoom (Ctrl+0)" hidden>100%</button>
-      <button id="shield" class="gp-omni-chip gp-shield" type="button" title="Ads & trackers blocked on this page" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l7 2.6v5.4c0 4.4-3 7.9-7 9-4-1.1-7-4.6-7-9V6.1z"></path><path d="M9 12l2 2 4-4"></path></svg><span id="shield-n">0</span></button>
       <button id="star" class="gp-ibtn sm gp-star" type="button" aria-label="Bookmark this page (Ctrl+D)" title="Bookmark this page (Ctrl+D)" aria-pressed="false">
         <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg>
       </button>
@@ -214,7 +212,7 @@
           <textarea id="prompt" class="gp-input" rows="1" placeholder="Ask Ghost-Prime to do anything…"></textarea>
           <!-- One row: options (popover), where it works, any non-default choices as small tags, then mic and send (ui/app.js). -->
           <div class="gp-composer-row">
-            <button id="composer-opts" class="gp-ibtn sm gp-opts-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="composer-pop" aria-label="Options: background, plan, model, companions" title="Options"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7.5h8M16.5 7.5h3M4.5 16.5h3M11.5 16.5h8"></path><circle cx="14.5" cy="7.5" r="2"></circle><circle cx="9.5" cy="16.5" r="2"></circle></svg></button>
+            <button id="composer-opts" class="gp-ibtn sm gp-opts-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="composer-pop" aria-label="Options: background, plan, model" title="Options"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7.5h8M16.5 7.5h3M4.5 16.5h3M11.5 16.5h8"></path><circle cx="14.5" cy="7.5" r="2"></circle><circle cx="9.5" cy="16.5" r="2"></circle></svg></button>
             <span id="ctx" class="gp-ctx" title="Ghost-Prime works in this tab"><span class="fav fav-default">·</span><span>This tab</span></span>
             <span id="composer-tags" class="gp-ctags"></span>
             <span class="gp-flex"></span>
@@ -227,9 +225,7 @@
           <!-- The options popover; ui/fx-plan.js adds the Plan row after Background. -->
           <div id="composer-pop" class="gp-opts" role="group" aria-label="Options for the next request" hidden>
             <button id="bg-toggle" class="gp-ctx gp-bg gp-opt" type="button" aria-pressed="false" title="Run in the background, in its own tab (Alt+Enter)"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11M4 12h7M4 17h11"></path><path d="M16 9l4 3-4 3"></path></svg><span class="gp-opt-l">Background</span><kbd class="gp-opt-k">Alt+Enter</kbd><i class="gp-opt-sw" aria-hidden="true"></i></button>
-            <button id="model" class="gp-ctx gp-model gp-opt" type="button" aria-haspopup="menu" title="Model for the next task"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"></rect><path d="M10 3.5v3M14 3.5v3M10 17.5v3M14 17.5v3M3.5 10h3M3.5 14h3M17.5 10h3M17.5 14h3"></path></svg><span class="gp-opt-l">Model</span><span id="model-label" class="gp-opt-v">Opus 5.5</span><svg class="gp-i gp-model-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 8l4 4-4 4"></path></svg></button>
-            <button id="companions-opt" class="gp-ctx gp-opt" type="button" title="Send this request to one of your companions"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"></circle><path d="M15.5 12v1.3a2.2 2.2 0 0 0 4.4 0V12a7.9 7.9 0 1 0-3.1 6.3"></path></svg><span class="gp-opt-l">Ask a companion</span><kbd class="gp-opt-k">@</kbd></button>
-          </div>
+            <button id="model" class="gp-ctx gp-model gp-opt" type="button" aria-haspopup="menu" title="Model for the next task"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"></rect><path d="M10 3.5v3M14 3.5v3M10 17.5v3M14 17.5v3M3.5 10h3M3.5 14h3M17.5 10h3M17.5 14h3"></path></svg><span class="gp-opt-l">Model</span><span id="model-label" class="gp-opt-v">Opus 5.5</span><svg class="gp-i gp-model-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 8l4 4-4 4"></path></svg></button>          </div>
         </form>
 
         <footer class="gp-sb-foot"><span id="foot-l">Ctrl+E to show or hide</span><span id="foot-r"></span></footer>
@@ -260,17 +256,12 @@
   <script src="fx-delight.js"></script>
   <script src="fx-peek.js"></script>
   <script src="fx-spaces.js"></script>
-  <script src="fx-companions.js"></script>
   <script src="gp-slash.js"></script>
-  <script src="fx-negotiator.js"></script>
   <script src="fx-library.js"></script>
-  <script src="fx-rewind.js"></script>
   <script src="fx-plan.js"></script>
   <script src="fx-mode.js"></script>
   <script src="fx-compact.js"></script>
-  <script src="fx-shadow.js"></script>
   <script src="ghost-drop-tabs.js"></script>
-  <script src="fx-duels.js"></script>
   <script src="fx-tricks.js"></script>
   <script src="gp-build-card.js"></script>
 </body>
