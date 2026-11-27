@@ -138,6 +138,8 @@ export function hubControls(d) {
   const save = () => d.saveSettings();
   const flag = (key, def) => ({ get: () => (s[key] === undefined || s[key] === null ? def : !!s[key]), set: (v) => { s[key] = v; save(); } });
   const game = (key, title, desc) => ({ title, desc, k: "gaming mode game", get: () => !!d.gaming?.options[key], set: (v) => d.gaming?.setOptions({ [key]: v }), ready: () => !!d.gaming });
+  // A gradient other than the default red (electron/browser-colours.js; its maths, ui/gradient-theme.js, is a global there).
+  const customGradient = () => { const g = d.colours?.()?.state?.().gradient, GT = globalThis.gpGradientTheme; return !!(g && GT && !(GT.isDefault(g.night, "night") && GT.isDefault(g.day, "day"))); };
   return {
     ...ghostHubControls(d), // buddyOn, buddySize, buddyPersonality, buddyNudges (electron/ghost-buddy-settings.js)
     ...(d.voice?.()?.hubControls() ?? {}), // voiceEngine, voiceName, voiceSpeed (electron/voice.js)
@@ -148,8 +150,11 @@ export function hubControls(d) {
     ...(d.showme?.hubControls?.() ?? {}), // ghostRender, visualModel, ghostRenderDebug (electron/showme.js: Ghost Render)
     theme: { title: "Theme", desc: "Night or Day, for the browser and its pages.", k: "dark light appearance mode colour", options: [["night", "Night"], ["day", "Day"]],
       get: () => s.theme, set: (v) => d.setTheme(v) },
-    accent: { title: "Accent colour", desc: "The colour of buttons, highlights and the ghost.", k: "color colour appearance theme wallpaper", options: ACCENTS,
-      get: () => s.accent, set: (v) => d.setAccent(v) },
+    // "From browser colours": a custom gradient's own accent (Graphite: black and white); a named one keeps yours.
+    accent: { title: "Accent colour", desc: "The colour of buttons, highlights, icons and the ghost. From browser colours takes it from your gradient (Graphite: black and white).", k: "color colour appearance theme wallpaper gradient graphite black white",
+      options: customGradient() ? [["gradient", "From browser colours"], ...ACCENTS] : ACCENTS,
+      get: () => (customGradient() && d.colours?.()?.state?.().gradient.accent === "follow" ? "gradient" : s.accent),
+      set: (v) => (v === "gradient" ? d.colours?.()?.set({ accent: "follow" }) : d.setAccent(v)) },
     startupAnimation: { title: "Startup animation", desc: "The ghost's short intro when the browser opens.", k: "intro splash launch", ...flag("startupAnimation", true) },
     sounds: { title: "Sounds", desc: "Quiet UI sounds for sends, approvals and finished tasks.", k: "audio fx", ...flag("sounds", false), set: (v) => d.setFx({ sounds: v }) },
     restoreTabs: { title: "Restore tabs on startup", desc: "Reopen last session's tabs when the browser starts.", k: "session startup reopen", ...flag("restoreTabs", true) },

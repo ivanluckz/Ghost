@@ -29,6 +29,7 @@ O="--import ./scripts/lib/register-offline-stubs.mjs"
 SUITES=(
   "markdown||smoke-markdown.mjs"
   "friendly-errors||smoke-friendly-errors.mjs"
+  "run-cap||smoke-run-cap.mjs"
   "claude-prompt|$E|smoke-claude-prompt.mjs"
   "plan-mode|$S|smoke-plan-mode.mjs"
   "confirm-gate|$O|smoke-confirm-gate.mjs"

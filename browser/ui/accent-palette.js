@@ -137,6 +137,24 @@
     return { hex: hex.toLowerCase(), vars, pointer, night, day };
   }
 
-  Object.assign(gpAccentPalette, { contrast, fillBand, toOklch, oklch, hexToRgb, rgbToHex, rgbToOklab });
+  // Black and white, for grey sources (a Graphite gradient, ui/gradient-theme.js accentFor): near-white
+  // fills with black ink on Night, near-black fills with white ink on Day, and neutral glows and
+  // markers. gpAccentPalette(grey) itself stays null, so a grey wallpaper keeps the chosen accent.
+  function mono() {
+    const g = (L) => oklch(L, 0, 0);
+    const night = { ...themeTokens(false, 0, 0),
+      accent: g(0.95), "accent-2": g(0.8), ember: g(0.99), "accent-ink": g(0.92), focus: g(0.95), hot: g(0.99),
+      "text-on-accent": g(0.16), "fr-dim": g(0.14), "au-1": g(0.42), "au-2": g(0.72), "au-3": g(0.58), "au-4": g(0.2) };
+    const day = { ...themeTokens(true, 0, 0),
+      accent: g(0.22), "accent-2": g(0.36), ember: g(0.3), "accent-ink": g(0.24), focus: g(0.24), hot: g(0.96),
+      "text-on-accent": "#ffffff", "fr-dim": g(0.3), "au-1": g(0.86), "au-2": g(0.78), "au-3": g(0.9), "au-4": g(0.93) };
+    const vars = {};
+    for (const [k, v] of Object.entries(night)) vars[`--gpa-${k}`] = v;
+    for (const [k, v] of Object.entries(day)) vars[`--gpa-day-${k}`] = v;
+    const pointer = { a: night.accent, b: night["accent-2"], e: night.ember, ink: night["accent-ink"] };
+    return { hex: night.accent, vars, pointer, night, day };
+  }
+
+  Object.assign(gpAccentPalette, { mono, contrast, fillBand, toOklch, oklch, hexToRgb, rgbToHex, rgbToOklab });
   globalThis.gpAccentPalette = gpAccentPalette;
 })();

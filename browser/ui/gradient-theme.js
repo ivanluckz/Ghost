@@ -71,7 +71,9 @@
     { id: "ember", name: "Ember", night: { stops: ["#ffb020", "#ff7a1a", "#b35a00", "#080502"] }, day: { stops: ["#ffc670", "#ffe0b0", "#ffd9a0", "#f7f1e8"] } },
     { id: "forest", name: "Forest", night: { stops: ["#2ee6a6", "#9af07a", "#067a55", "#030a07"] }, day: { stops: ["#93e0c2", "#d2f2b8", "#b4ecd6", "#eef5f1"] } },
     { id: "sunset", name: "Sunset", night: { stops: ["#ff5f6d", "#ffc371", "#c2185b", "#0a0406"] }, day: { stops: ["#ff9fae", "#ffd9a8", "#ffc2cf", "#f8f0ef"] } },
-    { id: "mono", name: "Graphite", night: { stops: ["#9a9aa6", "#6b6b78", "#3a3a44", "#060607"] }, day: { stops: ["#c9c9d2", "#e2e2e8", "#d6d6de", "#f4f4f6"] } },
+    // Black and white: pure greys (no tint), a silver glow over black / graphite shade over white. Grey glows
+    // give the black-and-white accent (accentFor), so buttons, the ghost and the icons go monochrome too.
+    { id: "mono", name: "Graphite", night: { stops: ["#f0f0f0", "#a6a6a6", "#4a4a4a", "#030303"] }, day: { stops: ["#8f8f8f", "#cfcfcf", "#b3b3b3", "#f8f8f8"] } },
   ].map((p) => ({ ...p, night: { angle: 160, glow: 1, ...p.night }, day: { angle: 160, glow: 1, ...p.day } }));
 
   // ---------- Settings ----------
@@ -248,12 +250,12 @@
   /**
    * The accent a gradient suggests: accent-palette's tokens from the main glow, Night from the Night
    * gradient and Day from the Day one, with the accent's text colour checked on the gradient's own
-   * surface. null when both glows are grey (the chosen accent stays).
+   * surface. When both glows are grey (Graphite) it's black and white: white fills on Night, black on Day.
    */
   function accentFor(night, day, { nightTokens, dayTokens } = {}) {
     const hn = canonical(night, "night")[0], hd = canonical(day, "day")[0];
     let pn = P(hn), pd = P(hd);
-    if (!pn && !pd) return null;
+    if (!pn && !pd) { const m = P.mono(); pn = { ...m, hex: m.night.accent }; pd = { ...m, hex: m.day.accent }; }
     pn = pn ?? P(hd); pd = pd ?? P(hn);
     const vars = {};
     for (const [k, v] of Object.entries(pn.vars)) if (!k.startsWith("--gpa-day-")) vars[k] = v;

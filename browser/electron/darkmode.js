@@ -22,18 +22,44 @@ export function applyDarkMode(wc, mode) {
 // (body, page wrappers, wide panels) are made transparent so it shows through.
 // Images, video, canvases and form controls keep their backgrounds. Pair with
 // force-dark so text turns light enough to read on the dark gradient.
+// It's the browser's own Night gradient (Browser colours: Ghost, Graphite, the other presets or
+// your own), always Night because the pages under it are forced dark.
 
-const GRADIENT = [
+import "../ui/accent-palette.js"; // gradient-theme.js needs it first (both only set globals)
+import "../ui/gradient-theme.js";
+
+const GT = globalThis.gpGradientTheme;
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${+a.toFixed(3)})`; };
+
+// Today's red→black, exactly as it was before the backdrop followed the gradient.
+const DEFAULT_GRADIENT = [
   "radial-gradient(120% 80% at 8% -12%, rgba(255, 26, 60, .30), transparent 55%)",
   "radial-gradient(90% 70% at 105% 112%, rgba(192, 0, 26, .34), transparent 60%)",
   "radial-gradient(60% 50% at 85% 0%, rgba(255, 77, 46, .12), transparent 60%)",
   "linear-gradient(165deg, #0f0b0d 0%, #070506 55%, #050505 100%)",
 ].join(", ");
 
-export const BACKDROP_CSS = `
-html { background: ${GRADIENT} fixed !important; background-color: #050505 !important; min-height: 100% !important; }
+/** The backdrop's CSS for a Night gradient (settings.gradient.night; missing = the default red→black). */
+export function backdropCss(night) {
+  let bg = DEFAULT_GRADIENT, base = "#050505";
+  if (night && !GT.isDefault(night, "night")) {
+    const [g0, g1, g2, b] = GT.canonical(night, "night");
+    const k = Math.min(GT.cleanSpec(night, "night").glow, 1.2);
+    base = b;
+    // The same layout as the default: the main glow top left, the deep one bottom right, the second top right.
+    bg = [
+      `radial-gradient(120% 80% at 8% -12%, ${rgba(g0, 0.3 * k)}, transparent 55%)`,
+      `radial-gradient(90% 70% at 105% 112%, ${rgba(g2, 0.34 * k)}, transparent 60%)`,
+      `radial-gradient(60% 50% at 85% 0%, ${rgba(g1, 0.12 * k)}, transparent 60%)`,
+      `linear-gradient(165deg, ${GT.mix(b, g0, 0.05)} 0%, ${GT.mix(b, g0, 0.015)} 55%, ${b} 100%)`,
+    ].join(", ");
+  }
+  return `
+html { background: ${bg} fixed !important; background-color: ${base} !important; min-height: 100% !important; }
 body { background: transparent !important; }
 `;
+}
+export const BACKDROP_CSS = backdropCss(null);
 
 // Runs in the page. Clears large opaque backgrounds, re-checks as the page
 // changes, and leaves an undo function behind for when the backdrop is turned off.
@@ -75,14 +101,16 @@ export const BACKDROP_SCRIPT = `(() => {
   };
 })();`;
 
-/** Turns the backdrop on or off in a tab's current page. */
-export async function applyBackdrop(wc, on) {
+/** Turns the backdrop on or off in a tab's current page; night: the gradient to paint (a new one replaces the old). */
+export async function applyBackdrop(wc, on, night = null) {
   try {
     if (on) {
-      if (!wc.__gpBackdropCss) wc.__gpBackdropCss = await wc.insertCSS(BACKDROP_CSS, { cssOrigin: "user" });
+      const css = backdropCss(night);
+      if (wc.__gpBackdropCss && wc.__gpBackdropCssText !== css) { await wc.removeInsertedCSS(wc.__gpBackdropCss).catch(() => {}); wc.__gpBackdropCss = null; }
+      if (!wc.__gpBackdropCss) { wc.__gpBackdropCss = await wc.insertCSS(css, { cssOrigin: "user" }); wc.__gpBackdropCssText = css; }
       await wc.executeJavaScript(BACKDROP_SCRIPT, true);
     } else {
-      if (wc.__gpBackdropCss) { await wc.removeInsertedCSS(wc.__gpBackdropCss); wc.__gpBackdropCss = null; }
+      if (wc.__gpBackdropCss) { await wc.removeInsertedCSS(wc.__gpBackdropCss); wc.__gpBackdropCss = null; wc.__gpBackdropCssText = null; }
       await wc.executeJavaScript("window.__gpBackdrop?.()", true);
     }
   } catch {

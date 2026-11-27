@@ -115,6 +115,7 @@ export function registerIpc() {
         model: settings?.model,
         effort: settings?.effort,
         thinking: settings?.thinking,
+        capMinutes: settings?.capMinutes, // per-task time cap from /cap (run-cap.js)
         brain: settings?.brain, // 'gemini' | 'claude' | 'auto' — router override from /brain
         surface: 'desktop',
         signal: controller.signal,

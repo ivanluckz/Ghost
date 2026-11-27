@@ -10,15 +10,12 @@ Not promises, just a list so ideas don't live only in chat. Move items to `CHANG
   approvals from every device, answerable from the phone while the PC works.
 - **Run history across all four apps.** One timeline of agent runs on every device (the browser's
   Rewind, `ghost://runs`, was removed on 24 Nov 2026).
-- **Per-task spending cap.** A hard stop such as "no more than N tokens or minutes". The browser tracks
-  usage (`electron/usage.js`) but does not enforce a limit.
 - **Offline mode that works.** Switch to a local model when the network drops (the browser's Ollama
   support was removed on 24 Nov 2026) and queue what needs the internet.
 
 ## Smaller ideas
 - Phone to PC handoff: "continue this on my laptop".
 - Wake word on the phone.
-- "Explain what just happened" on a failed run, in plain words.
 - Battery and data-saver mode for the phone agent (fewer screenshots, slower polls).
 - Skill sharing by QR code between the apps.
 

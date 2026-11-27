@@ -370,6 +370,10 @@ html:has(body.gp-window), body.gp-window { overflow: clip; }
   transition: transform var(--gp-d-2) var(--gp-ease-out), box-shadow var(--gp-d-2); }
 .gp-profile:hover { transform: scale(1.08); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tg, #ff3b5c) 40%, transparent), 0 2px 14px color-mix(in srgb, var(--tg, #ff3b5c) 55%, transparent); }
 .gp-profile:active { transform: scale(.94); }
+/* A profile picture (ghost://profiles → Upload picture): the photo fills the chip, ringed in the theme's own line. */
+.gp-profile.has-image { background: var(--pf-img) center / cover no-repeat, var(--gp-glass-2); box-shadow: 0 0 0 1.5px var(--gp-line-3), 0 2px 10px rgba(0, 0, 0, .3); }
+.gp-profile.has-image:hover { box-shadow: 0 0 0 2px var(--gp-accent), 0 2px 14px rgba(0, 0, 0, .35); }
+.gp-profile.has-image #profile-initial { visibility: hidden; }
 
 /* Agent mode (ui/fx-mode.js): the composer tag while it isn't Auto; Full is the one to notice. */
 .gp-mode-tag[data-mode="full"] { color: #fff; background: var(--gp-accent); box-shadow: none; }

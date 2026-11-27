@@ -14,7 +14,7 @@ function splitFailure(content) {
   return { body: text.slice(0, at).trimEnd(), failure: text.slice(at + WARN.length) }
 }
 
-export default function Message({ role, content, error, streaming, accent, brain }) {
+export default function Message({ role, content, error, streaming, accent, brain, onAction }) {
   const isUser = role === 'user'
   const { body, failure } = error ? splitFailure(content) : { body: content, failure: null }
   const useMarkdown = role === 'assistant' && body
@@ -36,6 +36,12 @@ export default function Message({ role, content, error, streaming, accent, brain
               <IconAlert size={18} />
             </span>
             <span className="msg-failure-text">{failure}</span>
+          </div>
+        )}
+        {failure != null && onAction && (
+          <div className="msg-failure-actions">
+            <button type="button" className="msg-failure-btn" onClick={() => onAction('explain')}>Explain what happened</button>
+            <button type="button" className="msg-failure-btn" onClick={() => onAction('retry')}>Try again</button>
           </div>
         )}
       </div>

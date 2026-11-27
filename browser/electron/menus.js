@@ -1,6 +1,6 @@
 // Native menus: the app menu, tab, group, extensions, profile and page context menus.
 // Split out of main.js. Shared state is S (state.js); helpers that stayed in main.js are imported from it.
-import { Menu, app, dialog } from "electron";
+import { Menu, app, dialog, nativeImage } from "electron";
 import { mini } from "./mini-window.js";
 import { storeId } from "./extensions.js";
 import { TYPING_CHOICES, cleanTyping, withTypingSpeed, wpmLabel } from "../src/typing-speed.js";
@@ -48,7 +48,7 @@ export function showAppMenu({ x, y }) {
     { label: "Bookmarks", accelerator: "Ctrl+Shift+O", click: ACTIONS.bookmarks },
     { label: S.store.isBookmarked(url) ? "Remove bookmark" : "Bookmark this page", accelerator: "Ctrl+D", enabled: /^(https?|file):/.test(url), click: toggleBookmark },
     sep,
-    { label: `Profile: ${profile.name}`, submenu: [...profiles.list.filter((p) => p.id !== profile.id).map((p) => ({ label: `Open ${p.name}`, click: () => openProfile(p.id) })),
+    { label: `Profile: ${profile.name}`, submenu: [...profiles.list.filter((p) => p.id !== profile.id).map((p) => ({ label: `Open ${p.name}`, icon: pictureIcon(p.id), click: () => openProfile(p.id) })),
       { label: "Add a profile…", click: () => openInternal("profiles", "?add=1") }, { label: "Manage profiles…", click: () => openInternal("profiles") }] },
     { label: "Tabs & spaces", submenu: [
       check("Split view", S.tabs.splitVisible, ACTIONS.splitView, { accelerator: "Ctrl+Shift+\\" }),
@@ -253,12 +253,21 @@ export function showExtensionsMenu(rect) {
   ]).popup({ window: S.win, x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
 }
 
+// A profile's picture as a small menu icon (ghost://profiles → Upload picture), or nothing.
+function pictureIcon(id) {
+  const file = profiles.imagePath(id);
+  if (!file) return undefined;
+  const img = nativeImage.createFromPath(file);
+  return img.isEmpty() ? undefined : img.resize({ width: 16, height: 16, quality: "best" });
+}
+
 export function showProfileMenu({ x, y } = {}) {
+  profiles.reload(); // another profile's window may have renamed one or given it a picture
   Menu.buildFromTemplate([
     { label: "Profiles", enabled: false },
     ...profiles.list.map((p) => (p.id === profile.id
-      ? { label: `${p.name}  ·  this window`, type: "radio", checked: true }
-      : { label: `${p.name}  ·  open in its own window`, type: "radio", checked: false, click: () => openProfile(p.id) })),
+      ? { label: `${p.name}  ·  this window`, type: "radio", checked: true, icon: pictureIcon(p.id) }
+      : { label: `${p.name}  ·  open in its own window`, type: "radio", checked: false, icon: pictureIcon(p.id), click: () => openProfile(p.id) })),
     { type: "separator" },
     { label: "Add a profile…", click: () => openInternal("profiles", "?add=1") },
     { label: "Manage profiles…", click: () => openInternal("profiles") },
