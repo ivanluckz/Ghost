@@ -7,6 +7,7 @@ import "../ui/gradient-theme.js";
 
 const G = globalThis.gpGradientTheme;
 const P = globalThis.gpAccentPalette;
+const { backdropCss, BACKDROP_CSS } = await import("../electron/darkmode.js"); // the Ghost backdrop (it reads the globals above)
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log(`ok ${n} - ${name}`); };
 const L = (hex) => P.toOklch(P.hexToRgb(hex)).L;
@@ -146,7 +147,7 @@ t("mixing gradients: t=0 is the first, t=1 the second", () => {
   assert.ok(G.mixSpec(a, b, 1).stops.every((c, i) => P.contrast(c, G.canonical(b)[i]) < 1.05));
 });
 
-t("the accent follows a custom gradient, readable on it; kept or grey gradients leave it alone", () => {
+t("the accent follows a custom gradient, readable on it; a kept accent stays", () => {
   const s = { night: { stops: ["#2ee6a6", "#030a07"] }, day: { stops: ["#93e0c2", "#eef5f1"] } };
   const lk = G.look(s);
   assert.ok(lk.accent, "accent suggested");
@@ -156,7 +157,37 @@ t("the accent follows a custom gradient, readable on it; kept or grey gradients 
   assert.ok(P.contrast(lk.accent.vars["--gpa-accent-ink"], flat(tn["glass-2"], tn["au-base"])) >= 4.3);
   assert.ok(P.contrast(lk.accent.vars["--gpa-day-accent-ink"], flat(td["glass-2"], td["au-base"])) >= 4.3);
   assert.equal(G.look({ ...s, accent: "keep" }).accent, null);
-  assert.equal(G.look({ night: { stops: ["#808080", "#050505"] }, day: { stops: ["#c0c0c0", "#f4f4f4"] } }).accent, null, "grey: no hue to take");
+});
+
+t("grey gradients (Graphite) give a black-and-white accent: readable fills, grey glows and ghost", () => {
+  const graphite = G.PRESETS.find((p) => p.id === "mono");
+  assert.equal(graphite.name, "Graphite");
+  for (const st of [...graphite.night.stops, ...graphite.day.stops]) assert.ok(P.toOklch(P.hexToRgb(st)).C < 0.002, `${st} is a pure grey`);
+  const a = G.look({ night: graphite.night, day: graphite.day }).accent;
+  assert.ok(a, "an accent, not the chosen colour left over");
+  const L = (hex) => P.toOklch(P.hexToRgb(hex)).L, C = (hex) => P.toOklch(P.hexToRgb(hex)).C;
+  const v = a.vars;
+  assert.ok(L(v["--gpa-accent"]) > 0.9 && L(v["--gpa-day-accent"]) < 0.3, "white on Night, black on Day");
+  assert.ok(P.contrast(v["--gpa-text-on-accent"], v["--gpa-accent"]) >= 7 && P.contrast(v["--gpa-day-text-on-accent"], v["--gpa-day-accent"]) >= 7, "button labels read");
+  for (const k of ["accent", "accent-2", "ember", "focus", "hot", "au-1", "au-2", "mk-1", "mk-2", "mk-3", "mk-4"]) {
+    assert.ok(C(v[`--gpa-${k}`]) < 0.002 && C(v[`--gpa-day-${k}`]) < 0.002, `${k} has no colour`);
+  }
+  const tn = G.tokens(graphite.night, "night"), td = G.tokens(graphite.day, "day");
+  assert.ok(P.contrast(v["--gpa-accent-ink"], flat(tn["glass-2"], tn["au-base"])) >= 4.5 && P.contrast(v["--gpa-day-accent-ink"], flat(td["glass-2"], td["au-base"])) >= 4.5, "accent text reads on the glass");
+  assert.ok(["text-1", "text-2"].every((k) => C(tn[k]) < 0.01 && C(td[k]) < 0.01), "neutral text, no blue tint");
+  assert.ok(L(a.hexNight) > 0.9 && L(a.hexDay) < 0.3, "each theme's own hex (the new-tab URL)");
+});
+
+t("the Ghost backdrop behind websites paints the Night gradient; the default stays today's red", () => {
+  assert.equal(backdropCss(null), BACKDROP_CSS);
+  assert.equal(backdropCss(G.DEFAULTS.night), BACKDROP_CSS, "the default gradient is the old CSS exactly");
+  assert.match(BACKDROP_CSS, /rgba\(255, 26, 60, \.30\)/);
+  const mono = backdropCss(G.PRESETS.find((p) => p.id === "mono").night);
+  const rgbs = [...mono.matchAll(/rgba\((\d+), (\d+), (\d+)/g)].map((m) => m.slice(1).map(Number));
+  assert.ok(rgbs.length >= 3 && rgbs.every(([r, g, b]) => r === g && g === b), "Graphite: greys only");
+  assert.match(mono, /background-color: #030303/);
+  const ocean = backdropCss(G.PRESETS.find((p) => p.id === "ocean").night);
+  assert.match(ocean, /rgba\(24, 200, 255, 0\.3\)/, "Ocean's main glow, top left");
 });
 
 t("new-tab hash round-trips and can't trip the page's other hash tests", () => {

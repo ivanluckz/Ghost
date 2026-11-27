@@ -33,6 +33,8 @@ export function errorDetail(e) {
 }
 
 const RULES = [
+  [/ghost run cap: time \((\d+) min\)/i, null, 'Stopped: this task hit its time cap, so it stopped instead of using up more of the allowance. Say "continue" to pick it up, or raise GHOST_RUN_MAX_MINUTES in the settings file.'],
+  [/error_max_turns|maximum number of turns/i, null, 'Stopped: this task hit its step cap, so it stopped instead of using up more of the allowance. Say "continue" to pick it up, or raise GHOST_RUN_MAX_TURNS in the settings file.'],
   [/ENOENT|command not found|no such file/i, /claude/i, 'Claude Code is not installed or could not start on this Chromebook. Run `claude` in the terminal once to check, or type /brain gemini to use the free brain.'],
   [/api key not valid|pass a valid api key|api_key_invalid|api key expired/i, null, "Google Gemini didn't accept its API key (wrong, expired or replaced). Ask the owner to update it in the settings file, or type /brain claude."],
   [/please run \/login|not logged in|invalid api key|authentication|unauthori[sz]ed|\b401\b|oauth|token (?:expired|invalid)|please log ?in/i, null, 'Claude is not signed in on this Chromebook. Run `claude` in the terminal and log in, or type /brain gemini to use the free brain for now.'],

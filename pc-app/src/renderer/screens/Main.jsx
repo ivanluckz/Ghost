@@ -58,7 +58,8 @@ export default function Main() {
   const [agent, setAgent] = useState(() => {
     try {
       const m = localStorage.getItem('ghost.model')
-      return m ? { model: m } : {}
+      const cap = localStorage.getItem('ghost.capMinutes')
+      return { ...(m ? { model: m } : {}), ...(cap != null && cap !== '' ? { capMinutes: Number(cap) } : {}) }
     } catch {
       return {}
     }
@@ -69,6 +70,12 @@ export default function Main() {
       else localStorage.removeItem('ghost.model')
     } catch {}
   }, [agent.model])
+  useEffect(() => {
+    try {
+      if (Number.isFinite(agent.capMinutes)) localStorage.setItem('ghost.capMinutes', String(agent.capMinutes))
+      else localStorage.removeItem('ghost.capMinutes')
+    } catch {}
+  }, [agent.capMinutes])
 
   const [voiceOut, setVoiceOut] = useState(false) // speak replies aloud
   const [ttsOk, setTtsOk] = useState(false)
@@ -510,6 +517,15 @@ export default function Main() {
           note(`Brain is ${agent.brain || 'auto'}. Usage: /brain auto | gemini | claude  (auto = cheap Gemini for simple asks, Claude for hard/long ones)`)
         else { setAgent((a) => ({ ...a, brain: arg })); note(`✓ Brain → ${arg}${arg === 'auto' ? ' (routing by task)' : ''}`) }
         return true
+      case 'cap': {
+        // Per-task time cap (main/agent/run-cap.js). Saved with the other agent settings.
+        const m = arg === 'off' ? 0 : arg === 'default' ? undefined : Number(arg)
+        if (arg && (m === undefined || (Number.isFinite(m) && m >= 0 && m <= 240))) {
+          setAgent((a) => ({ ...a, capMinutes: m }))
+          note(m === undefined ? '✓ Time cap → default (15 min, or GHOST_RUN_MAX_MINUTES)' : m === 0 ? '✓ Time cap → off' : `✓ Time cap → ${m} min per task`)
+        } else note(`Time cap is ${agent.capMinutes === 0 ? 'off' : agent.capMinutes ? `${agent.capMinutes} min` : 'default (15 min)'}. Usage: /cap <minutes> | off | default`)
+        return true
+      }
       case 'effort':
         if (!EFFORTS.includes(arg)) note('Usage: /effort low | medium | high | xhigh | max')
         else { setAgent((a) => ({ ...a, effort: arg })); note(`✓ Effort → ${arg}`) }
@@ -583,7 +599,7 @@ export default function Main() {
         note(`model ${agent.model || 'sonnet'} · effort ${agent.effort || 'low'} · thinking ${agent.thinking || 'adaptive'} · mode ${mode} · /clear · /compact · /export · /theme <hue|color> · /mcp`)
         return true
       case 'help':
-        note('/model claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5|claude-fable-5-1|claude-mythos-5-1 (or short: opus|sonnet|haiku|fable) · /brain auto|gemini|claude · /effort low…max · /thinking off|adaptive · /fast · /smart · /mode plan|auto|full · /voice on|off · /showcase on|off · /tab own|current · /mirror on|off · /site … · /hotkey · /settings · /status · /new · /clear · /compact · /export · /theme <hue|color> · /mcp')
+        note('/model claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5|claude-fable-5-1|claude-mythos-5-1 (or short: opus|sonnet|haiku|fable) · /brain auto|gemini|claude · /cap <min>|off · /effort low…max · /thinking off|adaptive · /fast · /smart · /mode plan|auto|full · /voice on|off · /showcase on|off · /tab own|current · /mirror on|off · /site … · /hotkey · /settings · /status · /new · /clear · /compact · /export · /theme <hue|color> · /mcp')
         return true
       case 'clear':
         setMessages([])

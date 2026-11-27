@@ -172,6 +172,8 @@ Every on/off flag takes the same spelling: `1` / `0` is canonical, and `true`/`o
 | `GHOST_MODEL` | — | Overrides the model for background calls on any OpenAI-compatible provider. |
 | `GHOST_CANVA` | `1` | `0` skips spawning the Canva MCP server for the Claude brain (saves tokens; needs Node ≥ 22 when on). |
 | `GHOST_SCREEN_TOOLS` | `0` | `1` enables the experimental `screen_screenshot` desktop tool (limited on Crostini). |
+| `GHOST_RUN_MAX_MINUTES` | `15` | Hard time cap per task, both brains (`0` = off). `/cap <minutes>` in the chat overrides it and is saved. |
+| `GHOST_RUN_MAX_TURNS` | `60` | Hard step cap per task for the Claude brain (`0` = off; Gemini stops after 30 tool rounds). |
 
 **Behaviour**
 

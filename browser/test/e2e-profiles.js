@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
+import zlib from "node:zlib";
 
 const shotsIdx = process.argv.indexOf("--shots");
 const shots = shotsIdx > 0 ? path.resolve(process.argv[shotsIdx + 1]) : null;
@@ -15,6 +16,18 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-profiles-"));
 const base = path.join(dir, "data");
+
+// A wide picture for "Upload picture" (GP_TEST_PICTURE stands in for the file chooser): red | blue | green
+// bands, so the centred square crop has blue in the middle.
+function png(w, h, px) {
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3; [raw[o], raw[o + 1], raw[o + 2]] = px(x, y); }
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td) >>> 0); return Buffer.concat([len, td, crc]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+const pictureFile = path.join(dir, "me.png");
+fs.writeFileSync(pictureFile, png(240, 120, (x) => (x < 80 ? [220, 30, 40] : x < 160 ? [40, 90, 230] : [30, 180, 80])));
 
 // A page that shows the cookie it was sent, and sets one when asked.
 const server = http.createServer((req, res) => {
@@ -27,7 +40,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const web = `http://127.0.0.1:${server.address().port}`;
 
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-  env: { ...process.env, GP_USER_DATA: base, GP_OFFLINE: "1", GP_NO_INTRO: "1" },
+  env: { ...process.env, GP_USER_DATA: base, GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_PICTURE: pictureFile, DISCORD_BOT_TOKEN: "" },
 });
 const appLog = [];
 app.stderr.on("data", (d) => appLog.push(d.toString()));
@@ -75,6 +88,21 @@ try {
   // Add "School" from ghost://profiles: it opens in its own window.
   const pp = await go(a.ui, a.allPages, "ghost://profiles");
   check("ghost://profiles lists the profiles", await until(async () => (await pp.locator(".pf").count()) === 1));
+
+  // A profile picture instead of the coloured letter: cropped to the middle square, 128 px, everywhere.
+  await pp.locator(".pf .pic a", { hasText: "Upload picture" }).click();
+  check("Upload picture saves it", await until(async () => (await pp.locator(".pf .av img").count()) === 1 && (await pp.textContent("body")).includes("Picture saved.")));
+  const saved = () => JSON.parse(fs.readFileSync(path.join(base, "profiles.json"), "utf8")).profiles.find((p) => p.id === "default");
+  const picPath = path.join(base, "profile-pictures", saved()?.image ?? "-");
+  const head = fs.existsSync(picPath) ? fs.readFileSync(picPath) : Buffer.alloc(32);
+  check("…as a 128 px square PNG in profile-pictures", head.readUInt32BE(16) === 128 && head.readUInt32BE(20) === 128, `${saved()?.image} ${head.readUInt32BE(16)}x${head.readUInt32BE(20)}`);
+  const mid = await pp.evaluate(() => { const i = document.querySelector(".pf .av img"); const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); g.drawImage(i, 0, 0, 128, 128); return [...g.getImageData(64, 64, 1, 1).data].slice(0, 3); });
+  check("…cropped to the middle (blue in the centre)", mid[2] > 180 && mid[0] < 90, JSON.stringify(mid));
+  check("the chip shows the picture", await until(async () => a.ui.evaluate(() => { const b = document.querySelector("#profile-btn"); return b.classList.contains("has-image") && b.style.getPropertyValue("--pf-img").startsWith('url("data:image/png;base64,'); })));
+  await shot(a.ui, "profile-picture-chip");
+  await pp.locator(".pf .pic a", { hasText: "Remove picture" }).click();
+  check("Remove picture brings the letter back", await until(async () => (await pp.locator(".pf .av img").count()) === 0 && !(await a.ui.evaluate(() => document.querySelector("#profile-btn").classList.contains("has-image")))));
+  check("…and deletes the file", !fs.existsSync(picPath) && !saved()?.image);
   await pp.locator(".add input[name=name]").fill("School");
   await pp.locator(".add label[title=cyan]").click();
   await pp.locator(".add button[type=submit]").click();

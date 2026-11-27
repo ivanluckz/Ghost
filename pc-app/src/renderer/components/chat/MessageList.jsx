@@ -37,6 +37,11 @@ function SysLine({ text }) {
 }
 
 export default function MessageList({ messages, onExample, runningIds, trackColor, brainByReq }) {
+  // The question a failed reply answered, so "Try again" can resend it word for word.
+  const askedBefore = (i) => {
+    for (let j = i - 1; j >= 0; j--) if (messages[j]?.role === 'user') return String(messages[j].content ?? '')
+    return ''
+  }
   const endRef = useRef(null)
 
   useEffect(() => {
@@ -116,6 +121,10 @@ export default function MessageList({ messages, onExample, runningIds, trackColo
             streaming={isLive(m)}
             accent={accent}
             brain={m.role === 'assistant' && m.reqId ? brainByReq?.[m.reqId] : null}
+            onAction={m.error && onExample && i === messages.length - 1 ? (kind) => {
+              if (kind === 'retry') { const q = askedBefore(i); if (q) onExample(q) }
+              else onExample('That last task failed. Explain in plain words what went wrong and what I can do about it. Don\'t retry it yet.')
+            } : null}
           />
         )
       })}

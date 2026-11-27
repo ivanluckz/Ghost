@@ -4,7 +4,8 @@
       "type": "stdio",
       "command": "node",
       "args": [
-        "browser/mcp/ghost-browser-mcp.mjs"
+        "-e",
+        "import(require('url').pathToFileURL(require('child_process').execSync('git rev-parse --show-toplevel').toString().trim()+'/browser/mcp/ghost-browser-mcp.mjs').href)"
       ],
       "env": {}
     }

@@ -280,6 +280,8 @@
   --gp-shadow-2: 0 2px 6px color-mix(in srgb, var(--gp-shade) 7%, transparent), 0 16px 36px -14px color-mix(in srgb, var(--gp-shade) 22%, transparent);
   --gp-shadow-3: 0 4px 14px color-mix(in srgb, var(--gp-shade) 8%, transparent), 0 32px 70px -20px color-mix(in srgb, var(--gp-shade) 30%, transparent);
 }
+/* The kit's Day field shadow is crimson-tinted (ui/ghost-prime.css, kept in step with shared/): the gradient's shade instead. */
+.gp.gp-grad.theme-day .gp-field:not(:hover, :focus, .is-hover, .is-focus, .is-error) { box-shadow: inset 0 1px 2px color-mix(in srgb, var(--gp-shade) 6%, transparent), inset 0 0 0 1px var(--gp-line-2); }
 /* The gradient itself: a wash of the main glow at the chosen angle, under the glowing blobs. */
 .gp.gp-grad.gp-grad:not(.gaming) .gp-aurora, .gp.gp-grad.gp-grad:not(.gaming).gp-aurora { background: linear-gradient(var(--gp-au-angle), var(--gp-au-wash), var(--gp-au-base) 75%); }
 .gp.gp-grad-anim { --gp-grad-ms: 700ms; }

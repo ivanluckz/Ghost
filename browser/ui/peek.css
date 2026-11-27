@@ -32,3 +32,5 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .pk-sum.wait .pk-sum-text { color: var(--gp-text-3); }
 .pk-sum.wait .pk-spark { animation: pk-pulse 1.1s ease-in-out infinite; }
 @keyframes pk-pulse { 50% { opacity: .35; } }
+/* Browser colours (.gp-grad): the card's Day shadow takes the gradient's shade, not the kit's crimson tint. */
+.gp.gp-grad.theme-day .pk-card { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), 0 30px 80px -24px color-mix(in srgb, var(--gp-shade) 40%, transparent); }

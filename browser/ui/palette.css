@@ -86,3 +86,5 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
 .pv-ph img, .pv-ph .gp-mark { width: 40px; height: 40px; border-radius: 8px; }
 .pv-ph .pv-letter { width: 44px; height: 44px; border-radius: 12px; font-size: 22px; }
 .gp .pal-search input:focus, .gp .pal-search input:focus-visible { outline: none; box-shadow: none; }
+/* Browser colours (.gp-grad): the preview's Day shadow takes the gradient's shade, not the kit's crimson tint. */
+.gp.gp-grad.theme-day .pv { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), 0 10px 26px -12px color-mix(in srgb, var(--gp-shade) 35%, transparent); }

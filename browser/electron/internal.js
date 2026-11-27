@@ -509,8 +509,13 @@ const PROFILE_STYLE = `
   .pf + .pf { box-shadow: inset 0 1px 0 var(--gp-line-2); }
   .pf .av { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font: 700 17px var(--gp-ui); color: #fff;
     background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 70%, #fff), var(--c) 70%); box-shadow: 0 2px 14px color-mix(in srgb, var(--c) 45%, transparent); }
+  a.av { text-decoration: none; cursor: pointer; transition: transform .15s; } a.av:hover { transform: scale(1.06); }
+  .pf .av.has-img { background: var(--gp-glass-2); box-shadow: 0 0 0 2px var(--gp-line-2), 0 2px 14px rgba(0,0,0,.25); overflow: hidden; }
+  .pf .av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+  .pf .main { display: grid; gap: 1px; }
   .pf .main b { font-size: 14px; }
   .pf .main small { color: var(--gp-text-3); }
+  .pf .pic { font-size: 12px; color: var(--gp-text-3); } .pf .pic a { color: var(--gp-accent-ink, var(--gp-accent)); text-decoration: none; } .pf .pic a:hover { text-decoration: underline; }
   .pf form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .pf input[name=name], .add input[name=name] { height: 30px; width: 150px; padding: 0 10px; border: 0; border-radius: 9px; outline: 0; color: var(--gp-text-1); font: 400 13px var(--gp-ui);
     background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
@@ -528,8 +533,11 @@ function profilesPage(store, ctx, q) {
   const confirm = q.get("confirm");
   const rows = list().map((p) => {
     const here = p.id === current();
-    return `<div class="pf"><span class="av" style="--c:${PROFILE_HEX[p.color]}">${esc((p.name[0] || "P").toUpperCase())}</span>
-      <div class="main"><b>${esc(p.name)}</b><small>${here ? "This window" : p.id === "default" ? "The first profile" : "Its own logins, history and settings"}</small></div>
+    const img = ctx.image?.(p.id);
+    const pic = `ghost://profiles/picture?id=${encodeURIComponent(p.id)}&t=${TOKEN}`;
+    return `<div class="pf"><a class="av${img ? " has-img" : ""}" href="${pic}" title="${img ? "Change the picture" : "Upload a picture"}" style="--c:${PROFILE_HEX[p.color]}">${img ? `<img src="${img}" alt="">` : esc((p.name[0] || "P").toUpperCase())}</a>
+      <div class="main"><b>${esc(p.name)}</b><small>${here ? "This window" : p.id === "default" ? "The first profile" : "Its own logins, history and settings"}</small>
+        <span class="pic"><a href="${pic}">${img ? "Change picture" : "Upload picture"}</a>${img ? ` · <a href="ghost://profiles/unpicture?id=${encodeURIComponent(p.id)}&t=${TOKEN}">Remove picture</a>` : ""}</span></div>
       <form method="post" action="ghost://profiles/update">
         <input type="hidden" name="t" value="${TOKEN}"><input type="hidden" name="id" value="${esc(p.id)}">
         <input name="name" value="${esc(p.name)}" maxlength="30" aria-label="Name">${swatches(`c-${p.id}`, p.color)}
@@ -539,7 +547,8 @@ function profilesPage(store, ctx, q) {
       </form></div>`;
   }).join("");
   const doomed = confirm && list().find((p) => p.id === confirm);
-  const notes = { added: "Profile added. It opens in its own window.", saved: "Saved.", deleted: "Profile deleted." };
+  const notes = { added: "Profile added. It opens in its own window.", saved: "Saved.", deleted: "Profile deleted.", picture: "Picture saved.",
+    unpicture: "Picture removed: the coloured letter is back.", unreadable: "That file couldn't be read as a picture. Try a PNG or JPG." };
   return page({ title: "Profiles", theme: store.theme, style: PROFILE_STYLE, body: `
     <h1>Profiles<span>.</span></h1>
     <p class="lede">Each profile has its own logins and cookies, history, bookmarks, saved passwords, extensions, tabs, wallpaper and web panels, so you can stay signed into a school and a personal Google account at once. Each opens in its own window. Ghost-Prime itself (its AI account, memory and chats) is shared by all of them.</p>
@@ -790,6 +799,9 @@ export function serveInternalPages(ses, ctx) {
         if (action === "add" && form) { const p = pr.add(form.get("name"), form.get("color")); pr.open(p.id); return back("ghost://profiles?n=added"); }
         if (action === "update" && form) { pr.update(form.get("id"), { name: form.get("name") ?? "", color: form.get("color") }); return back("ghost://profiles?n=saved"); }
         if (action === "remove") { pr.remove(url.searchParams.get("id")); return back("ghost://profiles?n=deleted"); }
+        // A picture: a file chooser in the main process (only the file picked is read), then cropped and scaled there.
+        if (action === "picture") { const r = await pr.pickImage?.(url.searchParams.get("id")); return back(r === "saved" ? "ghost://profiles?n=picture" : r === "unreadable" ? "ghost://profiles?n=unreadable" : "ghost://profiles"); }
+        if (action === "unpicture") { pr.clearImage?.(url.searchParams.get("id")); return back("ghost://profiles?n=unpicture"); }
         return html(profilesPage(store, pr, url.searchParams));
       }
       case "vault": {

@@ -521,3 +521,15 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 /* Floating panels sit over everything: more solid glass, so what's behind doesn't show through. */
 .nt-panel.nt-glass, .nt.is-contrast .nt-panel.nt-glass { --glass-tint: rgba(14, 12, 18, .66); }
 .theme-day .nt-panel.nt-glass, .nt.theme-day.is-contrast .nt-panel.nt-glass { --glass-tint: rgba(255, 255, 255, .8); }
+
+/* Browser colours (.gp-grad: Graphite, the other presets, your own): the Day neutrals above carry the
+   default kit's crimson tint (60,0,14 / 70,10,24); with a gradient they take its own shade instead.
+   Without a gradient nothing here applies, so the default look is unchanged. */
+.gp-grad.theme-day .nt-time[data-style="analog"] { box-shadow: 0 1px 0 rgba(255, 255, 255, .7), 0 30px 70px -34px color-mix(in srgb, var(--gp-shade) 35%, transparent), 0 0 80px -20px var(--nt-glow); }
+.gp-grad.theme-day .nt-q-ask { box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px var(--gp-line-1), 0 2px 6px -2px color-mix(in srgb, var(--gp-shade) 15%, transparent); }
+.gp-grad.theme-day .nt-tile .nt-icon { box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255, 255, 255, .5), 0 10px 24px -14px color-mix(in srgb, var(--gp-shade) 35%, transparent); }
+.gp-grad.theme-day .nt-tile-add .nt-icon { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gp-shade) 18%, transparent); }
+.gp-grad.theme-day .nt-switch:hover { background: color-mix(in srgb, var(--gp-shade) 4%, transparent); }
+.gp-grad.theme-day .nt-switch input { background: color-mix(in srgb, var(--gp-shade) 14%, transparent); }
+.gp-grad.theme-day .nt-seg { background: color-mix(in srgb, var(--gp-shade) 6%, transparent); }
+.gp-grad.theme-day .nt-btn-quiet { background: color-mix(in srgb, var(--gp-shade) 5%, transparent); }

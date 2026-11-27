@@ -153,8 +153,11 @@ $("#profile-btn").onclick = () => {
   const r = $("#profile-btn").getBoundingClientRect();
   ipc.send("profile:menu", { x: Math.round(r.left), y: Math.round(r.bottom + 4) });
 };
-ipc.on("ui:profile", ({ name, color, count, incognito }) => {
+ipc.on("ui:profile", ({ name, color, count, incognito, image }) => {
   const b = $("#profile-btn");
+  // The profile's own picture (ghost://profiles → Upload picture), else its coloured letter.
+  b.classList.toggle("has-image", !!image && !incognito);
+  if (image && !incognito && /^data:image\/png;base64,[\w+/=]+$/.test(image)) b.style.setProperty("--pf-img", `url("${image}")`); else b.style.removeProperty("--pf-img");
   // An incognito window (electron/incognito.js): a badge instead of the profile, and the window's own tint.
   document.documentElement.classList.toggle("is-incognito", !!incognito);
   if (incognito) {

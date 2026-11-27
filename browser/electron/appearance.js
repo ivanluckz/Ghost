@@ -108,7 +108,17 @@ export function reapplyDarkMode() {
   for (const t of [...(S.tabs?.tabs.values() ?? []), ...(S.panels?.all() ?? [])]) {
     const url = t.wc.getURL();
     applyDarkMode(t.wc, darkModeFor(url));
-    applyBackdrop(t.wc, backdropFor(url));
+    applyBackdrop(t.wc, backdropFor(url), settings.gradient?.night);
+  }
+}
+
+// The backdrop paints the browser's Night gradient: repaint it in open tabs and panels when that changes
+// (electron/browser-colours.js calls this after an edit or a preset). applyBackdrop skips unchanged CSS.
+export function refreshBackdrops() {
+  if (!settings.backdrop) return;
+  for (const t of [...(S.tabs?.tabs.values() ?? []), ...(S.panels?.all() ?? [])]) {
+    const url = t.wc.getURL();
+    if (backdropFor(url)) applyBackdrop(t.wc, true, settings.gradient?.night);
   }
 }
 

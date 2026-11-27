@@ -1,0 +1,14 @@
+{
+  "name": "ghost-prime-showcase-video",
+  "private": true,
+  "description": "The Ghost-Prime Browser showcase video: captured from the real app, composed and encoded in Electron. See README.md.",
+  "type": "module",
+  "scripts": {
+    "capture": "node capture.mjs",
+    "render": "../../browser/node_modules/electron/dist/electron render.cjs",
+    "video": "npm run capture && npm run render"
+  },
+  "devDependencies": {
+    "mp4-muxer": "5.2.2"
+  }
+}

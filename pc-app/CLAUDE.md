@@ -97,7 +97,7 @@ Booting the real app for a check: `DISCORD_BOT_TOKEN= ELECTRON_OZONE_PLATFORM_HI
 - `phone-app/`: Kotlin phone app. Build with a local Gradle
   (`gradle assembleDebug --offline --no-daemon`); bump `versionCode`/`versionName` in
   `app/build.gradle.kts` for each new APK.
-- `assets/icons/` from `scripts/make-icons.py` (the gem icon, every size).
+- `assets/icons/` from `scripts/make-icons.mjs` (the red ghost, same as the browser, every size).
 
 ## Adding a tool
 

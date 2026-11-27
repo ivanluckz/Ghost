@@ -17,6 +17,7 @@ import { confirmGate } from './confirm-gate.js'
 import { checkUrl } from '../tools/site-policy.js'
 import { withModelLadder, TEXT_MODELS } from '../gemini-ladder.js'
 import { setActiveClaude } from './claude-guard.js'
+import { readRunCap, capSignal, capMessage } from './run-cap.js'
 import { BROWSER_SERVER, BROWSER_TOOL_NAMES, getBrowserMcpServer } from './mcp/browser.js'
 import { MEMORY_SERVER, MEMORY_TOOL_NAMES, getMemoryMcpServer } from './mcp/memory.js'
 import { FILES_SERVER, FILES_TOOL_NAMES, getFilesMcpServer } from './mcp/files.js'
@@ -790,6 +791,7 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
       strictMcpConfig: true, // only our in-process mcpServers — ignore on-disk config
       hooks: SITE_POLICY_HOOKS, // site access also covers the built-in WebFetch
       cwd: homedir(),
+      ...(readRunCap().turns > 0 ? { maxTurns: readRunCap().turns } : {}), // per-task cap (run-cap.js)
       abortController
     }
   })
@@ -1122,6 +1124,22 @@ export async function streamChat(opts) {
     notify: typeof opts.notify === 'function' ? opts.notify : null
   }
   return withRunSlot(opts, ctx, async () => {
+    // Hard time cap for this task (run-cap.js): the brains only see the combined signal.
+    const minutes = Number.isFinite(opts.capMinutes) && opts.capMinutes >= 0 ? opts.capMinutes : readRunCap().minutes
+    const cap = capSignal(opts.signal, minutes)
+    try {
+      return await runCapped({ ...opts, signal: cap.signal }, opts.signal)
+    } catch (err) {
+      if (cap.hit()) throw new Error(capMessage(minutes))
+      throw err
+    } finally {
+      cap.clear()
+    }
+  })
+}
+
+async function runCapped(opts, userSignal) {
+  {
     const brain = pickBrain(opts)
     opts.onEvent?.({ kind: 'brain', brain }) // tell the UI which brain is answering
     let streamedAny = false
@@ -1138,7 +1156,7 @@ export async function streamChat(opts) {
       return await runBrain({ ...opts, onDelta, onEvent }, brain)
     } catch (err) {
       // never double-answer, and never replay a turn whose tools already ran (side effects would repeat)
-      if (opts.signal?.aborted || streamedAny || usedTools) throw err
+      if (opts.signal?.aborted || userSignal?.aborted || streamedAny || usedTools) throw err
       if (!isClaudeUnavailable(err)) throw err // only availability errors fall over to the other brain
       const other = brain === 'claude' ? 'gemini' : 'claude'
       const reason = errorDetail(err) // one short line: no stack, paths or JSON body
@@ -1147,7 +1165,7 @@ export async function streamChat(opts) {
       opts.onDelta?.(`*⚡ ${brain} was unavailable (${reason}). Using ${other} for this reply.*\n\n`) // *…* — the renderer has no _italic_ rule
       return await runBrain({ ...opts, onDelta, onEvent }, other)
     }
-  })
+  }
 }
 
 // ---------------------------------------------------------------------------

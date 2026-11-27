@@ -293,6 +293,30 @@ html.theme-day .msg-user .msg-content {
   padding-top: 1px;
 }
 
+.msg-failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.msg-failure-btn {
+  font: 500 12.5px/1 var(--gp-ui);
+  color: var(--gp-text-1);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 12px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 40%, transparent);
+  cursor: pointer;
+}
+.msg-failure-btn:hover {
+  background: var(--gp-danger-tint);
+}
+.msg-failure-btn:focus-visible {
+  outline: 2px solid var(--gp-danger);
+  outline-offset: 2px;
+}
+
 /* ---------- System lines (/command confirmations, reminders, queue notices) ---------- */
 /* Kit: .gp-note-line — a centred note with hairlines either side: it's the app talking. */
 .sys-note {

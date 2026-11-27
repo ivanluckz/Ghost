@@ -91,7 +91,7 @@ import { randomUUID } from "node:crypto";
 import { Permissions, permissionsPage } from "./permissions.js";
 
 import { S } from "./state.js"; // shared mutable state: see state.js
-import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, liveAccent, saveGradient, setAccent, setBackdrop, setDarkPages, setFx, setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
+import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, liveAccent, refreshBackdrops, saveGradient, setAccent, setBackdrop, setDarkPages, setFx,setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
 import { islandAct, islandState, refreshIsland, setupGaming, setupTabNamesAndLimits, stepText, limitCommands } from "./island.js";
 import { agentEvent, anyRunning, authReady, companion, currentAuth, llm, llmSee, llmStream, resetSessions, resolvePending, runTask, setAgentAuth, shownChat, stopAll, stopTask, syncTabChats, visualClaude } from "./agent-run.js";
 import { MAX_RUNS, TabChats } from "./tab-chats.js"; // a sidebar chat per tab, running side by side
@@ -714,7 +714,33 @@ export function openProfile(id) {
   child.unref();
 }
 const profileInfo = () => (INCOGNITO ? { id: "incognito", name: "Incognito", color: "incognito", count: 1, incognito: true }
-  : { id: profile.id, name: profile.name, color: profile.color, count: profiles.list.length });
+  : { id: profile.id, name: profile.name, color: profile.color, count: profiles.list.length, image: profiles.imageUrl(profile.id) });
+
+// A profile picture from a file the user picks: cropped to the middle square and scaled to 128 px, saved as PNG
+// (electron/profiles.js setImage). Only files picked here are read. → "saved" | "cancelled" | "unreadable".
+export async function pickProfilePicture(id) {
+  if (!profiles.get(id)) return "cancelled";
+  const testFile = process.env.GP_TEST_PICTURE; // test/e2e-profiles.js: stands in for the file chooser
+  const r = testFile ? { canceled: false, filePaths: [testFile] } : await dialog.showOpenDialog(S.win && !S.win.isDestroyed() ? S.win : undefined, {
+    title: "Choose a profile picture", properties: ["openFile"], filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }] });
+  if (r.canceled || !r.filePaths[0]) return "cancelled";
+  let img = electronApi.nativeImage.createFromPath(r.filePaths[0]);
+  if (img.isEmpty()) return "unreadable";
+  const { width: w, height: h } = img.getSize();
+  const side = Math.min(w, h);
+  img = img.crop({ x: Math.floor((w - side) / 2), y: Math.floor((h - side) / 2), width: side, height: side }).resize({ width: 128, height: 128, quality: "best" });
+  if (!profiles.setImage(id, img.toPNG())) return "unreadable";
+  profileChanged(id);
+  return "saved";
+}
+export function clearProfilePicture(id) { profiles.clearImage(id); profileChanged(id); }
+// This window's own profile changed: the chip and the title. (Other windows see it when they next show the list.)
+function profileChanged(id) {
+  if (id !== profile.id) return;
+  Object.assign(profile, profiles.get(id));
+  send("ui:profile", profileInfo());
+  S.win?.setTitle(windowTitle());
+}
 ipcMain.on("profile:menu", (_e, pos = {}) => showProfileMenu({ x: Math.round(Number(pos.x) || 0), y: Math.round(Number(pos.y) || 0) }));
 
 
@@ -867,7 +893,8 @@ function createWindow() {
   } catch (err) { console.warn("[video-wall] not available:", err?.message ?? err); }
   // Browser colours (electron/browser-colours.js): the gradient, before the first accent (a custom one suggests it).
   S.colours = setupBrowserColours({ settings, saveSettings, send, store: S.store, kit: internalKit, liveAccent, accentNow: accentPayload,
-    isNewTab: (url) => url.startsWith(NEW_TAB_URL), setTheme: (t) => setTheme(t), openInternal: (name) => openInternal(name) });
+    isNewTab: (url) => url.startsWith(NEW_TAB_URL), setTheme: (t) => setTheme(t), openInternal: (name) => openInternal(name),
+    backdrops: () => refreshBackdrops() }); // the Ghost backdrop paints the Night gradient (electron/darkmode.js)
   applyAccent(); // store.accent, the cursor's colours (no tabs yet, so nothing to re-skin)
   // The lock screen goes up now, before any tab exists, when "Lock Ghost-Prime at startup" is on (electron/lock.js).
   try { S.lock = setupLock({ win: S.win, root: ROOT, userData: app.getPath("userData"), look: overlayLook, theme: () => settings.theme, openInternal: (name) => openInternal(name) }); }
@@ -935,9 +962,10 @@ function createWindow() {
     },
     getAuth: currentAuth, setAuth: setAgentAuth, providers: S.aiProviders,
     usage: S.usage,
-    profiles: { list: () => profiles.list, current: () => profile.id, open: openProfile, colors: PROFILE_COLORS,
+    profiles: { list: () => profiles.reload(), current: () => profile.id, open: openProfile, colors: PROFILE_COLORS,
       add: (name, color) => profiles.add(name, color),
-      update: (id, ch) => { profiles.update(id, ch); if (id === profile.id) { Object.assign(profile, profiles.get(id)); send("ui:profile", profileInfo()); S.win?.setTitle(windowTitle()); } },
+      update: (id, ch) => { profiles.update(id, ch); profileChanged(id); },
+      image: (id) => profiles.imageUrl(id), pickImage: (id) => pickProfilePicture(id), clearImage: (id) => clearProfilePicture(id),
       remove: (id) => profiles.remove(id) },
     fallback: { get: () => settings.fallback, set: (on) => { settings.fallback = !!on; saveSettings(); } },
     extensions: S.extensions, pickExtension, openExtensionPage, onExtensionAdded: (r) => send("ext:added", r),
@@ -947,7 +975,9 @@ function createWindow() {
       wallpaperApi: { current: currentWallpaper, choices: wallpaperChoices,
         set: (id) => (/^video:/.test(id) ? S.videoWall?.use(id.slice(6)) : setWallpaper(id, { fromNewTab: true })),
         chooseVideo: () => S.videoWall?.choose(),
-        accent: () => { const { name, hex = null } = accentLook(); return { name, hex }; }, // the page re-skins itself in place
+        // The page re-skins itself in place. vars: the ready-made tokens, since a hex alone can't rebuild every
+        // accent (a grey gradient's black-and-white one has no hue for ui/accent-palette.js to start from).
+        accent: () => { const { name, hex = null, vars = null } = accentLook(); return { name, hex, vars }; },
         save: saveGradient, remove: deleteGradient },
       // "Ask Ghost-Prime" from the new-tab page: the sidebar takes it as a task in that tab.
       ask: (text) => send("ui:ask", { text, run: true }),
@@ -967,7 +997,7 @@ function createWindow() {
       // A new document: its injected CSS is gone, so reinsert rather than reuse the old key.
       ready: (wc, url) => {
         wc.__gpBackdropCss = null;
-        if (backdropFor(url)) applyBackdrop(wc, true);
+        if (backdropFor(url)) applyBackdrop(wc, true, settings.gradient?.night);
       },
     } });
   S.colours.attachTabs(S.tabs); // "Match the current tab" listens to tab switches and pages' theme colours

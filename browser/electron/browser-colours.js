@@ -64,7 +64,7 @@ export function dominantColour(img, width = 48) {
 
 /**
  * ctx: { settings, saveSettings, send, store, kit (internal.js internalKit), liveAccent(), accentNow() → { name, vars, hex },
- *        isNewTab(url), setTheme(theme), openInternal(name) }
+ *        isNewTab(url), setTheme(theme), openInternal(name), backdrops() (repaints the Ghost backdrop in open tabs) }
  * The glide (anim) is skipped by the pages themselves when the system asks for reduced motion (.gp-rm, ui/fx-accent.css).
  */
 export function setupBrowserColours(ctx) {
@@ -141,6 +141,9 @@ export function setupBrowserColours(ctx) {
     sent.accent = a;
     if (accentChanged || edited) ctx.liveAccent?.(); // ui:accent, store.accent, the cursor, new-tab URL, island
     if (p !== sent.page || accentChanged) { sent.page = p; pushPages(anim); }
+    // The Ghost backdrop behind websites paints the user's own Night gradient (not the tab's tint).
+    const night = JSON.stringify(conf().night);
+    if (night !== sent.night) { sent.night = night; ctx.backdrops?.(); }
   }
   let timer = null;
   const soon = () => { if (!timer) timer = setTimeout(() => { timer = null; refresh(); }, 30); };
