@@ -1,16 +1,20 @@
 // Tab lock: while Ghost-Prime's agent works in a tab, that tab ignores the user's own clicks and keys, so a
 // stray click can't move the caret and have the agent carry on typing in the wrong field (like a shared
 // doc's "someone is typing here" lock). Scrolling and moving the mouse still work, to watch it.
-// The agent's own input comes over the DevTools protocol (Playwright), which these events don't see.
+// The agent's own input (Playwright, over the DevTools protocol) arrives as the same events, so it's let through
+// while one of its page actions runs (src/agent-input.js).
 // "Take over" (pause) unlocks the tab at once. On by default: settings.tabLock = false turns it off
 // (Settings → AI & agent → "Lock the tab while Ghost-Prime works", electron/settings-hub.js).
 //   setupTabLock({ app, settings, send, workingIn(wc) → bool })   workingIn: an unpaused sidebar run uses wc
+
+import { agentInput } from "../src/agent-input.js";
 
 const BLOCKED_MOUSE = new Set(["mouseDown", "mouseUp", "contextMenu"]);
 
 export function setupTabLock({ app, settings, send, workingIn }) {
   let lastNote = 0;
-  const locked = (wc) => settings.tabLock !== false && workingIn(wc);
+  // The agent's own clicks and keys come in as ordinary events too: while one of its page actions runs, let them through.
+  const locked = (wc) => settings.tabLock !== false && !agentInput.active() && workingIn(wc);
   const note = () => {
     if (Date.now() - lastNote < 4000) return;
     lastNote = Date.now();

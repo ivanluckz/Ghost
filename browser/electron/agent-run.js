@@ -219,7 +219,7 @@ export function resetSessions({ newChat = false } = {}) {
 
 // The tools an outside MCP client (Claude Code, Claude Desktop: electron/mcp-server.js) gets: the web-driving
 // ones only. Not the agent's own housekeeping (memory, the password vault, boosts...),
-// not upload_file (it reads files off this computer), not ask_user/request_approval (the client has its own).
+// not upload_file or drop_file (they read files off this computer), not ask_user/request_approval (the client has its own).
 export const MCP_TOOLS = ["navigate", "history", "snapshot", "screenshot", "get_text", "read_article", "click", "type", "press_key", "hover",
   "select_option", "scroll", "drag", "wait", "evaluate", "tabs", "read_tabs"];
 let mcpSet = null;

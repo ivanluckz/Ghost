@@ -1,11 +1,13 @@
 import { tool, createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import path from "node:path";
+import fs from "node:fs";
 import { showPointer, showClick } from "./overlay.js";
 import { siteOf } from "./site-notes.js";
 import { searchManual } from "./ghost-manual.js";
 import { RunGuard } from "./untrusted.js";
 import { readerScript, readingMinutes } from "./reader.js";
+import { agentInput } from "./agent-input.js";
 
 const text = (s) => ({ content: [{ type: "text", text: s }] });
 // Ghost-Prime's own words (a design the agent made, the built-in catalogue), not the web's: not wrapped as untrusted.
@@ -14,11 +16,14 @@ const own = (s) => ({ ...text(s), untrusted: "wrapped" });
 // Tools that change the page; after a takeover these are skipped once so the
 // agent re-reads the page instead of acting on stale refs.
 const MUTATING = new Set(["navigate", "history", "click", "type", "press_key", "hover",
-  "select_option", "scroll", "drag", "upload_file", "evaluate", "tabs"]);
+  "select_option", "scroll", "drag", "upload_file", "drop_file", "evaluate", "tabs"]);
 // Ghost-Prime's own pages (ghost://connectors, userscripts, permissions, settings…) hold the
 // user's install and approval buttons. A web page that talked the agent into pressing them could
 // install a userscript or loosen its own permissions, so on those pages the agent can only read.
-const ACTS_ON_PAGE = new Set(["click", "type", "press_key", "select_option", "drag", "upload_file", "evaluate"]);
+// drop_file: the type a dropped file says it is, by extension.
+const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
+  ".txt": "text/plain", ".csv": "text/csv", ".json": "application/json", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+const ACTS_ON_PAGE = new Set(["click", "type", "press_key", "select_option", "drag", "upload_file", "drop_file", "evaluate"]);
 const isOwnPage = (url) => /^ghost:/i.test(url ?? "");
 // Opening one to look is fine; its action links (a path, or the page token t=) are not.
 const ownPageAction = (url) => { try { const u = new URL(url); return isOwnPage(url) && ((u.pathname && u.pathname !== "/") || u.searchParams.has("t")); } catch { return isOwnPage(url); } };
@@ -197,7 +202,9 @@ export function createBrowserServer(browser, {
       : null;
   }
 
-  const t = (name, desc, schema, fn) => tool(name, desc, schema, wrap(name, fn));
+  // The tools that put mouse or key input into the page: the tab lock lets their input through while they run.
+  const INPUT_TOOLS = new Set(["click", "type", "press_key", "hover", "select_option", "scroll", "drag", "upload_file", "drop_file"]);
+  const t = (name, desc, schema, fn) => tool(name, desc, schema, wrap(name, INPUT_TOOLS.has(name) ? (...a) => agentInput.run(() => fn(...a)) : fn));
   const target = {
     ref: z.string().optional().describe("Element ref from snapshot, e.g. 'e12'"),
     x: z.number().optional().describe("Viewport X in CSS pixels (from a screenshot or snapshot)"),
@@ -430,21 +437,85 @@ export function createBrowserServer(browser, {
         return text(await browser.snapshot());
       }),
 
-    t("upload_file", "Attach local file(s) to a file input (ref of the input or the button that opens the picker).",
+    t("upload_file", "Attach local file(s) to a file input (ref of the input or the button or menu item that opens the picker). Retries by itself if a menu re-renders under the click; if it still can't open the picker, try drop_file on the page's drop area instead.",
       { ref: z.string(), paths: z.array(z.string()) },
       async ({ ref, paths }) => {
         const page = await browser.active();
         const files = paths.map((p) => path.resolve(p));
         const el = browser.locator(page, ref);
-        const isInput = await el.evaluate((n) => n.tagName === "INPUT" && n.type === "file");
-        if (isInput) {
+        if (await el.evaluate((n) => n.tagName === "INPUT" && n.type === "file").catch(() => false)) {
           await el.setInputFiles(files);
-        } else {
-          const chooser = page.waitForEvent("filechooser", { timeout: 8000 });
-          await el.click();
-          await (await chooser).setFiles(files);
+          return text(`Attached ${files.join(", ")}\n\n${await browser.snapshot()}`);
         }
-        return text(`Attached ${files.join(", ")}\n\n${await browser.snapshot()}`);
+        // Electron opens its own native dialog for a file input, which the "filechooser" event never sees, so we catch the
+        // input instead: in every frame, a click that would open a file picker (the input itself, its label, an
+        // input.click() or showPicker() from a menu item) is held and the input marked; then the files go straight to
+        // it. Apps with dynamic menus (Google Docs: Insert → Image → Upload from computer) re-render under the click,
+        // so up to 3 tries, each checking the element is still there, with a plain DOM click if the real one misses.
+        const arm = (on) => Promise.all(page.frames().map((f) => f.evaluate((on) => {
+          if (!window.__gpFileCatch) {
+            window.__gpFileCatch = { on: false };
+            addEventListener("click", (e) => { const t = e.target; if (window.__gpFileCatch.on && t instanceof HTMLInputElement && t.type === "file") { e.preventDefault(); t.setAttribute("data-gp-upload", "1"); } }, true);
+            const show = HTMLInputElement.prototype.showPicker;
+            if (show) HTMLInputElement.prototype.showPicker = function () { if (window.__gpFileCatch.on && this.type === "file") { this.setAttribute("data-gp-upload", "1"); return; } return show.call(this); };
+          }
+          window.__gpFileCatch.on = on;
+          if (!on) document.querySelectorAll("[data-gp-upload]").forEach((n) => n.removeAttribute("data-gp-upload"));
+        }, on).catch(() => {})));
+        const caught = async () => { for (const f of page.frames()) { const c = f.locator("input[type=file][data-gp-upload]"); if (await c.count().catch(() => 0)) return c.first(); } return null; };
+        let last = null;
+        try {
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+              await el.waitFor({ state: "visible", timeout: 3000 });
+              await el.hover({ timeout: 2000 }).catch(() => {});
+              await arm(true);
+              const chooser = page.waitForEvent("filechooser", { timeout: 6000 }).catch(() => null); // where the event does fire (plain Chromium)
+              if (attempt === 2) await el.dispatchEvent("click"); else await el.click({ timeout: 4000 });
+              const deadline = Date.now() + 4000;
+              let input = null;
+              while (!input && Date.now() < deadline) { input = await caught(); if (!input) await page.waitForTimeout(150); }
+              if (input) await input.setInputFiles(files);
+              else { const c = await Promise.race([chooser, page.waitForTimeout(1500).then(() => null)]); if (!c) throw new Error("no file picker opened"); await c.setFiles(files); }
+              return text(`Attached ${files.join(", ")}${attempt > 1 ? ` (on try ${attempt})` : ""}\n\n${await browser.snapshot()}`);
+            } catch (e) {
+              last = e;
+              await page.waitForTimeout(400 * attempt);
+            }
+          }
+        } finally { await arm(false); }
+        throw new Error(`The file picker didn't open after 3 tries (${String(last?.message ?? last).split("\n")[0]}). The menu may have closed: reopen it and snapshot again, or drop the file onto the page with drop_file.`);
+      }),
+
+    t("drop_file", "Drop local file(s) onto an element or a point, as if dragged in from the file manager (dragenter, dragover, drop with the files). For drop zones and editors that take dropped files (Google Docs, Slides, upload areas): no file picker involved.",
+      { ref: z.string().optional(), x: z.number().optional(), y: z.number().optional(), paths: z.array(z.string()) },
+      async ({ ref, x, y, paths }) => {
+        const page = await browser.active();
+        const files = [];
+        let total = 0;
+        for (const p of paths) {
+          const full = path.resolve(p);
+          const data = await fs.promises.readFile(full);
+          total += data.length;
+          if (total > 25 * 1024 * 1024) throw new Error("drop_file: 25 MB at most in one drop.");
+          files.push({ name: path.basename(full), type: MIME[path.extname(full).toLowerCase()] ?? "application/octet-stream", b64: data.toString("base64") });
+        }
+        let at = { x, y };
+        if (ref) { const box = await browser.locator(page, ref).boundingBox(); if (!box) throw new Error(`drop_file: ${ref} isn't on screen.`); at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }; }
+        if (at.x == null || at.y == null) throw new Error("drop_file: give a ref or x and y.");
+        const r = await page.evaluate(({ files, x, y }) => {
+          const target = document.elementFromPoint(x, y);
+          if (!target) return { ok: false, why: "nothing at that point" };
+          const dt = new DataTransfer();
+          for (const f of files) dt.items.add(new File([Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0))], f.name, { type: f.type }));
+          const fire = (type) => target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, dataTransfer: dt }));
+          fire("dragenter"); fire("dragover");
+          const notTaken = fire("drop"); // false when the page called preventDefault: it took the drop
+          fire("dragleave");
+          return { ok: true, taken: !notTaken, on: `${target.tagName.toLowerCase()}${target.id ? `#${target.id}` : ""}` };
+        }, { files, x: at.x, y: at.y });
+        if (!r.ok) throw new Error(`drop_file: ${r.why}.`);
+        return text(`Dropped ${files.map((f) => f.name).join(", ")} on ${r.on}${r.taken ? "" : " (the page didn't take the drop: try another spot, or upload_file)"}\n\n${await browser.snapshot()}`);
       }),
 
     t("wait", "Wait for some text to appear on the page, or just pause for a number of seconds.",
