@@ -67,6 +67,14 @@ export class ChatStore {
     this.save(false, h);
   }
 
+  /** The last web page the agent was on in this chat (where to continue it): { url, title }. Only http(s)/file. */
+  setPage(page, h = this.holder) {
+    if (!h.chat || !page?.url || !/^(https?|file):/.test(page.url)) return;
+    if (h.chat.page?.url === page.url && h.chat.page?.title === page.title) return;
+    h.chat.page = { url: String(page.url).slice(0, 2000), title: String(page.title ?? "").slice(0, 200) };
+    this.save(false, h);
+  }
+
   setSession(sessionId, auth, h = this.holder) {
     const chat = this.ensure(h);
     chat.sessionId = sessionId ?? chat.sessionId;
@@ -93,7 +101,7 @@ export class ChatStore {
       if (!f.endsWith(".json")) continue;
       try {
         const c = JSON.parse(fs.readFileSync(path.join(this.dir, f), "utf8"));
-        out.push({ id: c.id, title: c.title, updated: c.updated, turns: c.events.filter((e) => e.type === "user").length });
+        out.push({ id: c.id, title: c.title, updated: c.updated, turns: c.events.filter((e) => e.type === "user").length, page: c.page ?? null });
       } catch {}
     }
     return out.sort((a, b) => b.updated - a.updated);

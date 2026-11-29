@@ -1343,8 +1343,17 @@ ipcMain.on("agent:new", () => {
 });
 // Chat history: list, reopen (continuing the SDK session when it ran on the same account), delete.
 // A chat opens in the active tab; one that is already open in another tab is shown there instead.
-ipcMain.handle("chats:list", () => S.chats.list());
-ipcMain.on("chats:open", (_e, id) => {
+// Each chat says the last page its agent was on; when that page is open in a tab, the list says which (openTab),
+// so the chat can be continued right there (chats:continue).
+const samePage = (a, b) => { try { const x = new URL(a), y = new URL(b); return x.origin === y.origin && x.pathname.replace(/\/$/, "") === y.pathname.replace(/\/$/, ""); } catch { return false; } };
+ipcMain.handle("chats:list", () => {
+  const tabs = [...(S.tabs?.tabs.values() ?? [])].filter((t) => !t.wc.isDestroyed());
+  return S.chats.list().map((c) => {
+    const t = c.page && (tabs.find((x) => x.wc.getURL() === c.page.url) ?? tabs.find((x) => samePage(x.wc.getURL(), c.page.url)));
+    return { ...c, openTab: t ? t.id : null, openTitle: t ? t.wc.getTitle() : null };
+  });
+});
+function openChatHere(id) {
   const c = shownChat();
   if (!c || c.abortController || c.queued) return;
   const other = [...S.tabChats.slots.values()].find((s) => s !== c && s.chat?.id === id);
@@ -1354,6 +1363,14 @@ ipcMain.on("chats:open", (_e, id) => {
   const resumable = !!chat.sessionId && chat.auth === currentAuth() && (!chat.sessionId.startsWith("mem:") || providerConvs.has(chat.sessionId));
   c.sessionId = resumable ? chat.sessionId : undefined;
   send("chat:load", { id: chat.id, title: chat.title, events: chat.events, resumable });
+}
+ipcMain.on("chats:open", (_e, id) => openChatHere(id));
+// Continue a chat in the tab that has its page open: go to that tab, then open the chat in its sidebar.
+ipcMain.on("chats:continue", (_e, { id, tab } = {}) => {
+  if (tab == null || !S.tabs?.tabs.has(tab)) return openChatHere(id);
+  if (S.tabChats?.busy(tab)) { S.tabs.activate(tab); return; } // its own chat is working: just show it
+  S.tabs.activate(tab);
+  setTimeout(() => openChatHere(id), 250); // after the sidebar has switched to that tab's chat (syncTabChats)
 });
 ipcMain.on("chats:delete", (_e, id) => {
   const open = [...(S.tabChats?.slots.values() ?? [])].filter((s) => s.chat?.id === id);
