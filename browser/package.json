@@ -55,6 +55,8 @@
     "e2e:plan": "node test/e2e-plan.js",
     "e2e:agent-mode": "node test/e2e-agent-mode.js",
     "e2e:app-edit": "node test/e2e-app-edit.js",
+    "e2e:tab-lock": "node test/e2e-tab-lock.js",
+    "e2e:queue": "node test/e2e-queue.js",
     "e2e:tab-chats": "node test/e2e-tab-chats.js",
     "e2e:cli": "node test/e2e-cli.js",
     "e2e:incognito": "node test/e2e-incognito.js",

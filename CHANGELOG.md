@@ -3,6 +3,8 @@
 User-visible changes across the four apps, newest first. Add a line when you change behaviour.
 
 ## Unreleased
+- browser: **tab lock**, on by default. While Ghost-Prime works in a tab, your clicks and keys there are held (scrolling still works), so it never carries on typing where you clicked. Take over unlocks it; Settings → AI & agent turns it off. Test: `e2e:tab-lock`.
+- browser: **message queue.** While Ghost-Prime is working, type and press Enter to queue the next message; queued messages show as chips above the box and are sent one by one as each run ends. Stop holds the queue until you click one. Test: `e2e:queue`.
 - pc-app: **per-task time and step cap.** Every task stops after 15 minutes (`GHOST_RUN_MAX_MINUTES`, or `/cap <minutes> | off | default` in the chat, saved) and Claude after 60 steps (`GHOST_RUN_MAX_TURNS`), with a plain "hit its cap, say continue" message instead of using up the allowance. 0 turns a cap off. Test: `smoke-run-cap`.
 - pc-app: **failed replies get "Explain what happened" and "Try again"** buttons on the latest one: Explain asks the agent to say in plain words what went wrong without retrying; Try again resends the question.
 - pc-app: **new logo: the red ghost**, the same as the Ghost-Prime Browser, for the window, launcher, Windows `.ico` and the phone app's launcher icon. `scripts/make-icons.mjs` (Node + Playwright, draws every size from the shared kit) replaces the gem script `make-icons.py`.
