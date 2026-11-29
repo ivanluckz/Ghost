@@ -94,7 +94,8 @@ import { S } from "./state.js"; // shared mutable state: see state.js
 import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, liveAccent, refreshBackdrops, saveGradient, setAccent, setBackdrop, setDarkPages, setFx,setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
 import { islandAct, islandState, refreshIsland, setupGaming, setupTabNamesAndLimits, stepText, limitCommands } from "./island.js";
 import { agentEvent, anyRunning, authReady, companion, currentAuth, llm, llmSee, llmStream, resetSessions, resolvePending, runTask, setAgentAuth, shownChat, stopAll, stopTask, syncTabChats, visualClaude } from "./agent-run.js";
-import { MAX_RUNS, TabChats } from "./tab-chats.js"; // a sidebar chat per tab, running side by side
+import { MAX_RUNS, TabChats } from "./tab-chats.js";
+import { setupTabLock } from "./tab-lock.js"; // the agent's tab ignores the user's clicks and keys while it works // a sidebar chat per tab, running side by side
 import { askAboutTabs, notify,pickSkillFile, runSkillFlow, saveRecording, saveSkillFile, setupTasks, startRecording } from "./tasks-flow.js";
 import { answerVault, offerSave, vaultChanged, vaultExport, vaultImport } from "./vault-flow.js";
 import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, viewSource } from "./page-actions.js";
@@ -896,6 +897,10 @@ function createWindow() {
     isNewTab: (url) => url.startsWith(NEW_TAB_URL), setTheme: (t) => setTheme(t), openInternal: (name) => openInternal(name),
     backdrops: () => refreshBackdrops() }); // the Ghost backdrop paints the Night gradient (electron/darkmode.js)
   applyAccent(); // store.accent, the cursor's colours (no tabs yet, so nothing to re-skin)
+  // Tab lock (electron/tab-lock.js): a tab where a sidebar run is working (not paused) ignores the user's clicks and keys.
+  setupTabLock({ app, settings, send, workingIn: (wc) => !!S.tabChats?.running().some((r) => !r.control?.paused && S.tabs?.tabs.get(r.tabId)?.wc === wc) });
+  // test/e2e-tab-lock.js: native input into the active tab, as a person's would arrive (not over the DevTools protocol).
+  if (process.env.GP_TEST_INPUT) ipcMain.on("test:input", (_e, events) => { const wc = S.tabs?.active?.wc; for (const ev of events ?? []) wc?.sendInputEvent(ev); });
   // The lock screen goes up now, before any tab exists, when "Lock Ghost-Prime at startup" is on (electron/lock.js).
   try { S.lock = setupLock({ win: S.win, root: ROOT, userData: app.getPath("userData"), look: overlayLook, theme: () => settings.theme, openInternal: (name) => openInternal(name) }); }
   catch (err) { console.warn("[lock] not available:", err?.message ?? err); }

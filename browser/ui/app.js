@@ -1191,11 +1191,11 @@ function renderStatus() {
   take.replaceChildren(icon(paused ? "play" : "hand"), paused ? "Resume" : "Take over");
 
   const send = $("#send");
-  send.classList.toggle("is-stop", running);
+  send.classList.toggle("is-stop", running && !$("#prompt").value.trim()); // with text typed, it queues instead (renderQueue)
   send.setAttribute("aria-label", running ? "Stop Ghost-Prime (Esc)" : "Send");
   send.title = running ? "Stop (Esc)" : "Send (Enter)";
   $("#prompt").placeholder = paused ? "Paused. Resume when you're ready…"
-    : running ? "Working… press Esc to stop" : "Ask Ghost-Prime to do anything…";
+    : running ? "Working… type to queue a message, Esc to stop" : "Ask Ghost-Prime to do anything…";
   $("#new-chat").disabled = running;
   $("#foot-r").textContent = running ? "Esc to stop" : "Shift+Enter for a new line";
 }
@@ -1208,6 +1208,7 @@ function autosize() {
   prompt.style.height = `${Math.min(prompt.scrollHeight, 168)}px`;
 }
 prompt.addEventListener("input", autosize);
+prompt.addEventListener("input", () => { if (running) renderStatus(); }); // the send button: Stop when empty, queue when there's text
 prompt.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
@@ -1292,10 +1293,45 @@ function syncTags() {
 new MutationObserver(syncTags).observe(optsPop, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed", "data-mode"] });
 syncTags();
 
+// ---------- Message queue: type while Ghost-Prime works; each message goes when the run before it ends ----------
+// Per tab (each tab has its own chat). Stopping the run yourself holds the queue: click a message to send it.
+const queues = new Map(); // tab id → [text]
+let stopAsked = false;
+const queueOf = () => { const k = statusTab ?? "none"; if (!queues.has(k)) queues.set(k, []); return queues.get(k); };
+function renderQueue() {
+  let box = $("#msg-queue");
+  if (!box) { box = el("div", { id: "msg-queue", className: "gp-queue" }); $("#composer").prepend(box); }
+  const q = queueOf();
+  box.hidden = !q.length;
+  box.replaceChildren(...q.map((text, i) => {
+    const send = el("button", { type: "button", className: "gp-queue-text", textContent: text, title: running ? "Sends when Ghost-Prime finishes" : "Send now" });
+    send.onclick = () => { if (!running) { q.splice(i, 1); renderQueue(); sendPrompt(text); } };
+    const x = el("button", { type: "button", className: "gp-queue-x", textContent: "×", title: "Remove from the queue" });
+    x.setAttribute("aria-label", "Remove from the queue");
+    x.onclick = () => { q.splice(i, 1); renderQueue(); };
+    return el("div", { className: "gp-queue-item" }, el("span", { className: "gp-queue-n", textContent: `${i + 1}` }), send, x);
+  }));
+}
+function queueMessage(text) {
+  if (!text.trim()) return;
+  queueOf().push(text.trim());
+  prompt.value = "";
+  autosize();
+  renderQueue();
+  renderStatus(); // the box is empty again: the button is Stop again
+}
+// A run in this tab just ended: send the next queued message, unless the user stopped it.
+function runEnded() {
+  const q = queueOf();
+  if (stopAsked) { stopAsked = false; if (q.length) noteLine(`Stopped. ${q.length} queued message${q.length > 1 ? "s wait" : " waits"}: click one to send it.`, "hand"); return; }
+  if (q.length) setTimeout(() => { if (!running && q.length) { const next = q.shift(); renderQueue(); sendPrompt(next); } }, 400);
+}
+
 $("#composer").onsubmit = (e) => {
   e.preventDefault();
   if (bgToggle.getAttribute("aria-pressed") === "true" && prompt.value.trim()) return startBackground(prompt.value);
-  if (running) return ipc.send("agent:stop");
+  if (running && prompt.value.trim()) return queueMessage(prompt.value); // typed while it works: queue it
+  if (running) { stopAsked = true; return ipc.send("agent:stop"); }
   sendPrompt(prompt.value);
   prompt.value = "";
   autosize();
@@ -1305,7 +1341,7 @@ for (const chip of document.querySelectorAll(".gp-chip")) chip.onclick = () => s
 document.addEventListener("keydown", (e) => {
   // Escape stops a task only from inside the open sidebar (the composer); elsewhere it just closes
   // things, so dismissing a popup or the sidebar never interrupts Ghost-Prime's work.
-  if (e.key === "Escape" && running && !body.classList.contains("sb-closed") && document.activeElement?.closest(".gp-sbslot")) ipc.send("agent:stop");
+  if (e.key === "Escape" && running && !body.classList.contains("sb-closed") && document.activeElement?.closest(".gp-sbslot")) { stopAsked = true; ipc.send("agent:stop"); }
   // Forward shortcut candidates to main, which owns the key table. Real keypresses
   // are normally caught in main before they reach the page; this covers the rest.
   if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key)) {
@@ -1340,6 +1376,7 @@ ipc.on("agent:status", (s) => {
   // A status about another tab than the last one: the sidebar switched chats, nobody took over or resumed.
   const sameTab = s.tab == null || s.tab === statusTab;
   statusTab = s.tab ?? statusTab;
+  const wasRunning = running;
   running = s.running;
   paused = s.paused;
   queued = !!s.queued;
@@ -1354,6 +1391,8 @@ ipc.on("agent:status", (s) => {
   renderToolbar();
   updateThinking();
   renderStatus();
+  renderQueue(); // the shown tab's queue (it changes when the sidebar switches chats)
+  if (sameTab && wasRunning && !running) runEnded();
 });
 
 // ---------- Info bars: find, permissions, downloads, saving passwords ----------

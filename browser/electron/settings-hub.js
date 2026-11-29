@@ -82,7 +82,7 @@ const ROWS = {
   ],
   ai: [
     { h: "Which AI" }, { p: "memory" },
-    { h: "How it works" }, { c: "agentMode" }, { c: "planMode" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "showMeInput" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "appLink" }, { c: "cliServer" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
+    { h: "How it works" }, { c: "agentMode" }, { c: "planMode" }, { c: "tabLock" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "showMeInput" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "appLink" }, { c: "cliServer" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
     { h: "Ghost tricks" }, { p: "tricks" }, // electron/everyday.js
     { h: "What it knows and makes" }, { p: "skills" }, { p: "library" }, { p: "research" },
   ],
@@ -156,6 +156,7 @@ export function hubControls(d) {
       get: () => (customGradient() && d.colours?.()?.state?.().gradient.accent === "follow" ? "gradient" : s.accent),
       set: (v) => (v === "gradient" ? d.colours?.()?.set({ accent: "follow" }) : d.setAccent(v)) },
     startupAnimation: { title: "Startup animation", desc: "The ghost's short intro when the browser opens.", k: "intro splash launch", ...flag("startupAnimation", true) },
+    tabLock: { title: "Lock the tab while Ghost-Prime works", desc: "Your clicks and typing in the tab it's working in are held, so it never carries on typing in the wrong place. Scrolling still works; Take over to use the tab.", k: "lock tab click intercept typing focus agent working interfere protect", ...flag("tabLock", true) }, // electron/tab-lock.js
     sounds: { title: "Sounds", desc: "Quiet UI sounds for sends, approvals and finished tasks.", k: "audio fx", ...flag("sounds", false), set: (v) => d.setFx({ sounds: v }) },
     restoreTabs: { title: "Restore tabs on startup", desc: "Reopen last session's tabs when the browser starts.", k: "session startup reopen", ...flag("restoreTabs", true) },
     searchSuggestions: { title: "Search suggestions", desc: "Suggestions from your search engine as you type in the address bar.", k: "omnibox address bar autocomplete", ...flag("searchSuggestions", true) },
