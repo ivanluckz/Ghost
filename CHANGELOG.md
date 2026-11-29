@@ -3,6 +3,8 @@
 User-visible changes across the four apps, newest first. Add a line when you change behaviour.
 
 ## Unreleased
+- Fixed (browser): **the tab lock held the agent's own clicks** (they arrive as the same events as yours), so with it on the agent couldn't click. Its page actions are now let through while they run (`src/agent-input.js`); `e2e:tab-lock` checks an agent click too.
+- browser: **reliable uploads.** `upload_file` catches the file input itself (Electron's native dialog never fired the "filechooser" event, so menu-item uploads like Google Docs' always timed out) and retries up to 3 times; new **`drop_file`** drops files onto a page as if dragged in, no picker. Test: `e2e:upload`.
 - browser: **chats remember their page.** Chat history shows the last page each chat's agent was on; chats whose page is open in a tab are listed first with **Continue in this tab**. Test: `e2e:chat-pages`.
 - browser: **tab lock**, on by default. While Ghost-Prime works in a tab, your clicks and keys there are held (scrolling still works), so it never carries on typing where you clicked. Take over unlocks it; Settings → AI & agent turns it off. Test: `e2e:tab-lock`.
 - browser: **message queue.** While Ghost-Prime is working, type and press Enter to queue the next message; queued messages show as chips above the box and are sent one by one as each run ends. Stop holds the queue until you click one. Test: `e2e:queue`.

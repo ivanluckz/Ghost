@@ -23,6 +23,7 @@ const check = (label, cond, extra = "") => { console.log(`${cond ? "PASS" : "FAI
 const PAGE = `<!doctype html><title>Form</title><body style="font:20px sans-serif;padding:40px">
 <input id="a" placeholder="agent" style="display:block;width:400px;height:40px;margin:20px 0">
 <input id="b" placeholder="user" style="display:block;width:400px;height:40px;margin:20px 0">
+<button id="go" onclick="this.textContent='clicked by agent'" style="padding:10px 20px">Save draft</button>
 <script>window.got = { clicks: 0, keys: 0 }; addEventListener("mousedown", (e) => { if (e.isTrusted) got.clicks++; }, true); addEventListener("keydown", (e) => { if (e.isTrusted) got.keys++; }, true);</script></body>`;
 let gate = null; // the agent's next step waits here while the test plays "the user"
 let release = null;
@@ -42,7 +43,9 @@ const server = http.createServer(async (req, res) => {
   const n = tools.length;
   if (n === 0) return reply(res, call("snapshot", {}));
   if (n === 1) { const ref = (typeof tools[0].content === "string" ? tools[0].content : JSON.stringify(tools[0].content)).match(/\[(e\d+)\][^\n]*"agent"/)?.[1]; return reply(res, call("type", { ref, text: "agent typed this" })); }
-  if (n === 2) { gate = new Promise((r) => (release = r)); await gate; return reply(res, { content: "DONE" }); } // holds the run while "the user" tries
+  if (n === 2) return reply(res, call("snapshot", {}));
+  if (n === 3) { const ref = (typeof tools[2].content === "string" ? tools[2].content : JSON.stringify(tools[2].content)).match(/\[(e\d+)\][^\n]*"Save draft"/)?.[1]; return reply(res, call("click", { ref })); }
+  if (n === 4) { gate = new Promise((r) => (release = r)); await gate; return reply(res, { content: "DONE" }); } // holds the run while "the user" tries
   return reply(res, { content: "DONE" });
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -80,6 +83,7 @@ try {
   await ui.fill("#prompt", "Fill in the form");
   await ui.press("#prompt", "Enter");
   check("the agent's own typing lands while the tab is locked", !!(await until(async () => (await form.evaluate(() => document.getElementById("a").value)) === "agent typed this", 20000)));
+  check("the agent's own click lands while the tab is locked", !!(await until(async () => (await form.evaluate(() => document.getElementById("go").textContent)) === "clicked by agent", 20000)));
   await until(async () => !!gate, 10000);
   const during = await userTries();
   check("during the run, the user's click and keys are held (nothing reaches the page)", during.clicks === 0 && during.keys === 0 && during.b === "", JSON.stringify(during));
