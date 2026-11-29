@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-const SEND = new Set(["test:input", "layout", "tab:new", "tab:close", "tab:activate", "tab:menu", "nav",
+const SEND = new Set(["chats:continue", "test:input", "layout", "tab:new", "tab:close", "tab:activate", "tab:menu", "nav",
   "agent:send", "agent:stop", "agent:pause", "agent:resume", "agent:new", "agent:answer",
   "win:min", "win:max", "win:close", "app:menu", "shortcut",
   "bookmark:toggle", "zoom:reset", "find", "find:stop", "permission:answer",

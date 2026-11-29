@@ -1043,34 +1043,49 @@ function chatDay(ts) {
   return d.toLocaleDateString([], { month: "long", day: "numeric", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
 }
 
+// Each chat shows the last page its agent was on; chats whose page is open in a tab come first, under
+// "Your open tabs", with "Continue in this tab" (it goes to that tab and opens the chat there).
+const chatHost = (u) => { try { const x = new URL(u); return x.protocol === "file:" ? "file" : x.hostname.replace(/^www\./, ""); } catch { return ""; } };
+function chatRow(c, i) {
+  const time = new Date(c.updated).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const page = c.page ? el("span", { className: "gp-chat-page", title: c.page.url },
+    el("span", { className: "gp-chat-fav", textContent: (chatHost(c.page.url)[0] ?? "·").toUpperCase() }),
+    el("span", { className: "gp-chat-host", textContent: chatHost(c.page.url) }),
+    c.page.title ? el("span", { className: "gp-chat-ptitle", textContent: ` · ${c.page.title}` }) : null) : null;
+  const open = el("button", { className: "gp-chat-open", type: "button", title: c.title },
+    el("b", { textContent: c.title }), el("small", { textContent: `${time} · ${c.turns} message${c.turns === 1 ? "" : "s"}` }), page);
+  open.onclick = () => { ipc.send(c.openTab != null ? "chats:continue" : "chats:open", c.openTab != null ? { id: c.id, tab: c.openTab } : c.id); showChats(false); };
+  const cont = c.openTab != null ? el("button", { className: "gp-btn gp-btn-glass sm gp-chat-cont", type: "button", textContent: "Continue in this tab", title: `Go to ${c.openTitle || chatHost(c.page.url)} and carry on this chat there` }) : null;
+  if (cont) cont.onclick = () => { ipc.send("chats:continue", { id: c.id, tab: c.openTab }); showChats(false); };
+  const del = el("button", { className: "gp-ibtn sm", type: "button", ariaLabel: "Delete chat", title: "Delete chat" }, icon("x"));
+  del.onclick = () => {
+    ipc.send("chats:delete", c.id);
+    chatList = chatList.filter((x) => x.id !== c.id);
+    if (c.id === currentChatId) currentChatId = null;
+    renderChatList();
+  };
+  const row = el("div", { className: `gp-chat-row${c.id === currentChatId ? " is-current" : ""}${c.openTab != null ? " is-open-tab" : ""}`, role: "listitem" }, open, cont, del);
+  row.style.animationDelay = `${Math.min(i, 12) * 25}ms`;
+  return row;
+}
 function renderChatList() {
   const q = $("#chats-q").value.trim().toLowerCase();
-  const items = chatList.filter((c) => !q || c.title.toLowerCase().includes(q));
+  const items = chatList.filter((c) => !q || c.title.toLowerCase().includes(q) || (c.page && `${c.page.url} ${c.page.title}`.toLowerCase().includes(q)));
   const list = $("#chats-list");
   if (!items.length) {
     list.replaceChildren(el("p", { className: "gp-chats-empty", textContent: q ? "No chats match." : "Conversations you have with Ghost-Prime show up here." }));
     return;
   }
-  let lastDay = "";
   const nodes = [];
-  items.forEach((c, i) => {
+  let i = 0;
+  const inTabs = items.filter((c) => c.openTab != null);
+  if (inTabs.length) { nodes.push(el("p", { className: "gp-chat-day", textContent: "Your open tabs" })); for (const c of inTabs) nodes.push(chatRow(c, i++)); }
+  let lastDay = "";
+  for (const c of items.filter((c) => c.openTab == null)) {
     const day = chatDay(c.updated);
     if (day !== lastDay) nodes.push(el("p", { className: "gp-chat-day", textContent: (lastDay = day) }));
-    const time = new Date(c.updated).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const open = el("button", { className: "gp-chat-open", type: "button", title: c.title },
-      el("b", { textContent: c.title }), el("small", { textContent: `${time} · ${c.turns} message${c.turns === 1 ? "" : "s"}` }));
-    open.onclick = () => { ipc.send("chats:open", c.id); showChats(false); };
-    const del = el("button", { className: "gp-ibtn sm", type: "button", ariaLabel: "Delete chat", title: "Delete chat" }, icon("x"));
-    del.onclick = () => {
-      ipc.send("chats:delete", c.id);
-      chatList = chatList.filter((x) => x.id !== c.id);
-      if (c.id === currentChatId) currentChatId = null;
-      renderChatList();
-    };
-    const row = el("div", { className: `gp-chat-row${c.id === currentChatId ? " is-current" : ""}`, role: "listitem" }, open, del);
-    row.style.animationDelay = `${Math.min(i, 12) * 25}ms`;
-    nodes.push(row);
-  });
+    nodes.push(chatRow(c, i++));
+  }
   list.replaceChildren(...nodes);
 }
 

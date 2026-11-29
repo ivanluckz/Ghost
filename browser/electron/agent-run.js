@@ -453,6 +453,8 @@ export function agentEvent(e, slot = shownChat()) {
   if (!slot || slot === eventTarget("voice")) S.voiceInput?.agentEvent(e); // a spoken request's answer, to be read out (electron/voice-input.js)
   if (!slot || slot === eventTarget("cli")) S.cliServer?.agentEvent(e); // the ghost CLI that asked, or is attached (electron/cli-server.js)
   if (slot) S.chats.record(e, slot); else S.chats.record(e);
+  // Where the agent is: the chat remembers its tab's page after each step and at the end (chat history: continue there).
+  if (slot && (e.type === "tool_end" || e.type === "result")) { const wc = S.tabs?.tabs.get(slot.tabId)?.wc; if (wc && !wc.isDestroyed()) S.chats.setPage({ url: wc.getURL(), title: wc.getTitle() }, slot); }
   if (shown) send("agent:event", e);
   refreshIsland();
   if (shown && e.type === "result" && e.subtype === "success") companion("done");
