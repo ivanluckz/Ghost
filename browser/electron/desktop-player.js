@@ -5,16 +5,24 @@
 // Shown while the pill would show (Spotify playing, by settings.nowPlaying); settings.nowPlayingDesktop === false
 // keeps the old in-window pill instead, settings.nowPlayingLyrics === false leaves lyrics out.
 //   setupDesktopPlayer({ root, media, settings, saveSettings, openTab, focusBrowser, look }) → { update(state), window }
-import { BrowserWindow, ipcMain, screen } from "electron";
+import { BrowserWindow, ipcMain, screen, shell } from "electron";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { createLyrics } from "../src/lyrics.js";
 
 const W = 340, SMALL = 98, BIG = 360, MARGIN = 18;
+// On a Chromebook this window can't stay on top or follow you across desks (ChromeOS ignores that from Linux
+// apps), so the player offers "Float in Chrome" (electron/player-server.js) and steps aside while that's open.
+export const ON_CHROMEOS = fs.existsSync("/opt/google/cros-containers");
 
 export function setupDesktopPlayer({ root, media, settings, saveSettings, openTab, focusBrowser, look = () => null }) {
   const lyrics = createLyrics({ offline: process.env.GP_OFFLINE === "1" && !process.env.GP_LYRICS_BASE, ...(process.env.GP_LYRICS_BASE ? { fetch: (u, o) => fetch(u.replace("https://lrclib.net", process.env.GP_LYRICS_BASE), o) } : {}) });
   let win = null, ready = null, last = null, open = false, trackKey = "", pauseTimer = null, dismissed = null; // dismissed: the song × hid it for
   const wantLyrics = () => settings.nowPlayingLyrics !== false;
+  let web = null; // the Chrome player's server, once asked for
+  const webOn = () => !!web?.connected();
+  const stateOut = (state) => ({ ...state, look: look(), lyricsOn: wantLyrics(), open, chromeos: ON_CHROMEOS });
 
   function where(h) {
     const saved = settings.desktopPlayerAt;
@@ -59,13 +67,14 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
     if (!show) {
       const visible = !!win && !win.isDestroyed() && win.isVisible();
       if (visible && state && !state.playing) { // paused: stays 15 s so play is one click away, like the in-window pill
-        send("dp:state", { ...state, look: look(), lyricsOn: wantLyrics(), open });
+        send("dp:state", stateOut(state));
         pauseTimer = setTimeout(() => { if (!last?.playing && win && !win.isDestroyed()) win.hide(); }, 15_000);
       } else if (visible) win.hide();
       return;
     }
+    if (webOn()) { if (win && !win.isDestroyed() && win.isVisible()) win.hide(); return; } // floating in Chrome instead
     const w = ensure();
-    send("dp:state", { ...state, look: look(), lyricsOn: wantLyrics(), open });
+    send("dp:state", stateOut(state));
     ready.then(() => { if (!w.isDestroyed() && last?.playing && !w.isVisible()) w.showInactive(); }); // never steals focus
     const key = `${state?.title}|${state?.artist}`;
     if (wantLyrics() && state?.title && key !== trackKey) {
@@ -78,6 +87,21 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
   ipcMain.on("dp:act", (e, { action } = {}) => { if (fromMe(e) && ["toggle", "nexttrack", "previoustrack"].includes(action)) media.act(action); });
   ipcMain.on("dp:open", (e) => { if (fromMe(e) && last?.tabId != null) { focusBrowser(); openTab(last.tabId); } });
   ipcMain.on("dp:size", (e, big) => { if (fromMe(e)) size(!!big); });
+  // Float in Chrome: serve the player on localhost and open it in ChromeOS's Chrome (garcon hands links to it).
+  async function floatInChrome() {
+    const { startPlayerServer } = await import("./player-server.js");
+    web ??= await startPlayerServer({ root, settings, saveSettings, now: () => ({ state: last, look: look(), lyricsOn: wantLyrics() }), lyrics: (st) => lyrics.get(st),
+      act: (a) => media.act(a), open: () => { if (last?.tabId != null) { focusBrowser(); openTab(last.tabId); } } });
+    if (fs.existsSync("/usr/bin/garcon-url-handler")) spawn("/usr/bin/garcon-url-handler", [web.url], { detached: true, stdio: "ignore" }).unref();
+    else shell.openExternal(web.url);
+    // Once it's floating there, this one steps aside; if that's closed, it comes back with the next update.
+    const check = setInterval(() => { if (webOn()) { clearInterval(check); update(last, true); } }, 1000);
+    setTimeout(() => clearInterval(check), 120_000);
+    if (!watching) { watching = setInterval(() => { if (!webOn() && last?.playing && win && !win.isDestroyed() && !win.isVisible() && !dismissed) update(last, true); }, 5000); }
+    return web.url;
+  }
+  let watching = null;
+  ipcMain.on("dp:float", (e) => { if (fromMe(e)) floatInChrome().catch((err) => console.error("Float in Chrome:", err.message)); });
   ipcMain.on("dp:hide", (e) => { if (fromMe(e)) { dismissed = `${last?.title}|${last?.artist}`; win.hide(); } });
-  return { update, hide: () => { if (win && !win.isDestroyed()) win.hide(); }, get window() { return win; } };
+  return { update, floatInChrome, hide: () => { if (win && !win.isDestroyed()) win.hide(); }, get window() { return win; } };
 }

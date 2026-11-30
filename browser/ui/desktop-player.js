@@ -11,6 +11,7 @@
     s = st; at = Date.now();
     document.documentElement.classList.toggle("theme-day", st.look?.theme === "day");
     document.body.classList.toggle("nolyrics", !st.lyricsOn);
+    $("float").hidden = !st.chromeos || !!st.web || !window.dp.float;
     $("t").textContent = st.title || st.pageTitle || "Spotify";
     $("a").textContent = st.artist || st.host || "";
     if (st.artwork) $("art").src = st.artwork; else $("art").removeAttribute("src");
@@ -52,4 +53,5 @@
   $("next").onclick = () => window.dp.act("nexttrack");
   $("art").onclick = $("t").onclick = () => window.dp.open();
   $("x").onclick = () => window.dp.hide();
+  $("float").onclick = () => window.dp.float?.();
 })();
