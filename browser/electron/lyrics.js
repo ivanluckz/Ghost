@@ -94,7 +94,8 @@ export async function findLyrics({ title, artist, album, duration }) {
   return null;
 }
 
-export function setupLyrics({ media, send }) {
+// enabled: () → whether anything shows these lyrics (the title-bar island); when not, nothing is looked up.
+export function setupLyrics({ media, send, enabled = () => true }) {
   const cache = new Map(); // track key -> Promise<{ lines, instrumental } | null>
   let latest = null;
   let key = "";
@@ -113,14 +114,14 @@ export function setupLyrics({ media, send }) {
     return cache.get(k);
   };
 
+  let looked = false; // the current song has been looked up (or is being)
   media.on("state", (s) => {
     latest = s;
     const k = s ? `${s.title}\n${s.artist}` : "";
-    if (k === key) return;
-    key = k;
-    clearTimeout(timer);
-    send("lyrics:data", null);
-    if (!s?.title) return;
+    if (k !== key) { key = k; looked = false; clearTimeout(timer); send("lyrics:data", null); }
+    // Only once per song, and only while something shows them (turned on mid-song: looked up then).
+    if (looked || !s?.title || !enabled()) return;
+    looked = true;
     // Sites publish the duration a moment after the title: wait for it, it makes the match exact.
     timer = setTimeout(async () => {
       const now = latest;

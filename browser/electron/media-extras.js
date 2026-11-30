@@ -11,13 +11,14 @@ import { globalShortcut } from "electron";
 const KEYS = { MediaPlayPause: "toggle", MediaNextTrack: "nexttrack", MediaPreviousTrack: "previoustrack", MediaStop: "pause" };
 const MAX_ART_BYTES = 4_000_000;
 
-export function setupMediaExtras({ app, media, tabs, ipcMain }) {
+// act: where a key press goes (the now-playing player's source: a tab or the Spotify app); media.act by default.
+export function setupMediaExtras({ app, media, tabs, ipcMain, act = (a) => media.act(a) }) {
   let held = false;
   const grab = () => {
     if (held) return;
     held = true;
     for (const [key, action] of Object.entries(KEYS)) {
-      try { globalShortcut.register(key, () => media.act(action)); } catch {}
+      try { globalShortcut.register(key, () => act(action)); } catch {}
     }
   };
   const release = () => {

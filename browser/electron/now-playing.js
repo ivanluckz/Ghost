@@ -3,38 +3,33 @@
 // view of its own) in the bottom-left corner, shown only while music plays on Spotify (or, with
 // settings.nowPlaying === "any", while any tab plays media; "off" hides it). Play/pause, previous, next,
 // and a click on the title goes to the tab. ui/now-playing.html draws it.
-import { ipcMain } from "electron";
+import { app, ipcMain } from "electron";
+import fs from "node:fs";
 import path from "node:path";
 import { InAppLayer } from "./in-app-layer.js";
-import { EventEmitter } from "node:events";
 import { watchSpotifyApp } from "./mpris-app.js";
 
 const W = 300, H = 64, MARGIN = 14;
-import { isSpotify, wantsPill } from "../src/now-playing-rules.js";
-export { isSpotify, wantsPill };
+import { combine, isSpotify, wantsPill } from "../src/now-playing-rules.js";
+export { combine, isSpotify, wantsPill };
 
 // settings.nowPlayingDesktop (on by default): the pill floats over every app instead, as its own window, with
-// lyrics (electron/desktop-player.js); this in-window layer stays hidden then.
-// Two sources: tabs (electron/media.js) and the Spotify desktop app (electron/mpris-app.js, Linux). Whichever is
-// playing shows (a tab first); the controls and "go to it" act on the one shown.
-function combine(tabs, app, openTab) {
-  const em = new EventEmitter();
-  let t = null, a = null, cur = null;
-  const pick = () => { cur = t?.playing ? t : a?.playing ? a : t ?? a; em.emit("state", cur); };
-  tabs.on("state", (s) => { t = s; pick(); });
-  app.on("state", (s) => { a = s; pick(); });
-  em.act = (action) => (cur?.app ? app.act(action) : tabs.act(action));
-  em.open = (tabId) => (cur?.app ? app.raise() : openTab(tabId));
-  return em;
-}
-
-export function setupNowPlaying({ win, root, media: tabMedia, settings, saveSettings = () => {}, openTab: openTabRaw, look = () => null }) {
-  const media = combine(tabMedia, watchSpotifyApp(), openTabRaw);
+// lyrics (electron/desktop-player.js); this in-window layer stays hidden then. What plays comes from tabs
+// (electron/media.js) and the Spotify desktop app (electron/mpris-app.js, Linux), combined (src/now-playing-rules.js).
+// spotifyApp: whether this process watches the Spotify desktop app (not incognito windows; among several profile
+// windows, one at a time: electron/mpris-app.js createOwnerLock); a function, checked every second, so a window whose
+// player can't show the app (Now playing off, or the title-bar island) leaves it to another. volume: () → { get, set }
+// per-tab volume (tab-volume.js), get giving null for what isn't a tab.
+export function setupNowPlaying({ win, root, media: tabMedia, settings, saveSettings = () => {}, openTab: openTabRaw, look = () => null, spotifyApp = true, volume = () => null }) {
+  const appWatch = watchSpotifyApp({ enabled: spotifyApp });
+  const media = combine(tabMedia, appWatch, openTabRaw);
   const openTab = (id) => media.open(id);
   const desktopOn = () => settings.nowPlayingDesktop !== false;
-  let desktop = null;
-  const getDesktop = async () => (desktop ??= (await import("./desktop-player.js")).setupDesktopPlayer({ root, media, settings, saveSettings, openTab, look,
-    focusBrowser: () => { if (!win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } }));
+  let desktop = null, desktopP = null;
+  const getDesktop = () => (desktopP ??= import("./desktop-player.js").then((m) => (desktop = m.setupDesktopPlayer({ root, media, settings, saveSettings, openTab, look, volume,
+    focusBrowser: () => { if (!win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } }))));
+  // The browser window closing takes the player (and the Spotify-app watcher) with it, so the app can quit.
+  win.on("closed", () => { appWatch.stop?.(); desktopP?.then((d) => d.destroy()).catch(() => {}); });
   let layer = null, ready = null, last = null;
   const mode = () => (["spotify", "any", "island", "off"].includes(settings.nowPlaying) ? settings.nowPlaying : "spotify");
 
@@ -61,10 +56,10 @@ export function setupNowPlaying({ win, root, media: tabMedia, settings, saveSett
     if (desktopOn()) { // over every app: the desktop player shows it; this one hides
       clearTimeout(pauseTimer);
       if (layer && !layer.isDestroyed() && layer.isVisible()) layer.hide();
-      getDesktop().then((d) => d.update(state, wantsPill(state, mode())));
+      getDesktop().then((d) => d.update(state, wantsPill(state, mode()))).catch((err) => console.warn("[now-playing]", err?.message ?? err));
       return;
     }
-    desktop?.hide();
+    desktop?.suspend(); // "over every app" off: the desktop player stops (hidden, no retries, no Chrome copy)
     clearTimeout(pauseTimer);
     // Paused (from the pill or the page): it stays a little while so play is one click away, then goes.
     const paused = state && !state.playing && wantsPill({ ...state, playing: true }, mode()) && layer && !layer.isDestroyed() && layer.isVisible();
@@ -79,5 +74,12 @@ export function setupNowPlaying({ win, root, media: tabMedia, settings, saveSett
   ipcMain.on("np:open", (e) => { if (fromPill(e) && (last?.app || last?.tabId != null)) openTab(last.tabId); });
   media.on("state", (s) => update(s));
   win.on("resize", () => place());
-  return { update, get visible() { return !!layer && !layer.isDestroyed() && layer.isVisible(); }, get layer() { return layer; } };
+  // Clear browsing data → History: the lyrics cache and the per-song lyrics timings are a listening history.
+  function clearHistory() {
+    if (desktop) desktop.clearHistory();
+    else { try { fs.rmSync(path.join(app.getPath("userData"), "lyrics-cache.json"), { force: true }); } catch {} }
+    delete settings.lyricsOffsets;
+    saveSettings();
+  }
+  return { update, clearHistory, source: media, get desktop() { return desktop; }, get visible() { return !!layer && !layer.isDestroyed() && layer.isVisible(); }, get layer() { return layer; } };
 }

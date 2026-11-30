@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SUITES = ["epipe-guard", "mcp-server", "mcp-proxy", "appchat", "providers", "extensions", "injection", "permissions", "agent-mode", "mini-apps-edit", "ghost-manual", "profile-chats", "chromebook-keys", "visual-claude", "typing-speed", "library", "render-eval", "three-vendor", "tutor", "connectors", "lock", "tricks", "typing-interrupt", "connectors-oauth", "userscripts", "own-pages"];
+const SUITES = ["epipe-guard", "mcp-server", "mcp-proxy", "appchat", "providers", "extensions", "injection", "permissions", "agent-mode", "mini-apps-edit", "ghost-manual", "profile-chats", "chromebook-keys", "visual-claude", "typing-speed", "library", "render-eval", "three-vendor", "tutor", "connectors", "lock", "tricks", "typing-interrupt", "connectors-oauth", "userscripts", "own-pages", "now-playing", "lyrics", "mpris-app", "art-color", "local-files"];
 const only = process.argv[2] || "";
 const failures = [];
 for (const name of SUITES.filter((n) => n.includes(only))) {

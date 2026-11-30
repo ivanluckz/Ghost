@@ -63,6 +63,8 @@
     "test:local-files": "node test/local-files.js",
     "test:lyrics": "node test/lyrics.js",
     "test:mpris-app": "node test/mpris-app.js",
+    "test:art-color": "node test/art-color.js",
+    "e2e:player": "node test/e2e-player.js",
     "e2e:takeover": "node test/e2e-takeover.js",
     "e2e:queue": "node test/e2e-queue.js",
     "e2e:tab-chats": "node test/e2e-tab-chats.js",
