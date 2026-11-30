@@ -18,7 +18,7 @@ const ICON_FOR = {
   navigate: "globe", history: "back", snapshot: "eye", screenshot: "eye", get_text: "eye",
   click: "pointer", hover: "pointer", drag: "pointer", type: "keys", press_key: "keys", select_option: "pointer",
   scroll: "scroll", wait: "clock", tabs: "tabs", remember: "brain", forget: "brain", evaluate: "code",
-  upload_file: "tabs", drop_file: "tabs", clipboard: "tabs", resize_image: "tabs", use_saved_login: "keys",
+  upload_file: "tabs", drop_file: "tabs", clipboard: "tabs", resize_image: "tabs", list_local_files: "tabs", use_saved_login: "keys",
 };
 const STATE = {
   working: "Working", thinking: "Thinking…", waiting: "Needs you · open to answer", paused: "Paused · you're driving",
