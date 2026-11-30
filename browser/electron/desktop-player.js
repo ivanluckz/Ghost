@@ -83,15 +83,17 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
       lyrics.get(state).then((l) => { if (trackKey === key) send("dp:lyrics", { key, ...(l ?? { none: true }) }); });
     }
   }
+  // "Go to it": the Spotify app (raised), or the browser on its tab.
+  const goTo = () => { if (last?.app) openTab(null); else if (last?.tabId != null) { focusBrowser(); openTab(last.tabId); } };
   const fromMe = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents;
   ipcMain.on("dp:act", (e, { action } = {}) => { if (fromMe(e) && ["toggle", "nexttrack", "previoustrack"].includes(action)) media.act(action); });
-  ipcMain.on("dp:open", (e) => { if (fromMe(e) && last?.tabId != null) { focusBrowser(); openTab(last.tabId); } });
+  ipcMain.on("dp:open", (e) => { if (fromMe(e)) goTo(); });
   ipcMain.on("dp:size", (e, big) => { if (fromMe(e)) size(!!big); });
   // Float in Chrome: serve the player on localhost and open it in ChromeOS's Chrome (garcon hands links to it).
   async function floatInChrome() {
     const { startPlayerServer } = await import("./player-server.js");
     web ??= await startPlayerServer({ root, settings, saveSettings, now: () => ({ state: last, look: look(), lyricsOn: wantLyrics() }), lyrics: (st) => lyrics.get(st),
-      act: (a) => media.act(a), open: () => { if (last?.tabId != null) { focusBrowser(); openTab(last.tabId); } } });
+      act: (a) => media.act(a), open: () => goTo() });
     if (fs.existsSync("/usr/bin/garcon-url-handler")) spawn("/usr/bin/garcon-url-handler", [web.url], { detached: true, stdio: "ignore" }).unref();
     else shell.openExternal(web.url);
     // Once it's floating there, this one steps aside; if that's closed, it comes back with the next update.

@@ -693,6 +693,9 @@ being sung; ♫ opens all the lyrics, following the song; × hides it until the 
 apps), so the player has a **Float in Chrome** button (top right, on hover): it opens the player in ChromeOS's Chrome
 (served on localhost, with a private key in the link) and one click there floats it as a picture-in-picture window,
 which stays over every app and on every desk; meanwhile the Linux one steps aside (`electron/player-server.js`).
+**The Spotify desktop app too** (Linux): the player also shows the Spotify app when it plays (read over MPRIS with
+`busctl`; play/pause, next, previous; the title raises the app). A tab playing wins over the app
+(`electron/mpris-app.js`, `test/mpris-app.js`).
 `electron/desktop-player.js`, `ui/desktop-player.html/.js`, `src/lyrics.js`, `test/lyrics.js`.
 
 ## Agent modes: PLAN, AUTO, FULL
