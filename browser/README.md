@@ -689,6 +689,10 @@ window that floats over all your apps and full-screen windows, on Windows, macOS
 workspace, not in the taskbar, never takes focus). Drag it anywhere; it stays there. Under the controls is the line
 being sung; ♫ opens all the lyrics, following the song; × hides it until the next song. Lyrics come from LRCLIB
 (free, no key; only the title, artist, album and length are sent; Settings → "Lyrics in the player" turns them off).
+**On a Chromebook** a Linux app can't stay on top or follow you across desks (ChromeOS ignores both from Linux
+apps), so the player has a **Float in Chrome** button (top right, on hover): it opens the player in ChromeOS's Chrome
+(served on localhost, with a private key in the link) and one click there floats it as a picture-in-picture window,
+which stays over every app and on every desk; meanwhile the Linux one steps aside (`electron/player-server.js`).
 `electron/desktop-player.js`, `ui/desktop-player.html/.js`, `src/lyrics.js`, `test/lyrics.js`.
 
 ## Agent modes: PLAN, AUTO, FULL

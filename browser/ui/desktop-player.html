@@ -28,6 +28,8 @@
     .btn svg { width: 16px; height: 16px; fill: currentColor; }
     .close { position: absolute; top: 6px; right: 8px; width: 20px; height: 20px; opacity: 0; transition: opacity .15s; }
     .dp:hover .close { opacity: .8; }
+    .float { position: absolute; top: 6px; right: 32px; width: 20px; height: 20px; opacity: 0; transition: opacity .15s; }
+    .dp:hover .float { opacity: .8; }
     .now { margin-top: 7px; min-height: 16px; font-size: 13px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--gp-text-1); transition: opacity .25s; }
     .now.dim { color: var(--gp-text-3, var(--gp-text-2)); font-weight: 500; font-size: 12px; }
     .lyrics { flex: 1; overflow-y: auto; padding: 22px 18px 10px; display: none; -webkit-app-region: no-drag; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent); }
@@ -56,6 +58,7 @@
       <div class="now dim" id="now"></div>
     </div>
     <div class="lyrics" id="lyrics" aria-live="off"></div>
+    <button class="btn float" id="float" type="button" hidden title="Float in Chrome: over every app and on every desk (ChromeOS)" aria-label="Float in Chrome"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zm2 2v10h14V7zm6 4h6v4h-6z"/></svg></button>
     <button class="btn close" id="x" type="button" aria-label="Hide until the next song" title="Hide until the next song"><svg viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button>
   </div>
   <script src="desktop-player.js"></script>
