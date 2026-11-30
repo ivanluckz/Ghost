@@ -6,6 +6,8 @@
 import { ipcMain } from "electron";
 import path from "node:path";
 import { InAppLayer } from "./in-app-layer.js";
+import { EventEmitter } from "node:events";
+import { watchSpotifyApp } from "./mpris-app.js";
 
 const W = 300, H = 64, MARGIN = 14;
 import { isSpotify, wantsPill } from "../src/now-playing-rules.js";
@@ -13,7 +15,22 @@ export { isSpotify, wantsPill };
 
 // settings.nowPlayingDesktop (on by default): the pill floats over every app instead, as its own window, with
 // lyrics (electron/desktop-player.js); this in-window layer stays hidden then.
-export function setupNowPlaying({ win, root, media, settings, saveSettings = () => {}, openTab, look = () => null }) {
+// Two sources: tabs (electron/media.js) and the Spotify desktop app (electron/mpris-app.js, Linux). Whichever is
+// playing shows (a tab first); the controls and "go to it" act on the one shown.
+function combine(tabs, app, openTab) {
+  const em = new EventEmitter();
+  let t = null, a = null, cur = null;
+  const pick = () => { cur = t?.playing ? t : a?.playing ? a : t ?? a; em.emit("state", cur); };
+  tabs.on("state", (s) => { t = s; pick(); });
+  app.on("state", (s) => { a = s; pick(); });
+  em.act = (action) => (cur?.app ? app.act(action) : tabs.act(action));
+  em.open = (tabId) => (cur?.app ? app.raise() : openTab(tabId));
+  return em;
+}
+
+export function setupNowPlaying({ win, root, media: tabMedia, settings, saveSettings = () => {}, openTab: openTabRaw, look = () => null }) {
+  const media = combine(tabMedia, watchSpotifyApp(), openTabRaw);
+  const openTab = (id) => media.open(id);
   const desktopOn = () => settings.nowPlayingDesktop !== false;
   let desktop = null;
   const getDesktop = async () => (desktop ??= (await import("./desktop-player.js")).setupDesktopPlayer({ root, media, settings, saveSettings, openTab, look,
@@ -59,7 +76,7 @@ export function setupNowPlaying({ win, root, media, settings, saveSettings = () 
   }
   const fromPill = (e) => !!layer && !layer.isDestroyed() && e.sender === layer.webContents;
   ipcMain.on("np:act", (e, { action } = {}) => { if (fromPill(e) && ["toggle", "nexttrack", "previoustrack"].includes(action)) media.act(action); });
-  ipcMain.on("np:open", (e) => { if (fromPill(e) && last?.tabId != null) openTab(last.tabId); });
+  ipcMain.on("np:open", (e) => { if (fromPill(e) && (last?.app || last?.tabId != null)) openTab(last.tabId); });
   media.on("state", (s) => update(s));
   win.on("resize", () => place());
   return { update, get visible() { return !!layer && !layer.isDestroyed() && layer.isVisible(); }, get layer() { return layer; } };
