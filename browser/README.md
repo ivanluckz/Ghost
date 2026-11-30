@@ -686,17 +686,42 @@ Settings → "Now playing": Spotify only · any tab · the old title-bar island 
 
 **Over every app, with lyrics** (on by default; Settings → "Now playing over every app"): the pill is its own small
 window that floats over all your apps and full-screen windows, on Windows, macOS and Linux (always on top, every
-workspace, not in the taskbar, never takes focus). Drag it anywhere; it stays there. Under the controls is the line
-being sung; ♫ opens all the lyrics, following the song; × hides it until the next song. Lyrics come from LRCLIB
-(free, no key; only the title, artist, album and length are sent; Settings → "Lyrics in the player" turns them off).
-**On a Chromebook** a Linux app can't stay on top or follow you across desks (ChromeOS ignores both from Linux
-apps), so the player has a **Float in Chrome** button (top right, on hover): it opens the player in ChromeOS's Chrome
-(served on localhost, with a private key in the link) and one click there floats it as a picture-in-picture window,
-which stays over every app and on every desk; meanwhile the Linux one steps aside (`electron/player-server.js`).
-**The Spotify desktop app too** (Linux): the player also shows the Spotify app when it plays (read over MPRIS with
-`busctl`; play/pause, next, previous; the title raises the app). A tab playing wins over the app
-(`electron/mpris-app.js`, `test/mpris-app.js`).
-`electron/desktop-player.js`, `ui/desktop-player.html/.js`, `src/lyrics.js`, `test/lyrics.js`.
+workspace, not in the taskbar, never takes focus). Drag it anywhere; it stays there (right-click → *Move back to the
+corner*). It shows what plays in a Spotify tab or in **the Spotify desktop app** (Linux, read over MPRIS with
+`busctl`): the one shown stays until the other starts playing, so pausing the app doesn't hand the player to an old
+paused tab, and only one Ghost-Prime window's process watches the app (never an incognito one).
+- **Controls:** play/pause (Space, and the button flips at once), previous/next (Shift+←/→), **seek** by clicking or
+  dragging the progress bar (←/→ 5 s; pointing at it shows the time), **volume** by scrolling over the player or ↑/↓
+  (the tab's own level, or the Spotify app's), the cover or title goes to the music. Right-click: shuffle and repeat
+  (Spotify app), lyrics on/off, Float in Chrome, *Hide until the next song*. The header says where it plays
+  (SPOTIFY · SPOTIFY APP · YOUTUBE MUSIC…); × hides it until the next song.
+- **The album's colours:** the pill takes the cover's hue, worked out in the main process from music services' image
+  servers only (`electron/art-color.js`); text and controls stay readable in both themes.
+- **Lyrics** (Settings → "Lyrics in the player"; music sites and the app only, so a video's title is never sent):
+  from LRCLIB (free, no key; only the title, artist, album and length are sent), matched through Spotify's
+  " - Subtitle", "(feat. …)", remaster and live titles, band names and other languages, and **cached on disk**
+  (`lyrics-cache.json`), so a song played before shows its lyrics at once, even offline. A lookup that can't reach
+  LRCLIB says *Couldn't reach the lyrics · Retry* and tries again by itself (4 s, 12 s, 30 s…), never a false "No
+  lyrics". Under the controls the line being sung fills like karaoke (by the word, when the lyrics have word timings)
+  and stops when the phrase ends; instrumental breaks and intros show three dots lighting up as the next line comes;
+  the outro shows ♪. **L** (or the lyrics button, or a click on the line) opens them all: they follow the song, you can
+  scroll them (they wait 5 s, with *Back to the song*), and a click on a line plays from there.
+- **Sync:** every update carries when the song's position was read, so the clock isn't late by however long the
+  update took; small differences are eased in, seeks jump at once; a line shows a quarter second early, as it starts
+  being sung. If a song's lyrics run early or late, **− / +** above the open lyrics (or `[` `]`) nudges them a quarter
+  second at a time, remembered for that song (in settings, so the Chrome copy uses it too).
+- **On a Chromebook** a Linux app can't stay on top, place itself or follow you across desks (ChromeOS ignores all of
+  that from Linux apps): the lyrics open below the controls there instead of above, and **Float in Chrome** (the
+  header button, or right-click) opens the same player in ChromeOS's Chrome (served on localhost, with a private key
+  in the link); one click there floats it as a picture-in-picture window, which stays over every app and on every
+  desk; meanwhile the Linux one steps aside, and comes back when that's closed. That copy says *Ghost-Prime isn't
+  running* when the browser is gone.
+- Closing the browser window closes the player too (so the app can quit).
+
+`electron/desktop-player.js`, `ui/desktop-player.html/.js`, `electron/player-server.js`, `electron/mpris-app.js`,
+`electron/art-color.js`, `src/lyrics.js`, `src/now-playing-rules.js`; `npm run e2e:player` (the player in real
+windows, with a fake source, LRCLIB and artwork), `node test/lyrics.js`, `node test/mpris-app.js`,
+`node test/art-color.js`, `node test/now-playing.js`.
 
 ## Agent modes: PLAN, AUTO, FULL
 The sidebar agent has three modes (Shift+Tab in the composer cycles them; also the composer's Mode row and

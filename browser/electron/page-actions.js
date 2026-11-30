@@ -72,7 +72,7 @@ export function viewSource(wc = S.tabs.active?.wc) {
 
 export async function clearData(what) {
   const ses = session.fromPartition(PARTITION);
-  if (what === "history") { S.store.clearHistory(); S.historyIndex.clear(); }
+  if (what === "history") { S.store.clearHistory(); S.historyIndex.clear(); S.nowPlaying?.clearHistory?.(); } // + the player's lyrics cache
   if (what === "cookies") await ses.clearStorageData();
   if (what === "cache") await ses.clearCache();
   if (what === "permissions") S.store.clearPermissions();

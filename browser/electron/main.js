@@ -696,7 +696,7 @@ ipcMain.on("group:set", (_e, { id, name } = {}) => S.tabs.groupSet(String(id), {
 ipcMain.on("tab:pin", (_e, id) => { const t = S.tabs.tabs.get(id); if (t) S.tabs.pin(id, !t.pinned); });
 
 setInterval(() => {
-  if (!S.tabs || !(settings.sleepAfter > 0)) return;
+  if (!S.tabs || !(settings.sleepAfter > 0) || !S.win || S.win.isDestroyed()) return;
   S.tabs.sleepIdle(settings.sleepAfter, (t) => !!S.tabChats?.busy(t.id) || t.id === S.media?.current || t.id === S.linkActive);
 }, Number(process.env.GP_SLEEP_CHECK_MS) || 60_000);
 
@@ -1010,7 +1010,12 @@ function createWindow() {
   // tab exists, so restored tabs get its preload too.
   S.media = new MediaIsland({ tabs: S.tabs, session: ses, root: ROOT });
   S.media.on("state", (s) => { S.lastMedia = s; send("media:state", s); refreshIsland(); });
-  S.nowPlaying = setupNowPlaying({ win: S.win, root: ROOT, media: S.media, settings, saveSettings, look: overlayLook, openTab: (id) => S.tabs.activate(id) });
+  // "Go to it": a tab, or a web panel playing music. The Spotify app is watched by one window's process at a time,
+  // never by an incognito one (electron/mpris-app.js).
+  S.nowPlaying = setupNowPlaying({ win: S.win, root: ROOT, media: S.media, settings, saveSettings, look: overlayLook,
+    spotifyApp: () => !isIncognito() && !["off", "island"].includes(settings.nowPlaying), // only a window whose player can show it
+    volume: () => S.volume && { get: (id) => (S.tabs.tabs.has(id) ? S.volume.get(id) : null), set: (id, v) => S.volume.set(id, v) }, // tabs only (not web panels)
+    openTab: (id) => (S.tabs.tabs.has(id) ? S.tabs.activate(id) : S.panels?.has?.(id) ? S.panels.open(id) : null) });
   S.islandPanel = new IslandPanel(S.win, { preload: path.join(ROOT, "electron/overlay-preload.cjs"), file: path.join(ROOT, "ui/island-panel.html"),
     onAct: islandAct, onToggle: (open) => send("island:open", { open }) });
   // The pill itself: a click on the countdown pauses or resumes it.
@@ -1070,8 +1075,8 @@ function createWindow() {
     preload: path.join(ROOT, "electron/vault-preload.cjs"),
     hooks: { shortcuts: handleShortcuts, media: S.media, dark: (wc, url) => applyDarkMode(wc, darkModeFor(url)), ready: (wc, url) => S.tabs.hooks.ready?.(wc, url) } });
   // Lyrics, media keys, artwork colours and per-tab volume (electron/lyrics.js, media-extras.js, tab-volume.js).
-  setupLyrics({ media: S.media, send });
-  setupMediaExtras({ app, media: S.media, tabs: S.tabs, ipcMain });
+  setupLyrics({ media: S.media, send, enabled: () => settings.nowPlaying === "island" && settings.nowPlayingLyrics !== false }); // only the title-bar island uses these
+  setupMediaExtras({ app, media: S.media, tabs: S.tabs, ipcMain, act: (a) => S.nowPlaying?.source.act(a) }); // keys go to what the player shows (a tab or the Spotify app)
   S.volume = setupTabVolume({ tabs: S.tabs, ipcMain, send });
   S.link = new GhostLink({ tabs: S.tabs, downloads: S.downloads });
   S.agentMode = setupAgentMode({ win: () => S.win });

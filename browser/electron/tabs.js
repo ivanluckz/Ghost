@@ -579,6 +579,7 @@ export class TabManager extends EventEmitter {
 
   sleep(id) {
     const t = this.tabs.get(id);
+    if (this.win.isDestroyed()) return false; // the window closed (the app can outlive it): nothing to swap into
     if (!t || t.asleep || t.wc.isDestroyed() || id === this.activeId) return false;
     const url = t.wc.getURL();
     if (!/^https?:/i.test(url)) return false;
@@ -613,11 +614,11 @@ export class TabManager extends EventEmitter {
 
   /** Puts tabs to sleep that haven't been shown for `minutes`, unless keep(tab) says otherwise. */
   sleepIdle(minutes, keep = () => false) {
-    if (!(minutes > 0)) return;
+    if (!(minutes > 0) || this.win.isDestroyed()) return;
     const cutoff = Date.now() - minutes * 60_000;
     const shown = new Set([this.activeId, ...(this.#splitPair() ?? []).map((t) => t.id)]);
     for (const t of this.tabs.values()) {
-      if (t.asleep || shown.has(t.id) || t.lastActive > cutoff || t.loading || t.wc.isCurrentlyAudible() || keep(t)) continue;
+      if (t.asleep || shown.has(t.id) || t.lastActive > cutoff || t.loading || t.wc.isDestroyed() || t.wc.isCurrentlyAudible() || keep(t)) continue;
       this.sleep(t.id);
     }
   }
