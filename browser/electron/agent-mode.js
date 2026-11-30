@@ -15,10 +15,13 @@ export function setAgentMode(mode) {
   return mode;
 }
 
-// Bound to the live setting, so switching mid-task applies from the next step.
-export const modeGate = (inner) => rules.modeGate(inner, agentMode);
-export const modeApproval = (ask, onAuto) => rules.modeApproval(ask, onAuto, agentMode);
-export const modeNote = () => rules.modeNote(agentMode());
+// The mode on a page: its site's own (Settings → AI & agent → "Give a site its own mode"), else the global one.
+export const modeAt = (url) => rules.effectiveMode(agentMode(), settings.siteModes, url);
+// Bound to the live setting and the tab's current page (url: () → string), so switching mid-task, or moving
+// to a site with its own mode, applies from the next step.
+export const modeGate = (inner, url = () => "") => rules.modeGate(inner, () => modeAt(url()));
+export const modeApproval = (ask, onAuto, url = () => "") => rules.modeApproval(ask, onAuto, () => modeAt(url()));
+export const modeNote = (url = "") => rules.modeNote(modeAt(url), settings.siteModes);
 
 export function setupAgentMode({ win }) {
   const own = (e) => e.sender === win()?.webContents; // only the browser's own UI, never a web page

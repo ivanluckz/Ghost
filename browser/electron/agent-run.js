@@ -151,14 +151,15 @@ function slotTools(slot) {
   if (slot.tools && slot.session?.cdp === S.browser.cdp) return slot.tools;
   const tabs = tabsFor(slot);
   slot.session = S.browser.withTabs(tabs);
+  const pageUrl = () => { const wc = S.tabs?.tabs.get(slot.tabId)?.wc; return wc && !wc.isDestroyed() ? wc.getURL() : ""; }; // for per-site modes
   slot.tools = toolsFor(slot.session, tabs, {
     source: "sidebar", holder: slot,
     stopped: () => slot.abortController?.signal.aborted ?? true, // no run means nothing should still be typing
     control: slot.control, plan: S.plans?.hostFor(slot) ?? null,
     askUser: (question) => askUI("ask", { question }, slot),
     // PLAN / AUTO / FULL (electron/agent-mode.js): FULL answers routine approvals itself and says so in the sidebar.
-    requestApproval: modeApproval((req) => askUI("approval", req, slot).then(Boolean), (req) => agentEvent(autoLine(req), slot)),
-    gate: modeGate(S.permissions?.gate({ source: "sidebar" })), // PLAN refuses anything that changes things
+    requestApproval: modeApproval((req) => askUI("approval", req, slot).then(Boolean), (req) => agentEvent(autoLine(req), slot), pageUrl),
+    gate: modeGate(S.permissions?.gate({ source: "sidebar" }), pageUrl), // PLAN refuses anything that changes things
     onInjection: (i) => agentEvent({ type: "injection", ...i }, slot), // the sidebar's "instructions aimed at AI" warning
   });
   return slot.tools;
@@ -322,7 +323,7 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
   try {
     await ensureBrowser();
     const tools = slotTools(slot);
-    const note = modeNote(); // PLAN or FULL, told to the AI (electron/agent-mode.js)
+    const note = modeNote(S.tabs?.tabs.get(slot.tabId)?.wc?.getURL?.() ?? ""); // PLAN or FULL (the tab's site may have its own), told to the AI (electron/agent-mode.js)
     const first = (note ? `${note}\n\n` : "") + (hint ? `${hint}\n\n` : "") + (S.plans ? S.plans.start(prompt, plan, slot) : prompt);
     // The chosen AI first; if it fails and fallback is on (settings.fallback), the next connected
     // one picks the task up from where the browser is, told what was already done.

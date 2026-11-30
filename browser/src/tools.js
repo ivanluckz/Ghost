@@ -222,13 +222,28 @@ export function createBrowserServer(browser, {
     return { done: chars.length, total: chars.length, why: null };
   }
 
+  // Take over: the page the agent last saw, so after the user hands back it's told what changed.
+  let lastSeen = null, tookOverNote = null;
+  async function whereNow() {
+    try { const p = await browser.active(); if (!p || p.isClosed()) return null; return { url: p.url(), title: await p.title().catch(() => "") }; } catch { return null; }
+  }
+  async function handBackNote(secs) {
+    const now = await whereNow();
+    const took = secs >= 60 ? `${Math.floor(secs / 60)} min ${secs % 60} s` : `${secs} s`;
+    const moved = lastSeen && now && lastSeen.url !== now.url;
+    const page = now ? `${moved ? `They moved it from ${lastSeen.url} to` : "It's on"} ${now.url}${now.title ? ` ("${now.title}")` : ""}.` : "";
+    return `[The user clicked Take over and used the browser themselves for ${took}, then handed it back to you.] ${page} They may have clicked, typed, scrolled or changed tabs, possibly to fix or finish part of the task: don't redo or undo what they did. Look at the page fresh (refs from before are stale) and carry on from where it is now.`;
+  }
+
   function wrap(name, fn) {
     return async (args) => {
       let result;
       try {
         if (ACTS_ON_PAGE.has(name) && isOwnPage(pageUrl())) return text(OWN_PAGE_REFUSAL);
-        if (control && (await control.gate()) && MUTATING.has(name)) {
-          return text("The user took over the browser and may have changed the page, so this action was NOT performed. Take a fresh snapshot, then continue.");
+        const took = control ? await control.gate() : false;
+        if (took) {
+          tookOverNote = await handBackNote(took.secs);
+          if (MUTATING.has(name)) return text(`${tookOverNote}\nSo this ${name} was NOT performed. Take a fresh snapshot, then continue from what the page shows now.`);
         }
         const held = await guard.before(name, args, { url: pageUrl() }); // memory writes, data-carrying links after reading pages
         if (held) return held;
@@ -241,6 +256,8 @@ export function createBrowserServer(browser, {
       if (events.length) result.content.push({ type: "text", text: guard.events(events, browser.page) });
       const notes = arrivalNotes();
       if (notes) result.content.push({ type: "text", text: notes });
+      if (tookOverNote) { result.content.unshift({ type: "text", text: `${tookOverNote}\n` }); tookOverNote = null; }
+      lastSeen = await whereNow();
       return result;
     };
   }
@@ -627,9 +644,10 @@ export function createBrowserServer(browser, {
         return text(out.length ? out.join("\n\n") : "The clipboard is empty.");
       }),
 
-    t("list_local_files", "Find a file on the user's computer by name when you don't know its folder. Lists names, sizes and dates (never contents) in their home folder, Downloads, Desktop and Documents, or one folder inside those. pattern: \"*.pptx\", \"*Design*\" or words in the name. Then pass the full path to upload_file or drop_file.",
-      { folder: z.string().optional().describe("Leave out to look in home, Downloads, Desktop and Documents"), pattern: z.string().optional() },
-      async ({ folder, pattern }) => text(describeListing(listLocalFiles({ folder, pattern }), pattern))),
+    t("list_local_files", "Find a file on the user's computer by name when you don't know its folder. Lists names, sizes and dates (never contents) in their home folder, Downloads, Desktop and Documents, or one folder inside those. pattern: \"*.pptx\", \"*Design*\" or words in the name; recent: true for the newest files (what was just downloaded). Then pass the full path to upload_file or drop_file.",
+      { folder: z.string().optional().describe("Leave out to look in home, Downloads, Desktop and Documents"), pattern: z.string().optional(),
+        recent: z.union([z.boolean(), z.number().int().positive()]).optional().describe("true (or a count): the newest files first across those folders, e.g. \"the file I just downloaded\"") },
+      async ({ folder, pattern, recent }) => text(describeListing(listLocalFiles({ folder, pattern, recent }), pattern))),
 
     t("resize_image", "Make a resized or cropped copy of an image file (PNG, JPEG, WebP…) before upload_file or drop_file: give width and/or height (the other keeps the proportions), fit \"cover\" to fill both exactly by cropping the middle, or crop [x, y, w, h] in the original's pixels first. Returns the new file's path; the original is untouched.",
       { path: z.string(), width: z.number().int().positive().optional(), height: z.number().int().positive().optional(), fit: z.enum(["contain", "cover"]).optional(),

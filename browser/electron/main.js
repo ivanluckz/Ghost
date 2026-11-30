@@ -1010,7 +1010,7 @@ function createWindow() {
   // tab exists, so restored tabs get its preload too.
   S.media = new MediaIsland({ tabs: S.tabs, session: ses, root: ROOT });
   S.media.on("state", (s) => { S.lastMedia = s; send("media:state", s); refreshIsland(); });
-  S.nowPlaying = setupNowPlaying({ win: S.win, root: ROOT, media: S.media, settings, look: overlayLook, openTab: (id) => S.tabs.activate(id) });
+  S.nowPlaying = setupNowPlaying({ win: S.win, root: ROOT, media: S.media, settings, saveSettings, look: overlayLook, openTab: (id) => S.tabs.activate(id) });
   S.islandPanel = new IslandPanel(S.win, { preload: path.join(ROOT, "electron/overlay-preload.cjs"), file: path.join(ROOT, "ui/island-panel.html"),
     onAct: islandAct, onToggle: (open) => send("island:open", { open }) });
   // The pill itself: a click on the countdown pauses or resumes it.
