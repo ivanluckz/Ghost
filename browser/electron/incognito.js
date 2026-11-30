@@ -20,7 +20,7 @@ const PREFIX = "ghost-incognito-";
 
 // What carries over from the normal settings: how it looks and types, nothing that remembers or connects.
 const KEEP = ["tabLayout", "verticalTabs", "darkPages", "chromebookKeys", "chromebookLayout",
-  "typing", "startupAnimation", "sounds", "agentAuth", "agentMode", "planMode", "providers"];
+  "typing", "startupAnimation", "sounds", "agentAuth", "agentMode", "siteModes", "planMode", "providers"];
 // Its own look, and nothing that remembers or connects.
 const FORCED = { theme: "night", accent: "violet", restoreTabs: false, cliServer: false, mcpServer: false, appLink: false, incognito: true };
 // The AI's sign-in, when the agent is allowed in incognito: the key files only (no memory, chats or skills).

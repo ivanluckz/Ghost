@@ -32,5 +32,15 @@ check("a link inside Documents pointing outside is refused", allowedFolder("~/Do
 const out = describeListing(listLocalFiles({ folder: "~/Downloads", home }));
 check("returns names and sizes, never contents", out.includes("Design Lesson (1).pptx") && !out.includes("secret slide text"), out);
 check("gated as a file action", classify("list_local_files", { pattern: "*.pptx" }).category === "files" && classify("list_local_files", { folder: "~/Downloads" }).category === "files");
+{ const t = Date.now() / 1000;
+  put("Downloads/old.pdf"); fs.utimesSync(path.join(home, "Downloads/old.pdf"), t - 9000, t - 9000);
+  put("Desktop/older.png"); fs.utimesSync(path.join(home, "Desktop/older.png"), t - 99000, t - 99000);
+  put("Downloads/just-now.pptx"); put("Downloads/half.pptx.crdownload");
+  const r = listLocalFiles({ recent: 3, home }).recent.map((x) => x.name);
+  check("recent: newest first across folders, no unfinished downloads, no folders", r[0] === "just-now.pptx" && !r.includes("half.pptx.crdownload") && !r.includes("School") && r.length === 3, r);
+  const rp = listLocalFiles({ recent: true, pattern: "*.pdf", home }).recent.map((x) => x.name);
+  check("recent with a pattern", rp.length === 1 && rp[0] === "old.pdf", rp);
+  check("recent output gives full paths", describeListing(listLocalFiles({ recent: 1, home })).includes(path.join("Downloads", "just-now.pptx")));
+}
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);

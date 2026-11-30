@@ -90,7 +90,7 @@ export function classify(tool, args = {}, target = null) {
   if (tool === "history" || tool === "tabs" || READS.has(tool)) return { category: "read", what: tool === "tabs" ? `Tabs: ${args.action}` : tool };
   if (tool === "use_saved_login") return { category: "login", what: "Sign in with a saved login from the Vault" };
   if (tool === "clipboard") return args.action === "read" ? { category: "files", what: "Read your clipboard" } : { category: "interact", what: args.action === "write" ? "Put something on your clipboard" : `${args.action[0].toUpperCase()}${args.action.slice(1)} in the page` };
-  if (tool === "list_local_files") return { category: "files", what: args.folder ? `List the files in ${args.folder}` : `Look for ${args.pattern ? `"${args.pattern}"` : "files"} in your Downloads, Desktop and Documents` };
+  if (tool === "list_local_files") return { category: "files", what: args.recent ? "See your newest files (names only)" : args.folder ? `List the files in ${args.folder}` : `Look for ${args.pattern ? `"${args.pattern}"` : "files"} in your Downloads, Desktop and Documents` };
   if (tool === "resize_image") return { category: "files", what: `Make a resized copy of ${String(args.path ?? "").split(/[\\/]/).pop()}` };
   if (tool === "drop_file") return { category: "files", what: `Drop ${(args.paths ?? []).map((p) => String(p).split(/[\\/]/).pop()).join(", ")} onto the page` };
   if (tool === "upload_file") return { category: "files", what: `Upload ${(args.paths ?? []).map((p) => String(p).split(/[\\/]/).pop()).join(", ")}` };

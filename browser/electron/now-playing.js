@@ -11,7 +11,13 @@ const W = 300, H = 64, MARGIN = 14;
 import { isSpotify, wantsPill } from "../src/now-playing-rules.js";
 export { isSpotify, wantsPill };
 
-export function setupNowPlaying({ win, root, media, settings, openTab, look = () => null }) {
+// settings.nowPlayingDesktop (on by default): the pill floats over every app instead, as its own window, with
+// lyrics (electron/desktop-player.js); this in-window layer stays hidden then.
+export function setupNowPlaying({ win, root, media, settings, saveSettings = () => {}, openTab, look = () => null }) {
+  const desktopOn = () => settings.nowPlayingDesktop !== false;
+  let desktop = null;
+  const getDesktop = async () => (desktop ??= (await import("./desktop-player.js")).setupDesktopPlayer({ root, media, settings, saveSettings, openTab, look,
+    focusBrowser: () => { if (!win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } }));
   let layer = null, ready = null, last = null;
   const mode = () => (["spotify", "any", "island", "off"].includes(settings.nowPlaying) ? settings.nowPlaying : "spotify");
 
@@ -35,6 +41,13 @@ export function setupNowPlaying({ win, root, media, settings, openTab, look = ()
   function update(state = last) {
     last = state;
     if (win.isDestroyed()) return;
+    if (desktopOn()) { // over every app: the desktop player shows it; this one hides
+      clearTimeout(pauseTimer);
+      if (layer && !layer.isDestroyed() && layer.isVisible()) layer.hide();
+      getDesktop().then((d) => d.update(state, wantsPill(state, mode())));
+      return;
+    }
+    desktop?.hide();
     clearTimeout(pauseTimer);
     // Paused (from the pill or the page): it stays a little while so play is one click away, then goes.
     const paused = state && !state.playing && wantsPill({ ...state, playing: true }, mode()) && layer && !layer.isDestroyed() && layer.isVisible();

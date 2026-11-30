@@ -9,6 +9,7 @@
 // Sub-pages are plain navigations inside the same chrome (no iframes), so their own token-protected
 // links and forms work exactly as before.
 
+import { cleanSiteModes } from "../src/agent-mode.js";
 import { ghostHubControls } from "./ghost-buddy-settings.js"; // the ghost buddy's rows (electron/ghost-buddy.js)
 import { cleanTyping, withTypingSpeed, wpmLabel, TYPING_CHOICES } from "../src/typing-speed.js";
 
@@ -77,12 +78,12 @@ const ROWS = {
     { h: "Appearance" }, { c: "theme" }, { p: "appearance" }, { c: "followTab" }, { c: "accent" }, { c: "startupAnimation" }, { c: "sounds" }, { c: "showMeStyle" },
     { p: "video-wallpaper" }, { c: "videoEffect" }, { c: "videoPickup" }, // electron/video-wallpaper.js
     { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" },
-    { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "verticalTabs" }, { c: "autoHideChrome" }, { c: "nowPlaying" }, { c: "miniWindows" }, { p: "spaces" },
+    { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "verticalTabs" }, { c: "autoHideChrome" }, { c: "nowPlaying" }, { c: "nowPlayingDesktop" }, { c: "nowPlayingLyrics" }, { c: "miniWindows" }, { p: "spaces" },
     { h: "Address bar & files" }, { c: "searchSuggestions" }, { p: "downloads" },
   ],
   ai: [
     { h: "Which AI" }, { p: "memory" },
-    { h: "How it works" }, { c: "agentMode" }, { c: "planMode" }, { c: "tabLock" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "showMeInput" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "appLink" }, { c: "cliServer" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
+    { h: "How it works" }, { c: "agentMode" }, { c: "siteModeAdd" }, { cs: "siteMode:" }, { c: "planMode" }, { c: "tabLock" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "showMeInput" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "appLink" }, { c: "cliServer" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
     { h: "Ghost tricks" }, { p: "tricks" }, // electron/everyday.js
     { h: "What it knows and makes" }, { p: "skills" }, { p: "library" }, { p: "research" },
   ],
@@ -118,6 +119,15 @@ const ACCENTS = [["sage", "Sage Slate"], ["crimson", "Crimson"], ["violet", "Vio
 function speedOptions(ms) {
   const list = TYPING_CHOICES.map(([v, l]) => [String(v), l]);
   return list.some(([v]) => v === String(ms)) ? list : [[String(ms), `Custom (${wpmLabel(ms)})`], ...list];
+}
+
+// A row per site with its own agent mode ("siteMode:<site>"); "Same as everywhere else" removes it.
+const MODE_OPTIONS = [["plan", "Plan (only looks)"], ["auto", "Auto (asks before risky steps)"], ["full", "Full auto (approves everything)"]];
+function siteModeRows(s, save) {
+  return Object.fromEntries(Object.entries(cleanSiteModes(s.siteModes)).map(([site, mode]) => [`siteMode:${site}`, {
+    title: `On ${site}`, desc: "This site's own agent mode (and its subdomains').", k: `agent mode site per-site plan auto full ${site}`, reload: (v) => v === "",
+    options: [["", "Same as everywhere else (remove)"], ...MODE_OPTIONS], get: () => cleanSiteModes(s.siteModes)[site] ?? "",
+    set: (v) => { const m = cleanSiteModes(s.siteModes); if (v === "") delete m[site]; else m[site] = v; s.siteModes = m; save(); } }]));
 }
 
 // A row per site with its own typing speed ("typingSite:<site>"); "Same as everywhere else" removes it.
@@ -162,6 +172,10 @@ export function hubControls(d) {
     searchSuggestions: { title: "Search suggestions", desc: "Suggestions from your search engine as you type in the address bar.", k: "omnibox address bar autocomplete", ...flag("searchSuggestions", true) },
     autoHideChrome: { title: "Auto-hide the bars and sidebar", desc: "The address bar, the tab panel and the sidebar slide away and the page keeps the whole window; point at an edge and that part slides in over the page. Ctrl+Shift+F or the pin in the address bar shows all. On by default with vertical tabs.", k: "auto hide autohide bars toolbar address sidebar tabs compact minimal fullscreen edge hover",
       get: () => s.autoHideChrome ?? !!s.verticalTabs, set: (v) => { s.autoHideChrome = !!v; save(); d.send?.("ui:autohide", !!v); } },
+    nowPlayingDesktop: { title: "Now playing over every app", desc: "The player floats over all your apps and full-screen windows, not just this browser, on Windows, macOS and Linux. Drag it anywhere; it stays where you leave it.", k: "now playing spotify desktop overlay always on top every app floating player",
+      ...flag("nowPlayingDesktop", true), set: (v) => { s.nowPlayingDesktop = v; save(); d.nowPlaying?.update?.(); } },
+    nowPlayingLyrics: { title: "Lyrics in the player", desc: "Shows the line being sung, and all the lyrics with the ♫ button (from LRCLIB, free; only the song's title, artist and length are sent).", k: "lyrics spotify karaoke synced now playing lrclib",
+      ...flag("nowPlayingLyrics", true), set: (v) => { s.nowPlayingLyrics = v; save(); d.nowPlaying?.update?.(); } },
     nowPlaying: { title: "Now playing", desc: "A small player floats over the page, bottom left, while music plays: on Spotify only, any tab, or the old island in the title bar.", k: "media island now playing spotify music player floating",
       options: [["spotify", "Spotify only"], ["any", "Any tab playing"], ["island", "Title-bar island"], ["off", "Off"]], get: () => (["spotify", "any", "island", "off"].includes(s.nowPlaying) ? s.nowPlaying : "spotify"),
       set: (v) => { s.nowPlaying = v; save(); d.send?.("ui:np-float", v !== "island"); d.nowPlaying?.update?.(); } },
@@ -178,6 +192,10 @@ export function hubControls(d) {
     planMode: { title: "Plan preview", desc: "Show Ghost-Prime's plan as an editable card before it runs a task.", k: "plan steps preview approve", options: [["always", "Always"], ["auto", "Long tasks only"], ["never", "Never"]],
       get: () => (["always", "auto", "never"].includes(s.planMode) ? s.planMode : "auto"), set: (v) => { s.planMode = v; save(); d.send?.("plan:mode", v); } },
     // The default for every site, then a picker that gives a site its own speed (a row per site below it).
+    siteModeAdd: { title: "Give a site its own mode", desc: "For example Full auto on docs.google.com and Auto everywhere else. Pick a site, then set its mode in the row that appears.", k: "agent mode site per-site plan auto full approve ask",
+      options: [["", "Choose a site…"], ...(d.typingSuggestions?.() ?? []).map((site) => [site, site])], get: () => "", reload: (v) => !!v,
+      set: (v) => { if (!v) return; const m = cleanSiteModes(s.siteModes); m[v] ??= ["plan", "auto", "full"].includes(s.agentMode) ? s.agentMode : "auto"; s.siteModes = m; save(); } },
+    ...siteModeRows(s, save),
     typingSpeed: { title: "Agent typing speed", desc: "How fast the agent types into fields, on every site without its own speed.", k: "typing type speed wpm words per minute keystroke slow fast agent",
       options: speedOptions(cleanTyping(s.typing).ms),
       get: () => String(cleanTyping(s.typing).ms), set: (v) => { s.typing = withTypingSpeed(s.typing, null, Number(v)); save(); } },
