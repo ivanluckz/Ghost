@@ -3,6 +3,7 @@ import { z } from "zod";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
+import { listLocalFiles, describeListing } from "./local-files.js";
 import { showPointer, showClick } from "./overlay.js";
 import { siteOf } from "./site-notes.js";
 import { searchManual } from "./ghost-manual.js";
@@ -625,6 +626,10 @@ export function createBrowserServer(browser, {
         }
         return text(out.length ? out.join("\n\n") : "The clipboard is empty.");
       }),
+
+    t("list_local_files", "Find a file on the user's computer by name when you don't know its folder. Lists names, sizes and dates (never contents) in their home folder, Downloads, Desktop and Documents, or one folder inside those. pattern: \"*.pptx\", \"*Design*\" or words in the name. Then pass the full path to upload_file or drop_file.",
+      { folder: z.string().optional().describe("Leave out to look in home, Downloads, Desktop and Documents"), pattern: z.string().optional() },
+      async ({ folder, pattern }) => text(describeListing(listLocalFiles({ folder, pattern }), pattern))),
 
     t("resize_image", "Make a resized or cropped copy of an image file (PNG, JPEG, WebP…) before upload_file or drop_file: give width and/or height (the other keeps the proportions), fit \"cover\" to fill both exactly by cropping the middle, or crop [x, y, w, h] in the original's pixels first. Returns the new file's path; the original is untouched.",
       { path: z.string(), width: z.number().int().positive().optional(), height: z.number().int().positive().optional(), fit: z.enum(["contain", "cover"]).optional(),
