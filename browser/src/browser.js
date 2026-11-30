@@ -40,7 +40,7 @@ const SNAPSHOT_SCRIPT = () => {
     if (name) bits.push(`"${name}"`);
     // A password's value never goes to the model, only whether the field is filled.
     if (el.type === "password") { if (el.value) bits.push("filled"); }
-    else if ("value" in el && el.value && tag !== "button") bits.push(`value="${clean(String(el.value), 60)}"`);
+    else if ("value" in el && el.value && tag !== "button") bits.push(`value=${JSON.stringify(String(el.value).slice(0, 60))}`); // exact: double spaces and line breaks show as typed
     if (el.checked) bits.push("checked");
     if (el.disabled) bits.push("disabled");
     if (tag === "a") bits.push(`-> ${clean(el.getAttribute("href"), 100)}`);

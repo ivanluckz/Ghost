@@ -89,6 +89,8 @@ export function classify(tool, args = {}, target = null) {
   if (tool === "navigate") return { category: "read", what: `Open ${String(args.url ?? "").slice(0, 120)}` };
   if (tool === "history" || tool === "tabs" || READS.has(tool)) return { category: "read", what: tool === "tabs" ? `Tabs: ${args.action}` : tool };
   if (tool === "use_saved_login") return { category: "login", what: "Sign in with a saved login from the Vault" };
+  if (tool === "clipboard") return args.action === "read" ? { category: "files", what: "Read your clipboard" } : { category: "interact", what: args.action === "write" ? "Put something on your clipboard" : `${args.action[0].toUpperCase()}${args.action.slice(1)} in the page` };
+  if (tool === "resize_image") return { category: "files", what: `Make a resized copy of ${String(args.path ?? "").split(/[\\/]/).pop()}` };
   if (tool === "drop_file") return { category: "files", what: `Drop ${(args.paths ?? []).map((p) => String(p).split(/[\\/]/).pop()).join(", ")} onto the page` };
   if (tool === "upload_file") return { category: "files", what: `Upload ${(args.paths ?? []).map((p) => String(p).split(/[\\/]/).pop()).join(", ")}` };
   if (tool === "boost_site" || tool === "make_app") return { category: "interact", what: tool };

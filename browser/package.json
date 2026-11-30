@@ -58,6 +58,8 @@
     "e2e:tab-lock": "node test/e2e-tab-lock.js",
     "e2e:chat-pages": "node test/e2e-chat-pages.js",
     "e2e:upload": "node test/e2e-upload.js",
+    "e2e:clipboard": "node test/e2e-clipboard.js",
+    "e2e:menus": "node test/e2e-menus.js",
     "e2e:queue": "node test/e2e-queue.js",
     "e2e:tab-chats": "node test/e2e-tab-chats.js",
     "e2e:cli": "node test/e2e-cli.js",

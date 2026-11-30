@@ -583,6 +583,8 @@ function stepLabel(name, i = {}) {
     case "scroll": return [`Scrolling ${i.deltaY < 0 ? "up" : "down"}`];
     case "drag": return ["Dragging"];
     case "upload_file": return ["Uploading ", b((i.paths ?? []).map((p) => p.split("/").pop()).join(", "))];
+    case "clipboard": return i.action === "read" ? ["Reading the clipboard"] : i.action === "write" ? ["Copying to the clipboard"] : [{ cut: "Cutting", copy: "Copying", paste: "Pasting" }[i.action] ?? "Clipboard"];
+    case "resize_image": return ["Resizing ", b(String(i.path ?? "").split("/").pop())];
     case "drop_file": return ["Dropping ", b((i.paths ?? []).map((p) => p.split("/").pop()).join(", ")), " onto the page"];
     case "wait": return i.text ? ["Waiting for ", b(clip(i.text))] : [`Waiting ${i.seconds ?? 2}s`];
     case "evaluate": return ["Running a script"];
