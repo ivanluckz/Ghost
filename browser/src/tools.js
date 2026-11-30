@@ -2,6 +2,7 @@ import { tool, createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 import { showPointer, showClick } from "./overlay.js";
 import { siteOf } from "./site-notes.js";
 import { searchManual } from "./ghost-manual.js";
@@ -16,10 +17,28 @@ const own = (s) => ({ ...text(s), untrusted: "wrapped" });
 // Tools that change the page; after a takeover these are skipped once so the
 // agent re-reads the page instead of acting on stale refs.
 const MUTATING = new Set(["navigate", "history", "click", "type", "press_key", "hover",
-  "select_option", "scroll", "drag", "upload_file", "drop_file", "evaluate", "tabs"]);
+  "select_option", "scroll", "drag", "upload_file", "drop_file", "clipboard", "evaluate", "tabs"]);
 // Ghost-Prime's own pages (ghost://connectors, userscripts, permissions, settings…) hold the
 // user's install and approval buttons. A web page that talked the agent into pressing them could
 // install a userscript or loosen its own permissions, so on those pages the agent can only read.
+const MENU_ROLES = new Set(["menuitem", "menuitemcheckbox", "menuitemradio", "option", "treeitem"]);
+
+// Electron's clipboard and image tools, when the tools run inside the app (the plain-Node CLI has neither).
+async function electronApi() {
+  const e = await import("electron").then((m) => m.default ?? m).catch(() => null);
+  if (!e?.clipboard || !e?.nativeImage) throw new Error("This needs the Ghost-Prime Browser app (the clipboard and image tools are Electron's).");
+  return e;
+}
+// Electron 44's clipboard is async and web-like: read() → ClipboardItems with types and getType(type) → Blob.
+async function readClip(clipboard) {
+  const out = { text: "", png: null };
+  for (const item of await clipboard.read()) {
+    if (!out.text && item.types.includes("text/plain")) out.text = await (await item.getType("text/plain")).text();
+    if (!out.png && item.types.includes("image/png")) out.png = Buffer.from(await (await item.getType("image/png")).arrayBuffer());
+  }
+  return out;
+}
+const describeClip = async (cb, nativeImage) => { const c = await readClip(cb); const size = c.png ? nativeImage.createFromBuffer(c.png).getSize() : null; return [c.text ? `text (${c.text.length} characters)` : null, size ? `an image (${size.width}×${size.height})` : null].filter(Boolean).join(" and ") || "nothing readable"; };
 // drop_file: the type a dropped file says it is, by extension.
 const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
   ".txt": "text/plain", ".csv": "text/csv", ".json": "application/json", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
@@ -128,11 +147,13 @@ export function createBrowserServer(browser, {
     if (ref) {
       const el = browser.locator(page, ref);
       await el.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
-      box = await el.boundingBox();
+      box = await el.boundingBox({ timeout: 4000 }).catch(() => null)
+        ?? await el.evaluate((n) => { const r = n.getBoundingClientRect(); return r.width && r.height ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; }, null, { timeout: 2000 }).catch(() => null); // boundingBox can wait on an item it thinks is offscreen
       if (!box) throw new Error(`Element ${ref} not found or not visible; take a new snapshot`);
       x = box.x + box.width / 2;
       y = box.y + box.height / 2;
     }
+    agentInput.expectAt(box ?? { x, y }); // the tab lock lets the agent's own mouse in here
     if (visuals) await showPointer(page, { x, y, box, label });
     return { x, y };
   }
@@ -140,20 +161,55 @@ export function createBrowserServer(browser, {
   // Clicks an element by ref. Playwright's actionability wait can stall inside the
   // Electron app during a run, so after a short wait fall back to a real mouse
   // click at the element's center (already scrolled into view by pointAt).
+  // Menu items that apps draw themselves (div[role=menuitem] in Docs, Sheets, Drive, Notion…) animate and
+  // re-render under the pointer, so they get menuClick instead: measured again right before the press.
   async function clickRef(page, ref, options, fallback) {
+    const el = browser.locator(page, ref);
+    const role = await el.getAttribute("role", { timeout: 1500 }).catch(() => null);
+    if (MENU_ROLES.has(role) && (options.clickCount ?? 1) === 1 && !options.modifiers?.length && (options.button ?? "left") === "left") return menuClick(page, el);
     try {
-      await browser.locator(page, ref).click({ ...options, timeout: 2500 });
+      await el.click({ ...options, timeout: 2500 });
     } catch (err) {
       if (!/timeout/i.test(err.message)) throw err;
       await fallback();
     }
   }
 
-  // Errors go back to the model as text instead of crashing the run, and any
-  // browser events (dialogs, downloads, new tabs) ride along.
-  // The `type` tool's keystrokes, in pieces of about a quarter second, checking between them for a
-  // Stop or a take-over. page.keyboard.type can't be interrupted: at a slow typing speed a long
-  // text took minutes and went on typing into whatever the user clicked. → { done, total, why }
+  // Hover the item (menus open submenus and arm items on hover), wait for it to stop moving, then press and release
+  // at where it is now, in one go. If the item is still there and nothing happened, the app wants the events on the
+  // node itself: dispatch hover, press, release and click there.
+  async function menuClick(page, el) {
+    const box = async () => el.evaluate((n) => { const r = n.getBoundingClientRect(); return r.width && r.height ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; }, null, { timeout: 2000 }).catch(() => null);
+    let b = await box();
+    if (!b) throw new Error("That menu item isn't on the page any more (the menu closed or re-rendered); take a new snapshot");
+    const at = (r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+    agentInput.expectAt(b);
+    await page.mouse.move(at(b).x, at(b).y, { steps: 3 });
+    for (let i = 0; i < 6; i++) { // until it stops moving (slide/fade-in animations)
+      await page.waitForTimeout(60);
+      const n = await box();
+      if (!n) break;
+      const still = Math.abs(n.x - b.x) < 1 && Math.abs(n.y - b.y) < 1;
+      b = n;
+      if (still) break;
+    }
+    agentInput.expectAt(b);
+    const p = at(b);
+    await page.mouse.move(p.x, p.y);
+    const hit = await el.evaluate((n, q) => { const top = document.elementFromPoint(q.x, q.y); return !!top && (n === top || n.contains(top)); }, p, { timeout: 1500 }).catch(() => false);
+    const before = await el.evaluate((n) => n.isConnected, null, { timeout: 1000 }).catch(() => false);
+    if (hit) { await page.mouse.down(); await page.mouse.up(); }
+    await page.waitForTimeout(250);
+    const stillThere = before && (await el.evaluate((n) => { if (!n.isConnected) return false; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(n).visibility !== "hidden"; }, null, { timeout: 1000 }).catch(() => false));
+    const submenu = await el.getAttribute("aria-haspopup", { timeout: 500 }).catch(() => null);
+    if (hit && (!stillThere || (submenu && submenu !== "false"))) return; // the menu acted (closed, or the submenu opened)
+    await el.evaluate((n) => {
+      const r = n.getBoundingClientRect(); const o = { bubbles: true, cancelable: true, view: window, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, button: 0 };
+      for (const t of ["pointerover", "mouseover", "pointerenter", "mouseenter", "pointermove", "mousemove", "pointerdown", "mousedown", "pointerup", "mouseup", "click"])
+        n.dispatchEvent(t.startsWith("pointer") ? new PointerEvent(t, { ...o, pointerType: "mouse", isPrimary: true }) : new MouseEvent(t, o));
+    }, null, { timeout: 2000 }).catch(() => {});
+  }
+
   async function typeInPieces(page, value, delay) {
     const chars = [...value]; // by code point, so an emoji isn't split between pieces
     const size = delay > 0 ? Math.max(1, Math.ceil(250 / delay)) : chars.length;
@@ -203,7 +259,7 @@ export function createBrowserServer(browser, {
   }
 
   // The tools that put mouse or key input into the page: the tab lock lets their input through while they run.
-  const INPUT_TOOLS = new Set(["click", "type", "press_key", "hover", "select_option", "scroll", "drag", "upload_file", "drop_file"]);
+  const INPUT_TOOLS = new Set(["click", "type", "press_key", "hover", "select_option", "scroll", "drag", "upload_file", "drop_file", "clipboard"]);
   const t = (name, desc, schema, fn) => tool(name, desc, schema, wrap(name, INPUT_TOOLS.has(name) ? (...a) => agentInput.run(() => fn(...a)) : fn));
   const target = {
     ref: z.string().optional().describe("Element ref from snapshot, e.g. 'e12'"),
@@ -366,6 +422,7 @@ export function createBrowserServer(browser, {
           await clickRef(page, ref, {}, () => page.mouse.click(point.x, point.y));
           if (!append) await el.fill("").catch(() => page.keyboard.press("ControlOrMeta+a"));
         }
+        agentInput.expectKeys(value);
         const t0 = Date.now();
         const typed = await typeInPieces(page, value, typingDelay(page.url()));
         if (typed.why) {
@@ -374,6 +431,7 @@ export function createBrowserServer(browser, {
         }
         const secs = (Date.now() - t0) / 1000;
         if (submit) {
+          agentInput.expectKeys("Enter", { combo: true });
           const declined = await riskyGate(page, "Submit", await page.evaluate(DESCRIBE_SUBMIT));
           if (declined) return declined;
           await page.keyboard.press("Enter");
@@ -388,6 +446,7 @@ export function createBrowserServer(browser, {
       { key: z.string(), times: z.number().optional() },
       async ({ key, times = 1 }) => {
         const page = await browser.active();
+        agentInput.expectKeys(key, { combo: true });
         for (let i = 0; i < times; i++) await page.keyboard.press(key);
         return text(await browser.snapshot());
       }),
@@ -431,6 +490,7 @@ export function createBrowserServer(browser, {
         const page = await browser.active();
         await pointAt(page, { x: fromX, y: fromY }, "Dragging");
         await page.mouse.move(fromX, fromY);
+        agentInput.expectAt({ x: toX, y: toY });
         await page.mouse.down();
         await page.mouse.move(toX, toY, { steps: 20 });
         await page.mouse.up();
@@ -471,6 +531,7 @@ export function createBrowserServer(browser, {
               await el.hover({ timeout: 2000 }).catch(() => {});
               await arm(true);
               const chooser = page.waitForEvent("filechooser", { timeout: 6000 }).catch(() => null); // where the event does fire (plain Chromium)
+              agentInput.expectAt(await el.boundingBox().catch(() => null));
               if (attempt === 2) await el.dispatchEvent("click"); else await el.click({ timeout: 4000 });
               const deadline = Date.now() + 4000;
               let input = null;
@@ -516,6 +577,84 @@ export function createBrowserServer(browser, {
         }, { files, x: at.x, y: at.y });
         if (!r.ok) throw new Error(`drop_file: ${r.why}.`);
         return text(`Dropped ${files.map((f) => f.name).join(", ")} on ${r.on}${r.taken ? "" : " (the page didn't take the drop: try another spot, or upload_file)"}\n\n${await browser.snapshot()}`);
+      }),
+
+    t("clipboard", "The system clipboard. read: what's on it (text, and an image saved to a PNG file you can upload_file or drop_file). write: put text (or the image at a path) on it. cut / copy / paste: the page's own edit commands on the current selection or focused field, which work where a Ctrl+X/C/V shortcut from automation does nothing (Google Docs, Sheets).",
+      { action: z.enum(["read", "write", "cut", "copy", "paste"]), text: z.string().optional(), imagePath: z.string().optional() },
+      async ({ action, text: value, imagePath }) => {
+        if (action === "cut" || action === "copy" || action === "paste") {
+          // A native editing command (as Chrome's own Edit menu), not a key shortcut: the page sees a real cut/copy/paste.
+          const page = await browser.active();
+          const cdp = await page.context().newCDPSession(page);
+          try {
+            const key = { cut: "x", copy: "c", paste: "v" }[action];
+            agentInput.expectKeys(`Control+${key}`, { combo: true });
+            await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), modifiers: 2, commands: [action] });
+            await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), modifiers: 2 });
+          } finally { await cdp.detach().catch(() => {}); }
+          await page.waitForTimeout(300);
+          const { clipboard, nativeImage } = await electronApi();
+          const after = action === "paste" ? "" : ` The clipboard now has ${await describeClip(clipboard, nativeImage)}.`;
+          return text(`${action[0].toUpperCase()}${action.slice(1)} done.${after}`);
+        }
+        const { clipboard, nativeImage, ClipboardItem } = await electronApi();
+        if (action === "write") {
+          if (imagePath) {
+            const img = nativeImage.createFromBuffer(await fs.promises.readFile(path.resolve(imagePath)));
+            if (img.isEmpty()) throw new Error(`clipboard: can't read an image from ${imagePath}.`);
+            await clipboard.write([new ClipboardItem({ "image/png": new Blob([img.toPNG()], { type: "image/png" }) })]);
+            return text(`The image ${path.basename(imagePath)} is on the clipboard.`);
+          }
+          if (value == null) throw new Error("clipboard write: give text or imagePath.");
+          await clipboard.writeText(value);
+          return text(`On the clipboard: ${value.length} characters.`);
+        }
+        // read
+        const out = [];
+        const clip = await readClip(clipboard);
+        const t2 = clip.text;
+        if (t2) out.push(`Text (${t2.length} characters):\n${t2.slice(0, 20000)}`);
+        const img = clip.png ? nativeImage.createFromBuffer(clip.png) : null;
+        if (img && !img.isEmpty()) {
+          const dir = path.join(os.tmpdir(), "ghost-prime-clipboard");
+          await fs.promises.mkdir(dir, { recursive: true });
+          const file = path.join(dir, `clipboard-${Date.now()}.png`);
+          await fs.promises.writeFile(file, img.toPNG());
+          const { width, height } = img.getSize();
+          out.push(`An image, ${width}×${height}, saved to ${file}`);
+        }
+        return text(out.length ? out.join("\n\n") : "The clipboard is empty.");
+      }),
+
+    t("resize_image", "Make a resized or cropped copy of an image file (PNG, JPEG, WebP…) before upload_file or drop_file: give width and/or height (the other keeps the proportions), fit \"cover\" to fill both exactly by cropping the middle, or crop [x, y, w, h] in the original's pixels first. Returns the new file's path; the original is untouched.",
+      { path: z.string(), width: z.number().int().positive().optional(), height: z.number().int().positive().optional(), fit: z.enum(["contain", "cover"]).optional(),
+        crop: z.array(z.number()).length(4).optional(), format: z.enum(["png", "jpeg"]).optional(), quality: z.number().min(1).max(100).optional() },
+      async ({ path: src, width, height, fit = "contain", crop, format, quality = 88 }) => {
+        const { nativeImage } = await electronApi();
+        const full = path.resolve(src);
+        let img = nativeImage.createFromBuffer(await fs.promises.readFile(full));
+        if (img.isEmpty()) throw new Error(`resize_image: can't read an image from ${src}.`);
+        let { width: w, height: h } = img.getSize();
+        if (crop) {
+          const [x, y, cw, ch] = crop.map((n) => Math.round(n));
+          if (x < 0 || y < 0 || cw <= 0 || ch <= 0 || x + cw > w || y + ch > h) throw new Error(`resize_image: crop [${crop}] is outside the ${w}×${h} image.`);
+          img = img.crop({ x, y, width: cw, height: ch }); w = cw; h = ch;
+        }
+        if (width && height && fit === "cover") { // fill both: crop the middle to the target's shape first
+          const r = width / height;
+          const cw = Math.min(w, Math.round(h * r)), ch = Math.min(h, Math.round(w / r));
+          img = img.crop({ x: Math.floor((w - cw) / 2), y: Math.floor((h - ch) / 2), width: cw, height: ch }); w = cw; h = ch;
+        }
+        let tw = width, th = height;
+        if (tw && !th) th = Math.round((h * tw) / w);
+        else if (th && !tw) tw = Math.round((w * th) / h);
+        else if (tw && th && fit === "contain") { const k = Math.min(tw / w, th / h); tw = Math.round(w * k); th = Math.round(h * k); }
+        if (tw && th) img = img.resize({ width: tw, height: th, quality: "best" });
+        const fmt = format ?? (/\.jpe?g$/i.test(full) ? "jpeg" : "png");
+        const size = img.getSize();
+        const out = path.join(path.dirname(full), `${path.basename(full, path.extname(full))}-${size.width}x${size.height}.${fmt === "jpeg" ? "jpg" : "png"}`);
+        await fs.promises.writeFile(out, fmt === "jpeg" ? img.toJPEG(quality) : img.toPNG());
+        return text(`Saved ${size.width}×${size.height} ${fmt.toUpperCase()} to ${out}`);
       }),
 
     t("wait", "Wait for some text to appear on the page, or just pause for a number of seconds.",
