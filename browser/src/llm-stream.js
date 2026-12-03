@@ -119,13 +119,13 @@ export async function streamSee(opts) {
     const withImage = !!o.image?.data && !blind.has(key);
     try {
       await route({ ...o, image: withImage ? o.image : null, prompt: withImage || !o.blindPrompt ? o.prompt : o.blindPrompt }, onText);
-      return { text: all, saw: withImage, firstTokenMs: first, ms: Date.now() - t0, usage: o.meta.usage ?? null, model: o.provider?.model ?? o.model ?? FAST_CLAUDE, fast: !!o.fast };
+      return { text: all, saw: withImage, firstTokenMs: first, ms: Date.now() - t0, usage: o.meta.usage ?? null, model: o.provider?.model ?? o.model ?? FAST_CLAUDE, fast: !!o.fast && !o.meta.slowed };
     } catch (err) {
       if (!withImage || o.signal?.aborted || all || err.timedOut) throw err;
       console.warn("[llm-stream] no image this time:", err?.message ?? err);
       blind.add(key);
       await route({ ...o, image: null, prompt: o.blindPrompt ?? o.prompt }, onText);
-      return { text: all, saw: false, firstTokenMs: first, ms: Date.now() - t0, usage: o.meta.usage ?? null, model: o.provider?.model ?? o.model ?? FAST_CLAUDE, fast: !!o.fast };
+      return { text: all, saw: false, firstTokenMs: first, ms: Date.now() - t0, usage: o.meta.usage ?? null, model: o.provider?.model ?? o.model ?? FAST_CLAUDE, fast: !!o.fast && !o.meta.slowed };
     }
   }
 }
@@ -268,7 +268,7 @@ const sdkOptions = ({ system, model, env, abortController, fast = false }) => ({
   permissionMode: "dontAsk", executable: "node", abortController, ...(env && { env }) });
 
 // The Claude login: the Agent SDK with partial messages, no tools, one turn.
-async function agentSdk({ system, prompt, image, env, model, fast = false, signal, warm }, onText) {
+async function agentSdk({ system, prompt, image, env, model, fast = false, signal, warm, meta }, onText) {
   const content = image ? [{ type: "image", source: { type: "base64", media_type: image.type || "image/jpeg", data: image.data } }, { type: "text", text: prompt }] : prompt;
   const message = { type: "user", message: { role: "user", content }, parent_tool_use_id: null, session_id: "" };
   let q, abortController;
@@ -285,6 +285,9 @@ async function agentSdk({ system, prompt, image, env, model, fast = false, signa
   signal?.addEventListener("abort", () => abortController.abort());
   let streamed = false, whole = "";
   for await (const msg of q) {
+    // Newer Agent SDKs fall back from fast mode to normal speed by themselves (a refusal, its rate limit) and say so
+    // in fast_mode_state: report the speed actually used.
+    if (fast && meta && msg.fast_mode_state && msg.fast_mode_state !== "on") meta.slowed = true;
     if (msg.type === "stream_event" && msg.event?.type === "content_block_delta" && msg.event.delta?.type === "text_delta") { streamed = true; onText(msg.event.delta.text); }
     else if (msg.type === "assistant") {
       if (msg.error) throw new Error(`The AI couldn't answer (${msg.error}).`);

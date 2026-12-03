@@ -83,7 +83,7 @@ try {
       n = streamed().length; rejectFast = true;
       r = await sdk({ model: FAST_MODE_MODEL, fast: true, fallback: HAIKU_MODEL });
       b = streamed().slice(n);
-      assert.ok(r.text.includes("scene") && r.model === FAST_MODE_MODEL && !r.fast, "SDK: fast mode refused → Opus at normal speed");
+      assert.ok(r.text.includes("scene") && r.model === FAST_MODE_MODEL && !r.fast, `SDK: fast mode refused → Opus at normal speed ${JSON.stringify({ fast: r.fast, model: r.model, text: r.text.slice(0, 80), b: b.map((x) => [x.model, x.speed]) })}`);
       assert.equal(b[0]?.speed, "fast", "SDK: …after trying fast mode first"); assert.equal(b.at(-1)?.speed, undefined);
       rejectFast = false; rejectOpus = true; n = streamed().length;
       r = await sdk({ model: VISUAL_MODEL, fallback: HAIKU_MODEL });
