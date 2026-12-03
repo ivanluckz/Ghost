@@ -3,22 +3,22 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 export const DEFAULT_MODEL = process.env.BROWSER_AGENT_MODEL || "claude-opus-5-5";
 
 // What the model picker offers (sidebar chip and app menu): every model the API still serves.
-// Opus 5.5 is the default. Left out: retired models (Claude 2 and 3.x, Opus 4/4.1, Sonnet 4),
-// which the API rejects, and Mythos 5/5.1, which only Project Glasswing members can use.
+// Opus 5.5 is the default. Left out: retired models (Claude 2 and 3.x, Opus 4/4.1, Sonnet 4, Sonnet 4.5),
+// which the API rejects, and Mythos 5 to 5.2, which only Project Glasswing members can use.
 export const MODELS = [
-  { id: "claude-fable-5-1", label: "Fable 5.1", note: "Most capable, slowest and priciest", group: "latest" },
+  { id: "claude-fable-5-2", label: "Fable 5.2", note: "Most capable, slowest and priciest", group: "latest" },
   { id: "claude-opus-5-5", label: "Opus 5.5", note: "Best balance (default)", group: "latest" },
   { id: "claude-sonnet-5-5", label: "Sonnet 5.5", note: "Faster, about half the cost", group: "latest" },
   { id: "claude-haiku-5-5", label: "Haiku 5.5", note: "Fastest and cheapest, for simple tasks", group: "latest" },
-  { id: "claude-fable-5", label: "Fable 5", note: "Previous Fable", group: "older" },
+  { id: "claude-fable-5-1", label: "Fable 5.1", note: "Previous Fable", group: "older" },
+  { id: "claude-fable-5", label: "Fable 5", note: "", group: "older" },
   { id: "claude-opus-5", label: "Opus 5", note: "Previous Opus", group: "older" },
   { id: "claude-opus-4-8", label: "Opus 4.8", note: "", group: "older" },
   { id: "claude-opus-4-7", label: "Opus 4.7", note: "", group: "older" },
   { id: "claude-opus-4-6", label: "Opus 4.6", note: "", group: "older" },
-  { id: "claude-opus-4-5", label: "Opus 4.5", note: "", group: "older" },
+  { id: "claude-opus-4-5", label: "Opus 4.5", note: "Retires 22 Jan 2027", group: "older" },
   { id: "claude-sonnet-5", label: "Sonnet 5", note: "Previous Sonnet", group: "older" },
   { id: "claude-sonnet-4-6", label: "Sonnet 4.6", note: "", group: "older" },
-  { id: "claude-sonnet-4-5", label: "Sonnet 4.5", note: "Retires 30 Nov 2026", group: "older" },
   { id: "claude-haiku-4-5", label: "Haiku 4.5", note: "Previous Haiku", group: "older" },
 ];
 
