@@ -136,7 +136,7 @@ const SOURCES = {
 };
 // Tools that read the current page, for the hidden-text check.
 const READS_PAGE = new Set(["navigate", "history", "snapshot", "get_text", "click", "type", "press_key", "hover",
-  "select_option", "scroll", "drag", "wait", "evaluate"]);
+  "select_option", "select_text", "scroll", "drag", "wait", "evaluate"]);
 
 const runs = new Map(); // runId -> RunGuard
 

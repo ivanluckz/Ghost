@@ -4,7 +4,7 @@ import { createBrowserServer } from "../src/tools.js";
 import { typingDelay } from "../src/typing-speed.js";
 import { BrowserSession } from "../src/browser.js";
 import { fastModel, isProvider } from "../src/providers.js";
-import { FAST_MODE_MODEL, HAIKU_MODEL, VISUAL_MODEL } from "../src/llm-stream.js";
+import { FAST_MODE_MODEL, HAIKU_MODEL, TOP_MODEL, VISUAL_MODEL } from "../src/llm-stream.js";
 import { randomUUID } from "node:crypto";
 import { runGemini } from "../src/gemini-runner.js";
 import { runOpenAI } from "../src/openai-runner.js";
@@ -244,7 +244,7 @@ export async function mcpTools() {
   return mcpSet.tools;
 }
 
-export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null }) { // pinned: the AI a fallback runs on (runTask)
+export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null, model = null }) { // pinned: the AI a fallback runs on (runTask) · model: a Claude model for this run only (hard tasks: Fable 5.2)
   const own = !!pinned && authReady(pinned);
   const auth = own ? pinned : currentAuth();
   t.newTask();
@@ -263,7 +263,7 @@ export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEv
   await S.connectors?.prepare().catch(() => {}); // signed-in connectors' tokens, refreshed if they're about to run out
   return runAgent({
     prompt, sessionId: sid, server: t.server, toolNames: t.toolNames, abortController: ac,
-    model: currentModel(),
+    model: model ?? currentModel(),
     onEvent: (e) => {
       // Turn API failures into something actionable instead of a chat message.
       if (e.type === "api_error") {
@@ -328,10 +328,14 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
     // The chosen AI first; if it fails and fallback is on (settings.fallback), the next connected
     // one picks the task up from where the browser is, told what was already done.
     // null = the AI picked as usual (runOnce).
-    const chain = [null, ...fallbackChain(auth)];
+    // Hard tasks (settings.hardTasksFable): when the task fails on Claude, it's tried once more on Fable 5.2, the
+    // most capable model, before any other AI. { escalate: true } in the chain is that step.
+    const escalate = settings.hardTasksFable === true && !isProvider(auth) && currentModel() !== TOP_MODEL;
+    const chain = [null, ...(escalate ? [{ escalate: true }] : []), ...fallbackChain(auth)];
     const steps = [];
     for (let i = 0; i < chain.length; i++) {
-      const who = chain[i] ?? auth;
+      const step = chain[i];
+      const who = step?.escalate ? auth : step ?? auth;
       let failure = null;
       const last = i === chain.length - 1;
       const tap = (e) => {
@@ -344,7 +348,7 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
       try {
         // This tab's conversation continues (its own session id); other tabs' chats have their own.
         const sid = await runOnce({ prompt: i ? continuePrompt(first, steps) : first, sid: i ? undefined : slot.sessionId,
-          tools, abortController: ac, onEvent: tap, auth: chain[i] });
+          tools, abortController: ac, onEvent: tap, auth: step?.escalate ? null : step, model: step?.escalate ? TOP_MODEL : null });
         if (!failure && i === 0) { slot.sessionId = sid; S.chats.setSession(slot.sessionId, auth, slot); }
       } catch (err) {
         if (ac.signal.aborted) break;
@@ -352,7 +356,8 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
         failure = err.message;
       }
       if (!failure || ac.signal.aborted) break;
-      onEvent({ type: "fallback", from: aiLabel(who), to: aiLabel(chain[i + 1]), reason: failure });
+      const next = chain[i + 1];
+      onEvent({ type: "fallback", from: aiLabel(who), to: next?.escalate ? "Claude Fable 5.2 (most capable)" : aiLabel(next), reason: failure });
     }
   } catch (err) {
     onEvent({ type: "error", message: err.message });
@@ -415,6 +420,7 @@ export async function llm({ system, prompt, maxTokens, signal }) {
 // → { text, saw, firstTokenMs, ms }
 /** The Claude model for Show me's visuals: { model, fast?, fallback? } (src/llm-stream.js streamSee). */
 export const visualClaude = () => settings.visualModel === "fast" ? { model: FAST_MODE_MODEL, fast: true, fallback: HAIKU_MODEL }
+  : settings.visualModel === "fable" ? { model: TOP_MODEL, fast: true, fallback: VISUAL_MODEL } // Fable 5.2, fast when it can; Opus 5.5 if Fable fails
   : settings.visualModel === "main" ? { model: currentModel() }
   : settings.visualModel === "haiku" ? { model: HAIKU_MODEL }
   : { model: VISUAL_MODEL, fallback: HAIKU_MODEL };

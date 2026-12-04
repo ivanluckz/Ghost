@@ -26,6 +26,7 @@ export class MediaIsland extends EventEmitter {
   constructor({ tabs, session, root }) {
     super();
     this.tabs = tabs;
+    // Every frame, unfiltered: players often sit in about:blank / blob: frames a URL filter would skip.
     session.registerPreloadScript({ type: "frame", id: "gp-media", filePath: path.join(root, "electron/media-preload.cjs") });
     tabs.on("created", (wc) => this.#watch(wc));
     tabs.on("change", () => { if (this.current && !this.#entry(this.current)) this.#pick(); });

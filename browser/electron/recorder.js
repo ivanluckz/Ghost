@@ -25,7 +25,7 @@ export class Recorder extends EventEmitter {
     this.tabs = tabs;
     this.paused = paused;
     this.isInternal = isInternal;
-    session.registerPreloadScript({ type: "frame", id: "gp-recorder", filePath: path.join(root, "electron/recorder-preload.cjs") });
+    session.registerPreloadScript({ type: "frame", id: "gp-recorder", matches: ["http://*/*", "https://*/*", "file:///*"], filePath: path.join(root, "electron/recorder-preload.cjs") });
     ipcMain.handle("recorder:state", (e) => this.recording && !!this.#tabId(e.sender));
     ipcMain.on("recorder:step", (e, step) => {
       const id = this.#tabId(e.sender);

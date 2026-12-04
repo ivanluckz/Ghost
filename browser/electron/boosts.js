@@ -116,7 +116,7 @@ const wrapJs = (js) => `(() => { try {\n${js}\n} catch (e) { console.warn("[Ghos
  */
 export function setupBoosts({ session, root, ipcMain, tabs, dir, llm, store, openInternal }) {
   const boosts = new Boosts(dir);
-  session.registerPreloadScript({ type: "frame", id: "gp-boosts", filePath: path.join(root, "electron/boosts-preload.cjs") });
+  session.registerPreloadScript({ type: "frame", id: "gp-boosts", matches: ["http://*/*", "https://*/*"], filePath: path.join(root, "electron/boosts-preload.cjs") });
   ipcMain.on("boosts:mode", (e) => { e.returnValue = process.env.GP_TEST_OPEN_SHADOW === "1" ? "open" : "closed"; });
   const tabOf = (wc) => { for (const t of tabs.tabs.values()) if (t.wc === wc) return t; return null; };
   const allTabs = () => [...tabs.tabs.values()].map((t) => t.wc).filter((wc) => !wc.isDestroyed());

@@ -108,6 +108,7 @@ export function classify(tool, args = {}, target = null) {
     if (!/(^|\+)Enter$/i.test(String(args.key ?? "")) || !target?.submit) return { category: "interact", what: `Press ${args.key}` };
     return { category: labelCategory(label) ?? "submit", what: label ? `Press Enter to submit (${q(label)})` : "Press Enter to submit a form" };
   }
+  if (tool === "select_text") return { category: "interact", what: "Select text" };
   if (tool === "select_option" || tool === "drag") return { category: "interact", what: tool === "drag" ? "Drag" : "Choose an option" };
   if (tool === "evaluate") {
     const s = String(args.script ?? "");

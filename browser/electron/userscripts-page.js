@@ -24,7 +24,7 @@ const RUN_AT_LABEL = { "document-start": "before the page's own scripts", "docum
 
 export function setupUserscripts({ session: ses, root, ipcMain, tabs, dir, settings, saveSettings, theme = () => "night", openInternal, isAppPage = () => false }) {
   const store = new UserScripts(dir);
-  ses.registerPreloadScript({ type: "frame", id: "gp-userscripts", filePath: path.join(root, "electron/userscripts-preload.cjs") });
+  ses.registerPreloadScript({ type: "frame", id: "gp-userscripts", matches: ["http://*/*", "https://*/*", "file:///*"], filePath: path.join(root, "electron/userscripts-preload.cjs") });
   const on = () => !!settings.userscripts;
   const isTab = (wc) => { for (const t of tabs.tabs.values()) if (t.wc === wc) return true; return false; };
   const runsOn = (url) => /^(https?|file):/i.test(url) && !isAppPage(url);

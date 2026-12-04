@@ -579,6 +579,7 @@ function stepLabel(name, i = {}) {
     case "type": return ["Typing ", k(clip(i.text ?? "", 28)), i.submit ? " " : "", i.submit ? el("kbd", { className: "gp-kbd" }, icon("enter")) : ""];
     case "press_key": return ["Pressing ", k(`${i.key}${i.times > 1 ? ` ×${i.times}` : ""}`)];
     case "hover": return ["Hovering ", where];
+    case "select_text": return ["Selecting ", b(clip(String(i.text ?? "")))];
     case "select_option": return ["Selecting ", b(clip((i.values ?? []).join(", ")))];
     case "scroll": return [`Scrolling ${i.deltaY < 0 ? "up" : "down"}`];
     case "drag": return ["Dragging"];
