@@ -17,6 +17,7 @@ export const VISUAL_MODEL = "claude-opus-5-5";
 // The opt-in "Best": Opus with Claude's fast mode (up to 2.5x the output speed, at 2x Opus prices). The only current
 // models with fast mode are Opus 5.5 and Fable 5.2; Haiku has none (it's already the quickest).
 export const FAST_MODE_MODEL = "claude-opus-5-5";
+export const TOP_MODEL = "claude-fable-5-2"; // the most capable; fast mode too (Show me's "Fable 5.2" choice, hard agent tasks)
 /**
  * How much a Claude model thinks before drawing: as little as it accepts, so the first element comes sooner.
  * Haiku: thinking off. Opus 5.5, Sonnet 5.5 and Fable refuse "off" (a 400), so they get low effort instead.
@@ -228,7 +229,7 @@ async function geminiOnce({ system, prompt, image, provider: p, maxTokens = 2000
   }
 }
 
-async function anthropicKey({ system, prompt, image, apiKey, model, fast = false, maxTokens = 2000, signal }, onText) {
+async function anthropicKey({ system, prompt, image, apiKey, model, fast = false, maxTokens = 2000, signal, meta }, onText) {
   const client = new Anthropic({ apiKey });
   const content = image ? [{ type: "image", source: { type: "base64", media_type: image.type || "image/jpeg", data: image.data } }, { type: "text", text: prompt }] : prompt;
   const m = model ?? FAST_CLAUDE, q = claudeQuick(m);
@@ -240,6 +241,7 @@ async function anthropicKey({ system, prompt, image, apiKey, model, fast = false
     // Fast mode has its own rate limit (429) and isn't on every model or account: the same request at normal speed.
     if (!fast || !(err instanceof Anthropic.RateLimitError || err instanceof Anthropic.BadRequestError)) throw err;
     console.warn("[llm-stream] fast mode refused, normal speed:", err.message);
+    if (meta) meta.slowed = true;
     stream = await client.messages.create(body, { signal });
   }
   for await (const ev of stream) if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta") onText(ev.delta.text);

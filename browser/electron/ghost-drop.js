@@ -64,7 +64,7 @@ function ghostChannel(buddy) {
 export function setupGhostDrop(d) {
   const { ipcMain, tabs } = d;
   const ghost = ghostChannel(d.buddy);
-  d.session.registerPreloadScript({ type: "frame", id: "gp-ghost-drop", filePath: path.join(d.root, "electron/ghost-drop-preload.cjs") });
+  d.session.registerPreloadScript({ type: "frame", id: "gp-ghost-drop", matches: ["http://*/*", "https://*/*", "file:///*"], filePath: path.join(d.root, "electron/ghost-drop-preload.cjs") });
 
   let S = null; // the drag going on: { source: "page" | "tab" | "external", kind, tabId, started, last, near, over }
   let poller = null;

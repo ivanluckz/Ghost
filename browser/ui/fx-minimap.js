@@ -16,7 +16,7 @@ const ICONS = {
 };
 const ICON_FOR = {
   navigate: "globe", history: "back", snapshot: "eye", screenshot: "eye", get_text: "eye",
-  click: "pointer", hover: "pointer", drag: "pointer", type: "keys", press_key: "keys", select_option: "pointer",
+  click: "pointer", hover: "pointer", drag: "pointer", type: "keys", press_key: "keys", select_option: "pointer", select_text: "pointer",
   scroll: "scroll", wait: "clock", tabs: "tabs", remember: "brain", forget: "brain", evaluate: "code",
   upload_file: "tabs", drop_file: "tabs", clipboard: "tabs", resize_image: "tabs", list_local_files: "tabs", use_saved_login: "keys",
 };

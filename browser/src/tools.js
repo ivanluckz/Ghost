@@ -18,7 +18,7 @@ const own = (s) => ({ ...text(s), untrusted: "wrapped" });
 // Tools that change the page; after a takeover these are skipped once so the
 // agent re-reads the page instead of acting on stale refs.
 const MUTATING = new Set(["navigate", "history", "click", "type", "press_key", "hover",
-  "select_option", "scroll", "drag", "upload_file", "drop_file", "clipboard", "evaluate", "tabs"]);
+  "select_option", "select_text", "scroll", "drag", "upload_file", "drop_file", "clipboard", "evaluate", "tabs"]);
 // Ghost-Prime's own pages (ghost://connectors, userscripts, permissions, settings…) hold the
 // user's install and approval buttons. A web page that talked the agent into pressing them could
 // install a userscript or loosen its own permissions, so on those pages the agent can only read.
@@ -43,7 +43,7 @@ const describeClip = async (cb, nativeImage) => { const c = await readClip(cb); 
 // drop_file: the type a dropped file says it is, by extension.
 const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
   ".txt": "text/plain", ".csv": "text/csv", ".json": "application/json", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
-const ACTS_ON_PAGE = new Set(["click", "type", "press_key", "select_option", "drag", "upload_file", "drop_file", "evaluate"]);
+const ACTS_ON_PAGE = new Set(["click", "type", "press_key", "select_option", "select_text", "drag", "upload_file", "drop_file", "evaluate"]);
 const isOwnPage = (url) => /^ghost:/i.test(url ?? "");
 // Opening one to look is fine; its action links (a path, or the page token t=) are not.
 const ownPageAction = (url) => { try { const u = new URL(url); return isOwnPage(url) && ((u.pathname && u.pathname !== "/") || u.searchParams.has("t")); } catch { return isOwnPage(url); } };
@@ -489,6 +489,42 @@ export function createBrowserServer(browser, {
           await el.selectOption(values, { timeout: 5000 });
         }
         return text(await browser.snapshot());
+      }),
+
+    t("select_text", "Select some exact text inside a field or on the page (ref of the field or block; leave ref out to search the whole page), so the next type (without ref) replaces just that part, press_key Delete removes it, or clipboard copy/cut takes it. For fixing one word in a long paragraph instead of retyping it all. occurrence picks the Nth match (1 = first).",
+      { ref: z.string().optional(), text: z.string().min(1), occurrence: z.number().int().positive().optional() },
+      async ({ ref, text: wanted, occurrence = 1 }) => {
+        const page = await browser.active();
+        if (ref) await pointAt(page, { ref }, "Selecting");
+        const find = (root, { wanted, n }) => {
+          root = root ?? document.body;
+          const hit = (s) => { let at = -1; for (let k = 0; k < n; k++) { at = s.indexOf(wanted, at + 1); if (at < 0) return -1; } return at; };
+          // A text field: its own selection.
+          if (root instanceof HTMLInputElement || root instanceof HTMLTextAreaElement) {
+            const at = hit(root.value);
+            if (at < 0) return { ok: false, why: "not in the field" };
+            root.focus(); root.setSelectionRange(at, at + wanted.length);
+            return { ok: true, where: "field", context: root.value.slice(Math.max(0, at - 30), at + wanted.length + 30) };
+          }
+          // Anything else (an editable block, the page): a DOM range over the text, across element boundaries.
+          const nodes = [], walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          let all = "";
+          for (let t = walker.nextNode(); t; t = walker.nextNode()) { nodes.push({ t, from: all.length }); all += t.data; }
+          const at = hit(all);
+          if (at < 0) return { ok: false, why: "not found on the page" };
+          const pos = (i) => { const e = nodes.findLast((x) => x.from <= i) ?? nodes[0]; return [e.t, i - e.from]; };
+          const range = document.createRange();
+          range.setStart(...pos(at)); range.setEnd(...pos(at + wanted.length));
+          const editable = (root.isContentEditable ? root : range.startContainer.parentElement?.closest("[contenteditable=''],[contenteditable=true]"));
+          editable?.focus();
+          const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+          range.startContainer.parentElement?.scrollIntoView({ block: "center" });
+          return { ok: true, where: editable ? "editable" : "page", context: all.slice(Math.max(0, at - 30), at + wanted.length + 30) };
+        };
+        const args = { wanted, n: occurrence };
+        const r = ref ? await browser.locator(page, ref).evaluate(find, args) : await page.evaluate(`(${find})(null, ${JSON.stringify(args)})`);
+        if (!r.ok) return text(`Couldn't select "${wanted}": ${r.why}. Check the exact text (capitals, spaces) with get_text. Apps that draw their text themselves (Google Docs, Sheets) don't expose it: use their Find (Ctrl+F) or click and press_key Shift+arrows instead.`);
+        return text(`Selected "${wanted}" (${r.where === "page" ? "on the page, not in an editable place" : `in the ${r.where}`}): …${r.context}…\nNow type without a ref to replace it, or press_key Delete.`);
       }),
 
     t("scroll", "Scroll the page (or the element under x,y) by a number of pixels.",

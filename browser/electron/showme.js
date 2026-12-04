@@ -325,6 +325,7 @@ ${code}` : code }]);
   const grsOn = () => settings.ghostRender !== "legacy" && !!llmStream;
   /** Starts the AI while the question is being asked (the Claude login's SDK boots in seconds: src/llm-stream.js prewarm). */
   const warmUp = () => { if (S && grsOn() && !S.warm && aiReady()) try { S.warm = llmStream.warm?.({ system: GRS_SYSTEM }) ?? null; } catch {} };
+  let slowNoted = false; // the "fast mode isn't available" note, shown once
   let lastStats = null; // the last answer's timings and sizes (debug line, tests, the ghost chat)
   /** A run produced something worth showing: a drawable element, or at least a spoken answer. */
   const usable = (g) => g.els.some((e) => e.t !== "scene" && e.t !== "say") || g.els.some((e) => e.t === "scene" && e.speech) || g.els.some((e) => e.t === "say");
@@ -356,6 +357,11 @@ ${code}` : code }]);
       const parser = GR.createParser({ onElement, onPartial });
       try { r = await llmStream({ ...request, signal, onText: (d) => parser.push(d) }); }
       finally { stats = parser.end(); }
+      // Asked for fast mode and didn't get it (refused, or its limit): say so once, so "Best" isn't paid for in silence.
+      if (["fast", "fable"].includes(settings.visualModel) && r.fast === false && r.text && !slowNoted) {
+        slowNoted = true;
+        if (!win.isDestroyed()) win.webContents.send("ui:toast", "Fast mode isn't available right now: Show me answered at normal speed.");
+      }
     } else if (Array.isArray(text)) {
       const p = GR.parseAll(text);
       stats = p.stats;
@@ -899,9 +905,9 @@ ${screenPrompt}`;
       options: [["type", "Typing"], ["voice", "Voice"]], get: () => (settings.showMeInput === "voice" ? "voice" : "type"), set: (v) => { settings.showMeInput = v === "voice" ? "voice" : "type"; saveSettings(); },  },
     showMeStyle: { title: "Show me look", desc: "Glass matches the browser. Notebook draws Show me answers on cream grid paper, with marker-style writing and pastel boxes.", k: "show me look style notebook paper grid hand drawn marker glass theme clicky",
       options: [["glass", "Glass"], ["notebook", "Notebook"]], get: () => (settings.showMeStyle === "notebook" ? "notebook" : "glass"), set: (v) => { settings.showMeStyle = v === "notebook" ? "notebook" : "glass"; saveSettings(); } },
-    visualModel: { title: "Visual model", desc: "The AI that writes Show me visuals. With Claude the default is Opus 5.5 at low effort: good visuals, quick (Haiku steps in if Opus fails). Cheapest uses Haiku 5.5: the quickest and lightest on your allowance. Best uses Opus 5.5 in Claude's fast mode: about twice as quick, but on a Claude plan it uses paid usage credits (it drops to normal speed when it can't). With another AI, Default and Cheapest pick a quick model on it.",
-      k: "visual model show me fast haiku opus fast mode best quality cheapest speed ghost render", options: [["auto", "Opus 5.5 (good visuals, quick)"], ["haiku", "Cheapest and fastest: Haiku 5.5"], ["fast", "Best: Opus 5.5 in fast mode (uses usage credits)"], ["main", "Same as the agent"]],
-      get: () => (["auto", "haiku", "fast", "main"].includes(settings.visualModel) ? settings.visualModel : "auto"), set: (v) => { settings.visualModel = v; saveSettings(); } },
+    visualModel: { title: "Visual model", desc: "The AI that writes Show me visuals. With Claude the default is Opus 5.5 at low effort: good visuals, quick (Haiku steps in if Opus fails). Cheapest uses Haiku 5.5: the quickest and lightest on your allowance. Best uses Opus 5.5 in Claude's fast mode: about twice as quick, but on a Claude plan it uses paid usage credits (it drops to normal speed when it can't, and says so once). Most capable uses Fable 5.2 the same way. With another AI, Default and Cheapest pick a quick model on it.",
+      k: "visual model show me fast haiku opus fast mode best quality cheapest speed ghost render", options: [["auto", "Opus 5.5 (good visuals, quick)"], ["haiku", "Cheapest and fastest: Haiku 5.5"], ["fast", "Best: Opus 5.5 in fast mode (uses usage credits)"], ["fable", "Most capable: Fable 5.2 in fast mode (uses usage credits)"], ["main", "Same as the agent"]],
+      get: () => (["auto", "haiku", "fast", "fable", "main"].includes(settings.visualModel) ? settings.visualModel : "auto"), set: (v) => { settings.visualModel = v; saveSettings(); } },
     ghostRenderDebug: { title: "Show visual timings", desc: "A small line under each Show me visual: time to the first element, tokens, dropped lines.", k: "debug timing ghost render tokens latency",
       get: () => !!settings.ghostRenderDebug, set: (v) => { settings.ghostRenderDebug = !!v; saveSettings(); } },
   });

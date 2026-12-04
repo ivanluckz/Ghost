@@ -131,7 +131,7 @@ export class MiniApps {
  */
 export function setupMiniApps({ session, root, ipcMain, tabs, dir, llm, store, openInternal, aiReady, agentReady, permissions, island, aiLabel }) {
   const apps = new MiniApps(dir);
-  session.registerPreloadScript({ type: "frame", id: "gp-mini-app", filePath: path.join(root, "electron/mini-app-preload.cjs") });
+  session.registerPreloadScript({ type: "frame", id: "gp-mini-app", includeGlobs: ["ghost://app-*"], filePath: path.join(root, "electron/mini-app-preload.cjs") });
   electronApp.on("will-quit", () => apps.flushAll());
 
   // Which app a message came from: the top frame of a tab on ghost://app-<id>/.

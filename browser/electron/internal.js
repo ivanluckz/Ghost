@@ -457,6 +457,16 @@ const EXT_STYLE = `
   .gp-rm .fx-ext-new { animation: none; }
   @media (prefers-reduced-motion: reduce) { .fx-ext-new { animation: none; } }`;
 
+// Popular extensions that should work fully now: Electron 44.10 delivers Manifest V3 background (service worker)
+// events, which these rely on. One click adds each from the Chrome Web Store (ext.addFromStore).
+const RECOMMENDED = [
+  { id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "uBlock Origin Lite", what: "Blocks ads and trackers" },
+  { id: "eimadpbcbfnmbkopoojfekhnkhdbieeh", name: "Dark Reader", what: "Dark mode for every site" },
+  { id: "nngceckbapebfimnlniiiahkandclblb", name: "Bitwarden", what: "Password manager" },
+  { id: "kbfnbcaeplbcioakkpcpgfkobkghlhen", name: "Grammarly", what: "Writing and grammar help" },
+  { id: "aapbdbdomjkkjkaonfhkkikfgjllcleb", name: "Google Translate", what: "Translate words and pages" },
+  { id: "mnjggcdmjocbbbhaepdhchncahnbgone", name: "SponsorBlock", what: "Skips sponsor segments on YouTube" },
+];
 function extensionsPage(store, ext, n) {
   const items = ext.list();
   const err = n?.startsWith("error:") ? n.slice(6) : null;
@@ -497,6 +507,10 @@ function extensionsPage(store, ext, n) {
       <a class="gp-btn gp-btn-ghost sm" href="https://chromewebstore.google.com/">Browse the Chrome Web Store</a>
     </div>
     <div class="card">${rows || emptyState("No extensions yet.", "Find one on the Chrome Web Store, then right-click its page → Add this extension to Ghost-Prime, or paste its link above.")}</div>
+    ${(() => { const have = new Set(items.map((e) => e.id)); const recs = RECOMMENDED.filter((r) => !have.has(r.id)); return recs.length ? `<h2 style="font-size:15px;margin:22px 0 8px">Recommended</h2>
+    <div class="card">${recs.map((r) => `<div class="ext"><span class="ph">${esc(r.name[0])}</span><div class="main"><b>${esc(r.name)}</b><p>${esc(r.what)}</p></div>
+      <div class="actions"><form method="post" action="ghost://extensions/store" style="margin:0"><input type="hidden" name="t" value="${TOKEN}"><input type="hidden" name="id" value="${r.id}">
+      <button class="gp-btn gp-btn-glass sm" type="submit">Add</button></form></div></div>`).join("")}</div>` : ""; })()}
     <div class="card danger-zone">
       <h2>How it works</h2>
       <p>Extensions are loaded into the same session as your tabs, so they see the sites you visit, like in Chrome. Only add ones you trust. Extensions from the Web Store or a file are unpacked into <code class="gp-code">${esc(ext.dir)}</code>; a folder you load unpacked stays where it is, so after editing it press <b>Reload</b>. The toolbar's puzzle button opens each extension's popup.</p>

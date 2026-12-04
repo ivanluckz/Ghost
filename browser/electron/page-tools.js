@@ -7,7 +7,7 @@ import path from "node:path";
 // deps: { session, root, ipcMain, tabs, historyIndex, ask(payload) → the sidebar (ui:ask), settings }
 
 export function setupPageTools({ session, root, ipcMain, tabs, historyIndex, ask, settings }) {
-  session.registerPreloadScript({ type: "frame", id: "gp-page-tools", filePath: path.join(root, "electron/page-tools-preload.cjs") });
+  session.registerPreloadScript({ type: "frame", id: "gp-page-tools", matches: ["http://*/*", "https://*/*", "file:///*"], filePath: path.join(root, "electron/page-tools-preload.cjs") });
   // The toolbar's shadow root is closed; end-to-end tests open it to reach the buttons.
   ipcMain.on("pagetools:mode", (e) => { e.returnValue = process.env.GP_TEST_OPEN_SHADOW === "1" ? "open" : "closed"; });
   const tabOf = (wc) => { for (const t of tabs.tabs.values()) if (t.wc === wc) return t; return null; };

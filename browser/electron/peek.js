@@ -17,7 +17,7 @@ const SUMMARY_SYSTEM = "You sum up web pages. Reply with 2 or 3 short plain sent
  * deps: { win, tabs, root, partition, llm, aiReady(), look() }
  */
 export function setupPeek({ win, tabs, root, partition, llm, aiReady, look }) {
-  tabs.session.registerPreloadScript({ type: "frame", id: "gp-peek", filePath: path.join(root, "electron/peek-preload.cjs") });
+  tabs.session.registerPreloadScript({ type: "frame", id: "gp-peek", matches: ["http://*/*", "https://*/*", "file:///*"], filePath: path.join(root, "electron/peek-preload.cjs") });
   const frame = new LazyView(win, { preload: path.join(root, "electron/peek-ui-preload.cjs"), file: path.join(root, "ui/peek.html") });
   let cur = null; // { view, wc, from, inset, summarized, onKey }
   let inset = 52; // header (+ summary strip) height, reported by the frame page

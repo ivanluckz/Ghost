@@ -83,7 +83,7 @@ const ROWS = {
   ],
   ai: [
     { h: "Which AI" }, { p: "memory" },
-    { h: "How it works" }, { c: "agentMode" }, { c: "siteModeAdd" }, { cs: "siteMode:" }, { c: "planMode" }, { c: "tabLock" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "showMeInput" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "appLink" }, { c: "cliServer" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
+    { h: "How it works" }, { c: "agentMode" }, { c: "hardTasksFable" }, { c: "siteModeAdd" }, { cs: "siteMode:" }, { c: "planMode" }, { c: "tabLock" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "showMeInput" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "appLink" }, { c: "cliServer" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
     { h: "Ghost tricks" }, { p: "tricks" }, // electron/everyday.js
     { h: "What it knows and makes" }, { p: "skills" }, { p: "library" }, { p: "research" },
   ],
@@ -192,6 +192,8 @@ export function hubControls(d) {
     planMode: { title: "Plan preview", desc: "Show Ghost-Prime's plan as an editable card before it runs a task.", k: "plan steps preview approve", options: [["always", "Always"], ["auto", "Long tasks only"], ["never", "Never"]],
       get: () => (["always", "auto", "never"].includes(s.planMode) ? s.planMode : "auto"), set: (v) => { s.planMode = v; save(); d.send?.("plan:mode", v); } },
     // The default for every site, then a picker that gives a site its own speed (a row per site below it).
+    hardTasksFable: { title: "Try hard tasks again on Fable 5.2", desc: "When a task fails on Claude, Ghost-Prime tries it once more on Fable 5.2, the most capable model (slower and pricier), before giving up or moving to another AI. Everyday tasks stay on your chosen model.",
+      k: "fable 5.2 hard tasks escalate retry most capable model claude", ...flag("hardTasksFable", false) },
     siteModeAdd: { title: "Give a site its own mode", desc: "For example Full auto on docs.google.com and Auto everywhere else. Pick a site, then set its mode in the row that appears.", k: "agent mode site per-site plan auto full approve ask",
       options: [["", "Choose a site…"], ...(d.typingSuggestions?.() ?? []).map((site) => [site, site])], get: () => "", reload: (v) => !!v,
       set: (v) => { if (!v) return; const m = cleanSiteModes(s.siteModes); m[v] ??= ["plan", "auto", "full"].includes(s.agentMode) ? s.agentMode : "auto"; s.siteModes = m; save(); } },

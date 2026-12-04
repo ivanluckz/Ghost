@@ -32,7 +32,7 @@ const MUSIC_HOSTS = /(^|\.)(spotify\.com|music\.youtube\.com|soundcloud\.com|mus
 export const isMusicSource = (s) => !!s && (!!s.app || MUSIC_HOSTS.test(String(s.host ?? "").replace(/^www\./, "")));
 // Album art is decoded here, in the main process, only from music services' image servers.
 const ART_HOSTS = /(^|\.)(scdn\.co|spotifycdn\.com|ytimg\.com|googleusercontent\.com|ggpht\.com|sndcdn\.com|mzstatic\.com|dzcdn\.net|tidal\.com|bcbits\.com|media-amazon\.com|ssl-images-amazon\.com|p-cdn\.us|saavncdn\.com)$/i;
-const artAllowed = (url) => {
+export const artAllowed = (url) => {
   try { const u = new URL(url); return (u.protocol === "https:" && ART_HOSTS.test(u.hostname)) || (process.env.GP_TEST_ART === "1" && u.protocol === "http:" && u.hostname === "127.0.0.1"); } catch { return false; }
 };
 const keyOf = (s) => (s?.title ? `${s.title}|${s.artist ?? ""}` : "");
@@ -44,7 +44,8 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
   const lyrics = createLyrics({
     offline: offline && !process.env.GP_LYRICS_BASE,
     cacheFile: path.join(app.getPath("userData"), "lyrics-cache.json"),
-    ...(process.env.GP_LYRICS_BASE ? { fetch: (u, o) => fetch(u.replace("https://lrclib.net", process.env.GP_LYRICS_BASE), o) } : {}),
+    // Electron's net.fetch: the system's proxy and certificates, and quicker than Node's fetch for these small requests.
+    fetch: process.env.GP_LYRICS_BASE ? (u, o) => fetch(u.replace("https://lrclib.net", process.env.GP_LYRICS_BASE), o) : (u, o) => net.fetch(u, o),
   });
   const colours = createArtColors({ nativeImage, fetch: (u, o) => net.fetch(u, o) });
 
