@@ -71,7 +71,8 @@ import { Profiles, PROFILE_COLORS } from "./profiles.js";
 import { spawn } from "node:child_process";
 import { showExtensionPopup } from "./extension-popup.js";
 import { setupPeek } from "./peek.js";
-import { setupShowMe } from "./showme.js"; // "Show me": Alt+S, answers drawn over the page
+import { setupShowMe } from "./showme.js";
+import { setupDiscordBot } from "./discord-bot.js"; // control from Discord (ghost://discord) // "Show me": Alt+S, answers drawn over the page
 import { setupVoice } from "./voice.js"; // the natural voice (Kokoro in a utility process), window.gpVoice, ghost://voice
 import { setupVoiceInput } from "./voice-input.js"; // speech-to-text (local Whisper), push-to-talk anywhere, "Talk with Ghost-Prime" calls
 import { setupWatchAlong } from "./watchalong.js"; // Watch-along: Alt+W, live notes beside a video
@@ -974,6 +975,7 @@ function createWindow() {
       remove: (id) => profiles.remove(id) },
     fallback: { get: () => settings.fallback, set: (on) => { settings.fallback = !!on; saveSettings(); } },
     extensions: S.extensions, pickExtension, openExtensionPage, onExtensionAdded: (r) => send("ext:added", r),
+    discord: () => S.discordBot, discordAllowed: () => settings.discordAllowed ?? "", // ghost://discord (electron/discord-bot.js)
     vault: S.vault, vaultImport, vaultExport, onVaultChange: vaultChanged, copy: (text) => clipboard.writeText(text),
     newtab: (S.newtabStore = new NewTabData({ dir: app.getPath("userData"), store: S.store, wallpapers, settings, saveSettings,
       closed: () => S.tabs?.closed ?? [],
@@ -1082,6 +1084,11 @@ function createWindow() {
   S.agentMode = setupAgentMode({ win: () => S.win });
   setupMcp(); // starts the MCP server only if the user turned it on
   setupCli(); // the ghost CLI's socket (electron/cli-server.js), on unless turned off
+  // Control from Discord (electron/discord-bot.js): off until turned on at ghost://discord; never in incognito.
+  if (!isIncognito()) {
+    S.discordBot = setupDiscordBot({ settings, saveSettings, runTask, stopTask, resolvePending, authReady, currentAuth, tabs: S.tabs, tabChats: () => S.tabChats, newTabUrl: NEW_TAB_URL });
+    app.on("will-quit", () => S.discordBot?.stop());
+  }
   S.link.on("status", () => sendLinkStatus());
   S.link.on("activity", (id) => {
     // Ring the tab while the app works in it, until it has been quiet for a few seconds.

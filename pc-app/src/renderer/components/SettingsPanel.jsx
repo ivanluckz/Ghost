@@ -51,6 +51,17 @@ export default function SettingsPanel({ onClose, mirror, onMirrorChange, onChats
   const [recording, setRecording] = useState(false)
   const [pending, setPending] = useState('')
   const [hkError, setHkError] = useState('')
+  const [discord, setDiscord] = useState(null) // { enabled, tokenSet, allowed, online, user } (Control from Discord)
+  useEffect(() => {
+    let alive = true
+    const load = () => window.ghost.discord?.get().then((d) => alive && setDiscord(d)).catch(() => {})
+    load()
+    const t = setInterval(load, 4000)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [])
   const [memCount, setMemCount] = useState(null)
   const [confirm, setConfirm] = useState('') // '' | 'chats' | 'memory' — two-step danger confirm
   const [hue, setHue] = useState(getSavedHue() ?? DEFAULT_HUE)
@@ -275,6 +286,37 @@ export default function SettingsPanel({ onClose, mirror, onMirrorChange, onChats
           <input type="checkbox" className="set-switch" checked={!!mirror} onChange={(e) => onMirrorChange(e.target.checked)} />
         </label>
       </section>
+
+      {discord && (
+        <section className="set-section">
+          <label className="set-row">
+            <span>
+              <div className="set-title">Control from Discord</div>
+              <p className="set-note">
+                Message your Discord bot and Ghost-Prime does it on this PC; confirmations come to Discord as Approve / Decline
+                buttons. While this app is closed, the Ghost-Prime Browser can run the bot (turn it on at ghost://discord there).
+              </p>
+            </span>
+            <input
+              type="checkbox"
+              className="set-switch"
+              checked={!!discord.enabled}
+              onChange={(e) => window.ghost.discord.set(e.target.checked).then(setDiscord)}
+            />
+          </label>
+          <p className="set-note">
+            {!discord.tokenSet
+              ? 'Needs DISCORD_BOT_TOKEN in pc-app/.env.'
+              : !discord.allowed
+                ? 'Needs your Discord user id in DISCORD_ALLOWED_USER_IDS (pc-app/.env), so only you can use it.'
+                : discord.online
+                  ? `Online as ${discord.user}.`
+                  : discord.enabled
+                    ? 'Connecting…'
+                    : 'Off.'}
+          </p>
+        </section>
+      )}
 
       <section className="set-section">
         <div className="set-title">Appearance</div>

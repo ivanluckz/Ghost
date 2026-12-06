@@ -2,6 +2,9 @@ import { streamChat, currentRun, runQueueDepth, abortCurrentRun } from '../agent
 import { friendlyError } from '../agent/friendly-error.js'
 import { onReminderFired } from '../memory/db.js'
 import { ACTION_GRACE_MS } from '../tools/reminders.js'
+import { setRemoteConfirm, resolveConfirmationRemote } from '../agent/confirm-gate.js'
+import { discordEnabled, setDiscordEnabledFlag } from './enabled.js'
+import { claim, holder, release } from './owner.js'
 
 // Discord relay for Ghost-Prime. Runs INSIDE the Electron main process, so the bot is online only
 // while Ghost-Prime is running — message it from Discord and it talks to the same agent (tools and
@@ -24,6 +27,9 @@ import { ACTION_GRACE_MS } from '../tools/reminders.js'
 //
 // SAFETY: this agent can run shell + drive the browser, so the bot ONLY obeys user IDs on
 // DISCORD_ALLOWED_USER_IDS. With no allowlist it logs in but refuses every message.
+// OFF until switched on (Settings → Control from Discord; userData/discord.json). The Ghost-Prime Browser can run
+// the same bot when this app is closed: the two share a lock (owner.js), this app always wins. Confirmations of a
+// run that came from Discord ("Are you sure?") also go to that channel as Approve / Decline buttons.
 
 let client = null
 let AttachmentBuilder = null // captured from discord.js on startup, used for long-reply .txt files
@@ -191,8 +197,20 @@ const sleep = (ms) =>
 // onStatus (optional): ({ state: 'online' | 'retrying' | 'error', detail }) => void, for a future UI pill.
 export async function startDiscord({ onStatus } = {}) {
   const token = process.env.DISCORD_BOT_TOKEN
-  if (!token) return // not configured — silent no-op
+  if (!token || !discordEnabled()) return // not configured, or switched off — silent no-op
+  if (client || starting) return // already up (or on its way)
+  starting = true
+  try { await startBot(token, { onStatus }) } finally { starting = false }
+}
+let starting = false
+async function startBot(token, { onStatus } = {}) {
   stopped = false
+  // The Browser may be running the bot (this app was closed): take it over, and give the Browser a few seconds to
+  // log out first (it checks every 5 s), so the two never answer the same message.
+  const browserHad = holder() === 'browser'
+  claim('pc')
+  if (browserHad) await sleep(7000)
+  if (stopped) return
 
   let discord
   try {
@@ -269,7 +287,15 @@ export async function startDiscord({ onStatus } = {}) {
     })
     c.on('error', (e) => console.error('[discord] client error:', e?.message || e))
     c.on('messageCreate', (msg) => handleMessage(msg).catch((e) => console.error('[discord]', e?.message || e)))
+    c.on('interactionCreate', (i) => onConfirmButton(i).catch((e) => console.error('[discord]', e?.message || e)))
     client = c
+    // A confirmation asked during a run that came from Discord: buttons in that channel (the window shows it too).
+    setRemoteConfirm(({ id, title, detail }) => {
+      const channelId = channelFromOrigin(currentRun()?.origin)
+      if (!channelId || !client?.isReady?.()) return false
+      postConfirm(discord, channelId, id, title, detail).catch((e) => console.warn('[discord] confirm not sent:', e?.message || e))
+      return true
+    })
 
     try {
       await c.login(token)
@@ -290,8 +316,45 @@ export async function startDiscord({ onStatus } = {}) {
   }
 }
 
+// Approve / Decline buttons for a confirmation (confirm-gate.js askUser); a press answers it like the phone does.
+async function postConfirm(discord, channelId, id, title, detail) {
+  const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = discord
+  const channel = client.channels.cache.get(channelId) || (await client.channels.fetch(channelId))
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`gpc:ok:${id}`).setLabel('Approve').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`gpc:no:${id}`).setLabel('Decline').setStyle(ButtonStyle.Danger)
+  )
+  await channel.send({ content: `🔐 **Needs your OK:** ${String(title).slice(0, 300)}${detail ? `\n> ${String(detail).slice(0, 600)}` : ''}`, components: [row] })
+}
+async function onConfirmButton(i) {
+  if (!i.isButton?.() || !String(i.customId).startsWith('gpc:')) return
+  if (!isAllowed(i.user.id)) return void i.reply({ content: 'Only the owner can answer.', ephemeral: true }).catch(() => {})
+  const [, verdict, id] = i.customId.split(':')
+  const ok = resolveConfirmationRemote(Number(id), verdict === 'ok')
+  await i.update({ content: `${i.message.content}\n${!ok ? '⌛ Already answered (or timed out).' : verdict === 'ok' ? '✅ Approved' : '❌ Declined'}`, components: [] }).catch(() => {})
+}
+
+// Settings → Control from Discord: the switch, and what the panel shows.
+export function discordStatus() {
+  return {
+    enabled: discordEnabled(),
+    tokenSet: !!process.env.DISCORD_BOT_TOKEN,
+    allowed: allowedIds().length,
+    online: !!client?.isReady?.(),
+    user: client?.user?.tag || null
+  }
+}
+export async function setDiscordEnabled(on) {
+  setDiscordEnabledFlag(on)
+  if (on) startDiscord().catch((e) => console.error('[discord]', e?.message || e))
+  else stopDiscord()
+  return discordStatus()
+}
+
 export function stopDiscord() {
   stopped = true
+  setRemoteConfirm(null)
+  release()
   offReminders?.()
   offReminders = null
   if (retryTimer) {
