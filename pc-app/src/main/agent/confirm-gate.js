@@ -113,6 +113,14 @@ export function resolveConfirmationRemote(id, accepted) {
   return true
 }
 
+// Somewhere else to ask, besides the window: the Discord bot, for a run that came from Discord
+// (discord/index.js). It gets { id, title, detail, timeoutMs } and returns true when it showed the question;
+// the answer comes back through resolveConfirmationRemote. Whichever answer comes first counts.
+let remote = null
+export function setRemoteConfirm(fn) {
+  remote = typeof fn === 'function' ? fn : null
+}
+
 // Ask the user. Resolves to 'confirmed' | 'cancelled' | 'timeout' | 'stopped' | 'no-window'.
 export function askUser({ title, detail }, { signal, timeoutMs = CONFIRM_TIMEOUT_MS } = {}) {
   if (signal?.aborted) return Promise.resolve('stopped')
@@ -133,7 +141,11 @@ export function askUser({ title, detail }, { signal, timeoutMs = CONFIRM_TIMEOUT
     pending.set(id, { finish, title, detail, expiresAt: Date.now() + timeoutMs })
     signal?.addEventListener?.('abort', onAbort, { once: true })
     const shown = ui?.send?.('confirm:request', { id, title, detail, timeoutMs }) === true
-    if (!shown) return finish('no-window')
+    let sentRemote = false
+    try {
+      sentRemote = remote?.({ id, title, detail, timeoutMs }) === true
+    } catch {}
+    if (!shown && !sentRemote) return finish('no-window')
     try {
       ui.attention?.()
     } catch {}
@@ -142,7 +154,7 @@ export function askUser({ title, detail }, { signal, timeoutMs = CONFIRM_TIMEOUT
 
 const REFUSED = {
   cancelled: 'The user pressed Cancel, so this was NOT done. Do not try it another way; ask what they want instead.',
-  timeout: 'Nobody confirmed within 90 seconds, so this was NOT done. Tell the user it needs their OK in the Ghost-Prime window.',
+  timeout: 'Nobody confirmed within 90 seconds, so this was NOT done. Tell the user it needs their OK (in the Ghost-Prime window, or with the buttons on Discord).',
   stopped: 'Not run: the user pressed Stop.',
   'no-window': 'This needs the user to confirm in the Ghost-Prime window, which is not open, so it was NOT done.'
 }

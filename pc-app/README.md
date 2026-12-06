@@ -46,7 +46,10 @@ sessions** — wrapped in a Higgsfield-generated cinematic intro.
   global wake-up hotkey (`Ctrl+Shift+G`, recordable in Settings).
 - **Discord remote control** — DM the bot (or @mention it / use `DISCORD_CHANNEL_ID`) from your
   phone and it acts on your machine; `!mode`, `!brain`, `!stop`, `!status`. Locked to
-  `DISCORD_ALLOWED_USER_IDS`.
+  `DISCORD_ALLOWED_USER_IDS`. **Off until switched on** (Settings → Control from Discord, or `DISCORD_ENABLED=1`).
+  Confirmations of a task sent from Discord come to that channel as Approve / Decline buttons (the window shows
+  them too). The Ghost-Prime Browser runs the same bot while this app is closed (`ghost://discord` there); when
+  both are open this app takes it, through a shared lock (`src/main/discord/owner.js`).
 - **Scheduled tasks** — `node scripts/run-task.mjs "…"` fires a prompt at the running app (launching
   it if needed) from cron / a systemd timer.
 - **Installed app** — appears in the Chrome OS launcher as **Ghost-Prime**.
@@ -227,6 +230,7 @@ Every on/off flag takes the same spelling: `1` / `0` is canonical, and `true`/`o
 | Variable | Default | Meaning |
 |---|---|---|
 | `DISCORD_BOT_TOKEN` | — | Unset = the bot never starts. |
+| `DISCORD_ENABLED` | — | `1` turns the bot on, like the switch in Settings (off by default). |
 | `DISCORD_ALLOWED_USER_IDS` | — | Comma-separated user ids allowed to command the bot (everyone else is refused). |
 | `DISCORD_CHANNEL_ID` | — | Server channel the bot answers in without an @mention. DMs always work. |
 | `DISCORD_MODE` | `auto` | `plan` \| `auto` \| `full` — default autonomy for Discord sessions (`!mode`). |

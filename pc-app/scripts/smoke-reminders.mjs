@@ -44,6 +44,8 @@ db.addReminder('stand up and stretch', Date.now() - 60000, 'discord:4242') // sa
 const ok = reminders.setReminder({ text: 'works with a database', inMinutes: 5 })
 check(!!ok.id, 'with a database, reminders save as before')
 process.env.DISCORD_BOT_TOKEN = 'test-token'
+process.env.DISCORD_ENABLED = '1' // the bot is off until switched on
+process.env.GP_DISCORD_LOCK_DIR ??= (await import('node:fs')).mkdtempSync((await import('node:path')).join((await import('node:os')).tmpdir(), 'gp-dlock-'))
 process.env.DISCORD_ALLOWED_USER_IDS = '1'
 globalThis.__discordLoginMs = 4500 // the gateway takes longer than the 3 s first check
 const fired = []

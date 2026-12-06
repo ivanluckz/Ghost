@@ -82,7 +82,14 @@ export class BrowserSession {
   static async attach({ cdpUrl, tabs }) {
     const s = new BrowserSession();
     s.tabs = tabs;
-    s.cdp = await chromium.connectOverCDP(cdpUrl);
+    // Attaching walks every target (tabs, the browser's own views, workers) one by one; on a busy, low-memory machine
+    // each can take a second, so allow 90 s, and try once more after a timeout before giving up.
+    try { s.cdp = await chromium.connectOverCDP(cdpUrl, { timeout: 90_000 }); }
+    catch (err) {
+      if (!/timeout/i.test(err?.message ?? "")) throw err;
+      console.warn("[browser] attaching over CDP timed out; trying once more");
+      s.cdp = await chromium.connectOverCDP(cdpUrl, { timeout: 90_000 });
+    }
     s.context = s.cdp.contexts()[0];
     for (const ctx of s.cdp.contexts()) {
       ctx.on("page", (p) => s.#watch(p));

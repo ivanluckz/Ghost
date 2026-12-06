@@ -44,6 +44,7 @@ export const PAGES = {
   connectors: { group: "ai", title: "Connectors", desc: "MCP servers Ghost-Prime can use as tools.", k: "mcp server tools github notion slack integrations plugins" },
   permissions: { group: "privacy", title: "Permissions", desc: "What the agent may do on each site: allow, ask or block.", k: "rules allow block ask approvals safety agent" },
   vault: { group: "privacy", title: "Vault", desc: "Saved passwords, filled in when you sign in.", k: "passwords logins autofill import export" },
+  discord: { group: "ai", title: "Control from Discord", desc: "Message a Discord bot and Ghost-Prime does it here; approvals come to Discord. Off until you turn it on.", k: "discord bot remote control phone message approve" },
   lock: { group: "privacy", title: "Lock Ghost-Prime", desc: "Windows Hello or a password before any tab shows: password, when to lock, the greeting, Lock now.", k: "lock screen password pin windows hello face startup idle greeting welcome" },
   history: { group: "browsing", title: "History", desc: "Pages you visited, searchable by what they said. Clear browsing data.", k: "visited clear cookies cache browsing data" },
   bookmarks: { group: "browsing", title: "Bookmarks", desc: "Pages you starred.", k: "favourites favorites star" },
@@ -83,7 +84,7 @@ const ROWS = {
   ],
   ai: [
     { h: "Which AI" }, { p: "memory" },
-    { h: "How it works" }, { c: "agentMode" }, { c: "hardTasksFable" }, { c: "siteModeAdd" }, { cs: "siteMode:" }, { c: "planMode" }, { c: "tabLock" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "showMeInput" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "appLink" }, { c: "cliServer" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" },
+    { h: "How it works" }, { c: "agentMode" }, { c: "hardTasksFable" }, { c: "siteModeAdd" }, { cs: "siteMode:" }, { c: "planMode" }, { c: "tabLock" }, { c: "typingSpeed" }, { c: "typingAddSite" }, { cs: "typingSite:" }, { c: "screenMode" }, { c: "showMeInput" }, { c: "ghostRender" }, { c: "visualModel" }, { c: "ghostRenderDebug" }, { c: "appLink" }, { c: "cliServer" }, { c: "mcpServer" }, { p: "permissions" }, { p: "connectors" }, { p: "discord" },
     { h: "Ghost tricks" }, { p: "tricks" }, // electron/everyday.js
     { h: "What it knows and makes" }, { p: "skills" }, { p: "library" }, { p: "research" },
   ],

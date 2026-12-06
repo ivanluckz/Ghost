@@ -20,6 +20,7 @@ import { getActiveTabMode, setActiveTabMode } from './tools/browser.js'
 import { getPolicy, setPolicy } from './tools/site-policy.js'
 import { setChatState } from './tools/browser-bridge.js'
 import { getHotkey, setHotkey } from './hotkey.js'
+import { discordStatus, setDiscordEnabled } from './discord/index.js'
 import * as shell from './tools/shell-sessions.js'
 import { maybeSummarizeSession } from './memory/auto-summary.js'
 import { friendlyError } from './agent/friendly-error.js'
@@ -206,6 +207,10 @@ export function registerIpc() {
   // --- Wake-up shortcut (recordable global hotkey) ---
   ipcMain.handle('hotkey:get', () => getHotkey())
   ipcMain.handle('hotkey:set', (_event, accelerator) => setHotkey(accelerator))
+
+  // --- Control from Discord: the switch (off until turned on); the token and allowed ids stay in .env ---
+  ipcMain.handle('discord:get', () => discordStatus())
+  ipcMain.handle('discord:set', (_event, on) => setDiscordEnabled(on === true))
 
   // --- Live terminals (node-pty); data/sessions are pushed to the renderer as events ---
   ipcMain.handle('shell:list', () => shell.listSessions())

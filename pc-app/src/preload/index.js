@@ -173,6 +173,15 @@ contextBridge.exposeInMainWorld('ghost', {
       return ipcRenderer.invoke('hotkey:set', accelerator)
     }
   },
+  // Control from Discord. get() -> { enabled, tokenSet, allowed, online, user }; set(on) -> the same.
+  discord: {
+    get() {
+      return ipcRenderer.invoke('discord:get')
+    },
+    set(on) {
+      return ipcRenderer.invoke('discord:set', !!on)
+    }
+  },
   // Live multi-session terminals (node-pty), shared with the agent. data/sessions arrive as events.
   shell: {
     list() {
