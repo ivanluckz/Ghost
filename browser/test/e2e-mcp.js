@@ -47,9 +47,12 @@ try {
   check("a request without the token is refused", noTok.status === 401, noTok.status);
 
   client = new Client({ name: "e2e", version: "1" });
+  const tHello = Date.now();
   await client.connect(new StreamableHTTPClientTransport(new URL(conn.url), { requestInit: { headers: { authorization: `Bearer ${conn.token}` } } }));
   const tools = (await client.listTools()).tools.map((t) => t.name);
-  const want = ["navigate", "history", "snapshot", "screenshot", "get_text", "read_article", "click", "type", "press_key", "hover", "select_option", "scroll", "drag", "wait", "evaluate", "tabs", "read_tabs"];
+  // The handshake and the tool list don't wait for the browser to attach to its tabs (that happens on the first call).
+  check("connecting and listing tools is quick (no waiting on the browser's attach)", Date.now() - tHello < 3000, `${Date.now() - tHello} ms`);
+  const want = ["navigate", "history", "snapshot", "screenshot", "get_text", "read_article", "click", "type", "press_key", "hover", "select_option", "select_text", "scroll", "drag", "wait", "evaluate", "tabs", "read_tabs"];
   check("the web-driving tools are offered", want.every((n) => tools.includes(n)), tools.join(","));
   check("…and nothing else (no vault, upload, memory)", tools.length === want.length && !tools.some((n) => /vault|saved_login|upload|remember|boost|ask_user|request_approval/.test(n)), tools.join(","));
   check("the server tells Claude what it is controlling", /real Ghost-Prime Browser/.test(client.getInstructions() ?? ""));
