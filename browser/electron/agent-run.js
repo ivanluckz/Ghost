@@ -222,12 +222,18 @@ export function resetSessions({ newChat = false } = {}) {
 // ones only. Not the agent's own housekeeping (memory, the password vault, boosts...),
 // not upload_file or drop_file (they read files off this computer), not ask_user/request_approval (the client has its own).
 export const MCP_TOOLS = ["navigate", "history", "snapshot", "screenshot", "get_text", "read_article", "click", "type", "press_key", "hover",
-  "select_option", "scroll", "drag", "wait", "evaluate", "tabs", "read_tabs"];
+  "select_option", "select_text", "scroll", "drag", "wait", "evaluate", "tabs", "read_tabs"];
 let mcpSet = null;
+// The browser connection the MCP tools act through, looked up when a tool runs: so the tool list (what an MCP client
+// asks for first, and on connecting) is ready at once, without attaching to every tab over CDP, which can take
+// tens of seconds on a busy machine and made clients give up. Attaching happens on the first tool call.
+const liveSession = new Proxy({}, {
+  get: (_t, k) => { const b = S.browser; const v = b?.[k]; return typeof v === "function" ? v.bind(b) : v; },
+  has: (_t, k) => !!S.browser && k in S.browser,
+});
 export async function mcpTools() {
-  await ensureBrowser(); // attaches to our own tabs over CDP if it isn't yet
-  if (!mcpSet || mcpSet.session !== S.browser) { // a new session after the browser was released when idle
-    const set = toolsFor(S.browser, mcpTabs, {
+  if (!mcpSet) {
+    const set = toolsFor(liveSession, mcpTabs, {
       source: "Claude (MCP)", stopped: () => false, control: null, plan: null,
       askUser: (question) => askUI("ask", { question }),
       requestApproval: (req) => askUI("approval", req).then(Boolean), // the same card the sidebar shows
@@ -235,12 +241,14 @@ export async function mcpTools() {
       gate: S.permissions?.gate({ source: "Claude (MCP)" }), // the user's per-site rules (ghost://permissions)
     });
     set.newTask();
-    // Count calls in flight so the idle release (releaseBrowserSoon) never drops the attachment mid-call,
-    // e.g. while the user is deciding on an approval.
-    const counted = (t) => ({ ...t, handler: async (a, e) => { S.mcpBusy++; try { return await t.handler(a, e); } finally { S.mcpBusy--; releaseBrowserSoon(); } } });
-    mcpSet = { session: S.browser, tools: MCP_TOOLS.map((n) => set.tools.find((t) => t.name === n)).filter(Boolean).map(counted) };
+    // Attach (if it isn't yet) when a tool runs, and count calls in flight so the idle release (releaseBrowserSoon)
+    // never drops the attachment mid-call, e.g. while the user is deciding on an approval.
+    const counted = (t) => ({ ...t, handler: async (a, e) => {
+      S.mcpBusy++;
+      try { await ensureBrowser(); return await t.handler(a, e); } finally { S.mcpBusy--; releaseBrowserSoon(); }
+    } });
+    mcpSet = { tools: MCP_TOOLS.map((n) => set.tools.find((t) => t.name === n)).filter(Boolean).map(counted) };
   }
-  releaseBrowserSoon(); // let go of the CDP attachment again once the calls stop
   return mcpSet.tools;
 }
 

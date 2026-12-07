@@ -1,4 +1,4 @@
-// mcp/ghost-browser-mcp.mjs: the stdio bridge for clients that only launch commands (Claude Desktop).
+// mcp/ghost-browser-mcp.mjs: the stdio bridge Claude Code and Claude Desktop launch.
 // Talks MCP to it over stdin/stdout; behind it is a real McpHost with fake tools.  node test/mcp-proxy.js
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -23,15 +23,31 @@ const proxy = (env = {}) => {
 };
 
 try {
-  // Before the browser offers MCP: a clear error, not a hang.
+  // Before the browser offers MCP (never connected yet): the handshake still works, there are no tools yet, and a
+  // tool call says to open the browser. The client's connection doesn't fail.
   const a = proxy();
-  a.send({ jsonrpc: "2.0", id: 1, method: "tools/list" });
-  const none = await a.reply(1);
-  assert.match(none.error.message, /not offering MCP/);
-  a.child.stdin.end();
-  console.log("ok   no connection file: a clear error");
+  a.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
+  const hello = await a.reply(1);
+  assert.equal(hello.result.capabilities.tools.listChanged, true);
+  assert.equal(hello.result.protocolVersion, "2025-06-18");
+  a.send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+  assert.deepEqual((await a.reply(2)).result.tools, []);
+  a.send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "echo", arguments: { text: "x" } } });
+  const closed = (await a.reply(3)).result;
+  assert.equal(closed.isError, true); assert.match(closed.content[0].text, /isn't open/);
+  a.send({ jsonrpc: "2.0", id: 4, method: "ping" });
+  assert.deepEqual((await a.reply(4)).result, {});
+  console.log("ok   browser closed at the start: the handshake works, a tool call says to open it");
 
+  // The browser opens: the client is told its tools changed, and they come through.
   await host.start();
+  for (let i = 0; i < 100 && !a.lines.some((l) => l.method === "notifications/tools/list_changed"); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(a.lines.some((l) => l.method === "notifications/tools/list_changed"), "tools/list_changed after the browser opened");
+  a.send({ jsonrpc: "2.0", id: 5, method: "tools/list" });
+  assert.deepEqual((await a.reply(5)).result.tools.map((t) => t.name), ["echo"]);
+  a.child.stdin.end();
+  console.log("ok   the browser opens: tools/list_changed, then its tools");
+
   const p = proxy();
   p.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
   const init = await p.reply(1);
@@ -49,12 +65,26 @@ try {
   assert.equal((await p.reply(4)).result.content[0].text, "echo: after reset");
   console.log("ok   a reset token is picked up");
 
-  // The browser closes: an error that says so.
+  // The browser closes: the tools stay listed (from the copy kept), a call says it's closed, and nothing secret is kept.
   await host.stop();
   p.send({ jsonrpc: "2.0", id: 5, method: "tools/list" });
-  assert.match((await p.reply(5)).error.message, /not offering MCP|Can't reach/);
+  assert.deepEqual((await p.reply(5)).result.tools.map((t) => t.name), ["echo"]);
+  p.send({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "echo", arguments: { text: "x" } } });
+  const shut = (await p.reply(6)).result;
+  assert.equal(shut.isError, true); assert.match(shut.content[0].text, /isn't open|Can't reach/);
+  const kept = fs.readFileSync(path.join(path.dirname(connectionFile(appData)), "browser-mcp-tools.json"), "utf8");
+  assert.ok(kept.includes('"echo"') && !kept.includes(host.token()) && !/token/i.test(kept), "the kept copy has the tools, never the token");
   p.child.stdin.end();
-  console.log("ok   browser closed: an error that says so");
+  console.log("ok   browser closed: tools still listed, a call says so, no token kept");
+
+  // A client starting while the browser is closed gets the remembered server details and tools.
+  const r = proxy();
+  r.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
+  assert.equal((await r.reply(1)).result.serverInfo.name, "ghost-prime-browser");
+  r.send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+  assert.deepEqual((await r.reply(2)).result.tools.map((t) => t.name), ["echo"]);
+  r.child.stdin.end();
+  console.log("ok   a client started while the browser is closed: remembered tools");
 
   // The env override works without any file.
   await host.start();
