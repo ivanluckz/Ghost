@@ -46,5 +46,14 @@ for (const f of USERS) {
   for (const id of ids) if (!known.has(id)) { console.log(`unknown model ${id} in ${f} (add it to shared/models.json or remove it)`); bad++ }
 }
 
+// 3. Copied code: the Discord bot's lock (which app runs the bot) must be the same in both apps, below each
+// file's own header comment.
+{
+  const body = (f) => readFileSync(join(root, f), 'utf8').split('\n').slice(6).join('\n')
+  if (body('browser/electron/discord-owner.js') !== body('pc-app/src/main/discord/owner.js')) {
+    console.log('browser/electron/discord-owner.js and pc-app/src/main/discord/owner.js differ (keep the two in step)'); bad++
+  }
+}
+
 console.log(bad ? `${bad} problem(s)` : 'shared files are in step')
 process.exit(bad ? 1 : 0)

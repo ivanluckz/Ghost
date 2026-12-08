@@ -14,7 +14,7 @@ import path from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 
 const PORTS = [47320, 47321, 47322, 47323, 47324];
-const FILES = new Map([["desktop-player.js", "application/javascript"], ["ghost-prime.css", "text/css"]]);
+const FILES = new Map([["player-core.js", "application/javascript"], ["desktop-player.js", "application/javascript"], ["ghost-prime.css", "text/css"]]);
 const HOSTS = /^(localhost|127\.0\.0\.1|penguin\.linux\.test)(:\d+)?$/i;
 const SIZES = { compact: 124, bare: 100, open: 400 }; // electron/desktop-player.js HEIGHTS
 
@@ -134,7 +134,8 @@ export async function startPlayerServer({ root, settings, saveSettings, snapshot
   const okKey = (k) => { const b = Buffer.from(String(k ?? "")); return b.length === key.length && timingSafeEqual(b, key); };
   let seen = 0;
   const frame = () => fs.readFileSync(path.join(root, "ui/desktop-player.html"), "utf8")
-    .replace('<script src="desktop-player.js"></script>', '<script src="/player/shim.js"></script><script src="/player/desktop-player.js"></script>')
+    .replace('<script src="player-core.js"></script>', '<script src="/player/shim.js"></script><script src="/player/player-core.js"></script>')
+    .replace('<script src="desktop-player.js"></script>', '<script src="/player/desktop-player.js"></script>')
     .replace('href="ghost-prime.css"', 'href="/player/ghost-prime.css"').replace(/<link rel="stylesheet" href="fonts\/fonts.css">/, "")
     .replace(/^<body>$/m, '<body class="web">');
   const server = http.createServer(async (req, res) => {

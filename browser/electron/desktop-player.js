@@ -4,6 +4,7 @@
 // Spotify app (electron/now-playing.js combines them), with seeking, volume (scroll over it), the album's colours
 // (electron/art-color.js) and synced lyrics (src/lyrics.js, LRCLIB, cached on disk): the line being sung under the
 // controls, all of them with the lyrics button, following the song. Right-click: shuffle, repeat, lyrics on/off…
+// Lyrics, colours and the controls' checks are shared with the in-window pill (electron/song-info.js).
 // Shown while the pill would show (Spotify playing, by settings.nowPlaying); settings.nowPlayingDesktop === false
 // keeps the old in-window pill instead, settings.nowPlayingLyrics === false leaves lyrics out.
 // On a Chromebook (Wayland) the window can't place itself or stay on top: the lyrics open downward there, and
@@ -11,12 +12,11 @@
 //   setupDesktopPlayer({ root, media, settings, saveSettings, openTab, focusBrowser, look, volume })
 //     → { update(state, show), floatInChrome(), hide(), destroy(), window }
 //   media: { act(action, arg) } (now-playing's combined source)   volume: () → { get(tabId), set(tabId, v) } | null
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, screen, shell } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, screen, shell } from "electron";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { createLyrics } from "../src/lyrics.js";
-import { createArtColors } from "./art-color.js";
+import { albumTint, isMusicSource, keyOf, lyricsService, mediaAct, songLyrics, volumeOf } from "./song-info.js";
 
 const W = 340, MARGIN = 18;
 // Window heights: the compact pill with the line being sung, without it (lyrics off or not music), and with the
@@ -26,36 +26,12 @@ export const ON_CHROMEOS = fs.existsSync("/opt/google/cros-containers");
 // Under Wayland the compositor places windows: ours can't move itself and isn't told where it is.
 const WAYLAND = process.platform === "linux" && app.commandLine.getSwitchValue("ozone-platform") === "wayland";
 
-// Music sites (and the Spotify app) get lyrics; other pages playing sound (videos…) don't, so their titles are
-// never sent to LRCLIB.
-const MUSIC_HOSTS = /(^|\.)(spotify\.com|music\.youtube\.com|soundcloud\.com|music\.apple\.com|deezer\.com|tidal\.com|bandcamp\.com|music\.amazon\.[a-z.]+|pandora\.com|audiomack\.com|jiosaavn\.com|qobuz\.com|napster\.com|anghami\.com|boomplay\.com|gaana\.com|music\.yandex\.[a-z]+)$/i;
-export const isMusicSource = (s) => !!s && (!!s.app || MUSIC_HOSTS.test(String(s.host ?? "").replace(/^www\./, "")));
-// Album art is decoded here, in the main process, only from music services' image servers.
-const ART_HOSTS = /(^|\.)(scdn\.co|spotifycdn\.com|ytimg\.com|googleusercontent\.com|ggpht\.com|sndcdn\.com|mzstatic\.com|dzcdn\.net|tidal\.com|bcbits\.com|media-amazon\.com|ssl-images-amazon\.com|p-cdn\.us|saavncdn\.com)$/i;
-export const artAllowed = (url) => {
-  try { const u = new URL(url); return (u.protocol === "https:" && ART_HOSTS.test(u.hostname)) || (process.env.GP_TEST_ART === "1" && u.protocol === "http:" && u.hostname === "127.0.0.1"); } catch { return false; }
-};
-const keyOf = (s) => (s?.title ? `${s.title}|${s.artist ?? ""}` : "");
-const BACKOFF = [4000, 12000, 30000, 60000, 120000]; // retries after a lyrics lookup couldn't reach LRCLIB
-const LOOPS = ["None", "Track", "Playlist"];
-
 export function setupDesktopPlayer({ root, media, settings, saveSettings, openTab, focusBrowser, look = () => null, volume = () => null }) {
-  const offline = process.env.GP_OFFLINE === "1";
-  const lyrics = createLyrics({
-    offline: offline && !process.env.GP_LYRICS_BASE,
-    cacheFile: path.join(app.getPath("userData"), "lyrics-cache.json"),
-    // Electron's net.fetch: the system's proxy and certificates, and quicker than Node's fetch for these small requests.
-    fetch: process.env.GP_LYRICS_BASE ? (u, o) => fetch(u.replace("https://lrclib.net", process.env.GP_LYRICS_BASE), o) : (u, o) => net.fetch(u, o),
-  });
-  const colours = createArtColors({ nativeImage, fetch: (u, o) => net.fetch(u, o) });
-
   let win = null, ready = null, destroyed = false, suspended = false; // suspended: "over every app" was turned off
   let last = null, lastShow = false; // the latest state and whether now-playing wants it shown
   let open = false, compactAt = null, openedAt = null;
   let dismissed = null; // the song × hid it for
   let pauseTimer = null, leaveTimer = null;
-  let lyr = { key: "", status: "off" }, lyrTimer = null, lyrTries = 0;
-  let tint = { url: "", palette: null }, tintNext = null, tintBusy = false, tintAt = 0, tintTimer = null;
   let lastMenu = 0;
   let webP = null, web = null, webWatch = null, webWas = false;
   const wantLyrics = () => settings.nowPlayingLyrics !== false;
@@ -63,6 +39,8 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
   const webOn = () => !!web?.connected();
   const visible = () => !!win && !win.isDestroyed() && win.isVisible();
   const height = () => (open ? HEIGHTS.open : lyricsShown() ? HEIGHTS.compact : HEIGHTS.bare);
+  const lyrics = songLyrics({ current: () => last, wanted: (s) => !destroyed && !suspended && lyricsShown(s), onChange: (l) => send("dp:lyrics", l) });
+  const tint = albumTint({ onChange: () => pushState() });
 
   // ---------- Per-song lyrics timing (Earlier / Later), shared by this window and the Chrome player ----------
   const offsets = () => (settings.lyricsOffsets && typeof settings.lyricsOffsets === "object" ? settings.lyricsOffsets : (settings.lyricsOffsets = {}));
@@ -82,75 +60,20 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
   // ---------- What the page gets ----------
   function stateOut(s = last) {
     if (!s) return null;
-    const vol = s.app ? s.volume : s.tabId != null ? volume()?.get?.(s.tabId) : null;
     return {
       key: keyOf(s), title: s.title || "", artist: s.artist || "", album: s.album || "", artwork: s.artwork || "",
       playing: !!s.playing, position: s.position ?? 0, duration: s.duration ?? 0, rate: s.rate || 1, at: s.at || Date.now(),
       canSeek: s.canSeek !== false && (s.duration ?? 0) > 0, canPrev: s.canPrev !== false, canNext: s.canNext !== false,
-      volume: Number.isFinite(vol) ? vol : null, shuffle: s.app ? s.shuffle ?? null : null, loop: s.app ? s.loop ?? null : null,
+      volume: volumeOf(s, volume), shuffle: s.app ? s.shuffle ?? null : null, loop: s.app ? s.loop ?? null : null,
       app: !!s.app, host: s.host || "", pageTitle: s.pageTitle || "",
       theme: look()?.theme === "day" ? "day" : "night",
-      tint: tint.url && tint.url === s.artwork ? tint.palette : null,
+      tint: tint.palette(s.artwork),
       lyricsOn: lyricsShown(s), open, chromeos: ON_CHROMEOS, down: WAYLAND, offset: offsetFor(keyOf(s)),
     };
   }
   const send = (ch, v) => ready?.then(() => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); });
   const pushState = () => { if (last) send("dp:state", stateOut()); };
-  const pushAll = () => { pushState(); send("dp:lyrics", lyr); };
-
-  // ---------- Lyrics: looked up once per song, retried with a growing wait when LRCLIB can't be reached ----------
-  function setLyr(v) { lyr = v; send("dp:lyrics", lyr); }
-  function startLyrics(s) {
-    const key = keyOf(s);
-    if (!lyricsShown(s) || !key) { if (lyr.status !== "off" || lyr.key !== key) { clearTimeout(lyrTimer); setLyr({ key, status: "off" }); } return; }
-    if (key === lyr.key && lyr.status !== "off") return; // same song: already found, or on its way
-    clearTimeout(lyrTimer);
-    lyrTries = 0;
-    setLyr({ key, status: "loading" });
-    // Sites publish the length a moment after the title, and the length makes the match exact: wait for it briefly.
-    if (s.app || s.duration > 0) lookup(key); else lyrTimer = setTimeout(() => lookup(key), 1200);
-  }
-  async function lookup(key) {
-    clearTimeout(lyrTimer);
-    lyrTimer = null;
-    if (destroyed || suspended || lyr.key !== key) return;
-    const s = last;
-    // The music moved on (or lyrics were turned off) before this lookup: start over when that song is back.
-    if (keyOf(s) !== key || !lyricsShown(s)) { setLyr({ key: "", status: "off" }); return; }
-    if (lyr.status !== "loading") setLyr({ key, status: "loading" });
-    const r = await lyrics.lookup({ title: s.title, artist: s.artist || "", artists: s.artists, album: s.album || "", duration: s.duration || undefined });
-    if (destroyed || suspended || lyr.key !== key) return; // kept for the song, even if something else plays meanwhile
-    if (r.status === "ok") setLyr(r.instrumental ? { key, status: "instrumental" } : { key, status: "ok", synced: r.synced ?? null, plain: r.plain ?? null });
-    else if (r.status === "none") setLyr({ key, status: "none" });
-    else {
-      setLyr({ key, status: "error", message: r.message });
-      lyrTimer = setTimeout(() => lookup(key), BACKOFF[Math.min(lyrTries++, BACKOFF.length - 1)]);
-    }
-  }
-
-  // ---------- Album colours ----------
-  // Decoding happens in this (main) process, so: music only, the latest cover only, at most one every 2 s (a page
-  // changing its artwork in a loop can't keep the browser busy).
-  function startTint(s) {
-    const url = s?.artwork || "";
-    if (url === tint.url) return;
-    tint = { url, palette: null };
-    if (!url || !isMusicSource(s) || (offline && process.env.GP_TEST_ART !== "1") || !artAllowed(url)) return;
-    tintNext = url;
-    runTint();
-  }
-  function runTint() {
-    if (tintBusy || !tintNext || destroyed) return;
-    const wait = tintAt + 2000 - Date.now();
-    if (wait > 0) { clearTimeout(tintTimer); tintTimer = setTimeout(runTint, wait); return; }
-    const url = tintNext;
-    tintNext = null; tintBusy = true; tintAt = Date.now();
-    colours.colorFor(url).then((p) => {
-      tintBusy = false;
-      if (!destroyed && tint.url === url) { tint.palette = p && !p.neutral ? p : null; if (tint.palette) pushState(); }
-      runTint();
-    });
-  }
+  const pushAll = () => { pushState(); send("dp:lyrics", lyrics.current); };
 
   // ---------- The window ----------
   // Where it goes: where you left it (its bottom edge, so opening the lyrics doesn't move the controls), else the
@@ -268,7 +191,7 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
     if (dismissed) show = false;
     clearTimeout(pauseTimer);
     if (open && !lyricsShown()) open = false; // lyrics turned off (or not music any more) while they were open
-    if (state?.title && (show || webOn() || visible())) { startLyrics(state); startTint(state); } // also a paused pill's new song
+    if (state?.title && (show || webOn() || visible())) { lyrics.start(state); tint.follow(state); } // also a paused pill's new song
     if (webOn()) { hideNow(); return; } // floating in Chrome instead
     if (!show) {
       if (visible() && state && !state.playing && !dismissed) { // paused: stays 15 s so play is one click away
@@ -292,22 +215,11 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
   function act(action, arg) {
     const s = last;
     switch (action) {
-      case "toggle": case "nexttrack": case "previoustrack": case "play": case "pause":
-        return media.act(action);
-      case "seekto":
-        if (s && Number.isFinite(arg) && arg >= 0 && s.canSeek !== false && s.duration > 0) media.act("seekto", Math.min(arg, Math.max(0, s.duration - 0.5)));
-        return;
-      case "volume":
-        if (!(typeof arg === "number" && arg >= 0 && arg <= 1) || !s) return;
-        if (s.app) media.act("volume", arg);
-        else if (s.tabId != null && volume()) { volume().set(s.tabId, arg); pushState(); }
-        return;
-      case "shuffle": if (s?.app && typeof arg === "boolean") media.act("shuffle", arg); return;
-      case "repeat": if (s?.app && LOOPS.includes(arg)) media.act("repeat", arg); return;
-      case "retry": if (lyr.key && lyr.status === "error") { lyrTries = 0; setLyr({ key: lyr.key, status: "loading" }); lookup(lyr.key); } return;
+      case "retry": return lyrics.retry();
       case "offset": if (Number.isFinite(arg)) setOffset(keyOf(s), arg); return;
       case "open": return goTo();
       case "hide": dismissed = keyOf(s) || null; hideNow(); return;
+      default: if (mediaAct({ media, volume, s, action, arg })) pushState();
     }
   }
   function resetPlace() {
@@ -347,7 +259,7 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
   function floatInChrome() {
     webP ??= import("./player-server.js").then(({ startPlayerServer }) => startPlayerServer({
       root, settings, saveSettings,
-      snapshot: () => ({ state: stateOut(), lyrics: lyr }),
+      snapshot: () => ({ state: stateOut(), lyrics: lyrics.current }),
       act: (a, arg) => act(a, arg),
     })).catch((err) => { webP = null; throw err; });
     return webP.then((srv) => {
@@ -377,32 +289,33 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
     if (destroyed || suspended) return;
     suspended = true;
     lastShow = false;
-    for (const t of [pauseTimer, leaveTimer, lyrTimer, tintTimer]) clearTimeout(t);
+    for (const t of [pauseTimer, leaveTimer]) clearTimeout(t);
+    lyrics.stop();
     clearInterval(webWatch);
     webWatch = null; webWas = false;
     hideNow();
     if (webP) { webP.then((srv) => srv.close()).catch(() => {}); webP = null; web = null; }
-    if (lyr.status === "loading" || lyr.status === "error") lyr = { key: "", status: "off" };
   }
   // Clear browsing data → History: the lyrics cache (a listening history) goes too.
-  function clearHistory() { lyrics.clear?.(); pushState(); }
+  function clearHistory() { lyricsService().clear(); pushState(); }
 
   // Closing the browser window closes the player too (else the app would keep running with no window), and the
   // lyrics cache is written before the app quits.
   function destroy() {
     if (destroyed) return;
     destroyed = true;
-    for (const t of [pauseTimer, leaveTimer, lyrTimer, saveTimer, tintTimer]) clearTimeout(t);
+    for (const t of [pauseTimer, leaveTimer, saveTimer]) clearTimeout(t);
+    lyrics.stop();
+    tint.stop();
     clearInterval(webWatch);
     for (const [ch, fn] of Object.entries(handlers)) ipcMain.removeListener(ch, fn);
     screen.removeListener("display-removed", keepOnScreen);
     screen.removeListener("display-metrics-changed", keepOnScreen);
-    try { lyrics.flush?.(); } catch {}
+    lyricsService().flush();
     try { if (win && !win.isDestroyed()) win.destroy(); } catch {}
     win = null; ready = null;
     webP?.then((srv) => srv.close()).catch(() => {});
   }
-  app.once("before-quit", () => { try { lyrics.flush?.(); } catch {} });
 
   return { update, floatInChrome, destroy, suspend, clearHistory, hide: hideNow, get window() { return win; } };
 }

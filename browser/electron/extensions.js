@@ -18,6 +18,16 @@ import crypto from "node:crypto";
  * i18n, scripting, webRequest, part of tabs). Extensions built on those work; ones that need
  * the rest load, but parts of them won't do anything.
  */
+// Popular extensions that should work fully now (ghost://extensions lists them): Electron 44.10 delivers Manifest V3 background (service worker)
+// events, which these rely on. One click adds each from the Chrome Web Store (ext.addFromStore).
+export const RECOMMENDED_EXTENSIONS = [
+  { id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "uBlock Origin Lite", what: "Blocks ads and trackers" },
+  { id: "eimadpbcbfnmbkopoojfekhnkhdbieeh", name: "Dark Reader", what: "Dark mode for every site" },
+  { id: "nngceckbapebfimnlniiiahkandclblb", name: "Bitwarden", what: "Password manager" },
+  { id: "kbfnbcaeplbcioakkpcpgfkobkghlhen", name: "Grammarly", what: "Writing and grammar help" },
+  { id: "aapbdbdomjkkjkaonfhkkikfgjllcleb", name: "Google Translate", what: "Translate words and pages" },
+  { id: "mnjggcdmjocbbbhaepdhchncahnbgone", name: "SponsorBlock", what: "Skips sponsor segments on YouTube" },
+];
 export class Extensions extends EventEmitter {
   constructor({ ses, dir, settings, saveSettings }) {
     super();

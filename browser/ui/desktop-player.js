@@ -4,9 +4,11 @@
 //   state:  { key, title, artist, album, artwork, playing, position, duration, rate, at, canSeek, canPrev, canNext,
 //             volume, shuffle, loop, app, host, theme, tint, lyricsOn, open, chromeos, down, offset, idle, web }
 //   lyrics: { key, status: "off" | "loading" | "ok" | "instrumental" | "none" | "error", synced: [{ t, text, words? }], plain }
+// The clock, seeking, colours, artwork and title come from ui/player-core.js (shared with the in-window pill).
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
+  const { fmt, stepVolume, createClock, applyTint, artSetter, fitTitle, bindSeek, bindWheelVolume } = window.GPPlayer;
   const dp = window.dp;
   const WEB = document.body.classList.contains("web");
   const ICON = { pause: "M7 5h4v14H7zM13 5h4v14h-4z", play: "M8 5v14l11-7z" };
@@ -22,14 +24,10 @@
   let gap = null; // { at: line index the break follows (-1: the intro), p } while the music has no words
   let followOff = 0, lastWheel = 0; // the open lyrics stop following the song for a moment after you scroll them
   let scrub = null; // { f } while dragging the progress bar
-  let pendingSeek = null, pendingPlay = null, pendingVolume = null; // what was just asked for, so a late update doesn't undo it
-  let readoutUntil = 0, wheelAcc = 0;
-
-  // ---------- The song's clock ----------
-  // Each update says where the song was and WHEN that was read (st.at), so it isn't late by however long the update
-  // took. Small differences (under 0.4 s) are eased in, so lines don't flicker; bigger ones (a seek, a new song) jump.
-  let clock = { base: 0, t: Date.now(), rate: 1, playing: false, key: "" };
-  const now = () => (clock.playing ? clock.base + ((Date.now() - clock.t) / 1000) * clock.rate : clock.base);
+  let readoutUntil = 0;
+  const clock = createClock({ seekHold: WEB ? 2500 : 1600 }); // a seek round-trips over HTTP in Chrome's copy
+  const now = clock.now;
+  const setArt = artSetter($("art"));
   const dur = () => (s?.duration > 0 ? s.duration : 0);
   const pos = () => { const d = dur(), p = Math.max(0, now()); return d ? Math.min(d, p) : p; };
   const offset = () => (Number.isFinite(s?.offset) ? s.offset : 0); // + shows the lyrics later, − earlier
@@ -37,29 +35,6 @@
   const songTimeFor = (lineT) => Math.max(0, lineT - LEAD + offset() + 0.02); // the inverse: when that line becomes current
   const canSeek = () => dur() > 0 && s?.canSeek !== false && !s?.idle;
   const lyricsOn = () => !!s?.lyricsOn && !s?.idle;
-  const rebase = (playing, rate = clock.rate) => { clock = { base: now(), t: Date.now(), rate, playing, key: clock.key }; };
-
-  function sync(st) {
-    const key = st.key ?? `${st.title}|${st.artist}`;
-    const rate = st.rate || 1;
-    const playing = !!st.playing;
-    const at = st.at || Date.now();
-    const fresh = Math.max(0, (st.position ?? 0) + (st.playing ? ((Date.now() - at) / 1000) * rate : 0));
-    if (pendingSeek && pendingSeek.key === key && Date.now() < pendingSeek.until) {
-      const expect = pendingSeek.pos + (clock.playing ? ((Date.now() - pendingSeek.at) / 1000) * rate : 0);
-      if (Math.abs(fresh - expect) > 1.5) { if (playing !== clock.playing) rebase(playing, rate); return; } // an update from before the seek
-    }
-    pendingSeek = null;
-    const was = now();
-    const small = clock.key === key && clock.playing && playing && Math.abs(fresh - was) < 0.4;
-    clock = { base: small ? was + (fresh - was) * 0.35 : fresh, t: Date.now(), rate, playing, key };
-  }
-
-  const fmt = (sec) => {
-    sec = Math.max(0, Math.floor(sec || 0));
-    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = String(sec % 60).padStart(2, "0");
-    return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`;
-  };
 
   // ---------- State ----------
   function sourceLabel(st) {
@@ -76,48 +51,8 @@
     return h;
   }
 
-  function applyTint(st) {
-    const day = st.theme === "day", p = st.tint, root = document.documentElement.style;
-    if (p) {
-      root.setProperty("--tint-bg", day ? p.bgLight : p.bgDark);
-      root.setProperty("--tint-fg", day ? p.fgLight : p.fgDark);
-      root.setProperty("--accent", day ? p.accentLight : p.accentDark);
-      root.setProperty("--accent-ink", day ? p.bgLight : p.bgDark);
-    } else for (const v of ["--tint-bg", "--tint-fg", "--accent", "--accent-ink"]) root.removeProperty(v);
-    document.body.classList.toggle("tinted", !!p);
-  }
-
-  // A new cover fades in once it has loaded; until then the old one is dimmed, so it doesn't sit beside the new title.
-  let artUrl = null;
-  function setArt(url) {
-    url = url || "";
-    if (url === artUrl) return;
-    artUrl = url;
-    const img = $("art");
-    if (!url) { img.removeAttribute("src"); img.classList.add("none"); img.classList.remove("swap"); return; }
-    img.classList.add("swap");
-    const pre = new Image();
-    pre.onload = () => { if (artUrl === url) { img.src = url; img.classList.remove("none", "swap"); } };
-    pre.onerror = () => { if (artUrl === url) { img.removeAttribute("src"); img.classList.add("none"); img.classList.remove("swap"); } };
-    pre.src = url;
-  }
-
-  // A long title slides to show the rest, then back (still with reduced motion: it's cut off with "…").
-  function fitTitle() {
-    const box = $("t");
-    box.classList.remove("marquee");
-    const over = box.scrollWidth - box.clientWidth; // the box's, not the inline title's (that has none)
-    if (over > 4 && !reduced.matches) {
-      box.style.setProperty("--shift", `${-over - 14}px`);
-      box.style.setProperty("--dur", `${Math.min(18, Math.max(6, over / 16 + 4))}s`);
-      box.classList.add("marquee");
-    }
-  }
-
   function render() {
     const st = s;
-    const day = st.theme === "day";
-    document.documentElement.classList.toggle("theme-day", day);
     applyTint(st);
     const b = document.body.classList;
     b.toggle("nolyrics", !lyricsOn());
@@ -126,7 +61,7 @@
     b.toggle("down", !!st.down && !WEB);
     $("src").textContent = sourceLabel(st);
     const title = st.title || st.pageTitle || "Nothing playing";
-    if ($("tt").textContent !== title) { $("tt").textContent = title; $("t").title = title; requestAnimationFrame(fitTitle); }
+    if ($("tt").textContent !== title) { $("tt").textContent = title; $("t").title = title; requestAnimationFrame(() => fitTitle($("t"))); }
     $("a").textContent = st.artist || (st.app ? "" : st.host) || "";
     setArt(st.artwork);
     const go = st.app ? "Go to Spotify" : st.web ? "Go to the music in Ghost-Prime" : "Go to the tab";
@@ -153,22 +88,10 @@
 
   function onState(st) {
     const prevKey = s?.key;
-    // Just pressed play/pause or changed the volume: an update read before the player acted mustn't undo it (the
-    // button flipping back, a volume step lost). The first update that agrees ends the wait.
-    let held = false;
-    if (pendingPlay && pendingPlay.key === (st.key ?? "") && Date.now() < pendingPlay.until) {
-      if (!!st.playing === pendingPlay.playing) pendingPlay = null;
-      else { st = { ...st, playing: pendingPlay.playing }; held = true; }
-    } else pendingPlay = null;
-    if (pendingVolume && Date.now() < pendingVolume.until) {
-      if (st.volume != null && Math.abs(st.volume - pendingVolume.v) < 0.005) pendingVolume = null;
-      else st = { ...st, volume: pendingVolume.v };
-    } else pendingVolume = null;
-    s = st;
-    if (!held) sync(st);
+    s = clock.take(st);
     if (!WEB && typeof st.open === "boolean" && st.open !== open) { open = st.open; applyOpen(); }
     render();
-    if (st.key !== prevKey) { cur = -2; gap = null; followOff = 0; $("back").hidden = true; pendingSeek = null; }
+    if (st.key !== prevKey) { cur = -2; gap = null; followOff = 0; $("back").hidden = true; }
     if (WEB) dp.fit?.(height());
     tick(true);
   }
@@ -374,50 +297,17 @@
   function seekTo(t) {
     if (!canSeek()) return;
     t = Math.max(0, Math.min(t, dur() - 0.5));
-    clock = { ...clock, base: t, t: Date.now() };
-    pendingSeek = { key: clock.key, pos: t, at: Date.now(), until: Date.now() + (WEB ? 2500 : 1600) };
+    clock.seek(t);
     cur = -2; followOff = 0; $("back").hidden = true;
     dp.act("seekto", t);
     tick(true);
   }
+  // The time (or volume) in place of the artist for a moment. readout(null, ms): what's shown goes in ms.
   function readout(text, ms = 1200) {
-    $("time").textContent = text; $("time").hidden = false; $("a").hidden = true;
+    if (text != null) { $("time").textContent = text; $("time").hidden = false; $("a").hidden = true; }
     readoutUntil = Date.now() + ms;
   }
-  const seekEl = $("seek");
-  const fracAt = (e) => { const r = seekEl.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
-  seekEl.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !canSeek()) return;
-    e.preventDefault();
-    try { seekEl.setPointerCapture(e.pointerId); } catch {}
-    scrub = { f: fracAt(e) };
-    seekEl.classList.add("drag");
-    readout(`${fmt(scrub.f * dur())} / ${fmt(dur())}`, 60_000);
-    tick(true);
-  });
-  seekEl.addEventListener("pointermove", (e) => {
-    if (scrub) { scrub.f = fracAt(e); readout(`${fmt(scrub.f * dur())} / ${fmt(dur())}`, 60_000); tick(true); }
-    else if (canSeek()) readout(`${fmt(fracAt(e) * dur())} / ${fmt(dur())}`, 900);
-  });
-  const endScrub = (e, apply) => {
-    if (!scrub) return;
-    const f = e && apply ? fracAt(e) : null;
-    scrub = null;
-    seekEl.classList.remove("drag");
-    readoutUntil = Date.now() + 500;
-    if (f != null) seekTo(f * dur()); else tick(true);
-  };
-  seekEl.addEventListener("pointerup", (e) => endScrub(e, true));
-  seekEl.addEventListener("pointercancel", () => endScrub(null, false));
-  seekEl.addEventListener("lostpointercapture", () => endScrub(null, false));
-  seekEl.addEventListener("keydown", (e) => {
-    if (!canSeek()) return;
-    const step = { ArrowLeft: -5, ArrowRight: 5, PageDown: -15, PageUp: 15 }[e.key];
-    if (step != null && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); seekTo(pos() + step); readout(`${fmt(pos())} / ${fmt(dur())}`); }
-    else if (e.key === "Home") { e.preventDefault(); e.stopPropagation(); seekTo(0); }
-    else if (e.key === "End") { e.preventDefault(); e.stopPropagation(); seekTo(dur() - 2); }
-    else if (e.key === "Escape" && scrub) { e.stopPropagation(); endScrub(null, false); }
-  });
+  bindSeek($("seek"), { canSeek, dur, pos, seek: seekTo, readout, scrub: (f) => { scrub = f == null ? null : { f }; tick(true); } });
 
   // ---------- The open lyrics: scroll to read, click a line to play from there ----------
   const lyricsBox = $("lyrics");
@@ -438,9 +328,8 @@
   function toggle() {
     if (!s || s.idle) return;
     const playing = !s.playing;
-    pendingPlay = { key: clock.key, playing, until: Date.now() + 1800 };
+    clock.toggle(playing);
     s = { ...s, playing };
-    rebase(playing);
     render();
     dp.act("toggle");
   }
@@ -459,19 +348,14 @@
   $("later").onclick = () => nudge(0.25);
   $("off").onclick = () => nudge(-offset());
 
-  // Scroll over the controls: volume (the tab's own level, or the Spotify app's). Scrolling the lyrics scrolls them.
-  $("main").addEventListener("wheel", (e) => {
-    if (s?.volume == null || s.idle) return;
-    e.preventDefault();
-    wheelAcc += e.deltaY;
-    if (Math.abs(wheelAcc) < 40) return;
-    const v = Math.round(Math.min(1, Math.max(0, s.volume + (wheelAcc < 0 ? 0.05 : -0.05))) * 100) / 100;
-    wheelAcc = 0;
+  // Volume: the tab's own level, or the Spotify app's. Scroll over the controls (scrolling the lyrics scrolls them).
+  function setVolume(v) {
     s = { ...s, volume: v };
-    pendingVolume = { v, until: Date.now() + 1500 };
+    clock.volume(v);
     readout(`Volume ${Math.round(v * 100)}%`);
     dp.act("volume", v);
-  }, { passive: false });
+  }
+  bindWheelVolume($("main"), { volume: () => (s?.idle ? null : s?.volume ?? null), change: setVolume });
 
   // Keys: Space play/pause, ←/→ 5 s, Shift+←/→ previous/next, ↑/↓ volume, L lyrics, Esc closes them, [ ] timing.
   addEventListener("keydown", (e) => {
@@ -484,8 +368,7 @@
       else if (canSeek()) { seekTo(pos() + (k === "ArrowLeft" ? -5 : 5)); readout(`${fmt(pos())} / ${fmt(dur())}`); }
     } else if ((k === "ArrowUp" || k === "ArrowDown") && s?.volume != null) {
       e.preventDefault();
-      const v = Math.round(Math.min(1, Math.max(0, s.volume + (k === "ArrowUp" ? 0.05 : -0.05))) * 100) / 100;
-      s = { ...s, volume: v }; pendingVolume = { v, until: Date.now() + 1500 }; readout(`Volume ${Math.round(v * 100)}%`); dp.act("volume", v);
+      setVolume(stepVolume(s.volume, k === "ArrowUp" ? 0.05 : -0.05));
     } else if (e.repeat) return; // the rest: once per press
     else if (k === "l" || k === "L") setOpen(!open);
     else if (k === "Escape") { if (open) setOpen(false); }
@@ -498,7 +381,7 @@
   // Right-click: the player's menu (shuffle, repeat, lyrics, Float in Chrome, hide…). Electron window only.
   addEventListener("contextmenu", (e) => { if (dp.menu) { e.preventDefault(); dp.menu(); } });
   dp.onLeave?.(() => { document.body.classList.add("leaving"); setTimeout(() => document.body.classList.remove("leaving"), 450); });
-  addEventListener("resize", () => requestAnimationFrame(fitTitle));
+  addEventListener("resize", () => requestAnimationFrame(() => fitTitle($("t"))));
 
   // Last, once everything above exists: in Chrome's copy the first update can already be waiting.
   dp.onState(onState);
