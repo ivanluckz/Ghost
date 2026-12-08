@@ -220,7 +220,7 @@ export function watchSpotifyApp({ every = 1000, enabled = true, lock, read, run 
   read ??= busReader();
   const on = () => { try { return (typeof enabled === "function" ? enabled() : enabled) !== false; } catch { return false; } };
   const send = (argv) => { try { return Promise.resolve(run(argv)).catch(() => null); } catch { return Promise.resolve(null); } };
-  const letGo = () => { try { lock.release(); } catch {} };
+  const letGo = () => lock.release();
   let last = sigOf(null), cur = null, fails = 0, busy = false, again = false, held = false, stopped = false, soon = null;
   const show = (s) => { const sig = sigOf(s); if (sig !== last) { last = sig; em.emit("state", s); } };
   const none = () => { cur = null; fails = 0; show(null); }; // sends null only if a state was showing

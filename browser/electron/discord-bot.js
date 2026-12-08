@@ -78,6 +78,7 @@ export function setupDiscordBot({ settings, saveSettings, runTask, stopTask, res
   setTimeout(() => tick().catch(() => {}), Math.min(1500, tickMs));
 
   // ---------- Messages ----------
+  const reply = (to, content) => to.reply(content).catch(() => {}); // a reply that can't be sent isn't worth an error
   async function onMessage(m) {
     if (m.author.bot || !client) return;
     const dm = !m.guild;
@@ -87,16 +88,16 @@ export function setupDiscordBot({ settings, saveSettings, runTask, stopTask, res
     if (!text) return;
     // A pending question in this channel: this message answers it.
     const ask = asks.get(m.channelId);
-    if (ask) { asks.delete(m.channelId); resolvePending(ask, text); return void m.react("✅").catch(() => {}); }
+    if (ask) { asks.delete(m.channelId); resolvePending(ask, text); m.react("✅").catch(() => {}); return; }
     const cmd = text.toLowerCase();
-    if (cmd === "!help") return void m.reply(HELP);
-    if (cmd === "!stop") { const slot = tabChats()?.of(tabId); if (slot?.abortController) stopTask(slot); return void m.reply("⏹️ Stopped."); }
-    if (cmd === "!new") { const slot = tabChats()?.of(tabId); if (slot && !slot.abortController) slot.sessionId = undefined; return void m.reply("🆕 Fresh conversation."); }
-    if (cmd === "!status") return void m.reply(run ? `Working: ${run.step || "thinking…"}` : "Idle. Send me a task.");
-    if (!authReady(currentAuth())) return void m.reply("The browser's AI isn't set up yet: open Ghost-Prime and sign in first.");
+    if (cmd === "!help") return reply(m, HELP);
+    if (cmd === "!stop") { const slot = tabChats()?.of(tabId); if (slot?.abortController) stopTask(slot); return reply(m, "⏹️ Stopped."); }
+    if (cmd === "!new") { const slot = tabChats()?.of(tabId); if (slot && !slot.abortController) slot.sessionId = undefined; return reply(m, "🆕 Fresh conversation."); }
+    if (cmd === "!status") return reply(m, run ? `Working: ${run.step || "thinking…"}` : "Idle. Send me a task.");
+    if (!authReady(currentAuth())) return reply(m, "The browser's AI isn't set up yet: open Ghost-Prime and sign in first.");
     if (!tabId || !tabs.tabs.has(tabId)) tabId = tabs.create(newTabUrl, { activate: false });
     const slot = tabChats()?.of(tabId, true);
-    if (slot?.abortController || run) return void m.reply("Still on the last task: wait, or `!stop` it.");
+    if (slot?.abortController || run) return reply(m, "Still on the last task: wait, or `!stop` it.");
     const msg = await m.reply("🤔 On it…");
     run = { channel: m.channel, msg, text: "", step: "", lastEdit: 0, timer: null };
     runTask(`[Sent from Discord by the user]\n${text}`, { tabId, via: "discord" });
@@ -142,7 +143,7 @@ export function setupDiscordBot({ settings, saveSettings, runTask, stopTask, res
 
   async function onButton(i) {
     if (!i.isButton() || !i.customId.startsWith("gp:")) return;
-    if (!allowed().includes(i.user.id)) return void i.reply({ content: "Only the owner can answer.", ephemeral: true }).catch(() => {});
+    if (!allowed().includes(i.user.id)) return reply(i, { content: "Only the owner can answer.", ephemeral: true });
     const [, verdict, id] = i.customId.split(":");
     resolvePending(id, verdict === "ok");
     await i.update({ content: `${i.message.content}\n${verdict === "ok" ? "✅ Approved" : "❌ Declined"} by ${i.user.username}`, components: [] }).catch(() => {});
@@ -154,7 +155,7 @@ export function setupDiscordBot({ settings, saveSettings, runTask, stopTask, res
     setEnabled(on) { settings.discordBot = !!on; saveSettings(); tick().catch(() => {}); return status(); },
     setToken(t) {
       t = String(t ?? "").trim();
-      if (!t) { try { fs.rmSync(tokenFile, { force: true }); } catch {} }
+      if (!t) fs.rmSync(tokenFile, { force: true });
       else {
         fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
         fs.writeFileSync(tokenFile, safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(t) : Buffer.from(t, "utf8"), { mode: 0o600 });

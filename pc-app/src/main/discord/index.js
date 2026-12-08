@@ -182,6 +182,7 @@ async function readTextAttachments(msg) {
 }
 
 let stopped = false // set by stopDiscord() so a pending login retry can't recreate a client after quit
+let starting = false // a startDiscord() is logging in (so a second one doesn't make another client)
 let retryTimer = null
 let retryWake = null // resolver for the pending sleep, so stopDiscord() can wake the loop and let it exit
 const sleep = (ms) =>
@@ -202,7 +203,6 @@ export async function startDiscord({ onStatus } = {}) {
   starting = true
   try { await startBot(token, { onStatus }) } finally { starting = false }
 }
-let starting = false
 async function startBot(token, { onStatus } = {}) {
   stopped = false
   // The Browser may be running the bot (this app was closed): take it over, and give the Browser a few seconds to

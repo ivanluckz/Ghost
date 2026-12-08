@@ -72,7 +72,8 @@ import { spawn } from "node:child_process";
 import { showExtensionPopup } from "./extension-popup.js";
 import { setupPeek } from "./peek.js";
 import { setupShowMe } from "./showme.js";
-import { setupDiscordBot } from "./discord-bot.js"; // control from Discord (ghost://discord) // "Show me": Alt+S, answers drawn over the page
+import { setupDiscordBot } from "./discord-bot.js"; // control from Discord (ghost://discord)
+import { discordRoute } from "./discord-page.js"; // "Show me": Alt+S, answers drawn over the page
 import { setupVoice } from "./voice.js"; // the natural voice (Kokoro in a utility process), window.gpVoice, ghost://voice
 import { setupVoiceInput } from "./voice-input.js"; // speech-to-text (local Whisper), push-to-talk anywhere, "Talk with Ghost-Prime" calls
 import { setupWatchAlong } from "./watchalong.js"; // Watch-along: Alt+W, live notes beside a video
@@ -957,6 +958,7 @@ function createWindow() {
         () => permissionsPage(S.permissions, url, o, { theme: S.store.theme }), // ghost://permissions (electron/permissions.js)
         () => S.connectorsPage?.(url, o), // ghost://connectors (electron/connectors-page.js)
         () => S.userscripts?.page(url, o), // ghost://userscripts (electron/userscripts-page.js)
+        () => discordRoute(url, o, { bot: S.discordBot, allowed: settings.discordAllowed ?? "", theme: S.store.theme }), // ghost://discord (electron/discord-page.js)
         () => S.tutor?.page(url, o), // ghost://exam (electron/tutor.js)
         () => S.colours?.page(url, o), // ghost://appearance (electron/browser-colours.js)
       ];
@@ -975,7 +977,6 @@ function createWindow() {
       remove: (id) => profiles.remove(id) },
     fallback: { get: () => settings.fallback, set: (on) => { settings.fallback = !!on; saveSettings(); } },
     extensions: S.extensions, pickExtension, openExtensionPage, onExtensionAdded: (r) => send("ext:added", r),
-    discord: () => S.discordBot, discordAllowed: () => settings.discordAllowed ?? "", // ghost://discord (electron/discord-bot.js)
     vault: S.vault, vaultImport, vaultExport, onVaultChange: vaultChanged, copy: (text) => clipboard.writeText(text),
     newtab: (S.newtabStore = new NewTabData({ dir: app.getPath("userData"), store: S.store, wallpapers, settings, saveSettings,
       closed: () => S.tabs?.closed ?? [],
