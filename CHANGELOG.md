@@ -3,6 +3,7 @@
 User-visible changes across the four apps, newest first. Add a line when you change behaviour.
 
 ## Unreleased
+- cli: **one `ghost` with the GHOST terminal.** A word this CLI does not know (`deck`, `find`, `fix`, `ports`, …) is handed to the GHOST terminal's `ghost` where that is installed (found through `GHOST_HOME`); the terminal's `ghost` hands `ask`, `attach`, `browse`, `stop`, `open`, `layout`, `studio` and `pc` back to this one. An unknown word now says "unknown command" even when no app is running (it used to say that no app is running). `ghost status` counts the PC app's waiting "Are you sure?" cards (`pcApp.confirms` in `--json`). Test: `cd cli && npm test`.
 - Fixed (browser): **the tab lock held the agent's own clicks** (they arrive as the same events as yours), so with it on the agent couldn't click. Its page actions are now let through while they run (`src/agent-input.js`); `e2e:tab-lock` checks an agent click too.
 - browser: **reliable uploads.** `upload_file` catches the file input itself (Electron's native dialog never fired the "filechooser" event, so menu-item uploads like Google Docs' always timed out) and retries up to 3 times; new **`drop_file`** drops files onto a page as if dragged in, no picker. Test: `e2e:upload`.
 - browser: **chats remember their page.** Chat history shows the last page each chat's agent was on; chats whose page is open in a tab are listed first with **Continue in this tab**. Test: `e2e:chat-pages`.

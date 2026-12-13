@@ -6,6 +6,10 @@ import { resolve } from 'node:path'
 import { connectAny, connectBrowser, connectStudio, connectStudioFor, startStudio, studioPaths, waitForStudio } from './studio.js'
 import { answerConfirm, listConfirms, pingPcApp, taskPcApp } from './pcapp.js'
 import { describeEvent } from './frames.js'
+import { handOver, terminalGhost } from './terminal.js'
+
+/** The words this CLI answers itself; any other goes to the GHOST terminal's `ghost` where that is installed. */
+export const OWN = ['ask', 'attach', 'browse', 'stop', 'open', 'layout', 'studio', 'status', 'pc']
 
 export const HELP = `ghost — the terminal companion for Ghost Studio, the Ghost-Prime Browser and the Ghost PC app.
 
@@ -26,10 +30,13 @@ export const HELP = `ghost — the terminal companion for Ghost Studio, the Ghos
   ghost status [--json]                         Studio, browser and PC app status
 
   ghost pc "<prompt>"                           queue a task for the Ghost PC app's agent
-  ghost pc confirms                             list the PC app's pending "Are you sure?" cards
+  ghost pc confirms [--json]                    list the PC app's pending "Are you sure?" cards
   ghost pc confirm <id> [--no]                  answer one
 
-Env inside a Studio terminal: GHOST_SOCK, GHOST_TOKEN_FILE (set by Studio). Exit code 1 on failure.`
+Env inside a Studio terminal: GHOST_SOCK, GHOST_TOKEN_FILE (set by Studio). Exit code 1 on failure.
+
+With the GHOST terminal installed, one \`ghost\` does both: its commands (deck, find, fix, ports, ...) work
+from here, and from its side \`ghost ask\` reaches this agent while Ghost Studio or the browser is running.`
 
 const flags = (args) => {
   const out = { _: [] }
@@ -79,6 +86,11 @@ export async function main(argv) {
   const f = flags(argv)
   const [cmd, ...rest] = f._
   if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') { say(HELP); return 0 }
+  if (!OWN.includes(cmd)) { // not ours: the GHOST terminal's, when that is installed
+    const terminal = terminalGhost()
+    if (terminal) return handOver(terminal, argv)
+    throw new Error(`unknown command "${cmd}" — try \`ghost help\``)
+  }
 
   if (cmd === 'studio') { // Ghost Studio, the code editor (the browser has none)
     if (rest[0] !== 'start') throw new Error('ghost studio start')
@@ -94,19 +106,22 @@ export async function main(argv) {
     try { const s = await connectStudio(); const r = await s.call({ type: 'status' }); out.studio = { project: r.project, agent: r.agent, tabs: r.tabs, version: r.version, socket: s.paths.sock }; s.close() } catch (e) { out.studio = { error: e.message } }
     try { const s = await connectBrowser(); const r = await s.call({ type: 'status' }); out.browser = { agent: r.agent, tabs: r.tabs, version: r.version, socket: s.paths.sock }; s.close() } catch (e) { out.browser = { error: e.message } }
     out.pcApp = (await pingPcApp()) ?? { error: 'not running' }
+    if (!out.pcApp.error) { // how many "Are you sure?" cards wait (the GHOST terminal's dock shows the number)
+      try { const r = await listConfirms(); const list = r?.pending ?? r ?? []; out.pcApp.confirms = Array.isArray(list) ? list.length : 0 } catch {}
+    }
     if (f.json) { say(JSON.stringify(out, null, 2)); return 0 }
     const st = out.studio
     say(st.error ? `Ghost Studio: ${st.error}` : `Ghost Studio ${st.version}: project ${st.project ?? 'none'} · agent ${st.agent?.status ?? '?'} ($${Number(st.agent?.cost ?? 0).toFixed(3)}) · ${st.tabs} Ghost tab${st.tabs === 1 ? '' : 's'}`)
     const br = out.browser
     say(br.error ? `Ghost-Prime Browser: ${br.error}` : `Ghost-Prime Browser ${br.version}: agent ${br.agent?.status ?? '?'} · ${br.tabs} tab${br.tabs === 1 ? '' : 's'}`)
     const pc = out.pcApp
-    say(pc.error ? `Ghost PC app: ${pc.error}` : `Ghost PC app: up · browser ${pc.browser ? 'connected' : 'not connected'} · phone ${pc.phone ? 'connected' : 'not connected'} · ${(pc.devices || []).length} device${(pc.devices || []).length === 1 ? '' : 's'}`)
+    say(pc.error ? `Ghost PC app: ${pc.error}` : `Ghost PC app: up · browser ${pc.browser ? 'connected' : 'not connected'} · phone ${pc.phone ? 'connected' : 'not connected'} · ${(pc.devices || []).length} device${(pc.devices || []).length === 1 ? '' : 's'}${pc.confirms ? ` · ${pc.confirms} card${pc.confirms === 1 ? '' : 's'} waiting` : ''}`)
     return 0
   }
 
   if (cmd === 'pc') {
     const sub = rest[0]
-    if (sub === 'confirms') { const r = await listConfirms(); const list = r?.pending ?? r ?? []; if (!Array.isArray(list) || !list.length) say('No pending cards.'); else for (const c of list) say(`${c.id}  ${c.title ?? c.action ?? JSON.stringify(c).slice(0, 80)}`); return 0 }
+    if (sub === 'confirms') { const r = await listConfirms(); const list = r?.pending ?? r ?? []; if (f.json) { say(JSON.stringify(Array.isArray(list) ? list : [])); return 0 } if (!Array.isArray(list) || !list.length) say('No pending cards.'); else for (const c of list) say(`${c.id}  ${c.title ?? c.action ?? JSON.stringify(c).slice(0, 80)}`); return 0 }
     if (sub === 'confirm') { if (!rest[1]) throw new Error('pc confirm needs an id'); await answerConfirm(rest[1], !f.no); say(f.no ? 'declined' : 'accepted'); return 0 }
     const prompt = rest.join(' ').trim()
     if (!prompt) throw new Error('ghost pc "<prompt>"')
