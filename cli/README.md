@@ -14,13 +14,28 @@ ghost studio start                       launch Ghost Studio when it is not runn
 
 ghost status [--json]                    Studio, browser and PC-app status
 ghost pc "open my calendar"              queue a task for the Ghost PC app's agent
-ghost pc confirms  ·  ghost pc confirm <id> [--no]
+ghost pc confirms [--json]  ·  ghost pc confirm <id> [--no]
 ```
 
 `ask`, `attach`, `browse` and `stop` go to Ghost Studio when it's running, else to the Ghost-Prime
 Browser; `--studio` / `--browser` (or `GHOST_TARGET`) picks one. `open`, `layout` and `studio` need
 Ghost Studio, the code editor: the browser has none, so when Studio isn't running they say so (and
 point at `ghost studio start`) rather than going anywhere else.
+
+## With the GHOST terminal
+The GHOST terminal (the red dashboard shell, its own repository) also has a `ghost` command. One name
+serves both:
+
+- When the terminal's `ghost` is the one on the PATH, it hands `ask`, `attach`, `browse`, `stop`, `open`,
+  `layout`, `studio` and `pc` to this CLI as typed (it runs `node cli/bin/ghost …` with
+  `GHOST_PRIME_DIRECT=1`; it looks in `~/Ghost/cli`, or where `GHOST_PRIME_CLI` points). There,
+  `ghost ask` reaches this agent while Ghost Studio or the browser is running and asks Claude Code when
+  neither is; `ghost prime` shows which apps are up, and its dock shows the same.
+- When this CLI is the one on the PATH, a word it does not know (`deck`, `find`, `fix`, `ports`, …) goes to
+  the terminal's `ghost`, found through `GHOST_HOME` (set by the terminal's shell). Without the terminal
+  the word is an unknown command, as before. `src/terminal.js`.
+- `ghost status --json` also gives `pcApp.confirms`, the number of "Are you sure?" cards that wait in the
+  PC app (the terminal's dock shows it), and `ghost status` adds "· N cards waiting".
 
 ## Install
 ```sh
