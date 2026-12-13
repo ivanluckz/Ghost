@@ -27,7 +27,7 @@ const NOTIFY_PER_DAY = 40, SAVES_PER_DAY = 60;
 // Tools an app's agent task never gets: they reach past the task (memory, skills, other tasks,
 // the user's history and saved logins, files on disk).
 const OFF_FOR_APPS = new Set(["remember", "forget", "remember_site", "forget_site", "save_skill", "run_in_background", "schedule_task", "cancel_task",
-  "start_research", "make_app", "boost_site",
+  "start_research", "make_app", "boost_site", "make_extension", "list_my_extensions", "check_mail",
   "search_history", "use_saved_login", "upload_file", "drop_file", "clipboard", "resize_image", "list_local_files", "watch_page",
   "list_apps", "read_app", "edit_app", "write_app", "undo_app", "rename_app", "open_app"]); // an app's task never changes the user's apps
 

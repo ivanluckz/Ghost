@@ -32,6 +32,8 @@ calls them after startup. Do not add top-level code to these files that calls so
 | Entry and core | `main.js`, `preload.cjs`, `store.js`, `tabs.js`, `internal.js` (ghost:// pages), `overlays.js`, `profiles.js`, `identity.js` |
 | Agent and AI | `ai-providers.js`, `app-agent.js`, `model-library.js`, `usage.js`, `jobs.js`, `plans.js`, `research.js`, `showme*.js`, `tutor.js` |
 | Ghost | `ghost-buddy*`, `ghost-chat*`, `ghost-builds.js` (connectors the ghost proposes, with `builds-core.js`), `ghost-render-ai.js`, `ghost-events.js`, `tricks.js` |
+| Motion | `motion.js` (the Settings → Motion level: full, calm, still or auto, which lowers itself when memory is low) and `motion-core.js` (its pure decision and memory reading, no Electron; tests in `test/motion.js`) |
+| Mail | `mail.js` (the built-in mail checker: reads Gmail's own page in a tab or a hidden window, toolbar badge, popup, notification, island moment, agent `check_mail`) and `mail-core.js` (its pure logic, no Electron; tests in `test/mail.js`) |
 | Automation | `schedules.js`, `watchers.js`, `recorder*`, `ghost-link.js` and `link-page.js` (the PC-app bridge; `link-page.js` is generated) |
 | Pages and tools | `boosts*`, `userscripts*`, `mini-apps*`, `library*.js`, `connectors*.js`, `mcp-*.js`, `page-tools*`, `settings-hub.js` |
 | Browsing | `downloads.js`, `darkmode.js`, `permissions.js`, `vault*`, `extensions*.js`, `favicons.js`, `history-index.js`, `tab-*.js`, `spaces.js`, `suggest.js`, `peek*`, `palette.js` |

@@ -1,0 +1,30 @@
+/* The mail button in the toolbar and its badge (ui/fx-mail.js). Motion is transform and opacity, 150-300 ms, the kit's
+   easing; under .gp-rm (reduced motion) and gaming mode the count just changes. */
+.gp-mail .gp-mail-ic { transition: color var(--gp-d-2) var(--gp-ease-out); }
+.gp-mail.is-on .gp-mail-ic { color: var(--gp-text-1); }
+.gp-mail.is-arrived .gp-mail-ic { animation: gp-mail-nudge 300ms var(--gp-ease-out) 1; }
+@keyframes gp-mail-nudge { 40% { transform: translateY(-3px) rotate(-6deg); } 100% { transform: none; } }
+
+.gp-mail-badge { position: absolute; top: -2px; right: -3px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; box-sizing: border-box; overflow: hidden; display: grid; place-items: center;
+  font: 700 9.5px/1 var(--gp-ui); font-variant-numeric: tabular-nums; color: var(--gp-text-on-accent); background: var(--gp-accent);
+  box-shadow: 0 0 0 2px var(--gp-glass-solid), 0 0 10px var(--gp-accent-glow, rgba(255, 40, 70, .5)); transition: opacity var(--gp-d-2) var(--gp-ease-out); }
+.gp-mail-badge[hidden] { display: none; }
+.gp-mail-badge.is-in { animation: gp-mail-pop 200ms var(--gp-ease-out) both; }
+.gp-mail-badge.is-out { animation: gp-mail-gone 150ms var(--gp-ease-in) both; }
+.gp-mail-badge.is-stale { opacity: .6; }
+.gp-mail-badge.is-muted { color: var(--gp-text-1); background: var(--gp-glass-solid); box-shadow: 0 0 0 2px var(--gp-glass-solid), inset 0 0 0 1px var(--gp-line-3); }
+/* The count rolls: the old number leaves, the new one comes from below (up) or above (down). */
+.gp-mail-badge .v { grid-area: 1 / 1; }
+.gp-mail-badge .v.up { animation: gp-mail-roll-up 200ms var(--gp-ease-out) both; }
+.gp-mail-badge .v.down { animation: gp-mail-roll-down 200ms var(--gp-ease-out) both; }
+.gp-mail-badge .v.leave-up { animation: gp-mail-leave-up 150ms var(--gp-ease-in) both; }
+.gp-mail-badge .v.leave-down { animation: gp-mail-leave-down 150ms var(--gp-ease-in) both; }
+@keyframes gp-mail-pop { from { opacity: 0; transform: scale(.7); } }
+@keyframes gp-mail-gone { to { opacity: 0; transform: scale(.8); } }
+@keyframes gp-mail-roll-up { from { opacity: 0; transform: translateY(70%); } }
+@keyframes gp-mail-roll-down { from { opacity: 0; transform: translateY(-70%); } }
+@keyframes gp-mail-leave-up { to { opacity: 0; transform: translateY(-70%); } }
+@keyframes gp-mail-leave-down { to { opacity: 0; transform: translateY(70%); } }
+
+:is(.gp-rm, .gp-calm) .gp-mail.is-arrived .gp-mail-ic, :is(.gp-rm, .gp-calm) .gp-mail-badge .v, :is(.gp-rm, .gp-calm) .gp-mail-badge.is-in, :is(.gp-rm, .gp-calm) .gp-mail-badge.is-out { animation: none; }
+body.gaming .gp-mail.is-arrived .gp-mail-ic, body.gaming .gp-mail-badge .v, body.gaming .gp-mail-badge.is-in, body.gaming .gp-mail-badge.is-out { animation: none; }

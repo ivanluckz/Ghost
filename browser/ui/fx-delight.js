@@ -20,7 +20,7 @@
   const ipc = window.api;
   const $ = (s) => document.querySelector(s);
   const body = document.body;
-  const still = () => window.gpMotion?.still() ?? body.classList.contains("gp-rm");
+  const still = () => window.gpMotion?.calm() ?? body.classList.contains("gp-rm"); // particles and glow extras stop at calm too
 
   const layer = document.createElement("div");
   layer.className = "fx-delight";

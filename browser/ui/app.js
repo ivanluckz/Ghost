@@ -604,6 +604,7 @@ function stepLabel(name, i = {}) {
     case "list_tasks": return ["Checking your tasks"];
     case "cancel_task": return ["Cancelling ", b(clip(i.name ?? "", 34))];
     case "search_history": return ["Searching your history for ", b(clip(i.query ?? "", 30))];
+    case "check_mail": return ["Checking your mail"];
     default: return [name];
   }
 }

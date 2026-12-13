@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src data:; style-src 'self' 'unsafe-inline'; font-src 'self'">
+  <title>Mail</title>
+  <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
+  <link rel="stylesheet" href="ghost-prime.css">
+  <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="mail-panel.css">
+</head>
+<body class="gp mp-body">
+  <!-- The mail checker's popup (electron/mail.js MailPanel): unread Gmail per account, read from Gmail's own page.
+       Only text from the page is shown, always as text, never as markup. -->
+  <div id="panel" class="mp" role="dialog" aria-labelledby="mp-title" tabindex="-1">
+    <header class="mp-head">
+      <h2 id="mp-title" class="mp-title">Mail</h2>
+      <span id="mp-sum" class="mp-sum" role="status" aria-live="polite"></span>
+      <button id="mp-refresh" class="mp-ibtn" type="button" aria-label="Check mail now" title="Check mail now">
+        <svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"></path><path d="M20 4v5h-5"></path></svg>
+      </button>
+      <button id="mp-mute" class="mp-ibtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="mp-menu" aria-label="Mute mail alerts" title="Mute mail alerts">
+        <svg class="mp-ic mp-bell" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z"></path><path d="M10 20.5a2.2 2.2 0 0 0 4 0"></path></svg>
+        <svg class="mp-ic mp-bell-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z"></path><path d="M10 20.5a2.2 2.2 0 0 0 4 0"></path><path d="M4 4l16 16"></path></svg>
+      </button>
+      <button id="mp-settings" class="mp-ibtn" type="button" aria-label="Mail settings" title="Mail settings">
+        <svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7.5h8M16.5 7.5h3M4.5 16.5h3M11.5 16.5h8"></path><circle cx="14.5" cy="7.5" r="2"></circle><circle cx="9.5" cy="16.5" r="2"></circle></svg>
+      </button>
+      <div id="mp-menu" class="mp-menu" role="menu" aria-label="Mute mail alerts" hidden>
+        <button id="mp-unmute" class="mp-mi" type="button" role="menuitem" data-mute="none" hidden>Unmute</button>
+        <button class="mp-mi" type="button" role="menuitem" data-mute="hour">Mute for 1 hour</button>
+        <button class="mp-mi" type="button" role="menuitem" data-mute="tomorrow">Until tomorrow, 8:00</button>
+        <button class="mp-mi" type="button" role="menuitem" data-mute="off">Off until I turn it on</button>
+      </div>
+    </header>
+    <div id="mp-body" class="mp-scroll" aria-busy="false"></div>
+    <footer class="mp-foot"><span id="mp-age" class="mp-age"></span><span id="mp-note" class="mp-note"></span></footer>
+  </div>
+  <script src="overlay-look.js"></script>
+  <script src="mail-panel.js"></script>
+</body>
+</html>

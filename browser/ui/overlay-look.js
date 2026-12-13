@@ -15,5 +15,7 @@ window.applyLook = (look = {}) => {
   for (const [k, v] of Object.entries(look.grad?.vars ?? {})) if (/^--gp[gf]-/.test(k)) b.style.setProperty(k, v);
   for (const c of look.grad?.cls ?? []) if (/^(gp-grad|gp-follow|gpf-[a-z]+)$/.test(c)) b.classList.add(c);
   // Reduced motion: the system's setting (fx-motion.css styles .gp-rm).
-  b.classList.toggle("gp-rm", matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // The motion level from Settings (look.motion: full | calm | still): .gp-rm for still, .gp-calm for calm.
+  b.classList.toggle("gp-rm", matchMedia("(prefers-reduced-motion: reduce)").matches || look.motion === "still");
+  b.classList.toggle("gp-calm", look.motion === "calm");
 };

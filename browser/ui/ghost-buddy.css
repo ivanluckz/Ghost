@@ -46,3 +46,5 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
 
 /* reduced motion: no confetti (ghost-buddy.js), flights fade (electron/ghost-buddy.js), still bubbles */
 body.gp-rm #bubble, body.gp-rm #menu { animation: none; }
+/* Calm (Settings → Motion): the idle ghost holds still; it moves again when it works, waits or is spoken to. */
+body.gp-calm .gfig[data-mood="idle"] *, body.gp-calm .gfig[data-mood="idle"]::before, body.gp-calm .gfig[data-mood="idle"]::after { animation-play-state: paused !important; }

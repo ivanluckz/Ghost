@@ -7,7 +7,7 @@ const SEND = new Set(["chats:continue", "test:input", "layout", "tab:new", "tab:
   "download:open", "download:show", "internal:open",
   "omni:input", "omni:select", "omni:close", "omni:blur", "suggest:pick", "tabs:collapse", "agent:key", "tab:mute", "file:open", "file:show", "darkpages:set", "backdrop:set", "agent:use-login", "agent:token", "agent:provider", "chats:open", "chats:delete", "vault:answer", "model:menu", "update:restart"]);
 const RECEIVE = new Set(["tabs", "agent:event", "agent:status", "ui:focus-address", "ui:toggle-sidebar", "ui:sidebar",
-  "ui:theme", "win:state", "ui:find", "ui:ask", "find:result", "permission:ask", "permission:done",
+  "ui:theme", "ui:motion", "win:state", "ui:find", "ui:ask", "find:result", "permission:ask", "permission:done",
   "downloads", "download:done", "omni:items", "ui:omni-done", "suggest:items", "suggest:select", "ui:tab-layout", "agent:account", "screenshot:done", "chat:load", "vault:offer", "vault:offer-done", "link:status", "agent:model", "update:ready"]);
 const INVOKE = new Set(["history:suggest", "chats:list", "stt:dictate"]);
 INVOKE.add("slash:list"); // the composer's "/" commands (ui/gp-slash.js, electron/slash.js)
@@ -35,6 +35,9 @@ for (const c of ["panels:toggle", "panels:close", "panels:add", "panels:menu", "
 RECEIVE.add("panels:state");
 // Extensions' toolbar button (electron/extensions.js) and the little touches (ui/fx-delight.js).
 SEND.add("ext:menu");
+// The mail checker's button (ui/fx-mail.js, electron/mail.js).
+SEND.add("mail:toggle");
+for (const c of ["mail:badge", "mail:open", "mail:open-request", "mail:speak", "mail:arrived"]) RECEIVE.add(c);
 // Tasks drawer, skill inputs (ui/app.js; electron/jobs.js).
 for (const c of ["tasks:get", "jobs:start", "jobs:stop", "jobs:remove", "jobs:answer", "jobs:open", "schedules:toggle", "schedules:run", "schedules:remove",
   "watchers:remove", "watchers:check", "watchers:open"]) SEND.add(c);

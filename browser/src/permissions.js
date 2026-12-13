@@ -86,6 +86,7 @@ export function classify(tool, args = {}, target = null) {
   if (UNGATED.has(tool)) return null;
   const label = target?.label ?? "";
   const q = (s) => `"${String(s).slice(0, 80)}"`;
+  if (tool === "check_mail") return { category: "read", what: "Read your unread mail (senders, subjects, snippets)" };
   if (tool === "navigate") return { category: "read", what: `Open ${String(args.url ?? "").slice(0, 120)}` };
   if (tool === "history" || tool === "tabs" || READS.has(tool)) return { category: "read", what: tool === "tabs" ? `Tabs: ${args.action}` : tool };
   if (tool === "use_saved_login") return { category: "login", what: "Sign in with a saved login from the Vault" };
@@ -94,7 +95,7 @@ export function classify(tool, args = {}, target = null) {
   if (tool === "resize_image") return { category: "files", what: `Make a resized copy of ${String(args.path ?? "").split(/[\\/]/).pop()}` };
   if (tool === "drop_file") return { category: "files", what: `Drop ${(args.paths ?? []).map((p) => String(p).split(/[\\/]/).pop()).join(", ")} onto the page` };
   if (tool === "upload_file") return { category: "files", what: `Upload ${(args.paths ?? []).map((p) => String(p).split(/[\\/]/).pop()).join(", ")}` };
-  if (tool === "boost_site" || tool === "make_app") return { category: "interact", what: tool };
+  if (tool === "boost_site" || tool === "make_app" || tool === "make_extension") return { category: "interact", what: tool };
   if (tool === "click") {
     const byLabel = labelCategory(label);
     const category = byLabel ?? (target?.download ? "files" : target?.submit ? "submit" : "interact");
@@ -197,7 +198,7 @@ export function permissionGate(store, { source = "agent", tainted = null } = {})
       if (UNGATED.has(tool)) return null;
       let page = null, url = "", target = null;
       try { page = await ctx.page(); url = page.url(); } catch { /* no page yet */ }
-      const site = siteFromUrl(tool === "navigate" ? withScheme(args.url) : url);
+      const site = tool === "check_mail" ? "mail.google.com" : siteFromUrl(tool === "navigate" ? withScheme(args.url) : url); // check_mail reads Gmail, whichever tab is open: a rule blocking Gmail blocks it
       const onElement = (tool === "click" && (args.ref || args.x != null)) || (tool === "type" && args.submit) || (tool === "press_key" && /(^|\+)Enter$/i.test(String(args.key ?? "")));
       if (page && onElement) {
         const enter = tool !== "click";

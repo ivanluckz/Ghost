@@ -86,3 +86,25 @@
 .gp.gp-rm.nt.is-in :is(.nt-hero > *, .nt-card, .nt-main > .nt-hint) { opacity: 1; animation: gp-fade-in var(--gp-d-rm) linear both !important; }
 .gp.gp-rm .nt-card { transform: none !important; }
 .gp.gp-rm .gp-wall { animation: none !important; transform: none; }
+
+/* ================= Calm (Settings → Motion: Calm, or Auto when memory runs low) =================
+   .gp-calm on the roots (ui/fx-motion.js, ui/overlay-look.js). A middle level between full and still (.gp-rm above):
+   no decorative loops (aurora, wallpaper drift, the idle ghost, floating companions), no particles or glow extras
+   (ui/fx-delight.js and ui/fx-theme.js ask gpMotion.calm()), entrances are plain fades, and the kit's durations are
+   shorter with no spring overshoot. Loops that tell you something is happening (working, thinking, recording,
+   an approval waiting) keep going. Layers that stop do so by pausing, behind a fade (below), never by a cut. */
+.gp.gp-calm {
+  --gp-d-4: 200ms; --gp-d-5: 220ms; --gp-d-6: 240ms; /* the long ones; 1-3 are already short */
+  --gp-ease-spring: var(--gp-ease-out); --gp-ease-glide: var(--gp-ease-out); /* no overshoot */
+}
+.gp.gp-calm :is(.gp-aurora i, .gp-smoke, .gp-wall, .nt-companion, .gp-mark.is-idle, .gp-mark-eyes, .gp-send-ring, .gp-halo) { animation-play-state: paused !important; will-change: auto; }
+.gp.gp-calm .gp-aurora i { filter: blur(40px); } /* a cheaper blur on the four big layers while they rest */
+.gp.gp-calm :is(.gp-msg-user, .gp-msg-agent, .gp-steps, .gp-steps-sum, .gp-thinking, .gp-approve, .gp-ask, .gp-resolved,
+  .gp-note-err, .gp-note-line, .gp-runbar, .gp-bar, .gp-omni-badge, .gp-chat-row, .gp-chats, .gp-menu, .fx-voice-hint,
+  .pal.in, .pal-dim, .pv.in, .nt-panel, .nt-toast, .gp-vtabs):not(.gp-approve) { animation: gp-fade-in var(--gp-d-3) linear both !important; }
+.gp.gp-calm .fx-delight { display: none; }
+.gp.gp-calm .nt-card { transform: none !important; }
+
+/* A change of level: the ambient layers fade out, the classes switch, they fade back (ui/fx-motion.js; opacity only). */
+.gp-aurora, .gp-wall { transition: filter var(--gp-d-6) var(--gp-ease-io), opacity 200ms linear; }
+.gp.gp-motion-fade :is(.gp-aurora, .gp-wall) { opacity: 0; transition-duration: 150ms; }

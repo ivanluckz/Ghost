@@ -463,7 +463,7 @@ function extensionsPage(store, ext, n) {
   const err = n?.startsWith("error:") ? n.slice(6) : null;
   const added = n?.startsWith("added:") ? n.slice(6) : null;
   const notes = { removed: "Extension removed.", reloaded: "Reloaded." };
-  const label = { unpacked: "Loaded unpacked", file: "From a file", store: "Chrome Web Store" };
+  const label = { unpacked: "Loaded unpacked", file: "From a file", store: "Chrome Web Store", made: "Made by Ghost-Prime" };
   const rows = items.map((e) => {
     const a = (act, text, cls = "gp-btn-glass") => `<a class="gp-btn ${cls} sm" href="ghost://extensions/${act}?id=${encodeURIComponent(e.id)}&t=${TOKEN}">${text}</a>`;
     const img = e.icon ? `<img src="ghost://extensions/icon?id=${encodeURIComponent(e.id)}&t=${TOKEN}" alt="">` : `<span class="ph">${esc((e.name[0] || "?").toUpperCase())}</span>`;

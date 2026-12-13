@@ -7,7 +7,7 @@
   const root = document.documentElement;
   const ACCENTS = ["sage", "crimson", "violet", "cyan", "mint", "amber", "rose", "custom"];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const still = () => reduced.matches || body.classList.contains("gp-rm");
+  const still = () => reduced.matches || body.classList.contains("gp-rm") || body.classList.contains("gp-calm"); // the theme reveal is an extra
 
   // ---------- Accent ----------
   // A name, or { name, vars } from main: "custom" (Match wallpaper) carries its --gpa-* tokens,

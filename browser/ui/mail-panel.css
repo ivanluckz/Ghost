@@ -1,0 +1,118 @@
+/* The mail panel (mail-panel.html): a glass card that opens from the toolbar's mail button, in the island panel's
+   material and the app's tokens, so it follows the theme and accent. Motion: transform and opacity only, 150-300 ms,
+   the app's own easing; the rest rests under .gp-rm (still, or prefers-reduced-motion) and .gp-calm as plain fades. */
+html, body.mp-body { margin: 0; background: transparent !important; overflow: hidden; }
+.mp-body { font-family: var(--gp-ui); color: var(--gp-text-1); }
+.mp {
+  --mp-in: 200ms; --mp-out: 150ms;
+  position: relative; margin: 6px 14px 22px; padding: 12px 6px 8px; border-radius: 22px; box-sizing: border-box; display: flex; flex-direction: column; outline: none;
+  max-height: min(600px, calc(100vh - 28px));
+  background: linear-gradient(160deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .03) 50%, rgba(255, 255, 255, .06)), color-mix(in srgb, var(--gp-glass-solid) 92%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 1px var(--gp-line-2), 0 24px 60px -18px rgba(0, 0, 0, .75);
+  transform-origin: var(--mp-ox, 90%) 0; opacity: 0;
+}
+.mp.is-in { opacity: 1; animation: mp-open var(--mp-in) var(--gp-ease-out) both; }
+.mp.is-in.no-anim { animation: none; }
+.mp.is-leaving { opacity: 0; animation: mp-close var(--mp-out) var(--gp-ease-in) both; }
+@keyframes mp-open { from { opacity: 0; transform: scale(.96) translateY(-6px); } }
+@keyframes mp-close { from { opacity: 1; } to { opacity: 0; transform: scale(.98) translateY(-4px); } }
+
+/* Header: title, the count in words, three icon buttons. */
+.mp-head { position: relative; display: flex; align-items: center; gap: 2px; padding: 0 6px 8px 14px; }
+.mp-title { margin: 0; font: 600 10.5px/1 var(--gp-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--gp-text-3); }
+.mp-sum { flex: 1; min-width: 0; margin-left: 10px; font: 500 12.5px/1.2 var(--gp-ui); color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-ibtn { position: relative; flex: none; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--gp-text-2); cursor: pointer;
+  transition: background var(--gp-d-2) var(--gp-ease-out), color var(--gp-d-2), transform var(--gp-d-1) var(--gp-ease-out); }
+.mp-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) and (pointer: fine) { .mp-ibtn:hover { background: var(--gp-hover); color: var(--gp-text-1); } }
+.mp-ibtn:active { background: var(--gp-press); transform: scale(.94); }
+.mp:focus-visible, .mp:focus { outline: none; } /* the card takes focus when opened by mouse; the controls inside show their own rings */
+.mp-ibtn:focus-visible, .mp-mi:focus-visible, .mp-row:focus-visible, .mp-link:focus-visible, .mp-btn:focus-visible { outline: 2px solid var(--gp-focus); outline-offset: -2px; }
+.mp-ibtn[aria-expanded="true"] { background: var(--gp-hover); color: var(--gp-text-1); }
+.mp-bell-off { display: none; }
+.mp.is-muted .mp-bell { display: none; } .mp.is-muted .mp-bell-off { display: block; }
+.mp.is-muted #mp-mute { color: var(--gp-warn); }
+/* A check turns the refresh arrow once; a longer wait is told in words, not by spinning on. */
+.mp.is-checking #mp-refresh .mp-ic { animation: mp-turn 400ms var(--gp-ease-io) 1; }
+@keyframes mp-turn { to { transform: rotate(360deg); } }
+
+/* The mute menu. */
+.mp-menu { position: absolute; z-index: 3; top: 38px; right: 40px; min-width: 196px; padding: 5px; border-radius: 14px; background: var(--gp-glass-solid);
+  box-shadow: inset 0 0 0 1px var(--gp-line-2), 0 18px 40px -12px rgba(0, 0, 0, .7); transform-origin: 88% 0; }
+.mp-menu:not([hidden]) { animation: mp-pop 150ms var(--gp-ease-out) both; }
+@keyframes mp-pop { from { opacity: 0; transform: scale(.96); } }
+.mp-menu[hidden] { display: none; }
+.mp-mi { display: block; width: 100%; padding: 9px 11px; border: 0; border-radius: 9px; background: transparent; color: var(--gp-text-1); font: 500 13px/1.2 var(--gp-ui); text-align: left; cursor: pointer; }
+.mp-mi[hidden] { display: none; }
+@media (hover: hover) and (pointer: fine) { .mp-mi:hover { background: var(--gp-hover); } }
+.mp-mi:active { background: var(--gp-press); }
+
+/* The list: sections per account, scrolling inside past the card's height. */
+.mp-scroll { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--gp-line-2) transparent; min-height: 0; padding: 0 2px; }
+.mp-acct + .mp-acct { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--gp-line-1); }
+.mp-acct-head { display: flex; align-items: baseline; gap: 8px; padding: 2px 12px 6px; }
+.mp-acct-head h3 { margin: 0; flex: 1; min-width: 0; font: 600 12.5px/1.2 var(--gp-ui); color: var(--gp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-count { flex: none; font: 500 11.5px/1 var(--gp-mono); color: var(--gp-text-2); font-variant-numeric: tabular-nums; }
+.mp-link { flex: none; padding: 3px 7px; margin: -3px -7px -3px 0; border: 0; border-radius: 7px; background: transparent; color: var(--gp-accent-ink); font: 500 11.5px/1 var(--gp-ui); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .mp-link:hover { background: var(--gp-hover); } }
+.mp-list { list-style: none; margin: 0; padding: 0; }
+
+.mp-row { position: relative; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 9px; row-gap: 2px; align-items: baseline; width: 100%; padding: 8px 12px; border: 0; border-radius: 12px;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: background var(--gp-d-2) var(--gp-ease-out), transform var(--gp-d-1) var(--gp-ease-out); }
+@media (hover: hover) and (pointer: fine) { .mp-row:hover { background: var(--gp-hover); } }
+.mp-row:active { background: var(--gp-press); transform: scale(.985); }
+.mp-dot { grid-row: 1; width: 6px; height: 6px; margin-top: 1px; border-radius: 50%; background: var(--gp-accent); align-self: center; box-shadow: 0 0 8px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
+.mp-from { grid-row: 1; grid-column: 2; min-width: 0; font: 650 13px/1.25 var(--gp-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-time { grid-row: 1; grid-column: 3; font: 500 10.5px/1.25 var(--gp-mono); color: var(--gp-text-3); white-space: nowrap; }
+.mp-subj { grid-row: 2; grid-column: 2 / 4; min-width: 0; font: 500 12.5px/1.3 var(--gp-ui); color: var(--gp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-snip { grid-row: 3; grid-column: 2 / 4; min-width: 0; font: 400 12px/1.3 var(--gp-ui); color: var(--gp-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-snip:empty { display: none; }
+.mp-more { margin: 2px 12px 4px 29px; font: 400 11.5px/1.3 var(--gp-ui); color: var(--gp-text-3); }
+
+/* Rows arriving: the first eight stagger in on open; a mail arriving while it is open slides in and its accent fades. */
+.mp-row.is-stagger { animation: mp-row-in 200ms var(--gp-ease-out) both; animation-delay: calc(var(--i, 0) * 30ms); }
+.mp-row.is-arrived { animation: mp-row-slide 300ms var(--gp-ease-out) both; }
+.mp-row.is-arrived::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: color-mix(in srgb, var(--gp-accent) 22%, transparent);
+  animation: mp-accent 400ms var(--gp-ease-out) 600ms both; }
+@keyframes mp-row-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes mp-row-slide { from { opacity: 0; transform: translateY(-10px); } }
+@keyframes mp-accent { from { opacity: 1; } to { opacity: 0; } }
+
+/* States: calm, one sentence and at most one button. */
+.mp-state { padding: 16px 14px 14px; }
+.mp-state h4 { margin: 0 0 4px; font: 600 15px/1.25 var(--gp-ui); letter-spacing: -.005em; }
+.mp-state p { margin: 0 0 12px; font: 400 12.5px/1.45 var(--gp-ui); color: var(--gp-text-2); }
+.mp-state.mp-zero { display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; align-items: center; padding: 14px 14px 12px; }
+.mp-state.mp-zero h4 { font: 500 19px/1.15 var(--gp-display); letter-spacing: 0; margin: 0 0 3px; }
+.mp-state.mp-zero p { margin: 0; }
+.mp-zero svg { grid-row: 1 / 3; width: 34px; height: 34px; fill: none; stroke: var(--gp-text-2); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.mp-zero .tick { stroke: var(--gp-accent-ink); stroke-dasharray: 20; stroke-dashoffset: 0; }
+.mp-zero.is-play .tick { animation: mp-draw 400ms var(--gp-ease-out) 120ms both; }
+@keyframes mp-draw { from { stroke-dashoffset: 20; } }
+.mp-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-btn { height: 30px; padding: 0 13px; border: 0; border-radius: 999px; font: 550 12.5px/1 var(--gp-ui); color: var(--gp-text-1); background: var(--gp-hover); cursor: pointer;
+  transition: background var(--gp-d-2) var(--gp-ease-out), transform var(--gp-d-1) var(--gp-ease-out); }
+@media (hover: hover) and (pointer: fine) { .mp-btn:hover { background: var(--gp-press); } }
+.mp-btn:active { transform: scale(.96); }
+.mp-btn.primary { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-glow-1); }
+.mp-note-line { margin: 0 12px 6px; font: 400 11.5px/1.3 var(--gp-ui); color: var(--gp-text-3); }
+.mp-skel { padding: 4px 12px 8px; }
+.mp-skel i { display: block; height: 9px; margin: 10px 0 0; border-radius: 5px; background: var(--gp-hover); }
+.mp-skel i:nth-child(odd) { width: 62%; } .mp-skel i:nth-child(even) { width: 88%; height: 8px; margin-top: 7px; }
+
+.mp-foot { display: flex; align-items: center; gap: 10px; padding: 8px 14px 2px; border-top: 1px solid var(--gp-line-1); margin: 6px 8px 0; padding-left: 6px; padding-right: 6px; }
+.mp-age { flex: 1; font: 400 11px/1.2 var(--gp-ui); color: var(--gp-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-note { flex: none; font: 500 11px/1.2 var(--gp-ui); color: var(--gp-warn); white-space: nowrap; }
+.mp-note:empty { display: none; }
+
+/* Reduced motion (set from the system's setting by overlay-look.js): everything is a short fade, nothing moves. */
+:is(.gp-rm, .gp-calm) .mp.is-in, :is(.gp-rm, .gp-calm) .mp.is-leaving, :is(.gp-rm, .gp-calm) .mp-menu:not([hidden]), :is(.gp-rm, .gp-calm) .mp-row.is-stagger, :is(.gp-rm, .gp-calm) .mp-row.is-arrived { transform: none; }
+:is(.gp-rm, .gp-calm) .mp.is-in { animation: mp-fade 120ms linear both; }
+:is(.gp-rm, .gp-calm) .mp.is-leaving { animation: mp-fade-out 120ms linear both; }
+:is(.gp-rm, .gp-calm) .mp-menu:not([hidden]), :is(.gp-rm, .gp-calm) .mp-row.is-stagger, :is(.gp-rm, .gp-calm) .mp-row.is-arrived { animation: mp-fade 120ms linear both; animation-delay: 0ms; }
+:is(.gp-rm, .gp-calm) .mp-row.is-arrived::after { animation: mp-accent 120ms linear 600ms both; }
+:is(.gp-rm, .gp-calm) .mp.is-checking #mp-refresh .mp-ic, :is(.gp-rm, .gp-calm) .mp-zero.is-play .tick { animation: none; }
+:is(.gp-rm, .gp-calm) .mp-row:active, :is(.gp-rm, .gp-calm) .mp-ibtn:active, :is(.gp-rm, .gp-calm) .mp-btn:active { transform: none; }
+@keyframes mp-fade { from { opacity: 0; } }
+@keyframes mp-fade-out { to { opacity: 0; } }
