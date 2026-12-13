@@ -32,6 +32,8 @@ import { setupMiniApps } from "./mini-apps.js";
 import { setupMeetings } from "./meetings.js";
 import { parseJson } from "../src/llm.js";
 import { IslandPanel } from "./island-panel.js";
+import { Motion } from "./motion.js"; // the motion setting and its memory watch (electron/motion.js)
+import { setupMail } from "./mail.js"; // the built-in mail checker: unread Gmail, always there, only muted (electron/mail.js)
 import { IslandTimer } from "./island-timer.js";
 import { logPerf } from "./perf.js";
 import { GamingMode } from "./gaming.js";
@@ -209,7 +211,8 @@ export function overlayLook() {
   const look = accentLook();
   const accent = look.name !== "crimson" ? `accent-${look.name}` : null; // ui/fx-accent.css
   return { theme: settings.theme, accentClass: accent, vars: look.vars ?? null, grad: overlayGradient(), // grad: the browser gradient (ui/overlay-look.js)
-    reduced: !!electronApi.systemPreferences?.getAnimationSettings?.().prefersReducedMotion, // the system's reduced motion, for main-side motion (palette.js, ghost-buddy.js)
+    motion: S.motion?.level ?? "full", // full | calm | still: the pages show it as .gp-calm / .gp-rm (ui/overlay-look.js)
+    reduced: !!electronApi.systemPreferences?.getAnimationSettings?.().prefersReducedMotion || S.motion?.level === "still", // the system's reduced motion or the still level, for main-side motion (palette.js, ghost-buddy.js)
     video: S.videoWall?.payload("lock") ?? null }; // the lock screen plays the video wallpaper (ui/lock.js)
 }
 
@@ -904,6 +907,9 @@ function createWindow() {
   // test/e2e-tab-lock.js: native input into the active tab, as a person's would arrive (not over the DevTools protocol).
   if (process.env.GP_TEST_INPUT) ipcMain.on("test:input", (_e, events) => { const wc = S.tabs?.active?.wc; for (const ev of events ?? []) wc?.sendInputEvent(ev); });
   // The lock screen goes up now, before any tab exists, when "Lock Ghost-Prime at startup" is on (electron/lock.js).
+  // Motion: full | calm | still | auto (lowers itself when memory is low). Its level reaches the pages as classes (ui/fx-motion.js, ui/overlay-look.js).
+  S.motion = new Motion({ settings, saveSettings, systemReduced: () => !!electronApi.systemPreferences?.getAnimationSettings?.().prefersReducedMotion });
+  S.motion.on("change", ({ level }) => { send("ui:motion", { level }); S.ghostBuddy?.sync?.(); S.mail?.refreshLook?.(); });
   try { S.lock = setupLock({ win: S.win, root: ROOT, userData: app.getPath("userData"), look: overlayLook, theme: () => settings.theme, openInternal: (name) => openInternal(name) }); }
   catch (err) { console.warn("[lock] not available:", err?.message ?? err); }
   S.downloads = new Downloads(ses, app.getPath("downloads"));
@@ -937,7 +943,7 @@ function createWindow() {
     importSkillFile: pickSkillFile, exportSkillFile: saveSkillFile,
     // ghost://settings: the hub's switches call the same functions as the palette and app menu (electron/settings-hub.js).
     hub: () => ({ settings, saveSettings, send, nowPlaying: S.nowPlaying, typingSuggestions, setTheme, setAccent, setTabLayout, setDarkPages, setBackdrop, setFx, setAppLink, setMcp, setCli,
-      gaming: S.gaming, limits: S.limits, showme: S.showme, modelLabel: () => modelInfo().label, voice: () => S.voice, voiceInput: () => S.voiceInput, lock: () => S.lock, videoWall: () => S.videoWall, colours: () => S.colours,
+      gaming: S.gaming, limits: S.limits, showme: S.showme, modelLabel: () => modelInfo().label, voice: () => S.voice, voiceInput: () => S.voiceInput, lock: () => S.lock, videoWall: () => S.videoWall, colours: () => S.colours, mail: () => S.mail, motion: () => S.motion,
       counts: () => ({ boosts: S.boosts?.boosts?.list().length, userscripts: S.userscripts?.store.list().length, apps: S.miniApps?.apps?.list().length,spaces: S.spaces?.list?.length,
         library: S.library?.items?.length,
         connectors: S.connectors?.all().length, permissions: S.permissions?.rules().length, research: S.research?.list().length }) }),
@@ -1025,6 +1031,7 @@ function createWindow() {
   ipcMain.on("island:timer", (e, a) => { if (e.sender === S.win.webContents && ["pause", "stop"].includes(a)) islandAct({ action: `timer-${a}` }); });
   ipcMain.on("island:toggle", (e, rect) => {
     if (e.sender !== S.win?.webContents || !rect) return;
+    if (String(rect.messageId ?? "").startsWith("mail:") && S.mail) return S.mail.openPanelFromUi(); // a "New mail" moment in the pill opens the mail panel
     S.islandPanel.update(islandState());
     // From a note popping in the pill (meeting notes, electron/meetings.js): open the panel on it.
     if (rect.messageId) { if (!S.islandPanel.visible) S.islandPanel.show(rect); S.islandPanel.send("island:focus-message", rect.messageId); return; }
@@ -1077,6 +1084,14 @@ function createWindow() {
   S.panels = new WebPanels({ win: S.win, tabs: S.tabs, settings, saveSettings, send, root: ROOT, look: overlayLook,
     preload: path.join(ROOT, "electron/vault-preload.cjs"),
     hooks: { shortcuts: handleShortcuts, media: S.media, dark: (wc, url) => applyDarkMode(wc, darkModeFor(url)), ready: (wc, url) => S.tabs.hooks.ready?.(wc, url) } });
+  // The mail checker (electron/mail.js): part of the browser, so only muted, never removed. Not in incognito (no sign-ins there).
+  if (!INCOGNITO) {
+    try {
+      S.mail = setupMail({ win: S.win, root: ROOT, dir: S.account.dir, partition: PARTITION, settings, saveSettings, send, tabs: S.tabs, panels: S.panels, look: overlayLook,
+        locked: () => !!S.lock?.locked, gaming: () => !!S.gaming?.isOn, notify, openInternal,
+        openTab: (url) => { S.tabs.create(url); if (S.win.isMinimized()) S.win.restore(); S.win.show(); S.win.focus(); } });
+    } catch (err) { console.warn("[mail] not available:", err?.message ?? err); }
+  }
   // Lyrics, media keys, artwork colours and per-tab volume (electron/lyrics.js, media-extras.js, tab-volume.js).
   setupLyrics({ media: S.media, send, enabled: () => settings.nowPlaying === "island" && settings.nowPlayingLyrics !== false }); // only the title-bar island uses these
   setupMediaExtras({ app, media: S.media, tabs: S.tabs, ipcMain, act: (a) => S.nowPlaying?.source.act(a) }); // keys go to what the player shows (a tab or the Spotify app)
@@ -1168,7 +1183,7 @@ function createWindow() {
       showMe: S.ghostChat ? (q) => { S.ghostChat.present(q, { quiet: true }); return true; } : null,
       say: (text) => agentEvent({ type: "text", text }), openSidebar: () => send("fx:open-sidebar") });
   } catch (err) { console.warn("[slash] not available:", err?.message ?? err); }
-  S.lock?.on("change", () => { S.ghostBuddy?.sync?.(); if (S.lock.locked) S.islandPanel?.hide(); }); // the buddy and the island panel stay out of sight while locked
+  S.lock?.on("change", () => { S.ghostBuddy?.sync?.(); if (S.lock.locked) { S.islandPanel?.hide(); S.mail?.panel.hide(); } }); // the buddy and the island panel stay out of sight while locked
   // Locked: every tab and web panel goes silent; unlocking puts back exactly the mute states from before.
   const lockMuted = new Map(); // webContents → was it muted before the lock
   const audible = () => [...(S.tabs?.tabs.values() ?? [])].map((t) => t.wc).concat(S.panels?.all?.()?.map((p) => p.wc ?? p.view?.webContents).filter(Boolean) ?? []).filter((wc) => wc && !wc.isDestroyed());
@@ -1202,7 +1217,7 @@ function createWindow() {
     actions: ACTIONS, incognitoCount, matchShortcut, look: overlayLook, isBookmarked: (url) => S.store.isBookmarked(url), openInternal,
     setTheme, setDarkPages, setBackdrop,
     skills: () => S.skills.list(), runSkill: (s) => runSkillFlow(s), startRecording, recording: () => S.recorder.recording, askAboutTabs,
-    creations: { commands: (web) => [...mcpCommands(), ...S.boosts.commands(web), ...S.miniApps.commands(), ...(S.library?.commands() ?? []), ...(S.showme?.commands() ?? []), ...(S.voice?.commands() ?? []), ...(S.voiceInput?.commands() ?? []), ...(S.sidekick?.commands() ?? []),...(S.ghostBuddy?.commands() ?? []), ...(S.ghostPet?.commands() ?? []),...(S.tutor?.commands() ?? []),...(S.ghostChat?.commands() ?? []), ...(S.lock?.commands() ?? []), ...(S.videoWall?.commands() ?? []), ...(S.colours?.commands() ?? []), ...(S.everyday?.commands() ?? []), ...(S.watchAlong?.commands() ?? []),
+    creations: { commands: (web) => [...mcpCommands(), ...S.boosts.commands(web), ...S.miniApps.commands(), ...(S.library?.commands() ?? []), ...(S.showme?.commands() ?? []), ...(S.voice?.commands() ?? []), ...(S.voiceInput?.commands() ?? []), ...(S.sidekick?.commands() ?? []),...(S.ghostBuddy?.commands() ?? []), ...(S.ghostPet?.commands() ?? []),...(S.tutor?.commands() ?? []),...(S.ghostChat?.commands() ?? []), ...(S.lock?.commands() ?? []), ...(S.videoWall?.commands() ?? []), ...(S.colours?.commands() ?? []), ...(S.everyday?.commands() ?? []), ...(S.watchAlong?.commands() ?? []), ...(S.mail?.commands() ?? []),
       ...(S.builds?.commands() ?? []), // Ask the ghost to connect an app… (electron/ghost-builds.js)
       { id: "connectors", title: "Manage connectors", sub: "MCP servers Ghost-Prime can use", group: "Agent & tasks", icon: "code", run: () => openInternal("connectors"), keywords: "connectors mcp server tools github notion slack integrations plugins" },
       ...(S.userscripts?.commands() ?? [])] }, // Manage userscripts (electron/userscripts-page.js)
@@ -1255,6 +1270,7 @@ function createWindow() {
     // The sidebar always starts closed (Ctrl+E or the ghost opens it); e2e tests that type into it start with it open.
     if (process.env.GP_TEST_SIDEBAR === "1") send("ui:sidebar", true);
     send("ui:theme", settings.theme);
+    send("ui:motion", { level: S.motion?.level ?? "full", first: true });
     send("ui:accent", accentPayload());
     send("fx:settings", fxSettings());
     send("agent:model", modelInfo());

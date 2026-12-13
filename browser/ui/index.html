@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="fx-delight.css">
   <link rel="stylesheet" href="fx-spaces.css">
   <link rel="stylesheet" href="fx-plan.css">
+  <link rel="stylesheet" href="fx-mail.css">
 </head>
 <body class="gp gp-window">
   <script src="fx-intro.js"></script>
@@ -117,6 +118,12 @@
       <span class="gp-progress" aria-hidden="true"><i></i></span>
     </form>
 
+    <!-- Mail checker (electron/mail.js, ui/fx-mail.js): always there, only muted. Unread Gmail count; click for the panel. -->
+    <button id="mail-btn" class="gp-ibtn gp-mail" type="button" aria-label="Mail" title="Mail" aria-haspopup="dialog" aria-expanded="false" hidden>
+      <svg class="gp-i gp-mail-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="3"></rect><path d="M4.5 8l7.5 5.5L19.5 8"></path></svg>
+      <span id="mail-badge" class="gp-mail-badge" aria-hidden="true" hidden></span>
+      <span id="mail-live" class="gp-sr" role="status" aria-live="polite"></span>
+    </button>
     <button id="ext-btn" class="gp-ibtn gp-ext" type="button" aria-label="Extensions" title="Extensions" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.5a2 2 0 0 1 4 0V6h3.5a1.5 1.5 0 0 1 1.5 1.5V11h-1.5a2 2 0 0 0 0 4h1.5v3.5a1.5 1.5 0 0 1-1.5 1.5H13.5v-1.5a2 2 0 0 0-4 0V20H6a1.5 1.5 0 0 1-1.5-1.5V15H6a2 2 0 0 0 0-4H4.5V7.5A1.5 1.5 0 0 1 6 6h3.5z"></path></svg></button>
     <button id="ah-pin" class="gp-ibtn" type="button" aria-label="Show all the bars (Ctrl+Shift+F)" title="Show all the bars (Ctrl+Shift+F)" aria-pressed="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 14v6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
     <button id="split-btn" class="gp-ibtn" type="button" aria-label="Split view (Ctrl+Shift+\)" title="Split view (Ctrl+Shift+\)" aria-pressed="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="M12 4.5v15"></path></svg></button>
@@ -259,6 +266,7 @@
   <script src="gp-slash.js"></script>
   <script src="fx-library.js"></script>
   <script src="fx-plan.js"></script>
+  <script src="fx-mail.js"></script>
   <script src="fx-mode.js"></script>
   <script src="fx-compact.js"></script>
   <script src="ghost-drop-tabs.js"></script>

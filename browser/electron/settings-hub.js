@@ -76,11 +76,13 @@ export const GROUPS = [
 const ROWS = {
   general: [
     { c: "chromebookKeys" }, { c: "chromebookLayout" },
-    { h: "Appearance" }, { c: "theme" }, { p: "appearance" }, { c: "followTab" }, { c: "accent" }, { c: "startupAnimation" }, { c: "sounds" }, { c: "showMeStyle" },
+    { h: "Appearance" }, { c: "theme" }, { c: "motion" }, { p: "appearance" }, { c: "followTab" }, { c: "accent" }, { c: "startupAnimation" }, { c: "sounds" }, { c: "showMeStyle" },
     { p: "video-wallpaper" }, { c: "videoEffect" }, { c: "videoPickup" }, // electron/video-wallpaper.js
     { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" },
     { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "verticalTabs" }, { c: "autoHideChrome" }, { c: "nowPlaying" }, { c: "nowPlayingDesktop" }, { c: "nowPlayingLyrics" }, { c: "miniWindows" }, { p: "spaces" },
     { h: "Address bar & files" }, { c: "searchSuggestions" }, { p: "downloads" },
+    { h: "Mail checker" }, { i: "Unread Gmail", d: "The envelope button next to the address bar: unread mail per account, read from Gmail's own page in your own session. It is part of the browser: you can mute it (in its panel), not remove it. It never opens, answers, archives or deletes mail.", s: "Always on", k: "mail gmail email inbox unread checker envelope" },
+    { c: "mailNotify" }, { c: "mailEvery" }, { c: "mailWhenClosed" }, { c: "mailQuietFrom" }, { c: "mailQuietTo" }, { c: "mailReadAloud" },
   ],
   ai: [
     { h: "Which AI" }, { p: "memory" },
@@ -157,6 +159,8 @@ export function hubControls(d) {
     ...(d.voiceInput?.()?.hubControls() ?? {}), // sttEngine, sttSize, sttLanguage, pttOn, pttKey, pttGaming, talkSpeak (electron/voice-input.js)
     ...(d.lock?.()?.hubControls() ?? {}), // lockStartup, lockIdle, lockOnPcLock, lockKeepTasks, lockGreetSpeak (electron/lock.js)
     ...(d.colours?.()?.hubControls() ?? {}), // followTab (electron/browser-colours.js)
+    ...(d.motion?.()?.hubControls() ?? {}), // motion: full | calm | still | auto (electron/motion.js)
+    ...(d.mail?.()?.hubControls() ?? {}), // mailNotify, mailEvery, mailQuietFrom, mailQuietTo, mailReadAloud, mailWhenClosed (electron/mail.js)
     ...(d.videoWall?.()?.hubControls() ?? {}), // videoEffect, videoPickup, videoPauseBattery (electron/video-wallpaper.js)
     ...(d.showme?.hubControls?.() ?? {}), // ghostRender, visualModel, ghostRenderDebug (electron/showme.js: Ghost Render)
     theme: { title: "Theme", desc: "Night or Day, for the browser and its pages.", k: "dark light appearance mode colour", options: [["night", "Night"], ["day", "Day"]],
@@ -395,6 +399,13 @@ const HUB_STYLE = `
     background: var(--gp-glass-1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 9px center / 14px;
     box-shadow: inset 0 0 0 1px var(--gp-line-2); }
   .hs-sel option { color: #111; }
+  .hs-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+  .hs-seg button { height: 28px; padding: 0 13px; border: 0; border-radius: 9px; background: transparent; color: var(--gp-text-2); font: 500 12.5px var(--gp-ui); cursor: pointer;
+    transition: background var(--gp-d-2) var(--gp-ease-out), color var(--gp-d-2); }
+  .hs-seg button:hover { color: var(--gp-text-1); }
+  .hs-seg button[aria-checked="true"] { color: var(--gp-text-on-accent, #fff); background: var(--gp-ember-grad); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 0 12px color-mix(in srgb, var(--gp-accent) 40%, transparent); }
+  .hs-seg button:focus-visible { outline: 2px solid var(--gp-accent); outline-offset: 2px; }
+  .hs-note { display: block; margin-top: 5px; font: 500 12px/1.3 var(--gp-ui); color: var(--gp-text-2); }
   .hs-saved { position: fixed; left: 50%; bottom: 24px; z-index: 5; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; padding: 9px 14px; border-radius: 11px;
     font: 500 12.5px/1 var(--gp-ui); color: var(--gp-text-1); background: var(--gp-sheen), var(--gp-glass-3, var(--gp-glass-2)); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-2);
     -webkit-backdrop-filter: blur(var(--gp-blur-2)); backdrop-filter: blur(var(--gp-blur-2)); transition: opacity var(--gp-d-3), transform var(--gp-d-3) var(--gp-ease-out); }
@@ -411,7 +422,10 @@ const HUB_SCRIPT = (token) => `<script>(() => {
     if (!r?.ok) { say(r?.error || "Couldn't change that."); return null; }
     if (r.reload) { location.reload(); return r; }
     document.querySelectorAll('[data-id="' + id + '"]').forEach((el) => {
-      if (el.classList.contains("hs-sw")) el.setAttribute("aria-checked", String(!!r.value)); else el.value = r.value;
+      if (el.classList.contains("hs-sw")) el.setAttribute("aria-checked", String(!!r.value));
+      else if (el.classList.contains("hs-seg")) el.querySelectorAll("button").forEach((b) => { const on = b.dataset.v === r.value; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; });
+      else if (el.classList.contains("hs-note")) el.textContent = r.note ?? "";
+      else el.value = r.value;
     });
     say("Saved");
     return r;
@@ -424,6 +438,15 @@ const HUB_SCRIPT = (token) => `<script>(() => {
   });
   document.addEventListener("keydown", (e) => { const sw = e.target.closest?.(".hs-sw"); if (sw && e.key === " ") { e.preventDefault(); sw.click(); } });
   document.addEventListener("change", (e) => { const s = e.target.closest(".hs-sel"); if (s) set(s.dataset.id, s.value); });
+  // A segmented choice (role=radiogroup): click picks, the arrow keys move and pick, Home and End jump.
+  document.addEventListener("click", (e) => { const b = e.target.closest(".hs-seg button"); if (b && !b.closest(".hs-seg").hasAttribute("aria-disabled")) set(b.closest(".hs-seg").dataset.id, b.dataset.v); });
+  document.addEventListener("keydown", (e) => {
+    const b = e.target.closest?.(".hs-seg button"); if (!b) return;
+    const all = [...b.closest(".hs-seg").querySelectorAll("button")], i = all.indexOf(b);
+    const to = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % all.length : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i + all.length - 1) % all.length : e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault(); all[to].focus(); all[to].click();
+  });
   window.gpHubFilter = (words, hit) => {
     let any = false;
     document.querySelectorAll(".hs-group").forEach((g) => {
@@ -450,7 +473,10 @@ function controlHtml(id, c, token, group) {
   const ready = c.ready ? !!c.ready() : true;
   const state = c.state?.() ?? "";
   let ctl;
-  if (c.options) {
+  if (c.seg) {
+    const cur = c.get();
+    ctl = `<div class="hs-seg" role="radiogroup" data-id="${id}" aria-label="${esc(c.title)}"${ready ? "" : " aria-disabled=\"true\""}>${c.options.map(([v, l]) => `<button type="button" role="radio" data-v="${esc(v)}" aria-checked="${v === cur}" tabindex="${v === cur ? 0 : -1}">${esc(l)}</button>`).join("")}</div>`;
+  } else if (c.options) {
     const cur = c.get();
     ctl = `<select class="hs-sel" data-id="${id}" aria-label="${esc(c.title)}"${ready ? "" : " disabled"}>${c.options.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   } else {
@@ -460,7 +486,7 @@ function controlHtml(id, c, token, group) {
     ctl = `<a class="hs-sw" role="switch" tabindex="0" data-id="${id}" aria-checked="${on}" aria-label="${esc(c.title)}"${ready ? ` href="ghost://settings/set?id=${id}&v=${on ? 0 : 1}&g=${group}&t=${token}"` : ` aria-disabled="true"${setup}`}><i></i></a>`;
   }
   return `<div class="hs-row c" data-k="${esc(`${c.title} ${c.desc} ${c.k ?? ""}`.toLowerCase())}">
-    <div class="hs-txt"><b>${esc(c.title)}</b><small>${esc(c.desc)}</small>${!ready && c.why ? (c.setupPage ? `<small class="why"><a href="ghost://${esc(c.setupPage)}">${esc(c.why)}</a></small>` : `<small class="why">${esc(c.why)}</small>`) : ""}</div>
+    <div class="hs-txt"><b>${esc(c.title)}</b><small>${esc(c.desc)}</small>${c.note ? `<small class="hs-note" data-id="${id}" role="status" aria-live="polite">${esc(c.note())}</small>` : ""}${!ready && c.why ? (c.setupPage ? `<small class="why"><a href="ghost://${esc(c.setupPage)}">${esc(c.why)}</a></small>` : `<small class="why">${esc(c.why)}</small>`) : ""}</div>
     <div class="hs-ctl"><span class="hs-st">${esc(state)}</span>${ctl}</div></div>`;
 }
 
@@ -497,7 +523,7 @@ export function handleHub({ action, url, ctx, kit }) {
     const id = url.searchParams.get("id"), raw = url.searchParams.get("v") ?? "";
     const json = url.searchParams.has("json");
     const c = Object.hasOwn(controls, id) ? controls[id] : null;
-    let error = null, value = null, reload = false;
+    let error = null, value = null, reload = false, note;
     try {
       if (!c) throw new Error("Unknown setting.");
       if (c.ready && !c.ready()) throw new Error(c.why || "Not available right now.");
@@ -505,9 +531,10 @@ export function handleHub({ action, url, ctx, kit }) {
       if (c.options && !c.options.some(([o]) => o === v)) throw new Error("Not one of the choices.");
       c.set(v);
       value = c.get();
+      note = c.note?.();
       reload = !!c.reload?.(v); // the change adds or removes rows (a site's typing speed)
     } catch (e) { error = e.message; }
-    if (json) return new Response(JSON.stringify(error ? { ok: false, error } : { ok: true, id, value, reload }), { headers: { "content-type": "application/json" } });
+    if (json) return new Response(JSON.stringify(error ? { ok: false, error } : { ok: true, id, value, reload, note }), { headers: { "content-type": "application/json" } });
     const g = url.searchParams.get("g");
     return kit.back(`ghost://settings${g && GROUPS.some((x) => x.id === g) ? `#${g}` : ""}`);
   }

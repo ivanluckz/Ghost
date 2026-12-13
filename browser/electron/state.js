@@ -54,6 +54,8 @@ export const S = {
   connectors: undefined, // the user's MCP servers and ghost://connectors (electron/connectors.js)
   connectorsPage: undefined, // the user's MCP servers and ghost://connectors (electron/connectors.js)
   usage: undefined, // tokens and cost per provider per month (electron/usage.js)
+  motion: null, // the motion setting and its memory watch (electron/motion.js)
+  mail: null, // the built-in mail checker: unread Gmail on the toolbar, panel, notifications (electron/mail.js)
   extensions: undefined, // Chrome extensions in the tabs' session (electron/extensions.js)
   volume: undefined, // per-tab volume and mute-all (electron/tab-volume.js)
   overlays: undefined, // command palette, tab previews, split view (overlays.js)
