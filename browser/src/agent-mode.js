@@ -35,7 +35,7 @@ export const effectiveMode = (globalMode, siteModes, url) => siteModeFor(siteMod
 export const PLAN_TOOLS = new Set(["navigate", "history", "snapshot", "screenshot", "get_text", "read_article", "scroll", "hover", "wait",
   "read_tabs", "tabs", "search_history", "list_tasks", "list_connectors", "find_connector",
   "get_skill", "ask_user", "show_visual", "buddy_animate", "plan_progress",
-  "list_apps", "read_app", "ghost_help", "pause_for"]); // the user's mini apps: reading only (edit_app, write_app, undo_app… change them)
+  "list_apps", "read_app", "list_my_extensions", "check_mail", "ghost_help", "pause_for"]); // the user's mini apps: reading only (edit_app, write_app, undo_app… change them)
 
 export const PLAN_REFUSAL = "PLAN mode is on (chosen by the user): Ghost-Prime only looks, so this action was NOT performed. Don't try it another way. Finish reading what you need, then answer with a short numbered plan of exactly what you would do, and tell the user to press Shift+Tab to AUTO (or FULL) and ask again if they want it done.";
 

@@ -33,7 +33,8 @@ export function toolsFor(session, tabsAdapter, { askUser, requestApproval, contr
     research: { start: ({ question }) => S.research?.startText(question, "agent") ?? "Research isn't available yet." }, // start_research
     pause: holder ? (o) => pauseRun(o, holder) : null, // pause_for: a countdown card in this chat (background tasks just sleep)
     history: { search: (q, o) => S.historyIndex.search(q, o) },
-    creations: { boost: (o) => S.boosts.fromAgent(o), app: (o) => S.miniApps.fromAgent(o), show: (o) => S.showme?.fromAgent(o) ?? "Show me isn't ready yet.",
+    mail: S.mail ? { check: (o) => S.mail.forAgent(o) } : null, // check_mail: electron/mail.js
+    creations: { boost: (o) => S.boosts.fromAgent(o), app: (o) => S.miniApps.fromAgent(o), extension: (o, h) => S.extensions?.fromAgent(o, h) ?? "Extensions aren't available yet.", extensions: () => S.extensions?.made() ?? [], show: (o) => S.showme?.fromAgent(o) ?? "Show me isn't ready yet.",
       buddy: (o) => S.ghostBuddy?.fromAgent(o) ?? "The ghost buddy isn't available." }, // show_visual: electron/showme.js · buddy_animate: electron/ghost-buddy.js
     library: S.library?.toolApi(job, holder) ?? null, // save_to_library; job: the background task these tools are for (null: a sidebar chat, holder)
     vault: {

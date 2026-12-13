@@ -4,15 +4,17 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import crypto from "node:crypto";
+import { buildExtension, describeExtension, writeExtension, versionIn, slugOf, ExtensionSpecError } from "./extensions-make.js";
 
 /**
  * Chrome extensions, loaded into the tabs' session. Electron only loads unpacked extensions
  * (and forgets them on quit), so this keeps the list in settings.extensions and loads them
  * again on every start:
- *   { id, path, enabled, source: "unpacked" | "file" | "store", added }
+ *   { id, path, enabled, source: "unpacked" | "file" | "store" | "made", added }
  * Packed ones (.crx, .zip, or straight from the Chrome Web Store) are unpacked into
  * <userData>/extensions/<id>. An unpacked folder you pick stays where it is, like Chrome's
  * "Load unpacked", so editing it and pressing Reload picks up the changes.
+ * Ones the agent wrote (make_extension, extensions-make.js) are in <userData>/extensions/made-<name>.
  *
  * Electron supports part of the extension APIs (content scripts, storage, runtime messaging,
  * i18n, scripting, webRequest, part of tabs). Extensions built on those work; ones that need
@@ -94,6 +96,37 @@ export class Extensions extends EventEmitter {
   async addUnpacked(folder) {
     if (!readManifest(folder)) throw new Error("That folder has no manifest.json. Pick the extension's own folder (the one with manifest.json in it).");
     return this.#add(folder, "unpacked");
+  }
+
+  /**
+   * An extension the agent wrote (the make_extension tool). `approve` shows the user what it is, where
+   * it runs and what it may use before anything is written; the same name again updates it.
+   * Returns a line for the agent.
+   */
+  async fromAgent(spec, { approve } = {}) {
+    try {
+      const dir = path.join(this.dir, `made-${slugOf(spec?.name)}`);
+      const previous = this.settings.extensions.find((e) => e.path === dir);
+      const built = buildExtension({ ...spec, previousVersion: previous ? versionIn(dir) : null });
+      const what = describeExtension(built);
+      if (approve && !(await approve({ action: `${previous ? "Update" : "Install"} the extension "${built.name}"`, details: what }))) {
+        return `The user declined the extension "${built.name}". Nothing was installed.`;
+      }
+      writeExtension(dir, built);
+      const r = await this.#add(dir, "made");
+      return `${previous ? "Updated" : "Installed"} the extension "${r.name}" (version ${built.manifest.version}): ${what}. `
+        + `${built.manifest.content_scripts ? "It runs on matching pages from their next load: reload a tab that is already open. " : ""}`
+        + `${built.manifest.action ? "Its popup opens from the extensions button in the toolbar. " : ""}`
+        + "The user can switch it off or remove it on ghost://extensions.";
+    } catch (err) {
+      if (err instanceof ExtensionSpecError) return `Can't make that extension: ${err.message}`;
+      return `The extension was written but didn't load: ${String(err?.message ?? err).split("\n")[0]}`;
+    }
+  }
+
+  /** The extensions the agent made, for it to see before changing one. */
+  made() {
+    return this.list().filter((e) => e.source === "made").map((e) => ({ name: e.name, version: e.version, enabled: e.enabled, description: e.description, error: e.error }));
   }
 
   /** A .crx or .zip file. */

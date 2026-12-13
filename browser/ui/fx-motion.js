@@ -1,17 +1,35 @@
 // Motion helpers for the main window; the tokens and rules are in fx-motion.css.
-// - .gp-rm on <body> when the system asks for reduced motion, which every
-//   fx-*.js checks before animating.
+// - .gp-rm on <body> when the system asks for reduced motion, or the motion setting is Still, which every
+//   fx-*.js checks before animating. .gp-calm when the setting is Calm (or Auto has lowered it): no loops or
+//   particles, short fades. The level comes from the main process (electron/motion.js) as "ui:motion"; a change
+//   fades the ambient layers out and back in, so it never jump-cuts.
 // - Paused → resumed runs the colour slide in 400 ms instead of 640.
 // - Consecutive sidebar blocks stagger in; info bars fade out before leaving.
-// - window.gpMotion: { still(), ms(token), ease(token), toggleHeight(el, open) } for app.js.
+// - window.gpMotion: { still(), calm(), ms(token), ease(token), toggleHeight(el, open) } for app.js.
 (() => {
   const body = document.body;
   const media = matchMedia("(prefers-reduced-motion: reduce)");
-  const sync = () => body.classList.toggle("gp-rm", media.matches);
+  let level = "full"; // the setting's level: full | calm | still
+  const sync = () => {
+    body.classList.toggle("gp-rm", media.matches || level === "still");
+    body.classList.toggle("gp-calm", level === "calm");
+  };
   media.addEventListener("change", sync);
   sync();
+  let fadeTimer = 0;
+  const setLevel = (next, first) => {
+    if (next === level) return;
+    level = next;
+    if (first || document.hidden || media.matches) return sync(); // no fade at start-up, in the background, or under the system's setting
+    // The ambient layers fade out (opacity only), the classes switch while they are away, and they fade back in.
+    clearTimeout(fadeTimer);
+    body.classList.add("gp-motion-fade");
+    fadeTimer = setTimeout(() => { sync(); body.classList.remove("gp-motion-fade"); }, 170);
+  };
+  window.api?.on("ui:motion", (m) => setLevel(["full", "calm", "still"].includes(m?.level) ? m.level : "full", !!m?.first));
 
   const still = () => body.classList.contains("gp-rm");
+  const calm = () => still() || body.classList.contains("gp-calm"); // calm or still: skip particles and glow extras
   const token = (name) => getComputedStyle(body).getPropertyValue(name).trim();
   const ms = (name) => { const v = token(name); return v.endsWith("ms") ? parseFloat(v) : (parseFloat(v) || 0) * 1000; };
   const ease = (name) => token(name) || "ease";
@@ -100,5 +118,5 @@
     anim.oncancel = done;
   }
 
-  window.gpMotion = { still, ms, ease, toggleHeight };
+  window.gpMotion = { still, calm, ms, ease, toggleHeight };
 })();

@@ -22,6 +22,7 @@ export function stepText(name, i = {}) {
     tabs: () => "Working with tabs", scroll: () => "Scrolling", wait: () => "Waiting", select_option: () => "Choosing an option",
     request_approval: () => "Waiting for your approval", ask_user: () => "Asking you something", use_saved_login: () => "Signing in",
     get_skill: () => `Following “${clip(i.name)}”`, search_history: () => "Searching your history",
+    check_mail: () => "Checking your mail",
     watch_page: () => "Setting up a watcher", schedule_task: () => "Scheduling", run_in_background: () => "Starting a background task",
   }[name] ?? (() => String(name).replace(/_/g, " ")))();
 }
