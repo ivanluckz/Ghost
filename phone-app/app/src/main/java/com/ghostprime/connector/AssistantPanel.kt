@@ -9,12 +9,14 @@ import android.text.Editable
 import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -24,10 +26,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
-import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 // The "Assistant" tab: the phone on its own. Chat with Gemini or Claude (the user's API key), and
 // PhoneAgent does the task on this phone through the accessibility service. Built in code into the
@@ -41,8 +43,15 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     private fun px(v: Int) = Gp.px(act, v)
     private fun color(id: Int) = Gp.color(act, id)
 
-    private val list = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(px(20), px(4), px(20), px(16)) }
-    private val scroll = ScrollView(act).apply { addView(list); isVerticalScrollBarEnabled = false; clipToPadding = false }
+    private val list = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(px(20), px(4), px(20), px(16))
+    }
+    private val scroll = ScrollView(act).apply {
+        addView(list)
+        isVerticalScrollBarEnabled = false
+        clipToPadding = false
+    }
     private val input = EditText(act, null, 0, R.style.Ghost_Input_Bare)
     private val send = ImageButton(act)
     private val settings = LinearLayout(act, null, 0, R.style.Ghost_Card).apply { visibility = View.GONE }
@@ -54,6 +63,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     private var markFloat: Animator? = null
 
     @Volatile private var agent: PhoneAgent? = null
+    @Volatile private var destroyed = false
     private var provider: Provider? = null // kept across messages: one conversation until "New"
     private var providerFor = ""
     var inFront = true // set by MainActivity
@@ -64,6 +74,11 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     private var waiting = false
     private var modeText = ""
     private var currentSteps: LinearLayout? = null
+
+    private val providerSpin = Spinner(act)
+    private val keyField = EditText(act, null, 0, R.style.Ghost_Input)
+    private val modelField = EditText(act, null, 0, R.style.Ghost_Input)
+    private val keyHint = Gp.text(act, R.style.Ghost_Small)
 
     init {
         val root = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
@@ -82,7 +97,14 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         input.hint = "Ask Ghost-Prime…"
         input.imeOptions = EditorInfo.IME_ACTION_SEND
         input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        input.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { onSend(); true } else false }
+        input.setOnEditorActionListener { _, id, _ ->
+            if (id == EditorInfo.IME_ACTION_SEND) {
+                onSend()
+                true
+            } else {
+                false
+            }
+        }
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -103,9 +125,13 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         updateMode()
         renderSend()
         setMark(false)
-        note(if (Prefs.aiKey(ctx, Prefs.provider(ctx)).isEmpty())
-            "Open Settings (top right) and paste a Gemini (free) or Claude API key to start. Ghost-Prime also needs the Accessibility switch from the Connection tab."
-        else "Ask me to do something on this phone, like \"open YouTube and search for lo-fi music\".")
+        note(
+            if (Prefs.aiKey(ctx, Prefs.provider(ctx)).isEmpty()) {
+                "Open Settings (top right) and paste a Gemini (free) or Claude API key to start. Ghost-Prime also needs the Accessibility switch from the Connection tab."
+            } else {
+                "Ask me to do something on this phone, like \"open YouTube and search for lo-fi music\"."
+            }
+        )
     }
 
     // ---------- Header status + mark ----------
@@ -135,6 +161,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         h.setSpan(StyleSpan(Typeface.ITALIC), start, h.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         h.setSpan(ForegroundColorSpan(color(R.color.gp_accent_ink)), start, h.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         hello.addView(Gp.text(act, R.style.Ghost_Display, h), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
+
         val sub = SpannableStringBuilder("I tap, type and swipe through your apps while you watch. ")
         val b = sub.length
         sub.append("I ask before anything that buys, sends, posts, deletes or calls.")
@@ -153,9 +180,12 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
             for (c in 0 until 2) {
                 val (ic, words, prompt) = ideas[r * 2 + c]
-                row.addView(ideaCard(ic, words.first, words.second, prompt), LinearLayout.LayoutParams(0, -1, 1f).apply {
-                    if (c == 0) marginEnd = px(5) else marginStart = px(5)
-                })
+                row.addView(
+                    ideaCard(ic, words.first, words.second, prompt),
+                    LinearLayout.LayoutParams(0, -1, 1f).apply {
+                        if (c == 0) marginEnd = px(5) else marginStart = px(5)
+                    }
+                )
             }
             hello.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(if (r == 0) 18 else 10) })
         }
@@ -173,9 +203,17 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(act, R.animator.press)
         addView(Gp.icon(act, icon, 22, R.color.gp_accent_ink), LinearLayout.LayoutParams(px(22), px(22)))
         addView(View(act), LinearLayout.LayoutParams(1, 0, 1f))
-        addView(Gp.text(act, R.style.Ghost_Body, title).apply { textSize = 14.5f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
-        addView(Gp.text(act, R.style.Ghost_Small, small).apply { textSize = 12f }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) })
+        addView(
+            Gp.text(act, R.style.Ghost_Body, title).apply {
+                textSize = 14.5f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) }
+        )
+        addView(
+            Gp.text(act, R.style.Ghost_Small, small).apply { textSize = 12f },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) }
+        )
         setOnClickListener {
             input.setText(prompt)
             input.setSelection(prompt.length)
@@ -185,11 +223,6 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
 
     // ---------- Settings ----------
 
-    private val providerSpin = Spinner(act)
-    private val keyField = EditText(act, null, 0, R.style.Ghost_Input)
-    private val modelField = EditText(act, null, 0, R.style.Ghost_Input)
-    private val keyHint = Gp.text(act, R.style.Ghost_Small)
-
     private fun buildSettings() {
         val ids = AiClient.PROVIDERS.keys.toList()
         providerSpin.adapter = ArrayAdapter(act, android.R.layout.simple_spinner_dropdown_item, AiClient.PROVIDERS.values.toList())
@@ -197,9 +230,9 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         providerSpin.minimumHeight = px(48)
         providerSpin.setPopupBackgroundResource(R.drawable.bg_menu)
         providerSpin.setSelection(ids.indexOf(Prefs.provider(ctx)).coerceAtLeast(0))
-        providerSpin.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) = fillFor(ids[pos])
-            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        providerSpin.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = fillFor(ids[pos])
+            override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         keyField.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         keyField.hint = "API key"
@@ -212,17 +245,21 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         settings.addView(keyHint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
         settings.addView(label("Model"))
         settings.addView(modelField, LinearLayout.LayoutParams(-1, -2))
-        settings.addView(Button(act, null, 0, R.style.Ghost_Button_Primary).apply {
-            text = "Save"
-            Gp.lead(this, R.drawable.ic_done, 16)
-            setOnClickListener {
-                val p = ids[providerSpin.selectedItemPosition]
-                Prefs.saveAi(ctx, p, keyField.text.toString().trim(), modelField.text.toString().trim().ifEmpty { AiClient.MODELS.getValue(p).first() })
-                updateMode()
-                toggleSettings()
-                note("Saved. The key stays on this phone and is only sent to ${AiClient.PROVIDERS[p]}.")
-            }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
+        settings.addView(
+            Button(act, null, 0, R.style.Ghost_Button_Primary).apply {
+                text = "Save"
+                Gp.lead(this, R.drawable.ic_done, 16)
+                setOnClickListener {
+                    val p = ids[providerSpin.selectedItemPosition]
+                    val fallbackModel = AiClient.MODELS.getValue(p).first()
+                    Prefs.saveAi(ctx, p, keyField.text.toString().trim(), modelField.text.toString().trim().ifEmpty { fallbackModel })
+                    updateMode()
+                    toggleSettings()
+                    note("Saved. The key stays on this phone and is only sent to ${AiClient.PROVIDERS[p]}.")
+                }
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) }
+        )
         fillFor(Prefs.provider(ctx))
     }
 
@@ -247,7 +284,11 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     // ---------- Chat ----------
 
     private fun onSend() {
-        agent?.let { it.stopped = true; return } // the button is "Stop" while running
+        if (destroyed) return
+        agent?.let {
+            it.stopped = true
+            return
+        } // the button is "Stop" while running
         val text = input.text.toString().trim()
         if (text.isEmpty()) return
         val p = Prefs.provider(ctx)
@@ -273,11 +314,14 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         agent = a
         runStarted()
         Thread {
-            val answer = try { a.run(text) } catch (e: Exception) {
+            val answer = try {
+                a.run(text)
+            } catch (e: Exception) {
                 provider = null // a failed turn can leave a half-finished exchange: start fresh next time
                 e.message ?: e.toString()
             }
             ui.post {
+                if (destroyed) return@post
                 bubble(answer, user = false)
                 agent = null
                 runEnded(a.stopped)
@@ -293,6 +337,16 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         list.addView(hello)
         hello.visibility = View.VISIBLE
         if (agent == null) island.hide()
+    }
+
+    fun destroy() {
+        destroyed = true
+        agent?.stopped = true
+        ui.removeCallbacksAndMessages(null)
+        Motion.end(markFloat)
+        markFloat = null
+        edgeRing.stop()
+        island.release()
     }
 
     private fun runStarted() {
@@ -336,9 +390,17 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         send.contentDescription = if (running) "Stop" else "Send"
         if (Motion.on()) {
             send.rotation = if (running) -90f else 0f
-            send.scaleX = 0.6f; send.scaleY = 0.6f
+            send.scaleX = 0.6f
+            send.scaleY = 0.6f
             send.translationY = if (running) 0f else Gp.dp(act, 7f)
-            send.animate().rotation(0f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(220).setInterpolator(Motion.easeIo).start()
+            send.animate()
+                .rotation(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationY(0f)
+                .setDuration(220)
+                .setInterpolator(Motion.easeIo)
+                .start()
         }
     }
 
@@ -346,6 +408,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         override fun step(label: String): (Boolean, String?) -> Unit {
             val row = StepRow(label)
             ui.post {
+                if (destroyed) return@post
                 steps++
                 island.working("Working on it", "Step $steps · $label")
                 onStatus()
@@ -354,26 +417,42 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
                 Motion.enter(row.view)
                 scrollDown()
             }
-            return { ok, err -> ui.post { row.finish(ok, err) } }
+            return { ok, err ->
+                ui.post {
+                    if (!destroyed) row.finish(ok, err)
+                }
+            }
         }
 
         override fun approve(action: String, details: String): Boolean = waitFor(action, false) { done ->
             approvalCard(action, details, done)
-        } as Boolean
+        }
 
         override fun ask(question: String): String = waitFor(question, "The user stopped the task.") { done ->
             askCard(question, done)
-        } as String
+        }
     }
 
     // Shows a card on the main thread and blocks the agent thread until the user answers.
-    private fun waitFor(text: String, ifStopped: Any, show: ((Any) -> Unit) -> Unit): Any {
+    private fun <T> waitFor(text: String, ifStopped: T, show: ((T) -> Unit) -> Unit): T {
         val latch = CountDownLatch(1)
-        var answer: Any = ifStopped
-        ui.post { show { answer = it; latch.countDown() } }
+        var answer: T = ifStopped
+        ui.post {
+            if (destroyed) {
+                latch.countDown()
+                return@post
+            }
+            show {
+                answer = it
+                latch.countDown()
+            }
+        }
         if (!inFront) Notifications.attention(ctx, text)
-        while (!latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-            if (agent?.stopped == true) return ifStopped
+        while (!latch.await(500, TimeUnit.MILLISECONDS)) {
+            if (destroyed || agent?.stopped == true) {
+                Notifications.clearAttention(ctx)
+                return ifStopped
+            }
         }
         Notifications.clearAttention(ctx)
         return answer
@@ -393,11 +472,13 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             background = ContextCompat.getDrawable(act, R.drawable.bg_steps)
             setPadding(px(4), px(4), px(4), px(4))
         }
-        g.addView(Gp.text(act, R.style.Ghost_Small, "Steps on this phone").apply {
-            textSize = 12f
-            setTextColor(color(R.color.gp_text_2))
-            setPadding(px(10), px(6), px(10), px(4))
-        })
+        g.addView(
+            Gp.text(act, R.style.Ghost_Small, "Steps on this phone").apply {
+                textSize = 12f
+                setTextColor(color(R.color.gp_text_2))
+                setPadding(px(10), px(6), px(10), px(4))
+            }
+        )
         list.addView(g, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
         Motion.enter(g)
         return g
@@ -432,15 +513,22 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             st.addView(ic)
             view.background = null
             view.contentDescription = "${if (ok) "Done" else "Failed"}: $label"
-            if (err != null) col.addView(Gp.text(act, R.style.Ghost_Small, err.take(140)).apply { textSize = 12.5f },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(3) })
-            if (ok) Motion.pop(st) else { txt.setTextColor(color(R.color.gp_text_1)); Motion.shake(view) }
+            if (err != null) {
+                col.addView(
+                    Gp.text(act, R.style.Ghost_Small, err.take(140)).apply { textSize = 12.5f },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(3) }
+                )
+            }
+            if (ok) Motion.pop(st) else {
+                txt.setTextColor(color(R.color.gp_text_1))
+                Motion.shake(view)
+            }
         }
     }
 
     // ---------- Approval sheet (.gp-approve) ----------
 
-    private fun approvalCard(action: String, details: String, done: (Any) -> Unit) {
+    private fun approvalCard(action: String, details: String, done: (Boolean) -> Unit) {
         currentSteps = null
         setWaiting(true, "Approve or deny below")
         val c = LinearLayout(act).apply {
@@ -449,30 +537,54 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             setPadding(px(18), px(18), px(18), px(16))
         }
         val ring = GlowRing.approval(act, 24f)
-        if (Motion.on()) { c.foreground = ring; ring.start() }
+        if (Motion.on()) {
+            c.foreground = ring
+            ring.start()
+        }
 
-        val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(FrameLayout(act).apply {
-            background = ContextCompat.getDrawable(act, R.drawable.bg_approve_icon)
-            addView(Gp.icon(act, R.drawable.ic_approval, 20, R.color.gp_text_on_accent))
-        }, LinearLayout.LayoutParams(px(38), px(38)))
-        head.addView(LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(Gp.text(act, R.style.Ghost_Kicker, "Needs your approval"))
-            addView(Gp.text(act, R.style.Ghost_Title, "Approve this action?").apply { textSize = 18f }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4) })
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(12) })
+        val head = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(
+            FrameLayout(act).apply {
+                background = ContextCompat.getDrawable(act, R.drawable.bg_approve_icon)
+                addView(Gp.icon(act, R.drawable.ic_approval, 20, R.color.gp_text_on_accent))
+            },
+            LinearLayout.LayoutParams(px(38), px(38))
+        )
+        head.addView(
+            LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(Gp.text(act, R.style.Ghost_Kicker, "Needs your approval"))
+                addView(Gp.text(act, R.style.Ghost_Title, "Approve this action?").apply { textSize = 18f }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4) })
+            },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(12) }
+        )
         c.addView(head)
 
-        c.addView(LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL
-            background = ContextCompat.getDrawable(act, R.drawable.bg_approve_what)
-            setPadding(px(14), px(12), px(14), px(12))
-            addView(Gp.text(act, R.style.Ghost_Label, "Action"))
-            addView(Gp.text(act, R.style.Ghost_Body, action).apply { textSize = 15.5f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5) })
-            if (details.isNotEmpty()) addView(Gp.text(act, R.style.Ghost_Body_Muted, details).apply { textSize = 14f },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
+        c.addView(
+            LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                background = ContextCompat.getDrawable(act, R.drawable.bg_approve_what)
+                setPadding(px(14), px(12), px(14), px(12))
+                addView(Gp.text(act, R.style.Ghost_Label, "Action"))
+                addView(
+                    Gp.text(act, R.style.Ghost_Body, action).apply {
+                        textSize = 15.5f
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5) }
+                )
+                if (details.isNotEmpty()) {
+                    addView(
+                        Gp.text(act, R.style.Ghost_Body_Muted, details).apply { textSize = 14f },
+                        LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) }
+                    )
+                }
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) }
+        )
 
         var answered = false
         val btns = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
@@ -484,20 +596,31 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             setWaiting(false, "")
             done(v)
         }
-        btns.addView(Button(act, null, 0, R.style.Ghost_Button).apply {
-            text = "Deny"
-            minHeight = px(54)
-            setOnClickListener { finish(false) }
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) })
-        btns.addView(Button(act, null, 0, R.style.Ghost_Button_Primary).apply {
-            text = "Approve"
-            minHeight = px(54)
-            Gp.lead(this, R.drawable.ic_done, 16)
-            setOnClickListener { finish(true) }
-        }, LinearLayout.LayoutParams(0, -2, 1.35f))
+        btns.addView(
+            Button(act, null, 0, R.style.Ghost_Button).apply {
+                text = "Deny"
+                minHeight = px(54)
+                setOnClickListener { finish(false) }
+            },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) }
+        )
+        btns.addView(
+            Button(act, null, 0, R.style.Ghost_Button_Primary).apply {
+                text = "Approve"
+                minHeight = px(54)
+                Gp.lead(this, R.drawable.ic_done, 16)
+                setOnClickListener { finish(true) }
+            },
+            LinearLayout.LayoutParams(0, -2, 1.35f)
+        )
         c.addView(btns, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
-        c.addView(Gp.text(act, R.style.Ghost_Small, "Nothing happens until you choose.").apply { gravity = Gravity.CENTER; textSize = 12.5f },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+        c.addView(
+            Gp.text(act, R.style.Ghost_Small, "Nothing happens until you choose.").apply {
+                gravity = Gravity.CENTER
+                textSize = 12.5f
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) }
+        )
         list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12); bottomMargin = px(6) })
         Motion.cardIn(c)
         scrollDown()
@@ -505,7 +628,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
 
     // ---------- Question card (.gp-ask) ----------
 
-    private fun askCard(question: String, done: (Any) -> Unit) {
+    private fun askCard(question: String, done: (String) -> Unit) {
         currentSteps = null
         setWaiting(true, "Answer the question below")
         val c = LinearLayout(act).apply {
@@ -513,33 +636,41 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             background = ContextCompat.getDrawable(act, R.drawable.bg_ask)
             setPadding(px(16), px(14), px(16), px(14))
         }
-        c.addView(LinearLayout(act).apply {
+        c.addView(
+            LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(Gp.icon(act, R.drawable.ic_input, 16, R.color.gp_accent_ink), LinearLayout.LayoutParams(px(16), px(16)))
+                addView(Gp.text(act, R.style.Ghost_Kicker, "Ghost-Prime asks"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
+            }
+        )
+        c.addView(Gp.text(act, R.style.Ghost_Body, question), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+        val row = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(Gp.icon(act, R.drawable.ic_input, 16, R.color.gp_accent_ink), LinearLayout.LayoutParams(px(16), px(16)))
-            addView(Gp.text(act, R.style.Ghost_Kicker, "Ghost-Prime asks"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
-        })
-        c.addView(Gp.text(act, R.style.Ghost_Body, question), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
-        val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        }
         val f = EditText(act, null, 0, R.style.Ghost_Input).apply {
             hint = "Your answer"
-            if (Regex("password|code|pin|otp", RegexOption.IGNORE_CASE).containsMatchIn(question))
+            if (Regex("password|code|pin|otp", RegexOption.IGNORE_CASE).containsMatchIn(question)) {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
         }
         var answered = false
         row.addView(f, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(Button(act, null, 0, R.style.Ghost_Button_Primary).apply {
-            text = "Answer"
-            setOnClickListener {
-                f.text.toString().trim().takeIf { it.isNotEmpty() }?.let {
-                    if (answered) return@let
+        row.addView(
+            Button(act, null, 0, R.style.Ghost_Button_Primary).apply {
+                text = "Answer"
+                setOnClickListener {
+                    val answer = f.text.toString().trim()
+                    if (answer.isEmpty() || answered) return@setOnClickListener
                     answered = true
                     resolve(c, null, "Answered", question)
                     setWaiting(false, "")
-                    done(it)
+                    done(answer)
                 }
-            }
-        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
+            },
+            LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) }
+        )
         c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
         list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12); bottomMargin = px(6) })
         Motion.cardIn(c)
@@ -554,16 +685,25 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         card.gravity = Gravity.CENTER_VERTICAL
         card.background = ContextCompat.getDrawable(act, R.drawable.bg_resolved)
         card.setPadding(px(12), px(10), px(12), px(10))
-        card.addView(FrameLayout(act).apply {
-            background = ContextCompat.getDrawable(act, if (ok == false) R.drawable.bg_resolved_no else R.drawable.bg_resolved_ok)
-            addView(Gp.icon(act, if (ok == false) R.drawable.ic_close else R.drawable.ic_done, 12, if (ok == false) R.color.gp_text_2 else R.color.gp_success))
-        }, LinearLayout.LayoutParams(px(22), px(22)))
+        card.addView(
+            FrameLayout(act).apply {
+                background = ContextCompat.getDrawable(act, if (ok == false) R.drawable.bg_resolved_no else R.drawable.bg_resolved_ok)
+                addView(Gp.icon(act, if (ok == false) R.drawable.ic_close else R.drawable.ic_done, 12, if (ok == false) R.color.gp_text_2 else R.color.gp_success))
+            },
+            LinearLayout.LayoutParams(px(22), px(22))
+        )
         val t = SpannableStringBuilder(verb)
         t.setSpan(StyleSpan(Typeface.BOLD), 0, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         t.setSpan(ForegroundColorSpan(color(R.color.gp_text_1)), 0, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         t.append("  ").append(what)
-        card.addView(Gp.text(act, R.style.Ghost_Body_Muted, t).apply { textSize = 13.5f; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(10) })
+        card.addView(
+            Gp.text(act, R.style.Ghost_Body_Muted, t).apply {
+                textSize = 13.5f
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(10) }
+        )
         Motion.enter(card)
     }
 
@@ -584,30 +724,42 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             // The agent's answer (.gp-msg-agent): plain text under a small byline with the mark.
             LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(Gp.text(act, R.style.Ghost_Small, "Ghost-Prime").apply {
-                    textSize = 11.5f
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                    compoundDrawablePadding = px(6)
-                    gravity = Gravity.CENTER_VERTICAL
-                    val d = ContextCompat.getDrawable(act, R.drawable.ic_ghost)!!.mutate()
-                    d.setBounds(0, 0, px(14), px(14))
-                    setCompoundDrawablesRelative(d, null, null, null)
-                })
-                addView(Gp.text(act, R.style.Ghost_Body, text).apply { setTextIsSelectable(true) },
-                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
+                addView(
+                    Gp.text(act, R.style.Ghost_Small, "Ghost-Prime").apply {
+                        textSize = 11.5f
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        compoundDrawablePadding = px(6)
+                        gravity = Gravity.CENTER_VERTICAL
+                        val d = ContextCompat.getDrawable(act, R.drawable.ic_ghost)?.mutate()
+                        if (d != null) {
+                            d.setBounds(0, 0, px(14), px(14))
+                            setCompoundDrawablesRelative(d, null, null, null)
+                        }
+                    }
+                )
+                addView(
+                    Gp.text(act, R.style.Ghost_Body, text).apply { setTextIsSelectable(true) },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) }
+                )
             }
         }
-        list.addView(v, LinearLayout.LayoutParams(if (user) -2 else -1, -2).apply {
-            topMargin = px(if (user) 14 else 12)
-            gravity = if (user) Gravity.END else Gravity.START
-        })
+        list.addView(
+            v,
+            LinearLayout.LayoutParams(if (user) -2 else -1, -2).apply {
+                topMargin = px(if (user) 14 else 12)
+                gravity = if (user) Gravity.END else Gravity.START
+            }
+        )
         Motion.enter(v)
         scrollDown()
     }
 
     private fun note(text: String) {
         currentSteps = null
-        val v = Gp.text(act, R.style.Ghost_Small, text).apply { textSize = 13.5f; setPadding(0, px(8), 0, px(4)) }
+        val v = Gp.text(act, R.style.Ghost_Small, text).apply {
+            textSize = 13.5f
+            setPadding(0, px(8), 0, px(4))
+        }
         list.addView(v)
         Motion.enter(v)
         scrollDown()
@@ -631,40 +783,60 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         private val markBox = FrameLayout(act)
         private val orbit = Gp.icon(act, R.drawable.ring_orbit, 40, R.color.gp_accent).apply { imageTintList = null }
         private val islMark = ImageView(act)
-        private val title = Gp.text(act, R.style.Ghost_Title, "").apply { textSize = 15f; setTextColor(color(R.color.gp_island_text)); maxLines = 1 }
+        private val title = Gp.text(act, R.style.Ghost_Title, "").apply {
+            textSize = 15f
+            setTextColor(color(R.color.gp_island_text))
+            maxLines = 1
+        }
         private val sub = Gp.text(act, R.style.Ghost_Small, "").apply {
-            textSize = 12.5f; setTextColor(color(R.color.gp_island_sub)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            textSize = 12.5f
+            setTextColor(color(R.color.gp_island_sub))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
         private val live = LiveDot(act)
-        private val action = Button(act, null, 0, R.style.Ghost_Button).apply { minHeight = px(44); minimumHeight = px(44) }
+        private val action = Button(act, null, 0, R.style.Ghost_Button).apply {
+            minHeight = px(44)
+            minimumHeight = px(44)
+        }
         private var orbitSpin: Animator? = null
 
         init {
             markBox.addView(orbit)
             markBox.addView(islMark, FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER))
             view.addView(markBox, LinearLayout.LayoutParams(px(40), px(40)))
-            view.addView(LinearLayout(act).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(title)
-                addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(3) })
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(10); marginEnd = px(8) })
+            view.addView(
+                LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(title)
+                    addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(3) })
+                },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(10); marginEnd = px(8) }
+            )
             view.addView(live, LinearLayout.LayoutParams(px(24), px(24)).apply { marginEnd = px(10) })
             view.addView(action, LinearLayout.LayoutParams(-2, -2))
             view.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
 
         private fun show() {
-            if (view.visibility != View.VISIBLE) { view.visibility = View.VISIBLE; Motion.enter(view) }
+            if (view.visibility != View.VISIBLE) {
+                view.visibility = View.VISIBLE
+                Motion.enter(view)
+            }
         }
 
         private fun orbiting(on: Boolean) {
             orbit.visibility = if (on) View.VISIBLE else View.INVISIBLE
             if (on && orbitSpin == null) orbitSpin = Motion.spin(orbit, 1600)
-            if (!on) { Motion.end(orbitSpin); orbitSpin = null; orbit.rotation = 0f }
+            if (!on) {
+                Motion.end(orbitSpin)
+                orbitSpin = null
+                orbit.rotation = 0f
+            }
         }
 
         private fun markState(working: Boolean) {
-            val d = ContextCompat.getDrawable(act, if (working) R.drawable.avd_ghost_working else R.drawable.ic_ghost)!!.mutate()
+            val d = ContextCompat.getDrawable(act, if (working) R.drawable.avd_ghost_working else R.drawable.ic_ghost)?.mutate()
             islMark.setImageDrawable(d)
             if (working && Motion.on()) (d as? AnimatedVectorDrawable)?.start()
         }
@@ -674,7 +846,8 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             if (title.text != t) title.text = t
             sub.text = s
             if (live.visibility != View.GONE || action.tag != "stop") {
-                live.live(false); live.visibility = View.GONE
+                live.live(false)
+                live.visibility = View.GONE
                 orbiting(true)
                 markState(true)
                 action.tag = "stop"
@@ -706,7 +879,8 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             sub.text = s
             orbiting(false)
             markState(false)
-            live.live(false); live.visibility = View.GONE
+            live.live(false)
+            live.visibility = View.GONE
             action.visibility = View.VISIBLE
             action.tag = "close"
             action.text = ""
@@ -721,6 +895,11 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             orbiting(false)
             live.live(false)
             Motion.fade(view, false, 240)
+        }
+
+        fun release() {
+            orbiting(false)
+            live.live(false)
         }
     }
 }
