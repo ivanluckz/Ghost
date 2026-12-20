@@ -1,4 +1,4 @@
-package com.ghostprime.connector
+Package com.ghostprime.connector
 
 import android.animation.Animator
 import android.graphics.Typeface
@@ -64,6 +64,10 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     private var waiting = false
     private var modeText = ""
     private var currentSteps: LinearLayout? = null
+    private val providerSpin = Spinner(act)
+    private val keyField = EditText(act, null, 0, R.style.Ghost_Input)
+    private val modelField = EditText(act, null, 0, R.style.Ghost_Input)
+    private val keyHint = Gp.text(act, R.style.Ghost_Small)
 
     init {
         val root = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
@@ -184,11 +188,6 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     }
 
     // ---------- Settings ----------
-
-    private val providerSpin = Spinner(act)
-    private val keyField = EditText(act, null, 0, R.style.Ghost_Input)
-    private val modelField = EditText(act, null, 0, R.style.Ghost_Input)
-    private val keyHint = Gp.text(act, R.style.Ghost_Small)
 
     private fun buildSettings() {
         val ids = AiClient.PROVIDERS.keys.toList()
