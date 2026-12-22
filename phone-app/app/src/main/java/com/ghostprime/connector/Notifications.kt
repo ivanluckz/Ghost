@@ -15,18 +15,23 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 
 // The working notification's buttons. Declared in the manifest as not exported, so no other app can
-// hand the Assistant a task. Hands over the typed task, or null for Stop.
+// hand the Assistant a task.
 class TaskReceiver : BroadcastReceiver() {
-    companion object { var onAction: ((String?) -> Unit)? = null }
-
     override fun onReceive(c: Context, i: Intent) {
-        val go = onAction ?: return Notifications.clearRunning(c) // the app was closed since
-        if (i.action == Notifications.ACTION_STOP) go(null)
-        else go(RemoteInput.getResultsFromIntent(i)?.getCharSequence(Notifications.KEY_TASK)?.toString()?.trim().orEmpty())
+        if (i.action == Notifications.ACTION_WAKE_OFF) {
+            Prefs.saveWake(c, false)
+            WakeService.stop(c)
+            return
+        }
+        Engine.init(c)
+        if (i.action == Notifications.ACTION_STOP) Engine.stopAll()
+        else RemoteInput.getResultsFromIntent(i)?.getCharSequence(Notifications.KEY_TASK)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { Engine.submit(it) }
+        // Posting again is what ends the reply field's spinner.
+        if (Engine.running) Notifications.running(c, Engine.queue.size) else Notifications.clearRunning(c)
     }
 }
 
-enum class NotificationKind { BRIDGE, SCREEN }
+enum class NotificationKind { BRIDGE, SCREEN, WAKE }
 
 // Foreground-service notifications. minSdk 30, so channels + typed startForeground are always present.
 object Notifications {
@@ -88,11 +93,12 @@ object Notifications {
 
     const val ACTION_ADD = "com.ghostprime.connector.ADD_TASK"
     const val ACTION_STOP = "com.ghostprime.connector.STOP_TASK"
+    const val ACTION_WAKE_OFF = "com.ghostprime.connector.WAKE_OFF"
     const val KEY_TASK = "task"
     private const val RUNNING_ID = 1004
 
     /** Shown while the Assistant works in other apps: queue another task (the keyboard's mic works
-     *  too) or stop, without leaving the app it is using. Silent; the replies go to AssistantPanel. */
+     *  too) or stop, without leaving the app it is using. Silent; the replies go to TaskReceiver. */
     fun running(c: Context, queued: Int) {
         ensureChannel(c)
         fun act(action: String, code: Int, flag: Int) = android.app.PendingIntent.getBroadcast(c, code,
@@ -115,6 +121,31 @@ object Notifications {
         (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(RUNNING_ID, n)
     }
 
+    private const val WAKE_ID = 1005
+    private const val ASLEEP_ID = 1006
+
+    private fun openApp(c: Context) = android.app.PendingIntent.getActivity(c, 3,
+        Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_IMMUTABLE)
+
+    /** "Hey Ghost" is on in the settings but not listening; opening the app is what starts it. */
+    fun wakeAsleep(c: Context, why: String = "Tap to turn \"Hey Ghost\" back on") {
+        ensureChannel(c)
+        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ASLEEP_ID, Notification.Builder(c, CHANNEL)
+            .setContentTitle("Hey Ghost is off").setContentText(why).setSmallIcon(R.drawable.ic_stat_ghost)
+            .setColor(c.getColor(R.color.gp_accent)).setContentIntent(openApp(c)).setAutoCancel(true).build())
+    }
+
+    fun clearWakeAsleep(c: Context) = (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(ASLEEP_ID)
+
+    private fun wake(c: Context): Notification {
+        ensureChannel(c)
+        val off = android.app.PendingIntent.getBroadcast(c, 4, Intent(ACTION_WAKE_OFF, null, c, TaskReceiver::class.java), android.app.PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(c, CHANNEL).setContentTitle("Say \"Hey Ghost\"")
+            .setContentText("Listening on this phone only").setSmallIcon(R.drawable.ic_stat_ghost)
+            .setColor(c.getColor(R.color.gp_accent)).setOngoing(true).setContentIntent(openApp(c))
+            .addAction(Notification.Action.Builder(null, "Turn off", off).build()).build()
+    }
+
     fun clearRunning(c: Context) {
         (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(RUNNING_ID)
     }
@@ -124,9 +155,11 @@ object Notifications {
     }
 
     fun startForeground(service: Service, kind: NotificationKind) {
+        if (kind == NotificationKind.WAKE) return service.startForeground(WAKE_ID, wake(service), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         val (id, text, type) = when (kind) {
             NotificationKind.BRIDGE -> Triple(BRIDGE_ID, "Connected to Ghost-Prime", ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             NotificationKind.SCREEN -> Triple(SCREEN_ID, "Screen capture ready", ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            NotificationKind.WAKE -> return // above
         }
         service.startForeground(id, build(service, text), type)
     }

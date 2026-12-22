@@ -134,8 +134,7 @@ object Motion {
 
 /**
  * The kit's conic ring: a rounded-rect stroke filled with a turning sweep gradient. Used for the
- * page "energy frame" round the screen while the agent works (3dp + a blurred 7dp copy that
- * breathes) and the approval card's moving border (1.5dp). With animations off it stays still.
+ * approval card's moving border (1.5dp). With animations off it stays still.
  */
 class GlowRing(
     private val ctx: Context,
@@ -208,18 +207,6 @@ class GlowRing(
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 
     companion object {
-        /** The page energy frame (.gp-edge): two comets on near-black, one turn per 4.8 s. */
-        fun edge(c: Context): GlowRing {
-            val dim = Gp.color(c, R.color.gp_fr_dim)
-            val a2 = Gp.color(c, R.color.gp_accent_2)
-            val a = Gp.color(c, R.color.gp_accent)
-            val e = Gp.color(c, R.color.gp_ember)
-            val hot = 0xFFFFC9B8.toInt()
-            return GlowRing(c, 3f, 28f, 7f, 4800,
-                intArrayOf(dim, a2, a, hot, e, a2, dim, dim, a2, a, e, a2, dim, dim),
-                floatArrayOf(0f, 30f / 360, 62f / 360, 78f / 360, 90f / 360, 122f / 360, 160f / 360, 190f / 360, 222f / 360, 248f / 360, 262f / 360, 292f / 360, 330f / 360, 1f))
-        }
-
         /** The approval card's border (.gp-approve-ring): crimson-ember, one turn per 3.2 s. */
         fun approval(c: Context, radiusDp: Float): GlowRing {
             val la = Gp.color(c, R.color.gp_line_accent)

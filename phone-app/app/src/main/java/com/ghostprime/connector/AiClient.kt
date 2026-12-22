@@ -17,7 +17,8 @@ data class ToolDef(val name: String, val description: String, val params: JSONOb
 
 interface Provider {
     val history: JSONArray
-    fun user(text: String)
+    /** [image]: base64 JPEG or PNG. */
+    fun user(text: String, image: String? = null)
     fun call(system: String, tools: List<ToolDef>): Turn
     fun results(results: List<ToolResult>)
 }
@@ -58,6 +59,8 @@ object AiClient {
                 for ((k, v) in headers) c.setRequestProperty(k, v)
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
                 val code = c.responseCode
+                // Read to the end and not disconnected: the next step then reuses this connection, which
+                // saves a whole TLS handshake per step (most of a second on a slow line).
                 val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
                 val j = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
                 if (code in 200..299) return j
@@ -65,14 +68,27 @@ object AiClient {
                     Thread.sleep(RETRY_WAITS[attempt++])
                     continue
                 }
+                if (code == 400) throw BadRequest(errorText(who, code, j.optJSONObject("error")?.optString("message")))
                 throw IOException(errorText(who, code, j.optJSONObject("error")?.optString("message")))
             } catch (e: java.net.SocketTimeoutException) {
-                throw IOException("$who didn't answer within 90 seconds. It may be overloaded: try again, or pick another model.")
-            } finally {
                 c.disconnect()
+                throw IOException("$who didn't answer within 90 seconds. It may be overloaded: try again, or pick another model.")
             }
         }
     }
+
+    class BadRequest(m: String) : IOException(m)
+
+    fun mime(image: String) = if (image.startsWith("/9j/")) "image/jpeg" else "image/png"
+
+    // Every request sends the whole conversation again. Old screens are no use once the screen has
+    // changed, and were most of the upload: only the newest picture and the last three lists stay.
+    fun slimText(t: String): String = when {
+        t.contains("\n\nThe screen now:\n") -> t.substringBefore("\n\nThe screen now:\n") + " (older screen left out)"
+        t.startsWith("App: ") -> "(older screen left out)"
+        else -> t
+    }
+    fun hasScreen(t: String) = t.startsWith("App: ") || t.contains("\n\nThe screen now:\n")
 
     // The provider's own message is kept: a 403 can be a disabled API or region, and a 429 can be a
     // model with no free-tier quota at all ("limit: 0"), which waiting won't fix.
@@ -91,11 +107,28 @@ object AiClient {
 class Anthropic(private val key: String, private val model: String) : Provider {
     override val history = JSONArray()
 
-    override fun user(text: String) {
-        history.put(JSONObject().put("role", "user").put("content", text))
+    override fun user(text: String, image: String?) {
+        val content: Any = if (image == null) text else JSONArray().put(picture(image)).put(JSONObject().put("type", "text").put("text", text))
+        history.put(JSONObject().put("role", "user").put("content", content))
+    }
+
+    private fun picture(image: String) = JSONObject().put("type", "image").put("source",
+        JSONObject().put("type", "base64").put("media_type", AiClient.mime(image)).put("data", image))
+
+    private fun slim() {
+        var pictures = 0; var lists = 0
+        for (i in history.length() - 1 downTo 0) {
+            val blocks = history.getJSONObject(i).takeIf { it.optString("role") == "user" }?.optJSONArray("content") ?: continue
+            for (k in blocks.length() - 1 downTo 0) {
+                val r = blocks.getJSONObject(k).takeIf { it.optString("type") == "tool_result" } ?: continue
+                if (r.opt("content") is JSONArray) { if (++pictures > 1) r.put("content", "(older screenshot left out)") }
+                else r.optString("content").let { if (AiClient.hasScreen(it) && ++lists > 3) r.put("content", AiClient.slimText(it)) }
+            }
+        }
     }
 
     override fun call(system: String, tools: List<ToolDef>): Turn {
+        slim()
         val body = JSONObject()
             .put("model", model)
             .put("max_tokens", 16000)
@@ -131,8 +164,7 @@ class Anthropic(private val key: String, private val model: String) : Provider {
             if (r.image != null) {
                 block.put("content", JSONArray()
                     .put(JSONObject().put("type", "text").put("text", r.text))
-                    .put(JSONObject().put("type", "image").put("source",
-                        JSONObject().put("type", "base64").put("media_type", "image/png").put("data", r.image))))
+                    .put(picture(r.image)))
             } else block.put("content", r.text)
             blocks.put(block)
         }
@@ -143,8 +175,27 @@ class Anthropic(private val key: String, private val model: String) : Provider {
 class Gemini(private val key: String, private val model: String) : Provider {
     override val history = JSONArray()
 
-    override fun user(text: String) {
-        history.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", text))))
+    private var quick = true // off for a model that refuses the setting
+
+    override fun user(text: String, image: String?) {
+        val parts = JSONArray().put(JSONObject().put("text", text))
+        if (image != null) parts.put(picture(image))
+        history.put(JSONObject().put("role", "user").put("parts", parts))
+    }
+
+    private fun picture(image: String) = JSONObject().put("inlineData", JSONObject().put("mimeType", AiClient.mime(image)).put("data", image))
+
+    private fun slim() {
+        var pictures = 0; var lists = 0
+        for (i in history.length() - 1 downTo 0) {
+            val parts = history.getJSONObject(i).takeIf { it.optString("role") == "user" }?.optJSONArray("parts") ?: continue
+            for (k in parts.length() - 1 downTo 0) {
+                val p = parts.getJSONObject(k)
+                if (p.has("inlineData")) { if (++pictures > 1) parts.put(k, JSONObject().put("text", "(older screenshot left out)")) }
+                val r = p.optJSONObject("functionResponse")?.optJSONObject("response") ?: continue
+                r.optString("result").let { if (AiClient.hasScreen(it) && ++lists > 3) r.put("result", AiClient.slimText(it)) }
+            }
+        }
     }
 
     // Gemini's schema types are upper-case enum names.
@@ -171,8 +222,17 @@ class Gemini(private val key: String, private val model: String) : Provider {
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("contents", history)
             .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", decls)))
-        val j = AiClient.post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+        slim()
+        // Tapping through an app needs little thought, and thinking is most of the wait.
+        if (quick) body.put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingLevel", "LOW")))
+        fun ask() = AiClient.post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
             mapOf("x-goog-api-key" to key), body, "Gemini")
+        val j = try { ask() } catch (e: AiClient.BadRequest) {
+            if (!quick || e.message?.contains("think", true) != true) throw e
+            quick = false
+            body.remove("generationConfig")
+            ask()
+        }
         val cand = j.optJSONArray("candidates")?.optJSONObject(0)
         // A candidate can come back with no parts (e.g. MALFORMED_FUNCTION_CALL); an empty model turn
         // in the history would make every later request fail, so it's treated as no answer.
@@ -204,7 +264,7 @@ class Gemini(private val key: String, private val model: String) : Provider {
             if (!r.id.matches(Regex("c\\d+"))) fr.put("id", r.id)
             parts.put(JSONObject().put("functionResponse", fr))
         }
-        for (r in results) r.image?.let { parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/png").put("data", it))) }
+        for (r in results) r.image?.let { parts.put(picture(it)) }
         history.put(JSONObject().put("role", "user").put("parts", parts))
     }
 }

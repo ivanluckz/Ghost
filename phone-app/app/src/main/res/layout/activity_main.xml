@@ -610,15 +610,4 @@
     </FrameLayout>
 </LinearLayout>
 
-    <!-- Energy frame (.gp-edge) round the screen while the Assistant drives the phone. Drawn by
-         AssistantPanel; never takes touches and is hidden from accessibility. -->
-    <View
-        android:id="@+id/energyEdge"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha="0"
-        android:clickable="false"
-        android:focusable="false"
-        android:importantForAccessibility="noHideDescendants"
-        android:visibility="gone" />
 </FrameLayout>
