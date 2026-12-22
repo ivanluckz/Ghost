@@ -108,6 +108,23 @@ answer = false // would cancel, but FULL AUTO never asks
 r = await claudeDelete('full')
 check(!r?.isError && !existsSync(file), 'Claude, FULL AUTO: deleted without a card', JSON.stringify(r))
 
+// ---- 3b. Claude's built-in shell goes through the same gate ------------------------------------------
+{
+  const { BUILTIN_SHELL_HOOK: h, setActiveClaude } = await import('../src/main/agent/claude-guard.js')
+  const denied = async (tool_name, command, mode = 'auto') => {
+    setActiveClaude({ signal: new AbortController().signal, mode })
+    return (await h.hooks[0]({ tool_name, tool_input: { command } })).hookSpecificOutput?.permissionDecision === 'deny'
+  }
+  answer = false
+  check(await denied('Bash', 'rm /tmp/x.txt'), 'built-in Bash rm, AUTO, Cancel: refused')
+  check(await denied('PowerShell', 'Remove-Item x.txt'), 'built-in PowerShell Remove-Item, AUTO, Cancel: refused')
+  check(!(await denied('Bash', 'ls -la')), 'built-in Bash ls: no question')
+  check(!(await denied('Bash', 'rm x', 'full')), 'FULL AUTO: no question')
+  answer = true
+  check(!(await denied('Bash', 'rm /tmp/x.txt')), 'built-in Bash rm, AUTO, Confirm: runs')
+  check(h.timeout > gate.CONFIRM_TIMEOUT_MS / 1000 && h.matcher.includes('Bash'), 'the hook waits longer than the card')
+}
+
 // ---- 4. Gemini brain: same gate before executeTool ---------------------------------------------------
 register(
   'data:text/javascript,' +
