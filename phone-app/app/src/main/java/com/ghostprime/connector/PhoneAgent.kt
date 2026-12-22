@@ -18,20 +18,23 @@ class PhoneAgent(
     private val ui: Ui,
     private val instant: Boolean = false, // "Just do it": no commentary, fewer waits and round trips
     private val locked: Boolean = false // spoken at a locked phone: talk and DeviceTools only
-) {
+) : Job {
     interface Ui {
         fun step(label: String): (Boolean, String?) -> Unit
         fun approve(action: String, details: String): Boolean
         fun ask(question: String): String
+        /** Like approve, but the card goes away once [open] says the question no longer stands. */
+        fun approveWhile(action: String, details: String, open: () -> Boolean): Boolean = approve(action, details)
         /** Called once, before the first step: may hold the agent while the user is still speaking. */
         fun beforeStart() {}
     }
 
-    @Volatile var stopped = false
+    @Volatile override var stopped = false
     /** A locked run that can't go on without the owner. */
     @Volatile var needsUnlock = false; private set
     private var nodes = JSONArray() // the last read_screen, numbered from 1
     private var seen: String? = null // the last screen the model was given
+    private var laptop = false // the user spoke of their laptop in this request
     private var scale = 1f // the last screenshot was this much smaller than the screen
 
     companion object {
@@ -100,6 +103,9 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
             ToolDef("ask_user", "Ask the user a question and wait for the answer.", JSONObject().put("question", p("string")), listOf("question"))
         )
 
+        private val LAPTOP_TOOL = ToolDef("laptop", "Have something done on the user's laptop. It has its own assistant (apps, files, browser) that can't see this phone or this chat, so put everything it needs in the task: names, links, the words on this screen. Returns its answer.",
+            JSONObject().put("task", p("string")), listOf("task"))
+
         private val LOCKED_TOOLS = TOOLS.filter { it.name == "device" } +
             ToolDef("unlock_phone", "Ask the owner to unlock the phone. The request then continues with full access.")
 
@@ -129,7 +135,8 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
             if (see != null) append("\n\nThe screen now:\n$see")
         }, sketch?.image)
         val system = if (locked) LOCKED_SYSTEM else if (instant) SYSTEM + INSTANT_NOTE else SYSTEM
-        val tools = if (locked) LOCKED_TOOLS else TOOLS
+        laptop = !locked && Laptop.paired(ctx) && Laptop.mentioned(prompt)
+        val tools = if (locked) LOCKED_TOOLS else if (laptop) TOOLS + LAPTOP_TOOL else TOOLS
         var started = false
         repeat(MAX_STEPS) {
             if (stopped) return "Stopped."
@@ -190,6 +197,7 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
             "wait" -> "Waiting"
             "device" -> a.optString("action").replace('_', ' ').replaceFirstChar { it.uppercase() }
             "draw" -> "Drawing on the screen"
+            "laptop" -> "Over to your laptop"
             "unlock_phone" -> "Asking you to unlock"
             "request_approval" -> "Asking you to approve"
             "ask_user" -> "Asking you"
@@ -258,6 +266,10 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
         return when (c.name) {
             "device" -> DeviceTools.run(ctx, a.optString("action")) to null
             "draw" -> draw(a) to null
+            "laptop" -> {
+                if (!laptop) throw IllegalStateException("The user didn't ask for anything on their laptop.")
+                "The laptop's assistant says: ${LaptopTask(ctx, ui, instant, this).run(a.getString("task"))}" to null
+            }
             "unlock_phone" -> { needsUnlock = true; stopped = true; "Asking the owner to unlock." to null }
             "read_screen" -> {
                 val dump = exec("uiDump")

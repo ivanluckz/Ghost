@@ -318,7 +318,8 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
         }
         changed()
         if (listen && cardUp) {
-            Engine.missing()?.let { say(it); return }
+            // With a laptop paired there is something to say even without a key: "… on my laptop".
+            if (!Laptop.paired(c)) Engine.missing()?.let { say(it); return }
             Engine.hush()
             ears.start()
         }
@@ -329,6 +330,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
         if (Ears.resume === ears) Ears.resume = null
         ears.cancel()
         if (!cardUp) return
+        if (!Engine.running) dropSketch() // closed without asking: it must not tag along with a later question
         typing(false)
         cardUp = false
         card.animate().cancel()
@@ -391,6 +393,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
     private fun status() = when {
         ears.on -> "Listening"
         Engine.question != null -> "Waiting for you"
+        Engine.onLaptop -> "On your laptop" + if (Engine.queue.isEmpty()) "" else " · ${Engine.queue.size} next"
         Engine.running -> "Working · step ${Engine.steps}" + if (Engine.queue.isEmpty()) "" else " · ${Engine.queue.size} next"
         else -> "Ghost-Prime"
     }
@@ -430,6 +433,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
     override fun changed() {
         title.text = status()
         modeBtn.text = if (Engine.instant) "Just do it" else "Talk"
+        if (Engine.sketch == null && Engine.question == null) { choices.removeAllViews(); choices.visibility = View.GONE } // the drawing's buttons go with it
         val stop = Engine.running
         send.setImageResource(if (stop) R.drawable.ic_stop else R.drawable.ic_send)
         send.contentDescription = if (stop) "Stop, or send what you typed" else "Send"
@@ -439,6 +443,20 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
     override fun cleared() { say("New chat.") }
 
     // ---------- Pen ----------
+
+    // What people circle things for, one tap each; or say anything else.
+    private fun askAbout() {
+        choices.removeAllViews()
+        choices.visibility = View.VISIBLE
+        val mine = java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.ENGLISH).ifEmpty { "English" }
+        val asks = listOf("What is it?" to "What is this?", "Translate" to "Translate this into $mine.",
+            if (Laptop.paired(c)) "On laptop" to "Open or look up this on my laptop." else "Search" to "Search the web for this.")
+        for ((name, ask) in asks) choices.addView(Button(c, null, 0, R.style.Ghost_Button).apply {
+            text = name; textSize = 13f; setPadding(0, 0, 0, 0); setOnClickListener { Ears.resume = null; ears.cancel(); go(ask) }
+        }, LinearLayout.LayoutParams(0, px(44), 1f).apply { if (choices.childCount > 0) marginStart = px(6) })
+    }
+
+    private fun dropSketch() { Engine.sketch = null; changed() }
 
     private fun startPen() {
         if (pen != null) return
@@ -473,6 +491,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
                 }
                 ui.post {
                     Engine.sketch = Sketch(shot?.data, under)
+                    askAbout()
                     open(listen = true)
                 }
             }.start()

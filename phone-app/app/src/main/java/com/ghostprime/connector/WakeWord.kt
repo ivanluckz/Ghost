@@ -226,6 +226,7 @@ class WakeService : Service() {
 
     private fun runLocked(text: String) {
         if (STOP.matches(text)) { Engine.stopAll(); set(Scene("Stopped", over = true)); return }
+        if (Laptop.mentioned(text)) return needUnlock(text) // a stranger's voice must not reach your laptop
         val p = Prefs.provider(this)
         val key = Prefs.aiKey(this, p)
         if (key.isEmpty()) return set(Scene("No AI key yet", "Unlock and add one in Ghost-Prime's settings.", over = true))
@@ -240,17 +241,20 @@ class WakeService : Service() {
                 if (lockedRun !== agent) return@post // a newer "Hey Ghost" took over
                 lockedRun = null
                 Overlay.clear("wake")
-                if (agent.needsUnlock) {
-                    asked = text
-                    if (!locked()) return@post unlocked()
-                    set(Scene("Unlock to continue", text, unlock = true))
-                    if (!Prefs.instant(this)) mouth.say("Unlock your phone and I'll do it.") {}
-                } else if (!agent.stopped) {
+                if (agent.needsUnlock) needUnlock(text)
+                else if (!agent.stopped) {
                     set(Scene(text, answer, over = true))
                     if (!Prefs.instant(this)) mouth.say(answer) {}
                 }
             }
         }.start()
+    }
+
+    private fun needUnlock(text: String) {
+        asked = text
+        if (!locked()) return unlocked()
+        set(Scene("Unlock to continue", text, unlock = true))
+        if (!Prefs.instant(this)) mouth.say("Unlock your phone and I'll do it.") {}
     }
 
     var makeProvider: (String, String) -> Provider = { p, key -> AiClient.create(p, key, Prefs.aiModel(this, p)) }

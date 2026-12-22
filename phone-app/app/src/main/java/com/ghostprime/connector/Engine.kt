@@ -45,7 +45,8 @@ object Engine {
     private val log = ArrayDeque<Said>()
     private var provider: Provider? = null // kept across messages: one conversation until "New"
     private var providerFor = ""
-    @Volatile private var agent: PhoneAgent? = null
+    @Volatile private var agent: Job? = null
+    private var withLaptop = false // the last task went to the laptop, so "close it" means something there
     private var voice: Mouth? = null
     private val mouth get() = voice ?: Mouth(ctx).also { voice = it }
 
@@ -56,6 +57,7 @@ object Engine {
     /** Said when nothing could show it; the next face takes it. */
     private var unsaid: String? = null
     val running get() = agent != null
+    val onLaptop get() = agent is LaptopTask
     var makeProvider: (String, String, String) -> Provider = AiClient::create
 
     fun init(c: Context) { if (!::ctx.isInitialized) ctx = c.applicationContext }
@@ -139,6 +141,7 @@ object Engine {
         stopAll()
         provider = null
         sketch = null
+        withLaptop = false
         log.clear()
         faces.forEach { it.cleared() }
         changed()
@@ -149,10 +152,20 @@ object Engine {
     // ---------- Run ----------
 
     private fun start(text: String): Boolean {
-        missing()?.let { why ->
+        val forLaptop = if (sketch == null) Laptop.direct(text, withLaptop) else null
+        // The laptop has its own AI: neither the key nor the Accessibility switch is needed for it.
+        val why = if (forLaptop == null) missing()
+        else if (!Laptop.paired(ctx)) "Pair with your laptop first (Connection tab), then I can do that there." else null
+        if (why != null) {
             note(why)
             if (faces.isEmpty()) unsaid = text else faces.forEach { it.giveBack(text) }
             return false
+        }
+        withLaptop = forLaptop != null
+        if (forLaptop != null) {
+            val job = LaptopTask(ctx, agentUi, instant)
+            launch(job, text) { job.run(forLaptop) }
+            return true
         }
         val p = Prefs.provider(ctx)
         val key = Prefs.aiKey(ctx, p)
@@ -162,29 +175,35 @@ object Engine {
             provider = makeProvider(p, key, Prefs.aiModel(ctx, p))
             providerFor = wanted
         }
-        say(Said.User(text))
-        faces.forEach { it.user(text) }
         val drawn = sketch
         sketch = null
         val a = PhoneAgent(ctx, provider!!, agentUi, instant)
+        launch(a, text) { a.run(text, drawn) }
+        return true
+    }
+
+    private fun launch(a: Job, text: String, run: () -> String) {
+        say(Said.User(text))
+        faces.forEach { it.user(text) }
         agent = a
         steps = 0
         Notifications.running(ctx, queue.size)
-        Overlay.show("run", Overlay.Mood.WORKING, "On it")
+        Overlay.show("run", Overlay.Mood.WORKING, if (onLaptop) "Over to your laptop" else "On it")
+        // The frame means "I'm using this screen". The laptop isn't: a glimpse, then the phone is yours.
+        if (onLaptop) ui.postDelayed({ if (agent === a) Overlay.clear("run") }, 2500)
         changed()
         Thread {
             var failed = false
-            val answer = try { a.run(text, drawn) } catch (e: Exception) {
+            val answer = try { run() } catch (e: Exception) {
                 failed = true
                 e.message ?: e.toString()
             }
             ui.post { ended(a, answer, failed) }
         }.start()
-        return true
     }
 
-    private fun ended(a: PhoneAgent, answer: String, failed: Boolean) {
-        if (failed) provider = null // a failed turn can leave a half-finished exchange: start fresh next time
+    private fun ended(a: Job, answer: String, failed: Boolean) {
+        if (failed && a is PhoneAgent) provider = null // a failed turn can leave a half-finished exchange: start fresh next time
         agent = null
         question?.let { q -> question = null; faces.forEach { it.resolved(q, null) } }
         Overlay.clear("run")
@@ -217,7 +236,7 @@ object Engine {
             val id = ++ids
             ui.post {
                 steps++
-                Overlay.show("run", Overlay.Mood.WORKING, label)
+                if (!onLaptop) Overlay.show("run", Overlay.Mood.WORKING, label)
                 faces.forEach { it.step(id, label) }
                 changed()
             }
@@ -232,11 +251,12 @@ object Engine {
         }
 
         override fun approve(action: String, details: String) = wait(Question(true, action, details)) as? Boolean ?: false
+        override fun approveWhile(action: String, details: String, open: () -> Boolean) = wait(Question(true, action, details), open) as? Boolean ?: false
         override fun ask(question: String) = wait(Question(false, question, "")) as? String ?: "The user stopped the task."
     }
 
     // Agent's thread: shows the question everywhere and blocks until it is answered or stopped.
-    private fun wait(q: Question): Any? {
+    private fun wait(q: Question, open: () -> Boolean = { true }): Any? {
         ui.post {
             question = q
             Overlay.show("wait", Overlay.Mood.WAITING, "Ghost-Prime needs you")
@@ -246,7 +266,14 @@ object Engine {
         }
         // The floating card asks on the spot; a notification only when that can't be seen.
         if (!GhostPet.visible && !MainActivity.front || ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked) Notifications.attention(ctx, q.text)
-        while (!q.latch.await(300, TimeUnit.MILLISECONDS)) if (agent?.stopped == true) break
+        var n = 0
+        while (!q.latch.await(300, TimeUnit.MILLISECONDS)) {
+            if (agent?.stopped == true) break
+            if (++n % 4 == 0 && !open()) { // answered elsewhere
+                ui.post { if (question === q) { question = null; mouth.hush(); Overlay.clear("wait"); faces.forEach { it.resolved(q, null) }; changed() } }
+                break
+            }
+        }
         Notifications.clearAttention(ctx)
         return q.answer
     }

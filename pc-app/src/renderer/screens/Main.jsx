@@ -26,6 +26,12 @@ const GHOST_BUILD = typeof __GHOST_BUILD__ !== 'undefined' ? __GHOST_BUILD__ : '
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)]
 
+// "mcp__ghost__browser_open_tab" -> "Browser open tab": what the phone shows while we work for it.
+const stepLabel = (name = '') => {
+  const s = String(name).replace(/^mcp__[^_]+(?:_[^_]+)*__/, '').replace(/[_-]+/g, ' ').trim()
+  return s ? s[0].toUpperCase() + s.slice(1) : 'Working'
+}
+
 // Files you can drop into the chat. Text-like files are inlined into the message (works with any
 // brain); images are sent to the vision model. Others are declined with a note.
 const TEXT_EXT = /\.(txt|md|markdown|json|jsonl|csv|tsv|log|ya?ml|xml|html?|css|scss|js|jsx|ts|tsx|mjs|cjs|py|rb|go|rs|java|kt|c|h|cpp|cc|hpp|cs|php|sh|bash|zsh|sql|toml|ini|cfg|conf|env|gitignore|dockerfile|makefile|svg|vue|svelte|astro)$/i
@@ -146,7 +152,14 @@ export default function Main() {
   const say = (text) => {
     if (voiceOutRef.current && styleRef.current !== 'instant' && !liveRef.current) window.ghost.voice?.speak(text)
   }
-  const finishLive = (liveId, result) => liveId && window.ghost.voice?.liveDone?.(liveId, result)
+  // Whoever handed us a task gets its result: the live call, or the phone that is following it.
+  const fromPhone = (id) => typeof id === 'string' && id.startsWith('remote-')
+  const finishLive = (liveId, result) => {
+    if (!liveId) return
+    if (!fromPhone(liveId)) return window.ghost.voice?.liveDone?.(liveId, result)
+    const { reply, error, stopped } = result
+    window.ghost.taskUpdate?.(liveId, { state: stopped ? 'stopped' : error ? 'failed' : 'done', reply: error || reply || '' })
+  }
 
   // A short, tool-aware "instant acknowledgment" spoken the moment a task reaches for a tool, so
   // there's no silent wait while it works. The finished reply is spoken separately afterwards.
@@ -246,6 +259,8 @@ export default function Main() {
         })
         return
       }
+      const phoneTask = liveByReq.current[ev.requestId]
+      if (ev.kind === 'tool_use' && fromPhone(phoneTask)) window.ghost.taskUpdate?.(phoneTask, { step: stepLabel(ev.name) })
       // Instant acknowledgment: speak once, the first time a task uses a tool (if voice is on).
       if (ev.kind === 'tool_use' && voiceOutRef.current && ev.requestId && !ackedRef.current.has(ev.requestId)) {
         ackedRef.current.add(ev.requestId)
@@ -371,7 +386,17 @@ export default function Main() {
   // they arrive, and speak them if voice output is on. Main buffers these until we say ui:ready, so
   // subscribe first, then announce readiness (order matters: the flush must not race the listeners).
   useEffect(() => {
-    const offT = window.ghost.onExternalTask?.(({ prompt }) => prompt && sendRef.current?.(prompt))
+    // With an id it's a task the phone follows: like the live call's, straight into the queue.
+    const offT = window.ghost.onExternalTask?.(({ prompt, id, style }) => {
+      if (id) setQueue((q) => [...q, { text: prompt, liveId: id, style }])
+      else if (prompt) sendRef.current?.(prompt)
+    })
+    const offTs = window.ghost.onExternalStop?.(({ id }) => {
+      const reqId = Object.keys(liveByReq.current).find((r) => liveByReq.current[r] === id)
+      if (reqId) stopTask(reqId)
+      setQueue((q) => q.filter((t) => t.liveId !== id))
+      finishLive(id, { stopped: true })
+    })
     const offP = window.ghost.onProactive?.(({ text, kind }) => {
       if (!text) return
       setMessages((prev) => [...prev, { role: 'assistant', content: text, proactive: kind || 'checkin', reqId: `proactive_${Date.now()}` }])
@@ -393,6 +418,7 @@ export default function Main() {
     window.ghost.uiReady?.()
     return () => {
       offT?.()
+      offTs?.()
       offP?.()
       offR?.()
       offC?.()
@@ -846,7 +872,7 @@ export default function Main() {
   // t = what the chat shows (text + 📎 chips); modelContent = what the brain gets (inlined text
   // files / image parts), kept on the message so EVERY later turn's history still carries the
   // attachment — both brains are stateless per turn and rebuild context from this list.
-  function dispatch(t, modelContent, modeOverride, liveId) {
+  function dispatch(t, modelContent, modeOverride, liveId, taskStyle) {
     playActivate() // swell as the Core powers up for this task
     const history = messages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
@@ -858,9 +884,11 @@ export default function Main() {
     const rich = modelContent != null && modelContent !== t
     history.push({ role: 'user', content: t, ...(rich ? { modelContent } : {}) }) // model may receive rich (array) content
     // Instant also skips thinking and keeps effort low, unless he set those himself.
-    const settings = style === 'instant' ? { ...agent, style, effort: agent.effort || 'low', thinking: agent.thinking || 'off' } : agent
+    const how = taskStyle || style // the phone's own "Just do it" counts for the task it sent
+    const settings = how === 'instant' ? { ...agent, style: how, effort: agent.effort || 'low', thinking: agent.thinking || 'off' } : agent
     const reqId = window.ghost.sendMessage(history, modeOverride || mode, settings)
     if (liveId) liveByReq.current[reqId] = liveId
+    if (fromPhone(liveId)) window.ghost.taskUpdate?.(liveId, { state: 'running' })
     setMessages((prev) => [...prev, { role: 'user', content: t, reqId, ...(rich ? { modelContent } : {}) }]) // chat shows the display string
     setRunning({ [reqId]: { prompt: t, startedAt: Date.now() } }) // exactly one task at a time
     setTookOver(null)
@@ -909,7 +937,10 @@ export default function Main() {
     if (Object.keys(running).length > 0 || queue.length === 0) return
     const next = queue[0]
     setQueue((q) => q.slice(1))
-    dispatch(next.text, undefined, undefined, next.liveId)
+    // FULL AUTO asks nothing, but speech gets misheard and he may not be at this screen: a task from the
+    // phone still asks before risky steps, with a card on the phone.
+    const phoneMode = fromPhone(next.liveId) && mode === 'full' ? 'auto' : undefined
+    dispatch(next.text, undefined, phoneMode, next.liveId, next.style)
   }, [running, queue])
 
   const modeInfo = MODES.find((m) => m.id === mode) || MODES[1]
