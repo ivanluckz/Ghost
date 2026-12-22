@@ -10,7 +10,7 @@ import { registerIpc } from './ipc.js'
 import { maybeSummarizeSession } from './memory/auto-summary.js'
 import { initReminders, stopReminders, actionPrompt } from './tools/reminders.js'
 import { initProactive, stopProactive } from './proactive.js'
-import { startBridge, onBridgeTask, watchExtensionForReload } from './tools/browser-bridge.js'
+import { startBridge, onBridgeTask, onBridgeTaskStop, failTasks, watchExtensionForReload } from './tools/browser-bridge.js'
 import { writeBrowserLink } from './tools/ext-config.js'
 import { initHotkey } from './hotkey.js'
 import { killAll as killAllShells } from './tools/shell-sessions.js'
@@ -198,6 +198,8 @@ function createWindow() {
   // ui:ready again. did-navigate (not did-start-loading) so a navigation we cancel below doesn't
   // strand pushes in `pending` with nobody left to re-send ui:ready.
   wc.on('did-navigate', () => {
+    // A reload forgets which run belongs to which phone task, so its answer could never arrive.
+    if (uiReady) failTasks('The Ghost-Prime window was reloaded while doing this.')
     uiReady = false
   })
 
@@ -239,6 +241,7 @@ function createWindow() {
   // the window reloads, at most 3 times a minute so a crash loop can't spin.
   wc.on('render-process-gone', (_e, details) => {
     console.error('[ghost] renderer process gone:', details.reason)
+    failTasks('The Ghost-Prime window crashed while doing this.')
     uiReady = false
     if (details.reason === 'clean-exit') return
     const now = Date.now()
@@ -346,13 +349,15 @@ if (ozoneRelaunch) {
     })
     // Tasks pushed up from the extension (right-click "Ask Ghost about this") /
     // run-task CLI → summon now, run once the renderer is listening (cold launches arrive during Intro).
-    onBridgeTask((prompt) => {
-      if (!mainWindow) return
+    // `track` ({ id, style }) comes with a task the phone follows; false tells it nothing can run here.
+    onBridgeTask((prompt, track) => {
+      if (!mainWindow || mainWindow.isDestroyed()) return false
       if (mainWindow.isMinimized()) mainWindow.restore()
       mainWindow.show()
       mainWindow.focus()
-      sendToUi('external-task', { prompt })
+      return sendToUi('external-task', { prompt, ...track })
     })
+    onBridgeTaskStop((id) => sendToUi('external-stop', { id }))
     // Dev: live-reload the loaded extension when its source changes (GHOST_EXT_AUTORELOAD=1).
     if (envBool('GHOST_EXT_AUTORELOAD', false))
       watchExtensionForReload(join(app.getAppPath(), '..', 'extension'), process.env.GHOST_EXT_DEPLOY || null)

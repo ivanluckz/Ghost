@@ -19,7 +19,7 @@ import * as voice from './voice/index.js'
 import { createLive } from './voice/live.js'
 import { getActiveTabMode, setActiveTabMode } from './tools/browser.js'
 import { getPolicy, setPolicy } from './tools/site-policy.js'
-import { setChatState } from './tools/browser-bridge.js'
+import { setChatState, updateTask } from './tools/browser-bridge.js'
 import { getHotkey, setHotkey } from './hotkey.js'
 import { discordStatus, setDiscordEnabled } from './discord/index.js'
 import * as shell from './tools/shell-sessions.js'
@@ -224,6 +224,9 @@ export function registerIpc() {
 
   // --- Chat mirror to the Chrome side panel (only when the user turns it on) ---
   ipcMain.on('chat:mirror', (_event, { messages, mirroring }) => setChatState(messages, mirroring))
+
+  // --- Progress of a task the phone gave us and is following (tools/browser-bridge.js) ---
+  ipcMain.on('task:update', (_event, { id, ...patch }) => updateTask(id, patch))
 
   // --- Wake-up shortcut (recordable global hotkey) ---
   ipcMain.handle('hotkey:get', () => getHotkey())

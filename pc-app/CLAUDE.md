@@ -67,7 +67,7 @@ Booting the real app for a check: `DISCORD_BOT_TOKEN= ELECTRON_OZONE_PLATFORM_HI
   (browser, browser-bridge, phone, pairing, reminders, terminal/shell-sessions, files/file-undo,
   web, screen, jarvis, site-policy, ext-config).
 - `src/main/tools/browser-bridge.js`: token-gated HTTP bridge on port 8731 (`/ping`, `/poll`,
-  `/result`, `/task`, `/chat`) that the extension and the phone app long-poll.
+  `/result`, `/task` (tracked with `track: true`: follow with GET, `/task/stop`), `/chat`) that the extension and the phone app long-poll.
 - `src/main/memory/db.js` + `migrations/*.sql`: SQLite. New columns are added in `db.js` with a
   `hasCol` guard so old databases upgrade.
 - `src/main/voice/`, `src/main/discord/`, `src/main/proactive.js`, `src/main/hotkey.js`.

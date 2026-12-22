@@ -130,6 +130,15 @@ contextBridge.exposeInMainWorld('ghost', {
     ipcRenderer.on('external-task', listener)
     return () => ipcRenderer.removeListener('external-task', listener)
   },
+  onExternalStop(cb) {
+    const listener = (_e, payload) => cb(payload)
+    ipcRenderer.on('external-stop', listener)
+    return () => ipcRenderer.removeListener('external-stop', listener)
+  },
+  // Tell the phone how the task it gave us is going: { state?, step?, reply? }
+  taskUpdate(id, patch) {
+    ipcRenderer.send('task:update', { ...patch, id })
+  },
   windowControls: {
     minimize: () => ipcRenderer.send('window:minimize'),
     maximize: () => ipcRenderer.send('window:maximize'),

@@ -2,7 +2,7 @@ import { log } from '../log.js'
 import http from 'node:http'
 import { writeBridgeConfig, writeBridgeConfigs } from './ext-config.js'
 import { bridgeToken } from './bridge-token.js'
-import { timingSafeEqual } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { watch, cpSync, mkdirSync } from 'node:fs'
 import { listConfirmations, resolveConfirmationRemote } from '../agent/confirm-gate.js'
 
@@ -40,6 +40,46 @@ const pending = new Map() // command id -> { resolve, reject, timer }
 let deviceListeners = []
 
 let taskHandler = null // called when a client pushes a task UP (e.g. right-click "Ask Ghost")
+let taskStopper = null // called with a tracked task's id when the phone says stop
+
+// TRACKED TASKS: "Hey Ghost, open my slides on my laptop". The phone has to know how it went, whether or
+// not the chat mirror is on, so POST /task {track:true} answers with an id and GET /task?id= follows it:
+// { state: queued | running | done | failed | stopped, step, reply, pending: [open "Are you sure?" cards] }.
+const tasks = new Map() // id -> { id, state, step, reply, seq, waiters: [], endedAt }
+const TASK_HOLD_MS = 2000
+const CARD_CHECK_MS = 200 // a new "Are you sure?" card ends the hold: it has 90 s to be answered
+const TASK_KEEP_MS = 10 * 60 * 1000 // a phone that lost the Wi-Fi can still collect the answer
+const isOver = (t) => t.state === 'done' || t.state === 'failed' || t.state === 'stopped'
+const taskView = (t) => ({
+  id: t.id,
+  state: t.state,
+  step: t.step,
+  reply: t.reply,
+  seq: t.seq,
+  pending: t.state === 'running' ? listConfirmations() : [] // runs are one at a time, so an open card is this task's
+})
+
+// The window reports progress here. Once a task is over, later reports for it are ignored.
+export function updateTask(id, patch = {}) {
+  const t = tasks.get(id)
+  if (!t || isOver(t)) return false
+  if (patch.state) t.state = patch.state
+  if (patch.step != null) t.step = String(patch.step).slice(0, 120)
+  if (patch.reply != null) t.reply = String(patch.reply).slice(0, 20000)
+  if (isOver(t)) t.endedAt = Date.now()
+  t.seq++
+  for (const answer of t.waiters.splice(0)) answer()
+  return true
+}
+
+// The window died with these in it: nobody is left to finish them.
+export function failTasks(why) {
+  for (const t of tasks.values()) updateTask(t.id, { state: 'failed', reply: why })
+}
+
+export function onBridgeTaskStop(cb) {
+  taskStopper = cb
+}
 
 // Chat mirror: the app pushes its transcript here; the extension side panel long-polls /chat to
 // render it. seq is bumped on every change so /chat?since=N can hold until there's something new.
@@ -465,11 +505,63 @@ export function startBridge() {
       req.on('data', (d) => (body += d))
       req.on('end', () => {
         try {
-          const { prompt } = JSON.parse(body || '{}')
-          if (prompt && taskHandler) taskHandler(String(prompt))
-          sendJson(res, 200, { ok: true })
+          const { prompt, track, style } = JSON.parse(body || '{}')
+          if (track !== true) {
+            if (prompt && taskHandler) taskHandler(String(prompt))
+            return sendJson(res, 200, { ok: true })
+          }
+          if (!String(prompt || '').trim()) return sendJson(res, 400, { error: 'empty task' })
+          for (const [k, t] of tasks) if (t.endedAt && Date.now() - t.endedAt > TASK_KEEP_MS) tasks.delete(k)
+          const id = `remote-${randomUUID()}`
+          tasks.set(id, { id, state: 'queued', step: '', reply: '', seq: 0, waiters: [], endedAt: 0 })
+          // false = there is no window to run it in. Saying "ok" then would leave the phone waiting forever.
+          if (!taskHandler || taskHandler(String(prompt), { id, style: style === 'instant' ? 'instant' : undefined }) === false) {
+            tasks.delete(id)
+            return sendJson(res, 503, { error: 'Ghost-Prime has no window open' })
+          }
+          sendJson(res, 200, { ok: true, id })
         } catch {
           sendJson(res, 400, { error: 'bad task' })
+        }
+      })
+      return
+    }
+
+    // Follow a tracked task: answers at once when there is news since ?since, else after a short hold.
+    if (req.method === 'GET' && url.pathname === '/task') {
+      const t = tasks.get(url.searchParams.get('id'))
+      if (!t) return sendJson(res, 404, { error: 'no such task' })
+      const news = t.seq > Number(url.searchParams.get('since') ?? -1)
+      if (isOver(t) || news || taskView(t).pending.length) return sendJson(res, 200, taskView(t))
+      const until = Date.now() + TASK_HOLD_MS
+      const drop = () => {
+        clearInterval(timer)
+        t.waiters = t.waiters.filter((w) => w !== answer)
+      }
+      const answer = () => {
+        drop()
+        sendJson(res, 200, taskView(t))
+      }
+      const timer = setInterval(() => {
+        if (Date.now() >= until || taskView(t).pending.length) answer()
+      }, CARD_CHECK_MS)
+      t.waiters.push(answer)
+      res.on('close', drop)
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/task/stop') {
+      if (!isJson(req)) return sendJson(res, 415, { error: 'expected application/json' })
+      let body = ''
+      req.on('data', (d) => (body += d))
+      req.on('end', () => {
+        try {
+          const t = tasks.get(JSON.parse(body || '{}').id)
+          if (!t) return sendJson(res, 404, { error: 'no such task' })
+          if (!isOver(t)) taskStopper?.(t.id)
+          sendJson(res, 200, { ok: true })
+        } catch {
+          sendJson(res, 400, { error: 'bad stop' })
         }
       })
       return

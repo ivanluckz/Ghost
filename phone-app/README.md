@@ -30,6 +30,8 @@ Run on an Android 14 emulator with scripted AI replies (1.8), not yet on a real 
 - **`Engine.kt`** owns the conversation, the running task, the queue and the voice. The Assistant tab and
   the ghost's card are both `Engine.Face`s, so a task doesn't depend on either being open.
 - **Pen** (`PenView.kt`): "Ask" sends a screenshot with your drawing plus the words under it with your next message.
+  Then one tap: What is it?, Translate, On laptop (Search when none is paired).
+- **"… on my laptop"** (`Laptop.kt`): see *Control the laptop by voice* below.
 - **Frame and Ghost's own drawings** (`Overlay.kt`): an overlay that never takes touches.
 - **"Hey Ghost"** (`WakeWord.kt`, model in `assets/wake/`): recognised on the phone by sherpa-onnx in a
   microphone foreground service, so Android shows a notification and the mic dot. Android doesn't let an app
@@ -130,8 +132,17 @@ The **Control laptop** tab works the other way round: it shows the chat the Ghos
 mirrors (`GET /chat`, needs the app's mirror button on, which is the default), sends what you type,
 say (mic, Android's built-in speech recogniser) or tap as a quick action as a new task (`POST /task`),
 and shows the laptop's "Are you sure?" cards with Confirm / Cancel (`GET`/`POST /confirm`). The
-bridge has no Stop endpoint, so there is no Stop button. It needs only pairing, not the
+tab has no Stop button. It needs only pairing, not the
 Accessibility or screen-capture permissions.
+
+## Control the laptop by voice (v1.9)
+Say or type it anywhere the ghost listens: "open my slides **on my laptop**", "**tell my laptop to** play jazz",
+"**laptop,** what's the weather", "lock my laptop". `Laptop.direct()` recognises these without any AI on the phone.
+"Open **this** on my laptop", or a request with a part for each device, goes through the phone's AI, which gets a
+`laptop` tool only when you mentioned the laptop yourself. The task is tracked (`POST /task {track:true}`, then
+`GET /task?id=`), so it doesn't need the chat mirror. Risky steps always ask, even with the PC on
+FULL AUTO, and an approval can be given on either device. A locked
+phone asks you to unlock first. Needs pairing, the same Wi-Fi, and an equally new Ghost-Prime on the laptop.
 
 ## Security
 The Accessibility + screen-capture + notification permissions are powerful — that's why Android

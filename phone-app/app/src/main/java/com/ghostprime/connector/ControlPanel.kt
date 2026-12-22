@@ -238,18 +238,10 @@ class ControlPanel(private val act: AppCompatActivity, private val root: View) {
     }
 
     private fun setText(v: View, kind: String, content: String) {
-        val text = plain(content)
+        val text = Laptop.plain(content)
         val tv = if (kind == "step") v as TextView else (v as LinearLayout).getChildAt(1) as TextView
         if (tv.text.toString() != text) tv.text = text
     }
-
-    // The mirror carries the desktop's markdown; strip the marks that would read as noise here.
-    private fun plain(s: String) = s
-        .replace(Regex("```[a-zA-Z0-9]*\\n?"), "")
-        .replace("**", "")
-        .replace("`", "")
-        .replace(Regex("(?m)^#{1,6}\\s+"), "")
-        .trim()
 
     // --- sending ----------------------------------------------------------------------------------
 
