@@ -1,4 +1,4 @@
-import { confirmGate } from './confirm-gate.js'
+import { confirmGate, CONFIRM_TIMEOUT_MS } from './confirm-gate.js'
 import * as browser from '../tools/browser.js'
 
 // Stop on the Claude brain: the SDK only kills the Claude CLI ~2 s after an abort, and in that window
@@ -28,3 +28,20 @@ export const guardTool = (sdkTool) => (name, description, schema, handler, ...re
     },
     ...rest
   )
+
+// Claude's built-in shell isn't one of our wrapped tools, and leaving it out of allowedTools doesn't keep
+// AUTO mode from using it: it deleted files with no card at all. A hook runs before every call, so it asks here.
+export const BUILTIN_SHELL_HOOK = {
+  matcher: 'Bash|PowerShell|Monitor',
+  timeout: CONFIRM_TIMEOUT_MS / 1000 + 30, // longer than the card stays open
+  onFailure: 'block', // no answer from the gate is not a yes
+  hooks: [
+    async (input) => {
+      const refused = activeClaudeSignal?.aborted
+        ? 'Not run: the user pressed Stop.'
+        : await confirmGate(input?.tool_name, input?.tool_input, { mode: activeClaudeMode, signal: activeClaudeSignal })
+      if (!refused) return { continue: true }
+      return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refused } }
+    }
+  ]
+}

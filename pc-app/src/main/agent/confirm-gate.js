@@ -57,6 +57,9 @@ export function confirmationFor(name, args = {}, { lookupRef = () => '' } = {}) 
       return { title: 'Delete a file', detail: short(a.path, 240) }
     case 'process_kill':
       return { title: 'Close a running program', detail: short(a.target || a.name || a.pid || JSON.stringify(a)) }
+    case 'Bash': // Claude's own shell tools (claude-guard.js BUILTIN_SHELL_HOOK)
+    case 'PowerShell':
+    case 'Monitor':
     case 'terminal_run':
     case 'shell_run': {
       const cmd = String(a.command || '')

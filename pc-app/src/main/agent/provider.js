@@ -16,7 +16,7 @@ import { claudePlanOptions, isReadOnlyCall, planModeMessage } from './plan-gate.
 import { confirmGate } from './confirm-gate.js'
 import { checkUrl } from '../tools/site-policy.js'
 import { withModelLadder, TEXT_MODELS } from '../gemini-ladder.js'
-import { setActiveClaude } from './claude-guard.js'
+import { setActiveClaude, BUILTIN_SHELL_HOOK } from './claude-guard.js'
 import { readRunCap, capSignal, capMessage } from './run-cap.js'
 import { BROWSER_SERVER, BROWSER_TOOL_NAMES, getBrowserMcpServer } from './mcp/browser.js'
 import { MEMORY_SERVER, MEMORY_TOOL_NAMES, getMemoryMcpServer } from './mcp/memory.js'
@@ -127,7 +127,8 @@ const SITE_POLICY_HOOKS = {
             : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Not fetched: ${gate.reason}` } }
         }
       ]
-    }
+    },
+    BUILTIN_SHELL_HOOK
   ]
 }
 
