@@ -11,8 +11,8 @@ android {
         applicationId = "com.ghostprime.connector"
         minSdk = 30 // Android 11 — clean foreground-service types, broad device coverage
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
     }
 
     buildTypes {

@@ -9,12 +9,15 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Lets openApp launch any installed app by package on Android 11+ (sideload-only app). -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <!-- Mic button on the Control laptop tab (Android's own SpeechRecognizer). -->
+    <!-- Mic buttons on the Assistant and Control laptop tabs (Android's own SpeechRecognizer). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 
@@ -31,6 +34,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -44,6 +48,9 @@
                 <data android:scheme="ghostprime" android:host="pair" />
             </intent-filter>
         </activity>
+
+        <!-- "Add a task" and "Stop" on the Assistant's working notification. -->
+        <receiver android:name=".TaskReceiver" android:exported="false" />
 
         <!-- Long-poll bridge client (network sync). -->
         <service

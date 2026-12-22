@@ -1,6 +1,5 @@
 package com.ghostprime.connector
 
-import android.Manifest
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
@@ -18,7 +17,6 @@ import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 // Three tabs under one header. ASSISTANT: see AssistantPanel. CONNECTION: pair with the laptop (QR deep link, pasted link or the three fields), grant
@@ -39,7 +37,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var control: ControlPanel
     private val ui = Handler(Looper.getMainLooper())
     private val REQ_CAPTURE = 7001
-    private val REQ_NOTIF = 7002
     private var onControlTab = false
     private var waitingConfirms = 0
     private var version = ""
@@ -137,6 +134,7 @@ class MainActivity : AppCompatActivity() {
             tv.setTextColor(ContextCompat.getColor(this, if (on) R.color.gp_text_1 else R.color.gp_text_2))
             tv.isSelected = on
         }
+        if (!onAssistantTab) assistant.stopListening() // the mic never stays on behind another tab
         style(tabAssistant, onAssistantTab)
         style(tabConnection, !onAssistantTab && !onControlTab)
         style(tabControl, !onAssistantTab && onControlTab)
@@ -164,7 +162,7 @@ class MainActivity : AppCompatActivity() {
         host.setText(h)
         port.setText(p.toString())
         token.setText(t)
-        ensureNotifPermission()
+        Notifications.ensurePermission(this)
         restartBridge()
         restartControl()
         Toast.makeText(this, "Paired with $h — connecting…", Toast.LENGTH_LONG).show()
@@ -183,6 +181,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         assistant.inFront = false
+        assistant.stopListening()
         Motion.pauseLoops()
         ui.removeCallbacksAndMessages(null)
         control.stop()
@@ -190,6 +189,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         control.destroy()
+        assistant.destroy()
         super.onDestroy()
     }
 
@@ -271,14 +271,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == Ears.REQ_MIC) {
+            assistant.onMicPermission(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
+        }
         if (requestCode == ControlPanel.REQ_MIC) {
             control.onMicPermission(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
-        }
-    }
-
-    private fun ensureNotifPermission() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
         }
     }
 
@@ -287,7 +284,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Set the laptop address first", Toast.LENGTH_LONG).show()
             return
         }
-        ensureNotifPermission()
+        Notifications.ensurePermission(this)
         Prefs.save(this, host.text.toString().trim(), port.text.toString().toIntOrNull() ?: 8731, token.text.toString().trim())
         ContextCompat.startForegroundService(this, Intent(this, BridgeService::class.java))
     }

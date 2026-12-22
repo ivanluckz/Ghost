@@ -28,6 +28,10 @@ object Prefs {
         sp(c).edit().putString("ai_provider", provider).putString("ai_key_$provider", key).putString("ai_model_$provider", model).apply()
     }
 
+    // Assistant mode: "talk" (reads replies aloud) or "instant" (just does it, never speaks).
+    fun instant(c: Context): Boolean = sp(c).getString("ai_style", "talk") == "instant"
+    fun saveInstant(c: Context, on: Boolean) = sp(c).edit().putString("ai_style", if (on) "instant" else "talk").apply()
+
     fun deviceId(c: Context): String {
         val sp = sp(c)
         var id = sp.getString("device_id", null)
