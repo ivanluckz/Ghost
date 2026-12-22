@@ -248,7 +248,8 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
           ))}
           <div className="cmd-hint" aria-hidden="true">
             <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
-            <span><kbd>Tab</kbd> or <kbd>Enter</kbd> pick</span>
+            <span><kbd>Tab</kbd> fill in</span>
+            <span><kbd>Enter</kbd> choose</span>
             <span><kbd>Esc</kbd> close</span>
           </div>
         </div>
@@ -331,7 +332,12 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
               if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing && e.keyCode !== 229)) {
                 e.preventDefault()
                 const m = matches[sel] ?? matches[0]
-                pick(m[0], m[2])
+                // Enter runs a command that needs nothing more. Only filling it in left it in the box
+                // with the menu still open, so every further Enter picked it again and it never ran.
+                if (e.key === 'Enter' && modelQuery === null && !NEEDS_ARG.includes(m[0])) {
+                  onSend(m[0])
+                  setValue('')
+                } else pick(m[0], m[2])
                 return
               }
               if (e.key === 'Escape') {
