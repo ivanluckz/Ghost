@@ -16,6 +16,7 @@ import {
 } from './memory/db.js'
 import { noteActivity } from './proactive.js'
 import * as voice from './voice/index.js'
+import { createLive } from './voice/live.js'
 import { getActiveTabMode, setActiveTabMode } from './tools/browser.js'
 import { getPolicy, setPolicy } from './tools/site-policy.js'
 import { setChatState } from './tools/browser-bridge.js'
@@ -116,6 +117,7 @@ export function registerIpc() {
         model: settings?.model,
         effort: settings?.effort,
         thinking: settings?.thinking,
+        style: settings?.style, // 'instant' = act and stay quiet, from /instant (provider.js)
         capMinutes: settings?.capMinutes, // per-task time cap from /cap (run-cap.js)
         brain: settings?.brain, // 'gemini' | 'claude' | 'auto' — router override from /brain
         surface: 'desktop',
@@ -188,6 +190,25 @@ export function registerIpc() {
   ipcMain.on('voice:stop-speaking', () => voice.stopSpeaking())
   ipcMain.handle('voice:info', () => voice.voiceInfo())
   ipcMain.handle('voice:set-voice', (_event, name) => voice.setVoice(String(name || '')))
+
+  // Live voice (voice/live.js): the window sends mic audio and gets tasks, words and speech back.
+  let liveWindow = null
+  const live = createLive({
+    apiKey: () => process.env.GEMINI_API_KEY || '',
+    voice: () => voice.voiceInfo().voice,
+    emit: (msg) => {
+      if (liveWindow && !liveWindow.isDestroyed()) liveWindow.send('voice:live', msg)
+      else if (msg.type !== 'state' && msg.type !== 'stop') live.stop() // the window went away: hang up
+    }
+  })
+  ipcMain.on('voice:live-start', (event, style) => {
+    liveWindow = event.sender
+    voice.stopSpeaking() // the open mic must not hear a reply still being read out
+    live.start(style)
+  })
+  ipcMain.on('voice:live-stop', () => live.stop())
+  ipcMain.on('voice:live-audio', (_event, pcm) => live.audio(pcm))
+  ipcMain.on('voice:live-done', (_event, { id, ...result } = {}) => live.taskDone(id, result))
 
   // --- Browser: which tab to act on (own tab vs. the tab you're looking at) ---
   ipcMain.handle('browser:get-target', () => (getActiveTabMode() ? 'active' : 'group'))

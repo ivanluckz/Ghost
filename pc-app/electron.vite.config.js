@@ -28,6 +28,8 @@ export default defineConfig({
   },
   renderer: {
     define: versionDefine,
+    // The mic worklet must stay a file: inlined as a data: URL, the page's CSP (script-src 'self') blocks it.
+    build: { assetsInlineLimit: (file) => (file.endsWith('live-mic-worklet.js') ? false : undefined) },
     plugins: [react()],
     resolve: {
       alias: {

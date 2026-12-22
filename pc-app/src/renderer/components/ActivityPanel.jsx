@@ -183,8 +183,8 @@ export default function ActivityPanel({
             queue.map((q, i) => (
               <div className="act-queued" key={i}>
                 <span className="act-pos">{String(i + 1).padStart(2, '0')}</span>
-                <span className="act-queued-text" title={q}>
-                  {q}
+                <span className="act-queued-text" title={q.text}>
+                  {q.text}
                 </span>
                 <button className="act-x" onClick={() => onRemoveQueued(i)} title="Remove from queue" aria-label="Remove from queue">
                   <IconX size={16} />

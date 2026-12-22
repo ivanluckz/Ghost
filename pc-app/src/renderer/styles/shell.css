@@ -1081,6 +1081,21 @@ html.native-frame .topbar-drag {
 .voice-banner-note .voice-banner-text {
   color: var(--gp-text-1);
 }
+/* Live voice: smaller than push-to-talk's card, since it stays up while you work. */
+.voice-banner-live {
+  padding: 10px 16px;
+}
+.voice-banner-live .voice-banner-text {
+  min-width: 0;
+}
+.voice-banner-live .voice-banner-text strong {
+  font-size: 18px;
+}
+.voice-banner-heard {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* Recording: the kit's live dot, bigger (ping ring is transform + opacity only). */
 .voice-banner-dot {
   position: relative;

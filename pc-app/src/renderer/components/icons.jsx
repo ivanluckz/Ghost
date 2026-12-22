@@ -46,6 +46,8 @@ export const IconAlert = make(<><path d="M12 4.2L21 19.5H3z" /><path d="M12 10v4
 export const IconBranch = make(<><path d="M6 3v9a4 4 0 0 0 4 4h9" /><path d="m15 12 4 4-4 4" /></>)
 export const IconChevronRight = make(<path d="m9.5 6 6 6-6 6" />)
 export const IconChevronDown = make(<path d="m6 9 6 6 6-6" />)
+export const IconBolt = make(<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" />)
+export const IconLive = make(<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" />)
 export const IconMic = make(<><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v4" /></>)
 export const IconStop = ({ size = 16 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="ic">
