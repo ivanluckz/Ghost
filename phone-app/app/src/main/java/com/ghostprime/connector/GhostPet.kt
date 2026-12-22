@@ -93,7 +93,13 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
     private val size = px(68)
     private val body = ImageView(c).apply { val p = px(8); setPadding(p, p, p, p) }
     private val ghost = FrameLayout(c).apply { addView(body, FrameLayout.LayoutParams(-1, -1)); contentDescription = "Ghost-Prime. Tap to talk, hold to draw." }
-    private val at = overlayParams(size, size, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS).apply { gravity = Gravity.TOP or Gravity.START }
+    private val at = overlayParams(size, size, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN).apply {
+        gravity = Gravity.TOP or Gravity.START
+        // Measured from the very top of the screen, like the agent's taps. By default it starts below the
+        // status bar: the ghost was lower than inTheWay() thought, and jumped when the bar came or went.
+        fitInsetsTypes = 0
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    }
     private var up = false
     private var bob: ObjectAnimator? = null
     private var glide: ValueAnimator? = null
@@ -273,7 +279,10 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
     private fun buildCard() {
         val inner = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            background = ContextCompat.getDrawable(c, R.drawable.bg_card)
+            // The glass is see-through, and over a busy app its words mixed with the card's: back it with a solid one.
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                android.graphics.drawable.GradientDrawable().apply { setColor(color(R.color.gp_bg_1)); cornerRadius = Gp.dp(c, 22f) },
+                ContextCompat.getDrawable(c, R.drawable.bg_card)))
             setPadding(px(16), px(8), px(10), px(12))
         }
         val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -329,6 +338,9 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
     private fun focusable(on: Boolean) {
         val f = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         cardAt.flags = if (on) cardAt.flags and f.inv() else cardAt.flags or f
+        // Android lifts an overlay like this one above the keyboard and the status bar, but not above the
+        // Back / Home buttons: without this the card covered them.
+        cardAt.y = if (on) 0 else wm.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
         if (cardUp) runCatching { wm.updateViewLayout(card, cardAt) }
     }
 
@@ -387,7 +399,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
 
     override fun answer(text: String, stopped: Boolean, failed: Boolean) {
         say(text)
-        if (!up || stopped) return
+        if (!up || stopped || pen != null) return // not over your drawing: the ghost has the answer when you tap it
         hop()
         // Just do it stays out of your way when all went well; an answer or a failure still shows.
         if (Engine.instant && !failed && text.trim().trimEnd('.').equals("done", true)) return
@@ -406,7 +418,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
             choices.addView(Button(c, null, 0, R.style.Ghost_Button).apply { text = "Deny"; setOnClickListener { Engine.resolve(q, false) } }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(8) })
             choices.addView(Button(c, null, 0, R.style.Ghost_Button_Primary).apply { text = "Approve"; setOnClickListener { Engine.resolve(q, true) } }, LinearLayout.LayoutParams(0, px(48), 1.3f))
         }
-        if (up) { hop(); open(listen = false) }
+        if (up) { closePen(); hop(); open(listen = false) } // it can't go on without you
     }
 
     override fun resolved(q: Engine.Question, answer: Any?) {
@@ -433,6 +445,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
         close()
         val v = PenView(c, onDone = { p -> finishPen(p) }, onClose = { closePen() })
         val lp = overlayParams(-1, -1, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        lp.fitInsetsTypes = 0 // the whole screen, status bar too
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         if (runCatching { wm.addView(v, lp) }.isSuccess) { pen = v; ghost.visibility = View.INVISIBLE }
     }
@@ -450,9 +463,15 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
         ui.postDelayed({
             Thread {
                 val shot = runCatching { service.shot() }.getOrNull()
-                val under = runCatching { service.textIn(area) }.getOrDefault("")
+                ui.post { closePen() }
+                // Android leaves an app out of the window list while the pen covers all of it.
+                var under = ""
+                for (i in 1..8) {
+                    Thread.sleep(100)
+                    under = runCatching { service.textIn(area) }.getOrDefault("")
+                    if (under.isNotEmpty()) break
+                }
                 ui.post {
-                    closePen()
                     Engine.sketch = Sketch(shot?.data, under)
                     open(listen = true)
                 }

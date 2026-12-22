@@ -186,6 +186,7 @@ class OverlayView(ctx: Context, private val onIdle: () -> Unit) : View(ctx) {
     private var last = SystemClock.uptimeMillis()
     private fun tick() {
         val now = SystemClock.uptimeMillis()
+        if (now - last < 30) return // 30 a second is smooth enough, and leaves a slow phone's power to the app being used
         val dt = min(now - last, 100L) / 1000f
         last = now
         if (!still) t += dt

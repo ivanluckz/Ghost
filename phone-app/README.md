@@ -22,7 +22,7 @@ available offline here), so system serif / sans-serif / monospace stand in. Not 
 real phone; previews were checked as an HTML mock built from the same colour values.
 
 ## Ghost over every app (v1.7)
-Not yet tried on a real phone. All of it needs the Accessibility switch and nothing else to draw over apps.
+Run on an Android 14 emulator with scripted AI replies (1.8), not yet on a real phone. All of it needs the Accessibility switch and nothing else to draw over apps.
 
 - **Floating ghost** (`GhostPet.kt`): tap to talk, hold to draw, drag to move; it dozes when idle, steps
   aside when the agent taps where it sits, and hides while the app itself is open. Also called by the

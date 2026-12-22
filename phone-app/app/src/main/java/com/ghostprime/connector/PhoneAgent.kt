@@ -31,6 +31,7 @@ class PhoneAgent(
     /** A locked run that can't go on without the owner. */
     @Volatile var needsUnlock = false; private set
     private var nodes = JSONArray() // the last read_screen, numbered from 1
+    private var seen: String? = null // the last screen the model was given
     private var scale = 1f // the last screenshot was this much smaller than the screen
 
     companion object {
@@ -66,6 +67,7 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
 
         // What each action leaves on screen is unknown to the model until it looks again.
         private val NEEDS_SCREEN = setOf("read_screen", "screenshot", "tap", "type", "swipe", "press", "open_app")
+        private val OPENS = setOf("tap", "press") // actions that often lead to another page
         private val CHANGES_SCREEN = setOf("tap", "type", "swipe", "press", "open_app", "wait")
 
         private fun p(type: String, description: String? = null) =
@@ -114,7 +116,8 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
     fun run(prompt: String, sketch: Sketch? = null): String {
         if (sketch == null) quick(prompt)?.let { return it }
         // The screen the user is looking at, so "this" means something and the first look costs no round trip.
-        val see = if (locked) null else freshScreen()?.takeIf { !it.startsWith("App: ${ctx.packageName}\n") }
+        seen = if (locked) null else freshScreen()
+        val see = seen?.takeIf { !it.startsWith("App: ${ctx.packageName}\n") }
         provider.user(buildString {
             append(prompt)
             if (sketch != null) {
@@ -152,7 +155,16 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
             // reading the screen renumbers the elements the other calls in this turn refer to.
             val last = results.last()
             if (!locked && !stopped && last.name in CHANGES_SCREEN) {
-                freshScreen()?.let { results[results.size - 1] = last.copy(text = "${last.text}\n\nThe screen now:\n$it") }
+                var now = freshScreen()
+                // A slow page still shows the old screen here: give it a moment before calling it unchanged.
+                val end = System.currentTimeMillis() + 1500
+                while (last.name in OPENS && !last.error && (now == null || now == seen) && !stopped && System.currentTimeMillis() < end) {
+                    Thread.sleep(150)
+                    now = freshScreen()
+                }
+                val same = if (last.name in OPENS && !last.error && now != null && now == seen) " The screen hasn't changed yet; if it should have, use wait." else ""
+                if (now != null) results[results.size - 1] = last.copy(text = "${last.text}$same\n\nThe screen now:\n$now")
+                seen = now
             }
             provider.results(results)
         }
@@ -188,6 +200,16 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
     private val declined = "The user declined, so it was NOT done. Do not retry; ask the user how to proceed."
 
     private fun exec(cmd: String, args: JSONObject = JSONObject()) = CommandExecutor.execute(ctx, cmd, args)
+
+    /** Named by its words, it may still be on its way onto the screen: look for it for a moment. */
+    private fun tapText(what: String): Boolean {
+        val end = System.currentTimeMillis() + 2500
+        while (true) {
+            if (exec("tap", JSONObject().put("text", what)).optBoolean("ok")) return true
+            if (stopped || System.currentTimeMillis() > end) return false
+            Thread.sleep(150)
+        }
+    }
 
     // The simplest requests need no AI at all: done before a request would even have left the phone.
     // Only whole, exact phrases; anything else goes to the model.
@@ -260,7 +282,7 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
                 }
                 if (RISKY.containsMatchIn(what) && !ui.approve("Tap \"$what\"", "")) return declined to null
                 if (x >= 0) Overlay.ripple(x, y)
-                val ok = if (x < 0) exec("tap", JSONObject().put("text", what)).optBoolean("ok")
+                val ok = if (x < 0) tapText(what)
                 else if (a.optBoolean("hold")) GhostAccessibilityService.instance?.tap(x, y, holdMs = 700) == true
                 else exec("tap", JSONObject().put("x", x).put("y", y)).optBoolean("ok")
                 if (!ok) throw IllegalStateException("The tap didn't go through. Read the screen and try again.")
@@ -305,10 +327,18 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
             }
             "open_app" -> {
                 val url = a.optString("url")
-                if (url.isNotEmpty()) exec("openApp", JSONObject().put("url", url))
-                else exec("openApp", JSONObject().put("package", findApp(a.optString("name"))))
+                val s = GhostAccessibilityService.instance
+                val before = s?.front()
+                if (url.isNotEmpty()) {
+                    exec("openApp", JSONObject().put("url", url))
+                    s?.awaitApp(null, before, 5000)
+                } else {
+                    val pkg = findApp(a.optString("name"))
+                    exec("openApp", JSONObject().put("package", pkg))
+                    s?.awaitApp(pkg, before, 10_000)
+                }
                 settle(3000)
-                "Opened. Read the screen to see it." to null
+                (if (s != null && s.dumpTree(1).getJSONArray("nodes").length() == 0) "Opened, but it's still loading: use wait, then read_screen." else "Opened.") to null
             }
             "wait" -> {
                 Thread.sleep((a.optDouble("seconds", 2.0).coerceIn(0.5, 10.0) * 1000).toLong())
