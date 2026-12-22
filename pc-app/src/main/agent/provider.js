@@ -101,6 +101,16 @@ export function claudeToolNames({ screen = SCREEN_ENABLED } = {}) {
 const planNote = (surface) =>
   `\n\nPLAN mode is ON (read-only, chosen by the user). You can look things up and read pages and files, but anything that changes the computer is switched off: files, the terminal, clicking or typing in the browser, reminders, memory, settings. Do not try those tools. Answer with a short numbered plan of exactly what you would do, then tell the user to ${surface === 'discord' ? 'send `!mode auto`' : 'press Shift+Tab to AUTO'} if they want it done.`
 
+// Added to both brains' system prompt in instant mode ("just do it", /instant): act, don't narrate.
+// Real failures are still said, because silence would read as success.
+export const INSTANT_NOTE = `
+
+INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
+- Your first output is a tool call. No greeting, no "on it", no plan, no commentary between steps.
+- Take the shortest path: go straight to a URL when you know it, put independent tool calls in one turn, and look at the page again only when you need something new from it.
+- Do not ask questions you can settle with a sensible default.
+- When it worked, your whole reply is "Done." If the user asked for information, reply with only the answer. If something failed or was not done, say what in one short sentence.`
+
 // Site access (Settings → Site access) for the Claude brain's built-in WebFetch, which otherwise
 // fetches anything: a PreToolUse hook runs in every mode (plan, auto, full) and denies a blocked or
 // not-allow-listed site before the request is made.
@@ -312,7 +322,7 @@ function modelLadder(providerName) {
   return providerName === 'gemini' ? TEXT_MODELS : [OPENAI_PROVIDERS[providerName]?.defaultModel]
 }
 
-async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model, mode = 'auto', provider = 'gemini' }) {
+async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model, mode = 'auto', style, provider = 'gemini' }) {
   const cfg = getOpenAIConfig(provider)
   const openai = getClient(provider)
   const useModel = model || process.env[cfg.modelEnv] || process.env.GHOST_MODEL || cfg.defaultModel || 'gemini-2.5-flash'
@@ -341,7 +351,7 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
 
   const systemMessage = {
     role: 'system',
-    content: `${buildSystemPrompt('gemini')}${memoryContext}${pageContext}\n\nCurrent Autonomy Mode: ${mode.toUpperCase()}. In PLAN mode, do not execute state-modifying actions — lay out an investigation plan first.`
+    content: `${buildSystemPrompt('gemini')}${memoryContext}${pageContext}\n\nCurrent Autonomy Mode: ${mode.toUpperCase()}. In PLAN mode, do not execute state-modifying actions — lay out an investigation plan first.${style === 'instant' && mode !== 'plan' ? INSTANT_NOTE : ''}`
   }
 
   const conversation = [
@@ -659,7 +669,7 @@ export function resolveModel(m) {
   return MODEL_ALIASES[key] || m
 }
 
-async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model, mode, effort, thinking }) {
+async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model, mode, effort, thinking, style }) {
   const { query } = await import('@anthropic-ai/claude-agent-sdk')
   // Default to 'sonnet' (Claude Sonnet 4.6) — the balanced choice for agentic, multi-step work
   // like driving the browser. 'haiku' is fast but unreliable at tool use: it tends to *describe*
@@ -749,6 +759,9 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
   }
 
   const planMode = permissionMode === 'plan'
+  const instant = style === 'instant' && !planMode // a plan has to be said
+  // Canva's server is a separate npx process per run; instant mode only starts it when Canva comes up.
+  const canva = CANVA_ENABLED && (!instant || /canva/i.test(transcript))
   const toolNames = claudeToolNames({ screen: !!screenServer })
   const response = query({
     prompt: pageContext + transcript,
@@ -759,16 +772,17 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
       systemPrompt:
         buildSystemPrompt('claude') +
         memoryContext +
-        (CANVA_ENABLED && !planMode
+        (canva && !planMode
           ? '\n\nCANVA: Canva tools (mcp__canva__*) are available — use them for Canva design/app tasks. The first call may require the user to authorize Canva.'
           : '') +
-        (planMode ? planNote(getRunContext()?.surface) : ''),
+        (planMode ? planNote(getRunContext()?.surface) : '') +
+        (instant ? INSTANT_NOTE : ''),
       includePartialMessages: true,
       // PLAN mode: only read-only tools are auto-approved, the rest are removed or checked per call
       // (plan-gate.js). The SDK's own plan mode only blocks its built-in Write/Edit.
       ...(planMode
-        ? claudePlanOptions(toolNames, { surface: getRunContext()?.surface, extraDisallowed: CANVA_ENABLED ? [`mcp__${CANVA_SERVER}`] : [] })
-        : { allowedTools: [...toolNames, ...(CANVA_ENABLED ? [`mcp__${CANVA_SERVER}`] : [])] }), // `mcp__canva` = all Canva tools
+        ? claudePlanOptions(toolNames, { surface: getRunContext()?.surface, extraDisallowed: canva ? [`mcp__${CANVA_SERVER}`] : [] })
+        : { allowedTools: [...toolNames, ...(canva ? [`mcp__${CANVA_SERVER}`] : [])] }), // `mcp__canva` = all Canva tools
       mcpServers: {
         [BROWSER_SERVER]: browserServer,
         [MEMORY_SERVER]: memoryServer,
@@ -780,7 +794,7 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
         [EXTRAS_SERVER]: extrasServer,
         // External stdio server (the @canva/cli MCP). Tools are deferred behind tool-search by
         // default, so this adds little per-turn cost until the agent actually reaches for Canva.
-        ...(CANVA_ENABLED
+        ...(canva
           ? { [CANVA_SERVER]: { type: 'stdio', command: 'npx', args: ['-y', '@canva/cli@latest', 'mcp'] } }
           : {}),
         ...(screenServer ? { [SCREEN_SERVER]: screenServer } : {})
@@ -1112,7 +1126,7 @@ export async function withRunSlot(opts, ctx, fn) {
   }
 }
 
-// opts: { messages, mode, brain, model, effort, thinking, signal, onDelta, onEvent,
+// opts: { messages, mode, brain, model, effort, thinking, style, signal, onDelta, onEvent,
 //         surface?: 'desktop' | 'discord' (default desktop), origin?: string, notify?: (text) => Promise,
 //         abort?: () => void — cancels this run's own controller, so abortCurrentRun() can stop it from elsewhere }
 // `origin` (e.g. 'discord:<channelId>') is stamped on reminders created during the run so they

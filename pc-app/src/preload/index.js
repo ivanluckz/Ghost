@@ -232,6 +232,16 @@ contextBridge.exposeInMainWorld('ghost', {
     // { gemini, hasKey, voice, voices: [{ name, style }], local }
     info: () => ipcRenderer.invoke('voice:info'),
     setVoice: (name) => ipcRenderer.invoke('voice:set-voice', name),
+    // Live voice: style is 'talk' | 'instant'; messages are listed in main/voice/live.js.
+    liveStart: (style) => ipcRenderer.send('voice:live-start', style),
+    liveStop: () => ipcRenderer.send('voice:live-stop'),
+    liveAudio: (pcm) => ipcRenderer.send('voice:live-audio', pcm),
+    liveDone: (id, result) => ipcRenderer.send('voice:live-done', { ...result, id }),
+    onLive(cb) {
+      const listener = (_e, msg) => cb(msg)
+      ipcRenderer.on('voice:live', listener)
+      return () => ipcRenderer.removeListener('voice:live', listener)
+    },
     // Windows: the spoken reply's audio, { type: 'chunk', seq, pcm, rate } or { type: 'stop', seq }.
     onAudio(cb) {
       const listener = (_e, msg) => cb(msg)

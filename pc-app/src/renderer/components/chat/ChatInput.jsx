@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
-import { IconMic, IconStop, IconSend, IconCheck } from '../icons.jsx'
+import { IconMic, IconLive, IconStop, IconSend, IconCheck } from '../icons.jsx'
 
 const COMMANDS = [
+  ['/instant', 'just do it: acts at once, never talks'],
+  ['/talk', 'talks with you while it works'],
+  ['/live', 'on | off — hands-free voice, keep talking to queue tasks'],
   ['/fast', 'snappiest — effort low, no thinking'],
   ['/smart', 'most thorough — effort high + thinking'],
   ['/model', 'claude-opus-5-5 | claude-sonnet-5-5 | claude-haiku-5-5 | claude-fable-5-1 | (or short: opus | sonnet | haiku | fable)'],
@@ -33,7 +36,7 @@ export const MODELS = [
   ['haiku', 'Haiku 5.5', 'fastest, for quick answers · weaker at using tools'],
   ['fable', 'Fable 5.1', 'strong writer and reasoner'],
 ]
-const NEEDS_ARG = ['/model', '/brain', '/effort', '/thinking', '/mode', '/voice', '/tab', '/mirror', '/site', '/theme']
+const NEEDS_ARG = ['/model', '/brain', '/effort', '/thinking', '/mode', '/voice', '/tab', '/mirror', '/site', '/theme', '/live']
 
 // Why voice input failed, in words you can act on (the raw reason stays in the console).
 export function voiceProblem(error) {
@@ -53,7 +56,7 @@ export function voiceProblem(error) {
 // `hasAttachments` lets an attachment-only message go out (Main.send substitutes a default prompt).
 // `onStop` stops the running task (and anything queued). Shown whenever a task runs, so it is also
 // there when the Activity panel (with its own ■ buttons) is closed.
-export default function ChatInput({ onSend, onStop, busy, hasAttachments = false, model = '', onVoiceState }) {
+export default function ChatInput({ onSend, onStop, busy, hasAttachments = false, model = '', onVoiceState, live = { state: 'off', heard: '' }, instant = false, onToggleLive }) {
   const [value, setValue] = useState('')
   const [voiceState, setVoiceState] = useState('idle') // idle | listening | transcribing
   const [voiceNote, setVoiceNote] = useState('') // a failed / empty recording, shown for a few seconds
@@ -94,6 +97,7 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
     ta.style.overflowY = h > max ? 'auto' : 'hidden'
   }, [value])
 
+  const liveOn = live.state !== 'off'
   const canSend = !!value.trim() || hasAttachments
 
   // Send is never blocked: a message sent while a task is running is queued and runs next.
@@ -272,18 +276,40 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
           )}
         </div>
       )}
+      {liveOn && voiceState === 'idle' && (
+        <div className="voice-banner voice-banner-live" role="status">
+          <span className="voice-banner-dot" aria-hidden="true" />
+          <span className="voice-banner-text">
+            <strong>{live.state === 'on' ? (instant ? 'Live · just does it' : 'Live · talking') : 'Connecting…'}</strong>
+            <span className="voice-banner-heard">{live.heard || (live.state === 'on' ? 'Keep talking: each request joins the queue.' : 'One moment.')}</span>
+          </span>
+        </div>
+      )}
       {/* One composer surface: mic, text and Send share a single glass box (focus ring included). */}
       <div className={`composer composer-${voiceState}`}>
         <button
           type="button"
           className={`btn btn-mic mic-${voiceState}`}
           onClick={toggleMic}
-          disabled={voiceState === 'transcribing'}
+          disabled={voiceState === 'transcribing' || liveOn}
           title="Voice input (local Whisper / Gemini)"
           aria-label="Voice input"
         >
           {voiceState === 'transcribing' ? <span className="tool-spinner" aria-hidden="true" /> : <IconMic size={22} />}
         </button>
+        {onToggleLive && (
+          <button
+            type="button"
+            className={`btn btn-mic btn-live ${liveOn ? 'mic-listening' : ''}`}
+            onClick={onToggleLive}
+            disabled={voiceState !== 'idle'}
+            title={liveOn ? 'Live voice: ON. Click to hang up' : 'Live voice: hands-free, keep talking to queue tasks'}
+            aria-label="Live voice"
+            aria-pressed={liveOn}
+          >
+            <IconLive size={20} />
+          </button>
+        )}
         <textarea
           ref={taRef}
           value={value}

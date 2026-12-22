@@ -38,6 +38,7 @@
     "playwright": "^1.65.2",
     "qrcode": "^1.5.4",
     "three": "^0.184.0",
+    "ws": "^8.21.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

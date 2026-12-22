@@ -44,6 +44,7 @@ SUITES=(
   "reminders|$O|smoke-reminders.mjs"
   "timed-actions|$O|smoke-timed-actions.mjs"
   "voice|$E|smoke-voice.mjs"
+  "live-voice|$E|smoke-live-voice.mjs"
   "gemini-ladder|$O|smoke-gemini-ladder.mjs"
   "voice-gemini|$O|smoke-voice-gemini.mjs"
   "provider-models|$O|smoke-provider-models.mjs"

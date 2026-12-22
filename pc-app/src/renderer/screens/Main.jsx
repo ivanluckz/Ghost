@@ -12,10 +12,11 @@ import GhostMark from '../components/GhostMark.jsx'
 import {
   IconSidebar, IconVoiceOn, IconVoiceOff, IconSound, IconSoundOff, IconMirror, IconTerminal, IconActivity,
   IconSettings, IconMinimize, IconMaximize, IconClose, IconEye, IconPlay, IconAlert, IconHand,
-  IconDownload, IconFile
+  IconDownload, IconFile, IconBolt
 } from '../components/icons.jsx'
 import { playActivate, isMuted, toggleMuted, onMuteChange } from '../audio.js'
 import { createVoicePlayer } from '../voice-player.js'
+import { startLiveMic } from '../live-mic.js'
 import { applyAccent, resetAccent, setThemePref, resolvedTheme } from '../theme.js'
 
 // Build identity, injected by electron.vite.config.js — shown in the topbar so it's obvious which
@@ -47,10 +48,21 @@ function isPlanAnswer(messages) {
   return !!last && last.role === 'assistant' && typeof last.content === 'string' && last.content.trim().length > 0 && !last.error && !last.proactive
 }
 
+// Why Live voice stopped, in words you can act on.
+function liveProblem(error) {
+  const e = String(error || '').toLowerCase()
+  if (/gemini_api_key is not set/.test(e)) return 'Live voice needs a free Gemini API key (GEMINI_API_KEY in .env).'
+  if (/api key/.test(e)) return 'Google refused the Gemini API key. Check GEMINI_API_KEY in .env.'
+  if (/quota|429|billing|resource/.test(e)) return 'Live voice is out of free quota for now. Try later, or use the mic button.'
+  if (/notallowed|permission|notfound|requested device|notreadable|microphone/.test(e)) return "I couldn't use the microphone. Check that this app may use it."
+  if (/not found|not supported/.test(e)) return 'The live voice model is not available. Set GEMINI_LIVE_MODEL in .env to a current one.'
+  return 'Live voice lost its connection. Check the internet, then turn it on again.'
+}
+
 export default function Main() {
   const [messages, setMessages] = useState([]) // { role:'user'|'assistant'|'tool', reqId, ... }
   const [running, setRunning] = useState({}) // reqId -> { prompt, startedAt } — the single in-flight task
-  const [queue, setQueue] = useState([]) // prompts waiting their turn (FIFO) — one task runs at a time
+  const [queue, setQueue] = useState([]) // { text, liveId? } waiting their turn (FIFO) — one task runs at a time
   const [mode, setMode] = useState('full') // FULL AUTO by default
   const [planDismissedAt, setPlanDismissedAt] = useState(-1) // messages.length when "Not now" was pressed
   // { model, effort, thinking } — runtime overrides via / commands. The model choice is remembered
@@ -76,6 +88,21 @@ export default function Main() {
       else localStorage.removeItem('ghost.capMinutes')
     } catch {}
   }, [agent.capMinutes])
+
+  // How it behaves while working: 'talk' (says what it's doing) or 'instant' (acts, never speaks).
+  const [style, setStyle] = useState(() => {
+    try {
+      return localStorage.getItem('ghost.style') === 'instant' ? 'instant' : 'talk'
+    } catch {
+      return 'talk'
+    }
+  })
+  const [live, setLive] = useState({ state: 'off', heard: '' }) // Live voice: off | connecting | on
+  const styleRef = useRef(style)
+  const liveRef = useRef(false) // Live voice is up (or connecting)
+  const liveMicOff = useRef(null) // turns the live mic off
+  const liveByReq = useRef({}) // reqId -> the live call that asked for it, owed a result
+  const liveHandlers = useRef({}) // latest handlers, so the one-time subscription is closure-proof
 
   const [voiceOut, setVoiceOut] = useState(false) // speak replies aloud
   const [ttsOk, setTtsOk] = useState(false)
@@ -103,6 +130,7 @@ export default function Main() {
   const voiceOutRef = useRef(false)
   const sendRef = useRef(null) // latest send(), so externally-pushed tasks avoid a stale closure
   const newChatRef = useRef(null) // latest newChat(), so the global key handler avoids a stale closure
+  const queueRef = useRef([]) // mirrors `queue`, like runningRef
   const runningRef = useRef({}) // mirrors `running` (assigned during render) so stopAll is closure-proof
   // Per-request reply text, kept outside React state: onDone fires in the same tick as the last
   // delta, before React has rendered it, so reading `messages` there would miss the final chunk.
@@ -112,6 +140,13 @@ export default function Main() {
   const stoppedRef = useRef(new Set())
   const dragDepth = useRef(0) // nested dragenter/dragleave depth — dragleave fires on children too
   const ackedRef = useRef(new Set()) // reqIds we've already spoken an instant "on it" for
+
+  // Everything read aloud goes through here: never in instant mode, and never while Live voice is up
+  // (it has its own voice, and its open mic would hear this one).
+  const say = (text) => {
+    if (voiceOutRef.current && styleRef.current !== 'instant' && !liveRef.current) window.ghost.voice?.speak(text)
+  }
+  const finishLive = (liveId, result) => liveId && window.ghost.voice?.liveDone?.(liveId, result)
 
   // A short, tool-aware "instant acknowledgment" spoken the moment a task reaches for a tool, so
   // there's no silent wait while it works. The finished reply is spoken separately afterwards.
@@ -214,7 +249,7 @@ export default function Main() {
       // Instant acknowledgment: speak once, the first time a task uses a tool (if voice is on).
       if (ev.kind === 'tool_use' && voiceOutRef.current && ev.requestId && !ackedRef.current.has(ev.requestId)) {
         ackedRef.current.add(ev.requestId)
-        window.ghost.voice?.speak(ackFor(ev.name || ''))
+        say(ackFor(ev.name || ''))
       }
       setMessages((prev) => {
         if (ev.kind === 'tool_use') {
@@ -266,7 +301,9 @@ export default function Main() {
       // Speak this task's finished reply aloud if voice output is on — not a reply the user just stopped.
       const reply = replyTextRef.current[requestId]
       delete replyTextRef.current[requestId]
-      if (voiceOutRef.current && !aborted && reply) window.ghost.voice?.speak(reply)
+      if (!aborted && reply) say(reply)
+      finishLive(liveByReq.current[requestId], { reply, stopped: !!aborted })
+      delete liveByReq.current[requestId]
     })
 
     const offError = window.ghost.onError(({ requestId, message }) => {
@@ -282,6 +319,8 @@ export default function Main() {
         return [...prev, { role: 'assistant', content: `⚠️ ${message}`, error: true, reqId: requestId }]
       })
       ackedRef.current.delete(requestId)
+      finishLive(liveByReq.current[requestId], { error: message, stopped: wasStopped })
+      delete liveByReq.current[requestId]
       delete replyTextRef.current[requestId]
       setRunning((prev) => {
         const n = { ...prev }
@@ -336,19 +375,19 @@ export default function Main() {
     const offP = window.ghost.onProactive?.(({ text, kind }) => {
       if (!text) return
       setMessages((prev) => [...prev, { role: 'assistant', content: text, proactive: kind || 'checkin', reqId: `proactive_${Date.now()}` }])
-      if (voiceOutRef.current) window.ghost.voice?.speak(text)
+      say(text)
     })
     const offR = window.ghost.onReminder?.(({ text, label }) => {
       if (!text) return
       playActivate()
       setMessages((prev) => [...prev, { role: 'system', content: `⏰ ${label || 'Reminder'}: ${text}` }])
-      if (voiceOutRef.current) window.ghost.voice?.speak(`${label || 'Reminder'}: ${text}`)
+      say(`${label || 'Reminder'}: ${text}`)
     })
     // A dangerous action is waiting for the user's OK (main: agent/confirm-gate.js).
     const offC = window.ghost.onConfirmRequest?.(({ id, title, detail, timeoutMs }) => {
       playActivate()
       setConfirms((prev) => [...prev, { id, title, detail, until: Date.now() + (timeoutMs || 90000) }])
-      if (voiceOutRef.current) window.ghost.voice?.speak(`I need your OK first: ${title}.`)
+      say(`I need your OK first: ${title}.`)
     })
     const offCc = window.ghost.onConfirmClose?.(({ id }) => setConfirms((prev) => prev.filter((c) => c.id !== id)))
     window.ghost.uiReady?.()
@@ -360,6 +399,71 @@ export default function Main() {
       offCc?.()
     }
   }, [])
+
+  // --- Live voice --------------------------------------------------------
+  useEffect(() => {
+    if (!window.ghost.voice?.onLive) return
+    window.ghost.voice.liveStop() // a reload can leave the old connection open
+    const player = createVoicePlayer()
+    const off = window.ghost.voice.onLive((msg) => {
+      player.handle(msg) // speech chunks and "stop"
+      liveHandlers.current[msg.type]?.(msg)
+    })
+    return () => {
+      off()
+      liveMicOff.current?.()
+      player.close()
+    }
+  }, [])
+  liveHandlers.current = {
+    state: ({ state, error }) => {
+      if (state === 'off') {
+        liveRef.current = false
+        liveMicOff.current?.()
+        liveMicOff.current = null
+        if (error) {
+          console.error('[live]', error)
+          note(`⚠ ${liveProblem(error)}`)
+        }
+      }
+      setLive((l) => ({ state: liveRef.current ? state : 'off', heard: state === 'on' ? l.heard : '' }))
+    },
+    heard: ({ text }) => setLive((l) => ({ ...l, heard: text })),
+    // Straight into the queue: it starts now if nothing is running, otherwise when its turn comes.
+    task: ({ id, task }) => setQueue((q) => [...q, { text: task, liveId: id }]),
+    cancel: ({ ids }) => setQueue((q) => q.filter((t) => !ids.includes(t.liveId))),
+    'stop-tasks': () => takeOver()
+  }
+
+  async function startLive() {
+    if (liveRef.current || !window.ghost.voice?.liveStart) return
+    liveRef.current = true
+    window.ghost.voice.stopSpeaking()
+    setLive({ state: 'connecting', heard: '' })
+    try {
+      const off = await startLiveMic((pcm) => window.ghost.voice.liveAudio(pcm))
+      if (!liveRef.current) return off() // turned off while the mic was opening
+      liveMicOff.current = off
+      window.ghost.voice.liveStart(styleRef.current)
+    } catch (e) {
+      liveHandlers.current.state({ state: 'off', error: `${e?.name || ''} ${e?.message || e}` })
+    }
+  }
+  function stopLive() {
+    liveRef.current = false
+    window.ghost.voice?.liveStop?.()
+    liveHandlers.current.state({ state: 'off' })
+  }
+
+  function changeStyle(next) {
+    setStyle(next)
+    styleRef.current = next
+    try {
+      localStorage.setItem('ghost.style', next)
+    } catch {}
+    if (next === 'instant') window.ghost.voice?.stopSpeaking()
+    if (liveMicOff.current) window.ghost.voice.liveStart(next) // reconnect with the other instructions
+  }
 
   const answerConfirm = (id, accepted) => {
     setConfirms((prev) => prev.filter((c) => c.id !== id))
@@ -416,6 +520,7 @@ export default function Main() {
       window.ghost.abort(id)
     })
     setRunning({})
+    queueRef.current.forEach((t) => finishLive(t.liveId, { stopped: true }))
     setQueue([]) // also drop anything waiting in the queue
   }
 
@@ -428,6 +533,7 @@ export default function Main() {
   }
 
   function removeFromQueue(idx) {
+    finishLive(queue[idx]?.liveId, { stopped: true })
     setQueue((q) => q.filter((_, i) => i !== idx))
   }
 
@@ -543,6 +649,19 @@ export default function Main() {
         setAgent((a) => ({ ...a, effort: 'high', thinking: 'adaptive' }))
         note('🧠 Thorough mode — effort high, thinking adaptive')
         return true
+      case 'instant':
+        changeStyle('instant')
+        note('✓ Just do it: I act straight away and stay quiet. /talk to switch back')
+        return true
+      case 'talk':
+        changeStyle('talk')
+        note('✓ Talking: I say what I am doing. /instant to make me just do it')
+        return true
+      case 'live':
+        if (arg !== 'on' && arg !== 'off') note('Usage: /live on | off')
+        else if (arg === 'on') startLive()
+        else stopLive()
+        return true
       case 'mode':
         if (!['plan', 'auto', 'full'].includes(arg)) note('Usage: /mode plan | auto | full')
         else { setMode(arg); note(`✓ Mode → ${arg}`) }
@@ -596,10 +715,10 @@ export default function Main() {
         newChat()
         return true
       case 'status':
-        note(`model ${agent.model || 'sonnet'} · effort ${agent.effort || 'low'} · thinking ${agent.thinking || 'adaptive'} · mode ${mode} · /clear · /compact · /export · /theme <hue|color> · /mcp`)
+        note(`model ${agent.model || 'sonnet'} · effort ${agent.effort || 'low'} · thinking ${agent.thinking || 'adaptive'} · mode ${mode} · ${style === 'instant' ? 'just do it' : 'talking'} · /clear · /compact · /export · /theme <hue|color> · /mcp`)
         return true
       case 'help':
-        note('/model claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5|claude-fable-5-1|claude-mythos-5-1 (or short: opus|sonnet|haiku|fable) · /brain auto|gemini|claude · /cap <min>|off · /effort low…max · /thinking off|adaptive · /fast · /smart · /mode plan|auto|full · /voice on|off · /showcase on|off · /tab own|current · /mirror on|off · /site … · /hotkey · /settings · /status · /new · /clear · /compact · /export · /theme <hue|color> · /mcp')
+        note('/model claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5|claude-fable-5-1|claude-mythos-5-1 (or short: opus|sonnet|haiku|fable) · /brain auto|gemini|claude · /cap <min>|off · /effort low…max · /thinking off|adaptive · /fast · /smart · /instant · /talk · /live on|off · /mode plan|auto|full · /voice on|off · /showcase on|off · /tab own|current · /mirror on|off · /site … · /hotkey · /settings · /status · /new · /clear · /compact · /export · /theme <hue|color> · /mcp')
         return true
       case 'clear':
         setMessages([])
@@ -727,7 +846,7 @@ export default function Main() {
   // t = what the chat shows (text + 📎 chips); modelContent = what the brain gets (inlined text
   // files / image parts), kept on the message so EVERY later turn's history still carries the
   // attachment — both brains are stateless per turn and rebuild context from this list.
-  function dispatch(t, modelContent, modeOverride) {
+  function dispatch(t, modelContent, modeOverride, liveId) {
     playActivate() // swell as the Core powers up for this task
     const history = messages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
@@ -738,7 +857,10 @@ export default function Main() {
       }))
     const rich = modelContent != null && modelContent !== t
     history.push({ role: 'user', content: t, ...(rich ? { modelContent } : {}) }) // model may receive rich (array) content
-    const reqId = window.ghost.sendMessage(history, modeOverride || mode, agent)
+    // Instant also skips thinking and keeps effort low, unless he set those himself.
+    const settings = style === 'instant' ? { ...agent, style, effort: agent.effort || 'low', thinking: agent.thinking || 'off' } : agent
+    const reqId = window.ghost.sendMessage(history, modeOverride || mode, settings)
+    if (liveId) liveByReq.current[reqId] = liveId
     setMessages((prev) => [...prev, { role: 'user', content: t, reqId, ...(rich ? { modelContent } : {}) }]) // chat shows the display string
     setRunning({ [reqId]: { prompt: t, startedAt: Date.now() } }) // exactly one task at a time
     setTookOver(null)
@@ -772,7 +894,7 @@ export default function Main() {
       ]
       dispatch(display, modelContent)
     } else if (busy) {
-      setQueue((q) => [...q, modelText + (imgs.length ? '\n(note: dropped images weren’t queued — resend when idle)' : '')])
+      setQueue((q) => [...q, { text: modelText + (imgs.length ? '\n(note: dropped images weren’t queued — resend when idle)' : '') }])
     } else {
       dispatch(display || modelText, modelText)
     }
@@ -780,13 +902,14 @@ export default function Main() {
   sendRef.current = send
   newChatRef.current = newChat
   runningRef.current = running
+  queueRef.current = queue
 
   // Drain the queue: whenever nothing is running and prompts are waiting, fire the next one.
   useEffect(() => {
     if (Object.keys(running).length > 0 || queue.length === 0) return
     const next = queue[0]
     setQueue((q) => q.slice(1))
-    dispatch(next)
+    dispatch(next.text, undefined, undefined, next.liveId)
   }, [running, queue])
 
   const modeInfo = MODES.find((m) => m.id === mode) || MODES[1]
@@ -873,6 +996,16 @@ export default function Main() {
           <span className="tb-sep" aria-hidden="true" />
           {/* One tool strip: sound | view | settings. */}
           <div className="tb-tools" role="toolbar" aria-label="Window tools">
+            <button
+              type="button"
+              className={`icon-btn voice-toggle ${style === 'instant' ? 'on' : ''}`}
+              onClick={() => changeStyle(style === 'instant' ? 'talk' : 'instant')}
+              title={style === 'instant' ? 'Just do it: ON. Acts at once and never talks' : 'Just do it: OFF. It talks with you as it works'}
+              aria-label="Just do it, without talking"
+              aria-pressed={style === 'instant'}
+            >
+              <IconBolt />
+            </button>
             <button
               type="button"
               className={`icon-btn voice-toggle ${voiceOut ? 'on' : ''}`}
@@ -1005,7 +1138,8 @@ export default function Main() {
           onTakeOver={takeOver}
           onDismiss={() => setTookOver(null)}
         />
-        <ChatInput onSend={send} onStop={takeOver} busy={busy} hasAttachments={attachments.length > 0} model={agent.model} onVoiceState={setVoiceState} />
+        <ChatInput onSend={send} onStop={takeOver} busy={busy} hasAttachments={attachments.length > 0} model={agent.model} onVoiceState={setVoiceState}
+          live={live} instant={style === 'instant'} onToggleLive={() => (live.state === 'off' ? startLive() : stopLive())} />
       </div>
       {activityOpen && (
         <ActivityPanel

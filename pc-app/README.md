@@ -37,6 +37,13 @@ sessions** — wrapped in a Higgsfield-generated cinematic intro.
 - **Voice** — push-to-talk speech input and spoken replies. With a `GEMINI_API_KEY` set it uses
   Gemini's free-tier STT/TTS by default; `GHOST_VOICE_PROVIDER=local` (or no key) runs fully
   offline on **Whisper** + **espeak-ng** / **Piper**. Instant spoken acknowledgements either way.
+- **Two ways to work** — **Talk** (it says what it is doing) or **Just do it** (`/instant`, the bolt in the
+  top bar): it acts at once, skips thinking, never speaks, and answers "Done." or just the fact you
+  asked for. It still says when something failed. `/talk` switches back; the choice is remembered.
+- **Live voice** — the wave button by the mic (or `/live on`) keeps one connection open to Gemini's
+  Live API, so there is no record-then-transcribe step. Keep talking while it works: each request joins
+  the queue. "Stop" clears it. Follows the mode above: Talk answers aloud, Just do it stays silent.
+  Needs `GEMINI_API_KEY`; the mic is streamed to Google the whole time it is on.
 - **Memory** — the agent calls `memory_save` / `memory_recall` to remember facts and preferences
   **across sessions** (SQLite-backed); the most important memories are auto-injected each turn.
 - **Chat history** — every conversation is saved; reopen past chats from the sidebar (**Ctrl+N**
@@ -194,6 +201,7 @@ Every on/off flag takes the same spelling: `1` / `0` is canonical, and `true`/`o
 | Variable | Default | Meaning |
 |---|---|---|
 | `GHOST_VOICE_PROVIDER` | `gemini` if `GEMINI_API_KEY` is set, else `local` | `gemini` \| `local` (Whisper + espeak-ng/Piper). |
+| `GEMINI_LIVE_MODEL` | `gemini-3.8-live` | Gemini Live model for Live voice. |
 | `GEMINI_STT_MODEL` | `gemini-2.5-flash` | Gemini speech-to-text model. |
 | `GEMINI_TTS_MODEL` / `GEMINI_TTS_VOICE` | `gemini-2.5-flash-preview-tts` / `Kore` | Gemini text-to-speech model and voice. |
 | `GHOST_WHISPER_MODEL` | `Xenova/whisper-tiny.en` | Local Whisper model (e.g. `Xenova/whisper-base.en`). |
