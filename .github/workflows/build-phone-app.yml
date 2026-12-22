@@ -2,9 +2,14 @@ name: Build phone-app APK
 
 on:
   workflow_dispatch:
-  # Build on every change to the app, so a compile error shows up straight away.
+  # Every push to any branch. (Naming branches keeps tag pushes out.)
   push:
-    paths: ['phone-app/**', '.github/workflows/build-phone-app.yml']
+    branches: ['**']
+
+# The newest push wins: an older build still running must not replace a newer APK.
+concurrency:
+  group: phone-app-latest
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -50,3 +55,33 @@ jobs:
           name: ghost-phone-app-debug
           path: phone-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  # One release, one tag, one file name, so the download link never changes:
+  # https://github.com/ivanluckz/Ghost/releases/download/phone-app-latest/ghost-prime.apk
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # only this job may touch releases
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: phone-app-latest
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ghost-phone-app-debug
+
+      - name: Replace the APK on the release
+        run: |
+          mv app-debug.apk ghost-prime.apk
+          notes="Always the newest build. Built from $BRANCH at $GITHUB_SHA."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release upload "$TAG" ghost-prime.apk --clobber
+            gh release edit "$TAG" --notes "$notes" --latest
+          else
+            gh release create "$TAG" ghost-prime.apk --target "$GITHUB_SHA" --title "Ghost-Prime for Android (latest)" --notes "$notes" --latest
+          fi
+          echo "https://github.com/$GH_REPO/releases/download/$TAG/ghost-prime.apk" >> "$GITHUB_STEP_SUMMARY"

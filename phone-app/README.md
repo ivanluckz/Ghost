@@ -94,9 +94,10 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 the JDK 21 install, `ANDROID_HOME` → `~/Android/Sdk`.)
 
 ### Build on GitHub
-The **Build phone-app APK** workflow runs on every push that touches `phone-app/` (or from Actions →
-Run workflow). Open the finished run, download the `ghost-phone-app-debug` artifact and unzip it: the
-APK is inside.
+Every push builds the APK and puts it on one fixed release, so this link is always the newest build:
+**https://github.com/ivanluckz/Ghost/releases/download/phone-app-latest/ghost-prime.apk**
+(workflow **Build phone-app APK**; a push to any branch replaces the file, and the release notes say which one).
+Each run also keeps its own copy as the `ghost-phone-app-debug` artifact.
 
 Each run signs with a new key unless the repo secret `PHONE_DEBUG_KEYSTORE_B64` is set, and Android
 refuses to update an app signed with a different key ("App not installed"): uninstall the old one
