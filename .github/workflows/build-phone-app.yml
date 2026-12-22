@@ -2,6 +2,12 @@ name: Build phone-app APK
 
 on:
   workflow_dispatch:
+  # Build on every change to the app, so a compile error shows up straight away.
+  push:
+    paths: ['phone-app/**', '.github/workflows/build-phone-app.yml']
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -11,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -20,6 +26,19 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      # Android only installs an update signed with the same key as the installed app, and every runner
+      # makes up a new debug key. Save one keystore as this secret and updates install over the old app.
+      - name: Use the saved signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.PHONE_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          else
+            echo "PHONE_DEBUG_KEYSTORE_B64 is not set: uninstall the old Ghost-Prime from the phone before installing this APK." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Build debug APK
         working-directory: phone-app
@@ -30,3 +49,4 @@ jobs:
         with:
           name: ghost-phone-app-debug
           path: phone-app/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

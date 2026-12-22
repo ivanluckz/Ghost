@@ -13,12 +13,15 @@ import org.json.JSONObject
 class PhoneAgent(
     private val ctx: Context,
     private val provider: Provider,
-    private val ui: Ui
+    private val ui: Ui,
+    private val instant: Boolean = false // "Just do it": no commentary, fewer waits and round trips
 ) {
     interface Ui {
         fun step(label: String): (Boolean, String?) -> Unit
         fun approve(action: String, details: String): Boolean
         fun ask(question: String): String
+        /** Called once, before the first step: may hold the agent while the user is still speaking. */
+        fun beforeStart() {}
     }
 
     @Volatile var stopped = false
@@ -30,12 +33,24 @@ class PhoneAgent(
         val SYSTEM = """You are Ghost-Prime, an assistant that uses the user's Android phone for them through tools: you can read the screen, tap, type, swipe, press back or home, and open apps.
 
 How to work:
-- The Ghost-Prime app itself is on screen when you start. Open the app you need with open_app (or press home) before reading the screen.
+- The Ghost-Prime app itself is usually on screen when you start. Open the app you need with open_app (or press home) before reading the screen.
 - Use read_screen to see what's on screen: it lists elements with numbers. Tap by number. Read the screen again after anything changes, because the numbers change.
 - Use screenshot when the layout matters or read_screen shows little (games, maps, images).
 - Call request_approval before anything irreversible, that spends money, or that speaks for the user: buying, paying, sending messages, posting, calling someone, deleting, changing account settings. Say exactly what will happen.
 - Use ask_user for passwords, codes, or choices only the user can make. Never invent personal details.
 - When done, answer briefly in plain words: what you did and what you found."""
+
+        val INSTANT_NOTE = """
+
+INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
+- Your first output is a tool call. No greeting, no plan, no commentary between steps.
+- Take the shortest path: open a link directly when you know it, and put steps that don't depend on each other in one turn.
+- After your last action in a turn you get the new screen automatically, so call read_screen only if that one looks unfinished.
+- Don't ask questions you can settle with a sensible default. Approvals still apply: call request_approval exactly as described above.
+- When it worked, your whole reply is "Done." If the user asked for information, reply with only the answer. If something failed or was not done, say what in one short sentence."""
+
+        // What each action leaves on screen is unknown to the model until it looks again.
+        private val CHANGES_SCREEN = setOf("tap", "type", "swipe", "press", "open_app", "wait")
 
         private fun p(type: String, description: String? = null) =
             JSONObject().put("type", type).apply { if (description != null) put("description", description) }
@@ -64,10 +79,13 @@ How to work:
     /** Runs one request to completion and returns the answer. */
     fun run(prompt: String): String {
         provider.user(prompt)
+        val system = if (instant) SYSTEM + INSTANT_NOTE else SYSTEM
+        var started = false
         repeat(MAX_STEPS) {
             if (stopped) return "Stopped."
-            val turn = provider.call(SYSTEM, TOOLS)
+            val turn = provider.call(system, TOOLS)
             if (turn.calls.isEmpty()) return turn.text.ifBlank { "(done)" }
+            if (!started) { started = true; ui.beforeStart() }
             val results = mutableListOf<ToolResult>()
             for (c in turn.calls) {
                 // Every call still gets a result, or the next request is rejected (an unanswered tool call).
@@ -82,6 +100,12 @@ How to work:
                     results += ToolResult(c.id, c.name, "Error: $msg", error = true)
                     done(false, msg)
                 }
+            }
+            // Saves a whole model round trip per step. Only after the turn's last call, because
+            // reading the screen renumbers the elements the other calls in this turn refer to.
+            val last = results.last()
+            if (instant && !stopped && last.name in CHANGES_SCREEN) {
+                freshScreen()?.let { results[results.size - 1] = last.copy(text = "${last.text}\n\nThe screen now:\n$it") }
             }
             provider.results(results)
         }
@@ -115,6 +139,23 @@ How to work:
 
     private fun exec(cmd: String, args: JSONObject = JSONObject()) = CommandExecutor.execute(ctx, cmd, args)
 
+    // The screen after an action, or null when it can't be read (the model then uses read_screen).
+    private fun freshScreen(): String? {
+        repeat(2) { attempt ->
+            val dump = runCatching { exec("uiDump") }.getOrNull()
+            val found = dump?.optJSONArray("nodes")
+            if (dump != null && found != null && found.length() > 0) {
+                nodes = found
+                return formatScreen(dump.optString("package"), nodes)
+            }
+            if (attempt == 0) Thread.sleep(400) // caught between two screens
+        }
+        return null
+    }
+
+    /** Time for the app to react before anyone looks again. */
+    private fun settle(ms: Long) = Thread.sleep(if (instant) ms / 2 else ms)
+
     private fun runTool(c: ToolCall): Pair<String, String?> {
         val a = c.args
         return when (c.name) {
@@ -140,7 +181,7 @@ How to work:
                 val ok = if (x < 0) exec("tap", JSONObject().put("text", what)).optBoolean("ok")
                 else exec("tap", JSONObject().put("x", x).put("y", y)).optBoolean("ok")
                 if (!ok) throw IllegalStateException("The tap didn't go through. Read the screen and try again.")
-                Thread.sleep(700) // let the app react before the model looks again
+                settle(700) // let the app react before the model looks again
                 "Tapped${if (what.isNotEmpty()) " \"$what\"" else ""}." to null
             }
             "type" -> {
@@ -159,19 +200,19 @@ How to work:
                     else -> listOf(w / 2, h * 0.75f, w / 2, h * 0.3f)
                 }
                 exec("swipe", JSONObject().put("x1", x1).put("y1", y1).put("x2", x2).put("y2", y2).put("durationMs", 350))
-                Thread.sleep(600)
+                settle(600)
                 "Swiped ${a.optString("direction")}." to null
             }
             "press" -> {
                 exec("key", JSONObject().put("key", a.optString("button")))
-                Thread.sleep(600)
+                settle(600)
                 "Pressed ${a.optString("button")}." to null
             }
             "open_app" -> {
                 val url = a.optString("url")
                 if (url.isNotEmpty()) exec("openApp", JSONObject().put("url", url))
                 else exec("openApp", JSONObject().put("package", findApp(a.optString("name"))))
-                Thread.sleep(1500)
+                settle(1500)
                 "Opened. Read the screen to see it." to null
             }
             "wait" -> {

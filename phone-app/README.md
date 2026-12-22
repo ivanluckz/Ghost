@@ -33,6 +33,17 @@ is in front, a "Ghost-Prime needs you" notification takes you to the card. It ne
 `AiClient.kt` (providers), `PhoneAgent.kt` (tools and loop), `AssistantPanel.kt` (the tab).
 Not yet tried on a real phone.
 
+**Two modes** (switch above the message box, remembered):
+- **Talk**: reads its replies, questions and approval requests aloud with Android's own voice.
+- **Just do it**: acts at once, no commentary, never speaks, not even when it's done. It gets the new
+  screen with each action's result, which saves an AI call per step. Approvals still show.
+
+**Queue**: anything sent while a task runs goes next, in order. Tap the mic and say one task after
+another; it listens until you stop talking or another app comes to the front. While it works in
+another app, use **Add a task** on the "Ghost-Prime is working" notification. Stop (or saying "stop")
+clears the queue; a failed task drops the rest and says which. Voice is Android's own recogniser and
+text to speech (`Voice.kt`), not the Gemini Live connection the PC app uses. Approving is always a tap.
+
 
 The phone-side counterpart to the Chrome extension. It connects to the Ghost-Prime bridge over your
 LAN and lets the agent **see and drive your Android phone** — no root, no adb, no laptop tether.
@@ -66,6 +77,21 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 
 (The CI/dev box here builds with `~/tools/gradle-8.9/bin/gradle assembleDebug`, `JAVA_HOME` →
 the JDK 21 install, `ANDROID_HOME` → `~/Android/Sdk`.)
+
+### Build on GitHub
+The **Build phone-app APK** workflow runs on every push that touches `phone-app/` (or from Actions →
+Run workflow). Open the finished run, download the `ghost-phone-app-debug` artifact and unzip it: the
+APK is inside.
+
+Each run signs with a new key unless the repo secret `PHONE_DEBUG_KEYSTORE_B64` is set, and Android
+refuses to update an app signed with a different key ("App not installed"): uninstall the old one
+first. To fix it for good, make one keystore, save its base64 as that secret, and never commit it:
+
+```bash
+keytool -genkeypair -keystore ghost-debug.keystore -storepass android -keypass android \
+  -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 ghost-debug.keystore    # paste into Settings → Secrets and variables → Actions
+```
 
 ## Install + connect
 1. **Sideload** `app-debug.apk` (enable "install unknown apps" for your file manager/browser).
@@ -108,8 +134,7 @@ first time: plain-HTTP to the Chromebook is now allowed (`usesCleartextTraffic`;
 refused every poll, so no earlier build could ever connect), a second screenshot of an unchanged
 screen returns the last frame instead of failing, Stop/re-pair no longer flips the status back to
 "Connected", a wrong token says so, rotating the phone no longer re-applies the QR pairing, and
-openApp fails clearly when Accessibility is off. Still open (needs a build + device test): tapping
-"Grant screen capture" a second time can drop the new capture (tap it once more).
+openApp fails clearly when Accessibility is off.
 
 v1 (`versionCode 1`). The accessibility actions (`uiDump`/`tap`/`type`/`key`) and `openApp` are
 straightforward; `screenshot` (MediaProjection) is the piece most likely to want on-device tuning

@@ -1,4 +1,4 @@
-Package com.ghostprime.connector
+package com.ghostprime.connector
 
 import android.animation.Animator
 import android.graphics.Typeface
@@ -33,7 +33,8 @@ import java.util.concurrent.CountDownLatch
 // PhoneAgent does the task on this phone through the accessibility service. Built in code into the
 // layout's assistantPane, styled after design/Phone.dc.html: the hello + suggestion cards, a run
 // "island" with the live state, step lists, the approval sheet, the question card and the pill
-// composer whose Send turns into Stop. Approvals and questions also raise a notification when
+// composer whose Send turns into Stop. Two modes: Talk reads replies aloud, Just do it never speaks.
+// Anything sent or said while a task runs is queued and runs next. Approvals and questions also raise a notification when
 // another app is in front.
 class AssistantPanel(private val act: AppCompatActivity, private val pane: FrameLayout) {
     private val ui = Handler(Looper.getMainLooper())
@@ -64,6 +65,28 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     private var waiting = false
     private var modeText = ""
     private var currentSteps: LinearLayout? = null
+
+    private var instant = Prefs.instant(ctx)
+    private val queue = ArrayDeque<String>() // said or typed while a task was running; run in order
+    private var answerQuestion: ((String) -> Unit)? = null // set while a question card waits
+    private var approving = false
+    private var listenAgain = false // the mic was on when Ghost-Prime started speaking
+    private val mouth = Mouth(ctx)
+    private val ears = Ears(act, { heard(it) }, { on, partial -> renderMic(on, partial) }, { note(it) })
+    private val mic = ImageButton(act)
+    private val talkTab = TextView(act, null, 0, R.style.Ghost_Tab)
+    private val instantTab = TextView(act, null, 0, R.style.Ghost_Tab)
+    private val queueLine = Gp.text(act, R.style.Ghost_Small)
+    // "Add a task" and "Stop" on the working notification.
+    private val fromNotification: (String?) -> Unit = { task ->
+        if (task == null) stopAll()
+        else {
+            if (task.isNotEmpty() && !submit(task)) input.setText(task)
+            // Posting again is what ends the reply field's spinner.
+            if (agent != null) Notifications.running(ctx, queue.size) else Notifications.clearRunning(ctx)
+        }
+    }
+    // Keep these above init: buildSettings() runs there, and a field declared below init is still null then.
     private val providerSpin = Spinner(act)
     private val keyField = EditText(act, null, 0, R.style.Ghost_Input)
     private val modelField = EditText(act, null, 0, R.style.Ghost_Input)
@@ -75,7 +98,29 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         root.addView(settings, LinearLayout.LayoutParams(-1, -2).apply { setMargins(px(16), 0, px(16), px(8)) })
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        // Composer (.ph-composer): one glass pill, field + round Send.
+        // Mode switch: the same segmented control as the tabs on top.
+        val modes = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = ContextCompat.getDrawable(act, R.drawable.bg_tabs)
+            setPadding(px(4), px(4), px(4), px(4))
+        }
+        talkTab.text = "Talk"
+        instantTab.text = "Just do it"
+        talkTab.setOnClickListener { setInstant(false) }
+        instantTab.setOnClickListener { setInstant(true) }
+        for (t in listOf(talkTab, instantTab)) {
+            t.gravity = Gravity.CENTER
+            modes.addView(t, LinearLayout.LayoutParams(0, px(40), 1f))
+        }
+        queueLine.maxLines = 2
+        queueLine.ellipsize = android.text.TextUtils.TruncateAt.END
+        queueLine.setPadding(px(20), px(6), px(20), px(6))
+        queueLine.visibility = View.GONE
+        queueLine.setOnClickListener { queue.clear(); queueChanged() }
+        root.addView(queueLine, LinearLayout.LayoutParams(-1, -2))
+        root.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { setMargins(px(14), px(4), px(14), px(4)) })
+
+        // Composer (.ph-composer): one glass pill, field + mic + round Send.
         val pill = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -97,6 +142,12 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         send.scaleType = ImageView.ScaleType.FIT_CENTER
         send.setPadding(px(13), px(13), px(13), px(13))
         pill.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        mic.stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(act, R.animator.press)
+        mic.setImageResource(R.drawable.ic_mic)
+        mic.scaleType = ImageView.ScaleType.FIT_CENTER
+        mic.setPadding(px(12), px(12), px(12), px(12))
+        mic.setOnClickListener { listenAgain = false; mouth.hush(); ears.toggle() }
+        pill.addView(mic, LinearLayout.LayoutParams(px(46), px(46)).apply { marginStart = px(6) })
         pill.addView(send, LinearLayout.LayoutParams(px(46), px(46)).apply { marginStart = px(6) })
         root.addView(pill, LinearLayout.LayoutParams(-1, -2).apply { setMargins(px(14), px(4), px(14), px(14)) })
         pane.addView(root, FrameLayout.LayoutParams(-1, -1))
@@ -106,10 +157,90 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         buildSettings()
         updateMode()
         renderSend()
+        renderModes()
+        renderMic(false, "")
+        TaskReceiver.onAction = fromNotification
         setMark(false)
         note(if (Prefs.aiKey(ctx, Prefs.provider(ctx)).isEmpty())
             "Open Settings (top right) and paste a Gemini (free) or Claude API key to start. Ghost-Prime also needs the Accessibility switch from the Connection tab."
         else "Ask me to do something on this phone, like \"open YouTube and search for lo-fi music\".")
+    }
+
+    // ---------- Modes, voice, queue ----------
+
+    private fun setInstant(on: Boolean) {
+        if (on == instant) return
+        instant = on
+        Prefs.saveInstant(ctx, on)
+        if (on) mouth.hush()
+        renderModes()
+        note((if (on) "Just do it: no talking, not even when it's done. I still ask before anything that buys, sends or deletes."
+        else "Talk: I read my replies and questions aloud.") + if (agent != null) " The task running now finishes as it started." else "")
+    }
+
+    private fun renderModes() {
+        for ((t, on) in listOf(talkTab to !instant, instantTab to instant)) {
+            t.background = ContextCompat.getDrawable(act, if (on) R.drawable.bg_tab_on else R.drawable.bg_tab_off)
+            t.setTextColor(color(if (on) R.color.gp_text_1 else R.color.gp_text_2))
+            t.isSelected = on
+        }
+    }
+
+    private fun renderMic(on: Boolean, partial: String) {
+        mic.background = ContextCompat.getDrawable(act, if (on) R.drawable.bg_mic_on else R.drawable.bg_mic)
+        mic.setColorFilter(color(if (on) R.color.gp_text_on_accent else R.color.gp_text_1))
+        mic.contentDescription = if (on) "Stop listening" else "Speak tasks"
+        // The words go in the hint, not the field, so a half-typed message is never overwritten.
+        input.hint = if (!on) "Ask Ghost-Prime…" else partial.ifEmpty { "Listening… say one task after another" }
+    }
+
+    private fun heard(text: String) {
+        when {
+            Regex("(stop|cancel)( (it|that|everything))?[.!]?", RegexOption.IGNORE_CASE).matches(text) -> stopAll()
+            // Consent stays a tap: a misheard word must not approve a purchase.
+            approving -> note("Tap Approve or Deny. I don't take that by voice.")
+            !submit(text) -> { ears.cancel(); input.setText(text); input.setSelection(text.length) }
+        }
+    }
+
+    fun onMicPermission(granted: Boolean) {
+        if (granted) ears.start() else note("Allow the microphone to speak tasks.")
+    }
+
+    fun stopListening() { listenAgain = false; ears.cancel() }
+
+    /** Talk mode only. Never over the user, and with the mic off so it doesn't hear itself. */
+    private fun say(text: String) {
+        if (instant || ears.hearing) return
+        if (ears.on) { ears.cancel(); listenAgain = true }
+        mouth.say(text) {
+            if (listenAgain && inFront) ears.start()
+            listenAgain = false
+        }
+    }
+
+    private fun queueChanged() {
+        queueLine.visibility = if (queue.isEmpty()) View.GONE else View.VISIBLE
+        queueLine.text = "Next (${queue.size}): ${queue.joinToString(" · ")}  — tap to clear"
+        if (agent != null) Notifications.running(ctx, queue.size)
+    }
+
+    private fun stopAll() {
+        queue.clear()
+        listenAgain = false
+        mouth.hush()
+        agent?.stopped = true
+        queueChanged()
+    }
+
+    fun destroy() {
+        // With the screen gone nobody could approve or answer, so a running task ends here.
+        stopAll()
+        Notifications.clearRunning(ctx)
+        // A recreated screen may already have put its own here.
+        if (TaskReceiver.onAction === fromNotification) TaskReceiver.onAction = null
+        ears.destroy()
+        mouth.shutdown()
     }
 
     // ---------- Header status + mark ----------
@@ -246,19 +377,34 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     // ---------- Chat ----------
 
     private fun onSend() {
-        agent?.let { it.stopped = true; return } // the button is "Stop" while running
         val text = input.text.toString().trim()
-        if (text.isEmpty()) return
+        if (text.isEmpty()) { if (agent != null) stopAll(); return } // an empty box makes the button "Stop"
+        if (submit(text)) input.setText("")
+    }
+
+    /** Answers the open question, queues behind the running task, or starts. False if it can't run yet. */
+    private fun submit(text: String): Boolean {
+        mouth.hush()
+        answerQuestion?.let { it(text); return true }
+        if (agent != null) {
+            queue.addLast(text)
+            queueChanged()
+            return true
+        }
+        return start(text)
+    }
+
+    private fun start(text: String): Boolean {
         val p = Prefs.provider(ctx)
         val key = Prefs.aiKey(ctx, p)
         if (key.isEmpty()) {
             if (settings.visibility != View.VISIBLE) toggleSettings()
             note("Add your ${AiClient.PROVIDERS[p]} API key first.")
-            return
+            return false
         }
         if (!GhostAccessibilityService.isReady()) {
             note("Turn on the Accessibility switch first (Connection tab → 1), so Ghost-Prime can use the phone.")
-            return
+            return false
         }
         // The key is part of the identity too, so a corrected key takes effect without a new chat.
         val wanted = "$p:${Prefs.aiModel(ctx, p)}:${key.hashCode()}"
@@ -266,26 +412,47 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             provider = AiClient.create(p, key, Prefs.aiModel(ctx, p))
             providerFor = wanted
         }
-        input.setText("")
+        Notifications.ensurePermission(act) // approvals wait behind a notification while another app is in front
         bubble(text, user = true)
-        val a = PhoneAgent(ctx, provider!!, agentUi)
+        val a = PhoneAgent(ctx, provider!!, agentUi, instant)
         agent = a
         runStarted()
         Thread {
+            var failed = false
             val answer = try { a.run(text) } catch (e: Exception) {
+                failed = true
                 provider = null // a failed turn can leave a half-finished exchange: start fresh next time
                 e.message ?: e.toString()
             }
             ui.post {
                 bubble(answer, user = false)
                 agent = null
-                runEnded(a.stopped)
+                runEnded(a.stopped, failed)
+                next(failed, answer)
             }
         }.start()
+        return true
+    }
+
+    // After a run: speak the reply, or go straight on to what was queued meanwhile.
+    private fun next(failed: Boolean, answer: String) {
+        if (failed && queue.isNotEmpty()) {
+            // The same problem (no key, no quota, no internet) would hit every one of them.
+            note("Not run because of that problem: ${queue.joinToString(" · ")}")
+            queue.clear()
+            queueChanged()
+        }
+        val text = queue.removeFirstOrNull()
+        if (text == null) {
+            if (answer != "Stopped.") say(answer)
+            return
+        }
+        queueChanged()
+        if (!start(text)) { queue.clear(); queueChanged(); input.setText(text) }
     }
 
     fun newChat() {
-        agent?.stopped = true
+        stopAll()
         provider = null
         list.removeAllViews()
         currentSteps = null
@@ -300,17 +467,21 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         currentSteps = null
         island.working("Working on it", "Starting…")
         renderSend()
+        Notifications.running(ctx, queue.size)
         setMark(true)
         edgeRing.start()
         edge?.let { Motion.fade(it, true) }
         onStatus()
     }
 
-    private fun runEnded(stopped: Boolean) {
+    private fun runEnded(stopped: Boolean, failed: Boolean) {
         waiting = false
+        answerQuestion = null
+        approving = false
+        Notifications.clearRunning(ctx)
         currentSteps = null
         if (stopped) island.finished("Stopped. Nothing more will happen.", "You stopped the task")
-        else island.finished("Done", if (steps == 1) "1 step" else "$steps steps")
+        else island.finished(if (failed) "Didn't finish" else "Done", if (steps == 1) "1 step" else "$steps steps")
         renderSend()
         setMark(false)
         edgeRing.stop()
@@ -318,9 +489,10 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         onStatus()
     }
 
-    // Send (accent circle, arrow up) turns into Stop (tinted squircle, square) while a task runs.
+    // Send (accent circle, arrow up) turns into Stop (tinted squircle, square) while a task runs and
+    // the box is empty; with text in it, it stays Send and queues.
     private fun renderSend() {
-        val running = agent != null
+        val running = agent != null && input.text.isBlank()
         send.isEnabled = running || input.text.isNotBlank()
         val bg = if (running) R.drawable.bg_send_stop else R.drawable.bg_send
         if (send.tag == bg) {
@@ -343,8 +515,10 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
 
     private val agentUi = object : PhoneAgent.Ui {
         override fun step(label: String): (Boolean, String?) -> Unit {
-            val row = StepRow(label)
+            // Built on the main thread like every view: its spinner is an animator, which throws on this one.
+            lateinit var row: StepRow
             ui.post {
+                row = StepRow(label)
                 steps++
                 island.working("Working on it", "Step $steps · $label")
                 onStatus()
@@ -354,6 +528,13 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
                 scrollDown()
             }
             return { ok, err -> ui.post { row.finish(ok, err) } }
+        }
+
+        override fun beforeStart() {
+            // The first step often leaves this app, which ends the listening: let a sentence that
+            // has already begun finish, so it lands in the queue. Capped in case speech never ends.
+            val until = System.currentTimeMillis() + 10_000
+            while (ears.hearing && agent?.stopped != true && System.currentTimeMillis() < until) Thread.sleep(50)
         }
 
         override fun approve(action: String, details: String): Boolean = waitFor(action, false) { done ->
@@ -442,6 +623,8 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     private fun approvalCard(action: String, details: String, done: (Any) -> Unit) {
         currentSteps = null
         setWaiting(true, "Approve or deny below")
+        approving = true
+        say("I need your approval. $action")
         val c = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             background = ContextCompat.getDrawable(act, R.drawable.bg_approve)
@@ -478,6 +661,8 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         fun finish(v: Boolean) {
             if (answered) return
             answered = true
+            approving = false
+            mouth.hush()
             ring.stop()
             resolve(c, v, if (v) "Approved" else "Denied", action)
             setWaiting(false, "")
@@ -507,6 +692,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     private fun askCard(question: String, done: (Any) -> Unit) {
         currentSteps = null
         setWaiting(true, "Answer the question below")
+        say(question)
         val c = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             background = ContextCompat.getDrawable(act, R.drawable.bg_ask)
@@ -526,18 +712,21 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         var answered = false
+        val reply: (String) -> Unit = {
+            if (!answered) {
+                answered = true
+                answerQuestion = null
+                mouth.hush()
+                resolve(c, null, "Answered", question)
+                setWaiting(false, "")
+                done(it)
+            }
+        }
+        answerQuestion = reply // the composer and the mic answer it too
         row.addView(f, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(Button(act, null, 0, R.style.Ghost_Button_Primary).apply {
             text = "Answer"
-            setOnClickListener {
-                f.text.toString().trim().takeIf { it.isNotEmpty() }?.let {
-                    if (answered) return@let
-                    answered = true
-                    resolve(c, null, "Answered", question)
-                    setWaiting(false, "")
-                    done(it)
-                }
-            }
+            setOnClickListener { f.text.toString().trim().takeIf { it.isNotEmpty() }?.let(reply) }
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
         c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
         list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12); bottomMargin = px(6) })
@@ -683,7 +872,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
                 action.compoundDrawablePadding = px(7)
                 action.visibility = View.VISIBLE
                 Gp.lead(action, R.drawable.ic_stop, 14)
-                action.setOnClickListener { agent?.stopped = true }
+                action.setOnClickListener { stopAll() }
             }
         }
 
