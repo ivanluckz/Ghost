@@ -34,7 +34,11 @@ class PenView(c: Context, private val onDone: (PenView) -> Unit, private val onC
         setBackgroundColor(0x14000000) // a hint that the pen is on
         for ((name, v) in Mark.COLORS) {
             val dot = View(c).apply {
-                background = ContextCompat.getDrawable(c, R.drawable.bg_dot)?.mutate()?.also { it.setTint(v) }
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(v)
+                    setStroke(Gp.px(c, 1), 0x55000000) // the white one shows on the light bar too
+                }
                 contentDescription = "$name pen"
                 setOnClickListener { ink = v; mark() }
                 tag = v

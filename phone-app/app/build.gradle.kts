@@ -13,8 +13,8 @@ android {
         applicationId = "com.ghostprime.connector"
         minSdk = 30 // Android 11 — clean foreground-service types, broad device coverage
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } // real phones only; the wake word library is big
     }
 

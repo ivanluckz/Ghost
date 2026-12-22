@@ -141,10 +141,12 @@ class GhostAccessibilityService : AccessibilityService() {
      *  app, and long enough on a slow one. [max] caps screens that never rest (videos). */
     fun settle(max: Long) {
         val start = SystemClock.uptimeMillis()
-        Thread.sleep(150) // the app's first reaction
+        Thread.sleep(150)
         while (true) {
             val now = SystemClock.uptimeMillis()
-            if (now - start >= max || now - maxOf(lastChange, start) >= 220) return
+            // Nothing yet can mean "hasn't reacted", not "finished": a slow phone needs a while to start.
+            val quiet = if (lastChange > start) now - lastChange >= 220 else now - start >= 700
+            if (now - start >= max || quiet) return
             Thread.sleep(40)
         }
     }
@@ -154,6 +156,19 @@ class GhostAccessibilityService : AccessibilityService() {
         val active = rootInActiveWindow
         if (active != null && (active.packageName != packageName || MainActivity.front)) return active
         return runCatching { windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }?.root }.getOrNull() ?: active
+    }
+
+    fun front(): String? = root()?.packageName?.toString()
+
+    /** Waits until [pkg] (or, when null, any app but [before]) is in front and past its blank loading screen. Without this the AI was shown
+     *  the screen from before a slow app had opened, and its next tap missed. */
+    fun awaitApp(pkg: String?, before: String?, max: Long) {
+        val end = SystemClock.uptimeMillis() + max
+        while (SystemClock.uptimeMillis() < end) {
+            val now = front()
+            if ((if (pkg != null) now == pkg else now != null && now != before) && dumpTree(1).getJSONArray("nodes").length() > 0) return
+            Thread.sleep(60)
+        }
     }
 
     /** A picture of the screen as the AI gets it: small enough to send quickly on mobile data. */
