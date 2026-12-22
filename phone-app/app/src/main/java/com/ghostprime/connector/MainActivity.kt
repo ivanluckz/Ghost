@@ -23,6 +23,8 @@ import androidx.core.content.ContextCompat
 // the two permissions the laptop needs to drive this phone, start/stop the connector; a 1 s ticker
 // keeps every status word current. CONTROL LAPTOP: the reverse direction, see ControlPanel.
 class MainActivity : AppCompatActivity() {
+    companion object { @Volatile var front = false; private set }
+
     private lateinit var host: EditText
     private lateinit var port: EditText
     private lateinit var token: EditText
@@ -45,6 +47,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Engine.init(this)
         setContentView(R.layout.activity_main)
         host = findViewById(R.id.host)
         port = findViewById(R.id.port)
@@ -171,16 +174,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        assistant.inFront = true
+        front = true
+        GhostPet.refresh() // it steps aside while the app itself is open
         Motion.resumeLoops()
         Notifications.clearAttention(this)
         tick()
         control.start()
+        WakeService.startIfWanted(this) // Android only allows it from here, with the app on screen
     }
 
     override fun onPause() {
         super.onPause()
-        assistant.inFront = false
+        front = false
+        GhostPet.refresh()
         assistant.stopListening()
         Motion.pauseLoops()
         ui.removeCallbacksAndMessages(null)
@@ -271,6 +277,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == AssistantPanel.REQ_WAKE) {
+            assistant.onWakePermission(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
+        }
         if (requestCode == Ears.REQ_MIC) {
             assistant.onMicPermission(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
         }

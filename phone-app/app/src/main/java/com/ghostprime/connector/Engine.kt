@@ -1,0 +1,253 @@
+package com.ghostprime.connector
+
+import android.annotation.SuppressLint
+import android.app.KeyguardManager
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** What the user drew on their screen with the pen, for the next message. */
+class Sketch(val image: String?, val about: String)
+
+// The Assistant itself: one conversation, one running task, one queue, whoever is looking. The app's
+// Assistant tab and the floating ghost's card are both just faces of it, so a task started from
+// either goes on when the app is closed. Main thread only, except where the agent's thread is named.
+@SuppressLint("StaticFieldLeak") // holds the application context
+object Engine {
+    interface Face {
+        fun user(text: String) {}
+        fun answer(text: String, stopped: Boolean, failed: Boolean) {}
+        fun note(text: String) {}
+        /** [done] arrives later, on the main thread, through [stepDone] with the same id. */
+        fun step(id: Int, label: String) {}
+        fun stepDone(id: Int, ok: Boolean, err: String?) {}
+        fun waiting(q: Question) {}
+        fun resolved(q: Question, answer: Any?) {}
+        /** Words that couldn't run yet (no key, Accessibility off): put them back in the box. */
+        fun giveBack(text: String) {}
+        fun changed() {}
+        fun cleared() {}
+    }
+
+    /** An approval (answer: Boolean) or a question (answer: String) the agent is waiting on. */
+    class Question(val approval: Boolean, val text: String, val details: String) {
+        internal val latch = CountDownLatch(1)
+        @Volatile internal var answer: Any? = null
+    }
+
+    private sealed class Said { class User(val t: String) : Said(); class Ghost(val t: String) : Said(); class Note(val t: String) : Said() }
+
+    private lateinit var ctx: Context
+    private val ui = Handler(Looper.getMainLooper())
+    private val faces = java.util.concurrent.CopyOnWriteArrayList<Face>()
+    private val log = ArrayDeque<Said>()
+    private var provider: Provider? = null // kept across messages: one conversation until "New"
+    private var providerFor = ""
+    @Volatile private var agent: PhoneAgent? = null
+    private var voice: Mouth? = null
+    private val mouth get() = voice ?: Mouth(ctx).also { voice = it }
+
+    val queue = ArrayDeque<String>() // said or typed while a task was running; run in order
+    var steps = 0; private set
+    var question: Question? = null; private set
+    var sketch: Sketch? = null
+    /** Said when nothing could show it; the next face takes it. */
+    private var unsaid: String? = null
+    val running get() = agent != null
+    var makeProvider: (String, String, String) -> Provider = AiClient::create
+
+    fun init(c: Context) { if (!::ctx.isInitialized) ctx = c.applicationContext }
+
+    fun attach(f: Face) {
+        faces += f
+        for (s in log) when (s) { is Said.User -> f.user(s.t); is Said.Ghost -> f.answer(s.t, false, false); is Said.Note -> f.note(s.t) }
+        question?.let { f.waiting(it) }
+        unsaid?.let { unsaid = null; f.giveBack(it) }
+        f.changed()
+    }
+
+    fun detach(f: Face) { faces -= f }
+
+    private fun say(s: Said) { log.addLast(s); while (log.size > 40) log.removeFirst() }
+    fun note(text: String) { say(Said.Note(text)); faces.forEach { it.note(text) } }
+    private fun changed() = faces.forEach { it.changed() }
+
+    var instant: Boolean
+        get() = Prefs.instant(ctx)
+        set(on) {
+            if (on == instant) return
+            Prefs.saveInstant(ctx, on)
+            if (on) mouth.hush()
+            note((if (on) "Just do it: no talking, not even when it's done. I still ask before anything that buys, sends or deletes."
+            else "Talk: I read my replies and questions aloud.") + if (running) " The task running now finishes as it started." else "")
+            changed()
+        }
+
+    fun missing(): String? = when {
+        Prefs.aiKey(ctx, Prefs.provider(ctx)).isEmpty() -> "Add your ${AiClient.PROVIDERS[Prefs.provider(ctx)]} API key first (Assistant tab, settings at the top right)."
+        !GhostAccessibilityService.isReady() -> "Turn on the Accessibility switch first (Connection tab → 1), so Ghost-Prime can use the phone."
+        else -> null
+    }
+
+    // ---------- In ----------
+
+    /** Spoken words. False when they can't run yet. */
+    fun heard(text: String): Boolean {
+        if (STOP.matches(text)) { stopAll(); return true }
+        // Consent stays a tap: a misheard word must not approve a purchase.
+        if (question?.approval == true) { note("Tap Approve or Deny. I don't take that by voice."); return true }
+        return submit(text)
+    }
+
+    /** Answers the open question, queues behind the running task, or starts. False if it can't run yet. */
+    fun submit(text: String): Boolean {
+        mouth.hush()
+        question?.let { if (!it.approval) { resolve(it, text); return true } }
+        if (running) {
+            queue.addLast(text)
+            Notifications.running(ctx, queue.size)
+            changed()
+            return true
+        }
+        return start(text)
+    }
+
+    fun resolve(q: Question, answer: Any) {
+        if (question !== q) return
+        question = null
+        q.answer = answer
+        q.latch.countDown()
+        mouth.hush()
+        Overlay.clear("wait")
+        faces.forEach { it.resolved(q, answer) }
+        changed()
+    }
+
+    fun clearQueue() { queue.clear(); if (running) Notifications.running(ctx, 0); changed() }
+
+    fun stopAll() {
+        queue.clear()
+        Ears.resume = null
+        mouth.hush()
+        agent?.stopped = true
+        changed()
+    }
+
+    fun newChat() {
+        stopAll()
+        provider = null
+        sketch = null
+        log.clear()
+        faces.forEach { it.cleared() }
+        changed()
+    }
+
+    fun hush() = mouth.hush()
+
+    // ---------- Run ----------
+
+    private fun start(text: String): Boolean {
+        missing()?.let { why ->
+            note(why)
+            if (faces.isEmpty()) unsaid = text else faces.forEach { it.giveBack(text) }
+            return false
+        }
+        val p = Prefs.provider(ctx)
+        val key = Prefs.aiKey(ctx, p)
+        // The key is part of the identity too, so a corrected key takes effect without a new chat.
+        val wanted = "$p:${Prefs.aiModel(ctx, p)}:${key.hashCode()}"
+        if (provider == null || providerFor != wanted) {
+            provider = makeProvider(p, key, Prefs.aiModel(ctx, p))
+            providerFor = wanted
+        }
+        say(Said.User(text))
+        faces.forEach { it.user(text) }
+        val drawn = sketch
+        sketch = null
+        val a = PhoneAgent(ctx, provider!!, agentUi, instant)
+        agent = a
+        steps = 0
+        Notifications.running(ctx, queue.size)
+        Overlay.show("run", Overlay.Mood.WORKING, "On it")
+        changed()
+        Thread {
+            var failed = false
+            val answer = try { a.run(text, drawn) } catch (e: Exception) {
+                failed = true
+                e.message ?: e.toString()
+            }
+            ui.post { ended(a, answer, failed) }
+        }.start()
+        return true
+    }
+
+    private fun ended(a: PhoneAgent, answer: String, failed: Boolean) {
+        if (failed) provider = null // a failed turn can leave a half-finished exchange: start fresh next time
+        agent = null
+        question?.let { q -> question = null; faces.forEach { it.resolved(q, null) } }
+        Overlay.clear("run")
+        Overlay.clear("wait")
+        Notifications.clearRunning(ctx)
+        say(Said.Ghost(answer))
+        faces.forEach { it.answer(answer, a.stopped, failed) }
+        if (failed && queue.isNotEmpty()) {
+            // The same problem (no key, no quota, no internet) would hit every one of them.
+            note("Not run because of that problem: ${queue.joinToString(" · ")}")
+            queue.clear()
+        }
+        val next = queue.removeFirstOrNull()
+        if (next != null) { if (!start(next)) queue.clear() } else if (!a.stopped) speak(answer)
+        changed()
+    }
+
+    /** Talk mode only. Never over the user, and with the mic off so it doesn't hear itself. */
+    private fun speak(text: String) {
+        val ears = Ears.active
+        if (instant || ears?.hearing == true) return
+        if (ears != null) { ears.cancel(); Ears.resume = ears }
+        mouth.say(text) { Ears.resume?.let { Ears.resume = null; it.start() } }
+    }
+
+    private val agentUi = object : PhoneAgent.Ui {
+        private var ids = 0
+
+        override fun step(label: String): (Boolean, String?) -> Unit {
+            val id = ++ids
+            ui.post {
+                steps++
+                Overlay.show("run", Overlay.Mood.WORKING, label)
+                faces.forEach { it.step(id, label) }
+                changed()
+            }
+            return { ok, err -> ui.post { faces.forEach { it.stepDone(id, ok, err) } } }
+        }
+
+        override fun beforeStart() {
+            // The first step often leaves the app the user speaks into: let a sentence that has
+            // already begun finish, so it lands in the queue. Capped in case speech never ends.
+            val until = System.currentTimeMillis() + 10_000
+            while (Ears.active?.hearing == true && agent?.stopped != true && System.currentTimeMillis() < until) Thread.sleep(50)
+        }
+
+        override fun approve(action: String, details: String) = wait(Question(true, action, details)) as? Boolean ?: false
+        override fun ask(question: String) = wait(Question(false, question, "")) as? String ?: "The user stopped the task."
+    }
+
+    // Agent's thread: shows the question everywhere and blocks until it is answered or stopped.
+    private fun wait(q: Question): Any? {
+        ui.post {
+            question = q
+            Overlay.show("wait", Overlay.Mood.WAITING, "Ghost-Prime needs you")
+            faces.forEach { it.waiting(q) }
+            changed()
+            speak(if (q.approval) "I need your approval. ${q.text}" else q.text)
+        }
+        // The floating card asks on the spot; a notification only when that can't be seen.
+        if (!GhostPet.visible && !MainActivity.front || ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked) Notifications.attention(ctx, q.text)
+        while (!q.latch.await(300, TimeUnit.MILLISECONDS)) if (agent?.stopped == true) break
+        Notifications.clearAttention(ctx)
+        return q.answer
+    }
+}

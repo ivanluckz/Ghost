@@ -3,6 +3,8 @@ package com.ghostprime.connector
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Path
+import android.graphics.RectF
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -14,7 +16,8 @@ class PhoneAgent(
     private val ctx: Context,
     private val provider: Provider,
     private val ui: Ui,
-    private val instant: Boolean = false // "Just do it": no commentary, fewer waits and round trips
+    private val instant: Boolean = false, // "Just do it": no commentary, fewer waits and round trips
+    private val locked: Boolean = false // spoken at a locked phone: talk and DeviceTools only
 ) {
     interface Ui {
         fun step(label: String): (Boolean, String?) -> Unit
@@ -25,7 +28,10 @@ class PhoneAgent(
     }
 
     @Volatile var stopped = false
+    /** A locked run that can't go on without the owner. */
+    @Volatile var needsUnlock = false; private set
     private var nodes = JSONArray() // the last read_screen, numbered from 1
+    private var scale = 1f // the last screenshot was this much smaller than the screen
 
     companion object {
         const val MAX_STEPS = 40
@@ -33,23 +39,33 @@ class PhoneAgent(
         val SYSTEM = """You are Ghost-Prime, an assistant that uses the user's Android phone for them through tools: you can read the screen, tap, type, swipe, press back or home, and open apps.
 
 How to work:
-- The Ghost-Prime app itself is usually on screen when you start. Open the app you need with open_app (or press home) before reading the screen.
-- Use read_screen to see what's on screen: it lists elements with numbers. Tap by number. Read the screen again after anything changes, because the numbers change.
+- You start from whatever app the user is in; its screen comes with the request. "This", "here" and "it" mean that screen.
+- After your last action in a turn you get the new screen automatically: numbered elements. Tap by number, always from the newest list. Call read_screen only when that list is missing or looks unfinished.
+- Be quick. Put steps that don't need a look in between into one turn (tap a search field, then type with submit). Prefer opening a link straight to the result, such as https://www.youtube.com/results?search_query=… or https://www.google.com/maps/search/…
+- To search, type with submit: true instead of hunting for a search button.
 - Use screenshot when the layout matters or read_screen shows little (games, maps, images).
 - Call request_approval before anything irreversible, that spends money, or that speaks for the user: buying, paying, sending messages, posting, calling someone, deleting, changing account settings. Say exactly what will happen.
 - Use ask_user for passwords, codes, or choices only the user can make. Never invent personal details.
+- Use device for the flashlight, music, volume, time and battery: it's instant and needs no app.
+- Use draw to show the user things on their own screen ("where is…", "show me…", "draw…"): circle or point at an element by number, or draw a picture with SVG path data. Drawings fade after 12 seconds and don't touch the app.
 - When done, answer briefly in plain words: what you did and what you found."""
 
         val INSTANT_NOTE = """
 
 INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
 - Your first output is a tool call. No greeting, no plan, no commentary between steps.
-- Take the shortest path: open a link directly when you know it, and put steps that don't depend on each other in one turn.
-- After your last action in a turn you get the new screen automatically, so call read_screen only if that one looks unfinished.
+- Take the shortest path.
 - Don't ask questions you can settle with a sensible default. Approvals still apply: call request_approval exactly as described above.
 - When it worked, your whole reply is "Done." If the user asked for information, reply with only the answer. If something failed or was not done, say what in one short sentence."""
 
+        // Anyone can speak to a locked phone, so this gets no screen, no apps and no earlier chat.
+        val LOCKED_SYSTEM = """You are Ghost-Prime, a voice assistant on the user's Android phone. The phone is LOCKED and the person speaking may not be its owner.
+- Answer general questions from what you know, in one or two short spoken sentences, no formatting.
+- Use device for the flashlight, music, volume, time and battery.
+- For anything else (apps, messages, calls, alarms, settings, the screen, anything personal) call unlock_phone at once. Don't say you did something you didn't do."""
+
         // What each action leaves on screen is unknown to the model until it looks again.
+        private val NEEDS_SCREEN = setOf("read_screen", "screenshot", "tap", "type", "swipe", "press", "open_app")
         private val CHANGES_SCREEN = setOf("tap", "type", "swipe", "press", "open_app", "wait")
 
         private fun p(type: String, description: String? = null) =
@@ -57,33 +73,64 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
 
         val TOOLS = listOf(
             ToolDef("read_screen", "List what's on screen now: text, buttons and fields, numbered, with the app's package name."),
-            ToolDef("screenshot", "Take a screenshot of the screen (needs screen capture granted)."),
-            ToolDef("tap", "Tap an element by number from read_screen, or by its exact text, or at x,y pixels.",
-                JSONObject().put("number", p("number")).put("text", p("string")).put("x", p("number")).put("y", p("number"))),
-            ToolDef("type", "Type text into the focused field (tap the field first).", JSONObject().put("text", p("string")), listOf("text")),
+            ToolDef("screenshot", "Take a screenshot of the screen."),
+            ToolDef("tap", "Tap an element by number from read_screen, or by its exact text, or at x,y in the last screenshot. hold: true for a long press.",
+                JSONObject().put("number", p("number")).put("text", p("string")).put("x", p("number")).put("y", p("number")).put("hold", p("boolean"))),
+            ToolDef("type", "Replace the text in the focused field (tap the field first). submit: true then presses Enter / Search.",
+                JSONObject().put("text", p("string")).put("submit", p("boolean")), listOf("text")),
             ToolDef("swipe", "Swipe to scroll: up shows content further down.",
                 JSONObject().put("direction", p("string").put("enum", JSONArray(listOf("up", "down", "left", "right")))), listOf("direction")),
-            ToolDef("press", "Press a system button.", JSONObject().put("button", p("string").put("enum", JSONArray(listOf("back", "home", "recents")))), listOf("button")),
+            ToolDef("press", "Press a system button.", JSONObject().put("button", p("string").put("enum", JSONArray(listOf("back", "home", "recents", "enter")))), listOf("button")),
             ToolDef("open_app", "Open an installed app by its name (e.g. \"YouTube\"), or open a link (https://…, tel:, mailto:).",
                 JSONObject().put("name", p("string")).put("url", p("string"))),
+            ToolDef("device", "Flip a switch or read the time and battery, without opening any app.",
+                JSONObject().put("action", p("string").put("enum", JSONArray(DeviceTools.ACTIONS))), listOf("action")),
+            ToolDef("draw", "Draw on top of the user's screen. Target an element by number from read_screen, or give x,y in the last screenshot.",
+                JSONObject().put("shape", p("string").put("enum", JSONArray(listOf("circle", "box", "underline", "arrow", "label", "picture", "clear"))))
+                    .put("number", p("number")).put("x", p("number")).put("y", p("number"))
+                    .put("label", p("string", "Short text next to it"))
+                    .put("path", p("string", "For picture: SVG path data (M, L, C, Q, A, Z) in any units; it is scaled to size"))
+                    .put("size", p("number", "For picture: width in pixels"))
+                    .put("color", p("string").put("enum", JSONArray(Mark.COLORS.keys.toList()))), listOf("shape")),
             ToolDef("wait", "Wait a few seconds for something to load.", JSONObject().put("seconds", p("number"))),
             ToolDef("request_approval", "Ask the user to approve an irreversible or sensitive action BEFORE doing it.",
                 JSONObject().put("action", p("string")).put("details", p("string")), listOf("action")),
             ToolDef("ask_user", "Ask the user a question and wait for the answer.", JSONObject().put("question", p("string")), listOf("question"))
         )
 
+        private val LOCKED_TOOLS = TOOLS.filter { it.name == "device" } +
+            ToolDef("unlock_phone", "Ask the owner to unlock the phone. The request then continues with full access.")
+
+        private val QUICK = mapOf("flashlight on" to "flashlight_on", "turn on the flashlight" to "flashlight_on", "turn on flashlight" to "flashlight_on", "torch on" to "flashlight_on",
+            "flashlight off" to "flashlight_off", "turn off the flashlight" to "flashlight_off", "turn off flashlight" to "flashlight_off", "torch off" to "flashlight_off",
+            "pause" to "play_pause", "pause the music" to "play_pause", "next song" to "next_track", "skip" to "next_track", "skip this song" to "next_track", "previous song" to "previous_track",
+            "volume up" to "volume_up", "louder" to "volume_up", "volume down" to "volume_down", "quieter" to "volume_down", "mute" to "mute", "unmute" to "unmute")
+
         // Taps that look irreversible are confirmed even if the model forgot to ask.
         private val RISKY = Regex("\\b(buy|pay|purchase|check ?out|place (your )?order|book now|send|post|publish|reply|delete|remove|uninstall|call|transfer|subscribe)\\b", RegexOption.IGNORE_CASE)
     }
 
     /** Runs one request to completion and returns the answer. */
-    fun run(prompt: String): String {
-        provider.user(prompt)
-        val system = if (instant) SYSTEM + INSTANT_NOTE else SYSTEM
+    fun run(prompt: String, sketch: Sketch? = null): String {
+        if (sketch == null) quick(prompt)?.let { return it }
+        // The screen the user is looking at, so "this" means something and the first look costs no round trip.
+        val see = if (locked) null else freshScreen()?.takeIf { !it.startsWith("App: ${ctx.packageName}\n") }
+        provider.user(buildString {
+            append(prompt)
+            if (sketch != null) {
+                append("\n\n(The user drew on their screen with a pen and is asking about that spot.")
+                if (sketch.image != null) append(" The picture shows the screen with the drawing.")
+                if (sketch.about.isNotEmpty()) append(" Words under the drawing: ${sketch.about}")
+                append(")")
+            }
+            if (see != null) append("\n\nThe screen now:\n$see")
+        }, sketch?.image)
+        val system = if (locked) LOCKED_SYSTEM else if (instant) SYSTEM + INSTANT_NOTE else SYSTEM
+        val tools = if (locked) LOCKED_TOOLS else TOOLS
         var started = false
         repeat(MAX_STEPS) {
             if (stopped) return "Stopped."
-            val turn = provider.call(system, TOOLS)
+            val turn = provider.call(system, tools)
             if (turn.calls.isEmpty()) return turn.text.ifBlank { "(done)" }
             if (!started) { started = true; ui.beforeStart() }
             val results = mutableListOf<ToolResult>()
@@ -104,7 +151,7 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
             // Saves a whole model round trip per step. Only after the turn's last call, because
             // reading the screen renumbers the elements the other calls in this turn refer to.
             val last = results.last()
-            if (instant && !stopped && last.name in CHANGES_SCREEN) {
+            if (!locked && !stopped && last.name in CHANGES_SCREEN) {
                 freshScreen()?.let { results[results.size - 1] = last.copy(text = "${last.text}\n\nThe screen now:\n$it") }
             }
             provider.results(results)
@@ -129,6 +176,9 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
             "press" -> "Pressing ${a.optString("button")}"
             "open_app" -> "Opening ${a.optString("name").ifEmpty { a.optString("url") }}"
             "wait" -> "Waiting"
+            "device" -> a.optString("action").replace('_', ' ').replaceFirstChar { it.uppercase() }
+            "draw" -> "Drawing on the screen"
+            "unlock_phone" -> "Asking you to unlock"
             "request_approval" -> "Asking you to approve"
             "ask_user" -> "Asking you"
             else -> c.name
@@ -138,6 +188,27 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
     private val declined = "The user declined, so it was NOT done. Do not retry; ask the user how to proceed."
 
     private fun exec(cmd: String, args: JSONObject = JSONObject()) = CommandExecutor.execute(ctx, cmd, args)
+
+    // The simplest requests need no AI at all: done before a request would even have left the phone.
+    // Only whole, exact phrases; anything else goes to the model.
+    private fun quick(prompt: String): String? {
+        val t = prompt.trim().trimEnd('.', '!').lowercase().removePrefix("please ").removeSuffix(" please")
+        val action = QUICK[t]
+        val act: () -> Unit = when {
+            action != null -> ({ DeviceTools.run(ctx, action) })
+            locked -> return null
+            t == "go back" || t == "back" -> ({ exec("key", JSONObject().put("key", "back")) })
+            t == "go home" || t == "home" -> ({ exec("key", JSONObject().put("key", "home")) })
+            t.startsWith("open ") -> {
+                val name = t.removePrefix("open ").removePrefix("the ").removeSuffix(" app").trim()
+                val pkg = runCatching { findApp(name, exact = true) }.getOrNull() ?: return null
+                ({ exec("openApp", JSONObject().put("package", pkg)) })
+            }
+            else -> return null
+        }
+        val done = ui.step(prompt.trim().replaceFirstChar { it.uppercase() })
+        return try { act(); done(true, null); "Done." } catch (e: Exception) { done(false, e.message); null } // the model may know another way
+    }
 
     // The screen after an action, or null when it can't be read (the model then uses read_screen).
     private fun freshScreen(): String? {
@@ -154,18 +225,28 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
     }
 
     /** Time for the app to react before anyone looks again. */
-    private fun settle(ms: Long) = Thread.sleep(if (instant) ms / 2 else ms)
+    private fun settle(max: Long) = GhostAccessibilityService.instance?.settle(max) ?: Thread.sleep(200)
 
     private fun runTool(c: ToolCall): Pair<String, String?> {
         val a = c.args
+        // Checked here too, not only in the tool list: a model can call a tool it wasn't offered.
+        if (locked && LOCKED_TOOLS.none { it.name == c.name }) throw IllegalStateException("The phone is locked. Call unlock_phone.")
+        if (c.name in NEEDS_SCREEN && ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked)
+            throw IllegalStateException("The phone is locked now. Stop and tell the user to unlock it and ask again.")
         return when (c.name) {
+            "device" -> DeviceTools.run(ctx, a.optString("action")) to null
+            "draw" -> draw(a) to null
+            "unlock_phone" -> { needsUnlock = true; stopped = true; "Asking the owner to unlock." to null }
             "read_screen" -> {
                 val dump = exec("uiDump")
                 nodes = dump.optJSONArray("nodes") ?: JSONArray()
                 formatScreen(dump.optString("package"), nodes) to null
             }
-            // capture() gives a data URL; the APIs want the bare base64 (they reject "data:image/png;base64,...").
-            "screenshot" -> "Screenshot of the screen." to exec("screenshot").getString("image").substringAfter("base64,")
+            "screenshot" -> {
+                val shot = (GhostAccessibilityService.instance ?: throw IllegalStateException("The Accessibility switch is off.")).shot()
+                scale = shot.scale
+                "Screenshot of the screen." to shot.data
+            }
             "tap" -> {
                 val (x, y, what) = when {
                     a.has("number") -> {
@@ -175,18 +256,28 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
                         Triple((b.getInt(0) + b.getInt(2)) / 2f, (b.getInt(1) + b.getInt(3)) / 2f, label(n))
                     }
                     a.has("text") -> Triple(-1f, -1f, a.optString("text"))
-                    else -> Triple(a.optDouble("x").toFloat(), a.optDouble("y").toFloat(), "")
+                    else -> Triple(a.optDouble("x").toFloat() * scale, a.optDouble("y").toFloat() * scale, "")
                 }
                 if (RISKY.containsMatchIn(what) && !ui.approve("Tap \"$what\"", "")) return declined to null
+                if (x >= 0) Overlay.ripple(x, y)
                 val ok = if (x < 0) exec("tap", JSONObject().put("text", what)).optBoolean("ok")
+                else if (a.optBoolean("hold")) GhostAccessibilityService.instance?.tap(x, y, holdMs = 700) == true
                 else exec("tap", JSONObject().put("x", x).put("y", y)).optBoolean("ok")
                 if (!ok) throw IllegalStateException("The tap didn't go through. Read the screen and try again.")
-                settle(700) // let the app react before the model looks again
+                settle(1200) // let the app react before the model looks again
                 "Tapped${if (what.isNotEmpty()) " \"$what\"" else ""}." to null
             }
             "type" -> {
                 if (!exec("type", JSONObject().put("text", a.optString("text"))).optBoolean("ok"))
                     throw IllegalStateException("No field is focused. Tap the field first, then type.")
+                if (a.optBoolean("submit")) {
+                    val s = GhostAccessibilityService.instance
+                    // In a chat or a form Enter can send: that needs the same yes as tapping Send.
+                    if (s?.fieldSearches() == false && !ui.approve("Press Enter after typing \"${a.optString("text").take(80)}\"", "")) return declined to null
+                    if (s?.enter() != true) return "Typed, but this field has no Enter key: tap the button next to it instead." to null
+                    settle(2000)
+                    return "Typed and pressed Enter." to null
+                }
                 "Typed." to null
             }
             "swipe" -> {
@@ -200,19 +291,23 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
                     else -> listOf(w / 2, h * 0.75f, w / 2, h * 0.3f)
                 }
                 exec("swipe", JSONObject().put("x1", x1).put("y1", y1).put("x2", x2).put("y2", y2).put("durationMs", 350))
-                settle(600)
+                settle(1000)
                 "Swiped ${a.optString("direction")}." to null
             }
             "press" -> {
-                exec("key", JSONObject().put("key", a.optString("button")))
-                settle(600)
+                if (a.optString("button") == "enter") {
+                    val s = GhostAccessibilityService.instance
+                    if (s?.fieldSearches() == false && !ui.approve("Press Enter", "")) return declined to null
+                    if (s?.enter() != true) throw IllegalStateException("No field is focused, or it has no Enter key.")
+                } else exec("key", JSONObject().put("key", a.optString("button")))
+                settle(1000)
                 "Pressed ${a.optString("button")}." to null
             }
             "open_app" -> {
                 val url = a.optString("url")
                 if (url.isNotEmpty()) exec("openApp", JSONObject().put("url", url))
                 else exec("openApp", JSONObject().put("package", findApp(a.optString("name"))))
-                settle(1500)
+                settle(3000)
                 "Opened. Read the screen to see it." to null
             }
             "wait" -> {
@@ -226,12 +321,44 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
         }
     }
 
+    private fun draw(a: JSONObject): String {
+        val shape = a.optString("shape")
+        if (shape == "clear") { Overlay.wipe(); return "Cleared." }
+        val dm = ctx.resources.displayMetrics
+        val r = if (a.has("number")) {
+            val b = nodes.optJSONObject(a.optInt("number") - 1)?.getJSONArray("bounds")
+                ?: throw IllegalArgumentException("No element ${a.optInt("number")}. Call read_screen first.")
+            RectF(b.getInt(0).toFloat(), b.getInt(1).toFloat(), b.getInt(2).toFloat(), b.getInt(3).toFloat())
+        } else {
+            val x = if (a.has("x")) a.optDouble("x").toFloat() * scale else dm.widthPixels / 2f
+            val y = if (a.has("y")) a.optDouble("y").toFloat() * scale else dm.heightPixels / 2f
+            RectF(x - 60, y - 60, x + 60, y + 60)
+        }
+        val size = a.optDouble("size", dm.widthPixels * 0.6).toFloat().coerceIn(60f, dm.widthPixels.toFloat())
+        val path = when (shape) {
+            "circle" -> Mark.circle(r)
+            "box" -> Mark.box(r)
+            "underline" -> Mark.underline(r)
+            "arrow" -> Mark.arrow(r, dm.heightPixels.toFloat())
+            "label" -> Path()
+            "picture" -> Mark.svg(a.optString("path"), r.centerX(), r.centerY(), size)
+            else -> throw IllegalArgumentException("shape must be circle, box, underline, arrow, label, picture or clear")
+        }
+        val ends = RectF().also { path.computeBounds(it, true) }
+        // The label goes past the drawing, on the side towards the middle of the screen.
+        val y = if (shape == "label") r.centerY() else if (r.centerY() < dm.heightPixels / 2) ends.bottom + 70 else ends.top - 70
+        if (!Overlay.draw(Mark(path, a.optString("label").take(80), ends.centerX().takeIf { shape != "label" } ?: r.centerX(), y, Mark.COLORS[a.optString("color")] ?: Mark.COLORS.getValue("red"))))
+            throw IllegalStateException("The Accessibility switch is off, so there is nothing to draw on.")
+        return "Drawn. It fades by itself."
+    }
+
     // Launchable apps whose name matches best: exact, then starts-with, then contains.
-    private fun findApp(name: String): String {
+    private fun findApp(name: String, exact: Boolean = false): String {
         val pm = ctx.packageManager
         val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL)
             .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
         val q = name.trim().lowercase()
+        if (exact) return apps.first { it.first.lowercase() == q }.second
         val hit = apps.firstOrNull { it.first.lowercase() == q }
             ?: apps.firstOrNull { it.first.lowercase().startsWith(q) }
             ?: apps.firstOrNull { it.first.lowercase().contains(q) }
@@ -250,7 +377,7 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
                 else -> "text"
             }
             val role = n.optString("role").takeIf { it.isNotEmpty() && kind != "text" }?.let { " ($it)" } ?: ""
-            sb.append("[${i + 1}] $kind$role \"${label(n).take(100)}\"\n")
+            sb.append("[${i + 1}] $kind$role \"${label(n).take(100)}\"${n.optString("hint").let { if (it.isEmpty()) "" else " hint \"$it\"" }}${if (n.has("checked")) (if (n.optBoolean("checked")) " on" else " off") else ""}\n")
         }
         if (nodes.length() == 0) sb.append("(nothing readable on screen; try screenshot)\n")
         return sb.toString().trim()

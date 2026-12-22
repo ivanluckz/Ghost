@@ -32,6 +32,16 @@ object Prefs {
     fun instant(c: Context): Boolean = sp(c).getString("ai_style", "talk") == "instant"
     fun saveInstant(c: Context, on: Boolean) = sp(c).edit().putString("ai_style", if (on) "instant" else "talk").apply()
 
+    // The floating ghost over other apps, and where it was left (x, y as shares of the screen).
+    fun pet(c: Context): Boolean = sp(c).getBoolean("pet", true)
+    fun savePet(c: Context, on: Boolean) = sp(c).edit().putBoolean("pet", on).apply()
+    fun petSpot(c: Context): Pair<Float, Float> = sp(c).getFloat("pet_x", 1f) to sp(c).getFloat("pet_y", 0.55f)
+    fun savePetSpot(c: Context, x: Float, y: Float) = sp(c).edit().putFloat("pet_x", x).putFloat("pet_y", y).apply()
+
+    // "Hey Ghost". Off until switched on: it keeps the microphone open.
+    fun wake(c: Context): Boolean = sp(c).getBoolean("wake_word", false)
+    fun saveWake(c: Context, on: Boolean) = sp(c).edit().putBoolean("wake_word", on).apply()
+
     fun deviceId(c: Context): String {
         val sp = sp(c)
         var id = sp.getString("device_id", null)

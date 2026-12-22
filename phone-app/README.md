@@ -21,6 +21,21 @@ Mono aren't bundled (Google downloadable fonts need Play Services font certifica
 available offline here), so system serif / sans-serif / monospace stand in. Not yet seen on a
 real phone; previews were checked as an HTML mock built from the same colour values.
 
+## Ghost over every app (v1.7)
+Not yet tried on a real phone. All of it needs the Accessibility switch and nothing else to draw over apps.
+
+- **Floating ghost** (`GhostPet.kt`): tap to talk, hold to draw, drag to move; it dozes when idle, steps
+  aside when the agent taps where it sits, and hides while the app itself is open. Also called by the
+  "Ghost" quick settings tile and, when Ghost-Prime is the digital assistant app, by that gesture (`Summon.kt`).
+- **`Engine.kt`** owns the conversation, the running task, the queue and the voice. The Assistant tab and
+  the ghost's card are both `Engine.Face`s, so a task doesn't depend on either being open.
+- **Pen** (`PenView.kt`): "Ask" sends a screenshot with your drawing plus the words under it with your next message.
+- **Frame and Ghost's own drawings** (`Overlay.kt`): an overlay that never takes touches.
+- **"Hey Ghost"** (`WakeWord.kt`, model in `assets/wake/`): recognised on the phone by sherpa-onnx in a
+  microphone foreground service, so Android shows a notification and the mic dot. Android doesn't let an app
+  start it in the background: after a restart it asks for one tap. On Samsung set the app's battery use to
+  Unrestricted. Locked, the model gets only harmless tools, because anyone's voice can wake it.
+
 ## Assistant tab: the phone on its own (v1.4)
 
 The **Assistant** tab works without the laptop: open its **Settings**, pick **Gemini** (free key
@@ -29,18 +44,16 @@ the phone ("open YouTube and search for lo-fi music"). It reads the screen throu
 Accessibility service, taps, types, swipes, presses back/home and opens apps by name, showing each
 step. Irreversible taps (send, pay, delete, call…) and its questions show as cards; if another app
 is in front, a "Ghost-Prime needs you" notification takes you to the card. It needs only step 1
-(Accessibility) from the Connection tab; screen capture (step 2) adds screenshots. Code:
+(Accessibility) from the Connection tab; step 2 is for the computer's screenshots. Code:
 `AiClient.kt` (providers), `PhoneAgent.kt` (tools and loop), `AssistantPanel.kt` (the tab).
-Not yet tried on a real phone.
 
 **Two modes** (switch above the message box, remembered):
 - **Talk**: reads its replies, questions and approval requests aloud with Android's own voice.
-- **Just do it**: acts at once, no commentary, never speaks, not even when it's done. It gets the new
-  screen with each action's result, which saves an AI call per step. Approvals still show.
+- **Just do it**: acts at once, no commentary, never speaks, not even when it's done. Approvals still show.
 
 **Queue**: anything sent while a task runs goes next, in order. Tap the mic and say one task after
 another; it listens until you stop talking or another app comes to the front. While it works in
-another app, use **Add a task** on the "Ghost-Prime is working" notification. Stop (or saying "stop")
+another app, tap the ghost or use **Add a task** on the "Ghost-Prime is working" notification. Stop (or saying "stop")
 clears the queue; a failed task drops the rest and says which. Voice is Android's own recogniser and
 text to speech (`Voice.kt`), not the Gemini Live connection the PC app uses. Approving is always a tap.
 

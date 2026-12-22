@@ -426,6 +426,7 @@ class ControlPanel(private val act: AppCompatActivity, private val root: View) {
 
     private fun setListening(on: Boolean) {
         listening = on
+        if (on) WakeService.hold(this) else WakeService.release(this) // one mic
         mic.background = ContextCompat.getDrawable(act, if (on) R.drawable.bg_mic_on else R.drawable.bg_mic)
         mic.setColorFilter(ContextCompat.getColor(act, if (on) R.color.gp_text_on_accent else R.color.gp_text_1))
         mic.contentDescription = if (on) "Stop listening" else "Speak a task"

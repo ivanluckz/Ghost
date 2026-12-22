@@ -20,29 +20,45 @@ import java.util.Locale
 /** Keeps listening until switched off: every sentence is handed over as it ends, then it listens
  *  again, so you can say several tasks in a row. Silence switches it off. Main thread only. */
 class Ears(
-    private val act: Activity,
+    private val ctx: Context, // an Activity can also ask for the microphone permission
     private val onText: (String) -> Unit,
     private val onChange: (on: Boolean, partial: String) -> Unit,
-    private val onProblem: (String) -> Unit
+    private val onProblem: (String) -> Unit,
+    private val mayResume: () -> Boolean = { true } // still in view, when Ghost-Prime has finished speaking
 ) {
-    companion object { const val REQ_MIC = 7004 }
+    companion object {
+        const val REQ_MIC = 7004
+        /** The one that is listening now, whichever screen it belongs to. */
+        @Volatile var active: Ears? = null; private set
+        /** Was listening when Ghost-Prime began to speak; goes on afterwards. */
+        var resume: Ears? = null
+    }
 
     private val ui = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
-    var on = false; private set
+    var on = false
+        private set(v) {
+            field = v
+            // The recogniser and "Hey Ghost" can't share the mic.
+            if (v) active = this else if (active === this) active = null
+            if (v) { WakeService.hold(this); Overlay.show("ears", Overlay.Mood.LISTENING, "Listening…") }
+            else { WakeService.release(this); Overlay.clear("ears"); Overlay.level(0f) }
+        }
     /** True in the middle of a sentence. Read by the agent's thread, which waits for the end of it. */
     @Volatile var hearing = false; private set
 
     fun toggle() = if (on) finish() else start()
 
     fun start() {
-        if (on) return
-        if (!SpeechRecognizer.isRecognitionAvailable(act)) {
+        if (on || !mayResume()) return
+        active?.cancel()
+        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
             onProblem("This phone has no speech recogniser (install or enable Google speech services).")
             return
         }
-        if (act.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            act.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+        if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            if (ctx is Activity) ctx.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            else onProblem("Open Ghost-Prime once and tap the mic there, to allow the microphone.")
             return
         }
         on = true
@@ -72,7 +88,7 @@ class Ears(
     }
 
     private fun listen() {
-        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(act).also {
+        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(ctx).also {
             it.setRecognitionListener(listener)
             recognizer = it
         }
@@ -86,18 +102,18 @@ class Ears(
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() { hearing = true }
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onRmsChanged(rmsdB: Float) { if (on) Overlay.level((rmsdB + 2f) / 12f) } // Google's runs from about -2 to 10
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onEvent(eventType: Int, params: Bundle?) {}
         override fun onPartialResults(partialResults: Bundle?) {
             val t = words(partialResults)
-            if (on && t.isNotEmpty()) onChange(true, t)
+            if (on && t.isNotEmpty()) { Overlay.show("ears", Overlay.Mood.LISTENING, t); onChange(true, t) }
         }
 
         override fun onResults(results: Bundle?) {
             val t = words(results)
-            if (on) onChange(true, "")
+            if (on) { Overlay.show("ears", Overlay.Mood.LISTENING, "Listening…"); onChange(true, "") }
             if (t.isNotEmpty()) onText(t)
             hearing = false // after onText, so the sentence is queued before the agent moves on
             // A short gap: some recognisers answer "busy" when restarted inside their own callback.
@@ -112,7 +128,7 @@ class Ears(
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {} // just silence
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> onProblem("Speech needs the internet on this phone.")
-                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onProblem("Microphone permission is off.")
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onProblem(if (ctx is Activity) "Microphone permission is off." else "This phone blocks the mic outside the app. Switch on “Hey Ghost” in Ghost-Prime's settings: that allows it.")
                 else -> onProblem("Listening stopped (code $error). Tap the mic to try again.")
             }
         }
@@ -157,15 +173,20 @@ class Mouth(private val ctx: Context) {
     }
 
     private fun speak(t: String) {
+        WakeService.hold(this) // or it would wake itself
+        Overlay.show("mouth", Overlay.Mood.TALKING, t)
         if (tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "ghost") != TextToSpeech.SUCCESS) finished()
     }
 
-    private fun finished() { val f = after; after = {}; f() }
+    private fun quiet() { WakeService.release(this); Overlay.clear("mouth") }
+
+    private fun finished() { quiet(); val f = after; after = {}; f() }
 
     fun hush() {
         waiting = null
         after = {}
         tts?.stop()
+        quiet()
     }
 
     fun shutdown() {
