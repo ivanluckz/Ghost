@@ -2,8 +2,16 @@
 // resource on this computer (shared/test/fake-azure.mjs). It shows that the documented rules are followed, not
 // that a live resource agrees. No network and no key needed.
 import assert from "node:assert/strict";
+import http from "node:http";
+import { z } from "zod";
 import { fakeAzure, KEY, HOST } from "../../shared/test/fake-azure.mjs";
 import { azureAddress, azureChat, azureCheck, azureWait, forgetAzure } from "../src/azure.js";
+import { isAzure } from "../src/providers.js";
+import { runOpenAI } from "../src/openai-runner.js";
+import { complete } from "../src/llm.js";
+import { completeSee } from "../src/llm-vision.js";
+import { streamSee } from "../src/llm-stream.js";
+import { AiProviders } from "../electron/ai-providers.js";
 
 let n = 0;
 const ok = (what) => { n++; console.log(`ok  ${what}`); };
@@ -235,9 +243,199 @@ ok("filter, key, deployment, quota and address problems each say what to do; no 
 forgetAzure();
 const check = (model, key = KEY) => azureCheck({ base: V1, key, model }).catch((e) => e.kind);
 assert.deepEqual([await check("plain"), await check("astra"), await check("old"), await check("chatonly")], [null, null, null, null]);
+assert.deepEqual([await check("ponder"), az.last().path], [null, "/chat/completions"], "a model that was still thinking when the few words were used up works");
 assert.deepEqual([await check("missing"), await check("plain", "nope"), await check("notools"), await check("embed"), await check("strict")], ["deployment", "key", "model", "model", "filter"]);
 assert.match(await check("full"), /couldn't be tested/);
 ok("Save finds a wrong key, name or kind of model, and lets a busy resource through with a note");
 
 az.close();
+
+// ---------- 6. The browser's four ways of asking: the agent, a small job, one with a screenshot, a streamed one ----------
+const SHOT = { data: "iVBORw0KGgo=", type: "image/png" };
+let onLook = () => {};
+const browserTools = [
+  { name: "look", description: "Look at the page.", inputSchema: { where: z.string().optional() }, handler: async () => { onLook(); return { content: [{ type: "text", text: "a page" }] }; } },
+  { name: "screenshot", description: "See the page.", inputSchema: {}, handler: async () => ({ content: [{ type: "text", text: "taken" }, { type: "image", data: SHOT.data, mimeType: SHOT.type }] }) },
+];
+/** One request to the agent → { text, tools, history, end }. */
+async function agent(p, history = [], opts = {}) {
+  const events = [];
+  await runOpenAI({ prompt: "go", history, tools: browserTools, ...p, onEvent: (e) => events.push(e), ...opts });
+  return { text: events.filter((e) => e.type === "text").map((e) => e.text).join(" | "), tools: events.filter((e) => e.type === "tool_start").map((e) => e.name), history, end: events.at(-1).subtype };
+}
+const job = (p, o = {}) => complete({ provider: p, system: "Be brief.", prompt: "hi", maxTokens: 300, ...o });
+const see = (p) => completeSee({ provider: p, prompt: "hi", image: SHOT, maxTokens: 300 });
+const stream = (p, o = {}) => streamSee({ provider: p, prompt: "hi", image: SHOT, maxTokens: 300, ...o });
+const hasImage = (b) => /image_url|input_image/.test(JSON.stringify(b.messages ?? b.input));
+{
+  forgetAzure();
+  const script = (turn, last, names) => (turn === 0 && names.length ? [{ name: "look", args: { where: "top" } }, { name: "screenshot" }] : `saw ${last || "nothing"}`);
+  const my = await fakeAzure({ script });
+  my.install();
+  const on = (model, more = {}) => ({ id: "azure", kind: "openai", label: "Azure", base: V1, key: KEY, model, ...more });
+  assert.deepEqual([isAzure({ id: "azure" }), isAzure({ id: "custom", base: V1 }), isAzure({ id: "custom", base: "https://my-res.openai.azure.com.evil.example/v1" }), isAzure({ id: "groq", base: "https://api.groq.com/openai/v1" }), isAzure(null)], [true, true, false, false, false]);
+
+  assert.equal(await job(on("plain")), "saw nothing");
+  assert.deepEqual([my.last().path, my.last().body.max_completion_tokens, my.last().body.reasoning_effort], ["/chat/completions", 2348, "low"], "a small job thinks a little, with room for it");
+  assert.deepEqual(await see(on("plain")), { text: "saw nothing", saw: true });
+  assert.ok(hasImage(my.last().body));
+  let pieces = 0;
+  const live = await stream(on("plain"), { onText: () => pieces++ });
+  assert.deepEqual([live.text, live.saw, pieces, live.usage, my.last().body.stream], ["saw nothing", true, 2, { input: 11, output: 7, thinking: 3 }, true]);
+  for (const model of ["plain", "luna", "astra", "chatonly", "old"]) {
+    const got = await agent(on(model));
+    assert.deepEqual([got.tools, got.text, got.end], [["look", "screenshot"], "saw taken", "success"], model);
+    assert.ok(hasImage(my.last().body), `${model} sees the screenshot`);
+  }
+  assert.equal((await agent({ ...on("astra"), id: "custom", base: "https://my-res.openai.azure.com/" })).text, "saw taken", "a custom server that is really Azure gets the same care");
+  const paused = await agent(on("busy"));
+  assert.deepEqual([paused.tools.slice(0, 3), paused.text], [["wait", "wait", "look"], "saw taken"], "the pauses Azure asks for can be seen");
+  assert.ok(my.seen.every((s) => s.key === KEY && s.auth === undefined && s.url.startsWith("/openai/v1/")), "each of them: the key in api-key alone");
+  ok("all four ways of asking work on every family of models, the agent's also where tools need the Responses API");
+
+  // The filter: said as such, nothing sent again, the model still counts as one that sees.
+  const strict = on("strict"), blocked = { kind: "filter", message: /content filter blocked this/ };
+  for (const ask of [job, see, see, stream, stream]) {
+    const from = my.seen.length;
+    await assert.rejects(ask(strict), blocked);
+    assert.equal(my.seen.length - from, 1, "asked once");
+    if (ask !== job) assert.ok(hasImage(my.last().body), "with its screenshot, also the second time");
+  }
+  const chat = (await agent(on("plain"))).history, length = chat.length;
+  await assert.rejects(agent(strict, chat), blocked);
+  assert.equal(chat.length, length, "what was blocked is gone from the conversation");
+  assert.equal((await agent(on("plain"), chat)).text, "saw taken", "so it goes on");
+  assert.equal((await agent(on("cut"))).text, "Azure's content filter stopped this answer.");
+  for (const ask of [job, see, stream]) await assert.rejects(ask(on("cut")), { kind: "filter", message: "Azure's content filter stopped this answer." });
+  // A model without sight is still found out, by each of the three that show it something.
+  assert.deepEqual([(await see(on("blind"))).saw, (await see(on("blind"))).saw, hasImage(my.last().body)], [false, false, false]);
+  assert.equal((await stream(on("blind"), { provider: on("blind", { base: `${V1}/` }) })).saw, false);
+  const sightless = await agent(on("blind"));
+  assert.deepEqual([sightless.text, sightless.end], ["saw taken", "success"]);
+  ok("a blocked prompt or answer says so and spoils nothing after it; a model without sight is asked again without the picture");
+
+  // Stop while the first of two tools runs: both calls keep an answer, or Azure would refuse the chat's next message.
+  const ac = new AbortController();
+  onLook = () => ac.abort();
+  const stopped = await agent(on("plain"), [], { abortController: ac });
+  onLook = () => {};
+  assert.deepEqual([stopped.end, stopped.tools, stopped.history.filter((m) => m.role === "tool").map((m) => m.content)], ["stopped", ["look"], ["a page", "(stopped by the user)"]]);
+  assert.equal((await agent(on("plain"), stopped.history)).end, "success");
+  // Wrong key, wrong name, no way there: plain words, never the key; and no key goes along with a redirect.
+  for (const [p, re] of [[on("plain", { key: "wrong-key-1" }), /key/], [on("gone"), /no deployment called "gone"/], [on("moved"), /sends requests on to another site/], [on("plain", { base: "https://no-such.invalid/openai/v1" }), /Couldn't reach no-such\.invalid/]]) {
+    for (const ask of [agent, job, see, stream]) await assert.rejects(ask(p), (e) => re.test(e.message) && !e.message.includes("wrong-key-1"));
+  }
+  assert.deepEqual(my.leaked, []);
+  ok("Stop leaves a chat that can go on; wrong key, name or address are said plainly by all four, and no key leaks");
+
+  // OpenAI's own API: its newest models have the same rule about tools, but its key travels as a Bearer token.
+  const auth = [], toAzure = globalThis.fetch;
+  globalThis.fetch = (url, init) => {
+    if (!String(url).startsWith("https://api.openai.com/v1")) return toAzure(url, init);
+    auth.push([init.headers.authorization, "api-key" in init.headers]);
+    return toAzure(String(url).replace("https://api.openai.com/v1", V1), { ...init, headers: { "content-type": "application/json", "api-key": init.headers.authorization.replace("Bearer ", "") } });
+  };
+  const openai = (model, more = {}) => ({ id: "openai", label: "OpenAI", base: "https://api.openai.com/v1", key: KEY, model, ...more });
+  forgetAzure();
+  for (const model of ["plain", "astra"]) assert.equal((await agent(openai(model))).text, "saw taken", `OpenAI ${model}`);
+  assert.ok(auth.every(([a, other]) => a === `Bearer ${KEY}` && !other));
+  await assert.rejects(agent(openai("plain", { key: "wrong-key-1" })), { message: "OpenAI rejected Ghost-Prime's key. Update it under Memory & account (app menu)." });
+  await assert.rejects(agent(openai("gone")), { message: /^OpenAI doesn't know that model/ });
+  ok("OpenAI's own models that take tools on the Responses API only work too, with its own texts");
+  my.close();
+}
+
+// ---------- 7. Everybody else is asked exactly as before ----------
+{
+  const got = [];
+  const server = http.createServer(async (q, r) => {
+    let raw = ""; for await (const c of q) raw += c;
+    got.push({ url: q.url, auth: q.headers.authorization, key: q.headers["api-key"], body: JSON.parse(raw) });
+    r.setHeader("content-type", "application/json");
+    r.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "hi" }, finish_reason: "stop" }] }));
+  });
+  await new Promise((f) => server.listen(0, "127.0.0.1", f));
+  const p = { id: "custom", kind: "openai", label: "Custom", base: `http://127.0.0.1:${server.address().port}/v1/`, key: "k-1234567", model: "m", headers: {} };
+  const image = [{ role: "user", content: [{ type: "image_url", image_url: { url: `data:image/png;base64,${SHOT.data}` } }, { type: "text", text: "hi" }] }];
+  assert.equal(await job(p), "hi");
+  assert.equal((await see(p)).text, "hi");
+  assert.equal((await stream(p)).text, "hi");
+  assert.equal((await agent(p)).text, "hi");
+  const { tools: _tools, messages: _messages, ...rest } = got[3].body;
+  assert.deepEqual([got[0].body, got[1].body, got[2].body, rest], [
+    { model: "m", messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "hi" }], max_tokens: 300 },
+    { model: "m", messages: image, max_tokens: 300 }, { model: "m", stream: true, messages: image, max_tokens: 300 }, { model: "m", tool_choice: "auto" }]);
+  assert.ok(got.every((g) => g.url === "/v1/chat/completions" && g.auth === "Bearer k-1234567" && g.key === undefined));
+  await job({ ...p, key: "" });
+  assert.equal(got.at(-1).auth, undefined, "no key, no header");
+  server.close(); server.closeAllConnections();
+  ok("other servers get the same address, header and limit as before");
+}
+
+// ---------- 8. Connecting it (electron/ai-providers.js) ----------
+{
+  forgetAzure();
+  const my = await fakeAzure();
+  my.install();
+  const keys = new Map(), settings = {};
+  const account = { getProviderKey: (id) => keys.get(id) ?? null, setProviderKey: (id, k) => keys.set(id, k), clearProviderKey: (id) => keys.delete(id) };
+  const p = new AiProviders({ account, settings, saveSettings: () => {} });
+  const refused = async (o, want) => { // → nothing saved, and nothing sent unless the request itself was refused
+    const before = JSON.stringify([settings, [...keys]]), sent = my.seen.length;
+    await assert.rejects(p.connect("azure", o), want, JSON.stringify({ ...o, key: undefined }));
+    assert.equal(JSON.stringify([settings, [...keys]]), before);
+    return my.seen.length - sent;
+  };
+  const hex = "0123456789abcdef0123456789abcdef";
+  assert.equal(await refused({ base: "my-res", model: "luna" }, /Paste your Azure OpenAI API key/), 0);
+  assert.equal(await refused({ key: KEY, model: "luna" }, /Enter your Azure resource's address/), 0);
+  assert.equal(await refused({ key: KEY, base: "http://my-res.openai.azure.com", model: "luna" }, /https/), 0);
+  assert.equal(await refused({ key: KEY, base: "my-res" }, /deployment's name/), 0);
+  assert.equal(await refused({ key: KEY, base: hex, model: "luna" }, (e) => /looks like the key, not the address/.test(e.message) && !e.message.includes(hex)), 0);
+  assert.equal(await refused({ key: KEY, base: "my-res", model: hex }, (e) => /looks like the key, not the deployment's name/.test(e.message) && !e.message.includes(hex)), 0);
+  assert.equal(await refused({ key: "wrong-key-1", base: "my-res", model: "luna" }, { kind: "key" }), 1);
+  assert.equal(await refused({ key: KEY, base: "my-res", model: "gone" }, { kind: "deployment" }), 1);
+  assert.equal(await refused({ key: KEY, base: "my-res", model: "notools" }, { kind: "model" }), 1);
+  keys.set("azure", KEY); // a key alone, its address lost: not connected, and it isn't sent to the next address typed
+  assert.equal(p.connected("azure"), false);
+  assert.equal(await refused({ base: "my-res", model: "luna" }, /saved key belongs to another address/), 0);
+  keys.clear();
+
+  assert.deepEqual(await p.connect("azure", { key: ` ${KEY} `, base: "my-res", model: "luna" }), { model: "luna", note: null });
+  assert.deepEqual(settings.providers.azure, { model: "luna", models: ["luna"], base: V1 });
+  assert.deepEqual([keys.get("azure"), p.connected("azure"), p.runtime("azure").label], [KEY, true, "Azure"]);
+  assert.equal(JSON.stringify([settings, p.list()]).includes(KEY), false, "the key is neither in the settings nor in what the pages get");
+  // Saving again with a blank key keeps it; a pasted target URI brings its deployment along, unless another name was typed.
+  const uri = "https://my-res.cognitiveservices.azure.com/openai/deployments/astra/chat/completions?api-version=2025-01-01-preview";
+  assert.equal((await p.connect("azure", { base: uri, model: "luna" })).model, "astra");
+  assert.equal((await p.connect("azure", { base: uri, model: "plain" })).model, "plain");
+  assert.deepEqual(settings.providers.azure.models, ["plain", "astra", "luna"], "the picker offers the deployments typed so far, never Azure's list of models");
+  assert.equal(my.seen.some((s) => s.path === "/models"), false);
+  assert.match((await p.connect("azure", { model: "full" })).note, /couldn't be tested/, "too busy to tell: saved, and said");
+  assert.equal(p.model("azure"), "full");
+
+  // Another address: Microsoft's own needs the key again, any other also the user's word, for that host alone.
+  assert.equal(await refused({ base: "other-res", model: "luna" }, /saved key belongs to another address.*other-res\.openai\.azure\.com/), 0);
+  const gw = { key: KEY, base: "https://gw.example.com/openai/v1", model: "luna" };
+  assert.equal(await refused(gw, { kind: "unknown-host", host: "gw.example.com" }), 0);
+  assert.equal(await refused({ ...gw, trust: "gw.example.org" }, { kind: "unknown-host" }), 0);
+  my.install("gw.example.com");
+  await p.connect("azure", { ...gw, trust: "gw.example.com" });
+  assert.deepEqual(settings.providers.azure, { model: "luna", models: ["luna"], base: "https://gw.example.com/openai/v1", trusted: "gw.example.com" });
+  assert.equal((await p.connect("azure", { base: "https://gw.example.com/openai/v1", model: "plain" })).model, "plain", "remembered");
+  p.remove("azure");
+  assert.deepEqual([settings.providers.azure, keys.size, p.connected("azure")], [undefined, 0, false]);
+  my.close();
+
+  // A custom server's key stays with its server too.
+  const asked = [], real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { asked.push([String(url), init.headers.authorization]); return Response.json({ data: [{ id: "m" }] }); };
+  await p.connect("custom", { key: "k-1234567", base: "http://one.example/v1" });
+  await p.connect("custom", { base: "http://one.example:81/v1" });
+  await assert.rejects(p.connect("custom", { base: "http://two.example/v1" }), /saved key belongs to another address.*two\.example/);
+  await p.connect("custom", { key: "k-7654321", base: "http://two.example/v1" });
+  globalThis.fetch = real;
+  assert.deepEqual(asked, [["http://one.example/v1/models", "Bearer k-1234567"], ["http://one.example:81/v1/models", "Bearer k-1234567"], ["http://two.example/v1/models", "Bearer k-7654321"]]);
+  ok("connecting: checked once with a tiny message, nothing saved when it fails, and a key only ever goes to the address it was given for");
+}
 console.log(`${n} groups passed`);

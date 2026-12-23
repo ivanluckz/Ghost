@@ -19,6 +19,8 @@
     "link:sync": "node scripts/sync-link-page.js",
     "test:appchat": "node test/appchat.js",
     "test:providers": "node test/providers.js",
+    "test:azure": "node test/azure.js",
+    "test:azure-speech": "node test/azure-speech.js",
     "test:extensions": "node test/extensions.js",
     "test:injection": "node test/injection.js",
     "e2e:injection": "node test/e2e-injection.js",

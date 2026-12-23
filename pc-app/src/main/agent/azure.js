@@ -283,6 +283,7 @@ export async function azureCheck({ base, key, model, signal = AbortSignal.timeou
     if (!Array.isArray((await r.json().catch(() => null))?.choices)) throw failed("address", "Something answered at that address, but not Azure's chat API. Check the address.");
     return null;
   } catch (err) {
+    if (/output limit was reached/i.test(err.said)) return null; // cut short while it was thinking, so everything works
     if (err.kind === "busy") return `${err.message} It couldn't be tested just now.`;
     throw err?.name === "TimeoutError" ? failed("network", "Azure didn't answer in time. Try again in a minute.") : err;
   }

@@ -1,6 +1,11 @@
 // Azure Speech and Translator (src/azure-speech.js): what is asked for, how long recordings are cut, and what each
-// refusal says. fetch is replaced, so there is no network and no real Azure.
+// refusal says. Then the browser's dictation with it (electron/stt.js) and saving its key (electron/ai-providers.js).
+// fetch is replaced, so there is no network and no real Azure.
 import assert from "node:assert/strict";
+import os from "node:os";
+import path from "node:path";
+import { AiProviders } from "../electron/ai-providers.js";
+import { createSpeechToText, STT_DEFAULTS } from "../electron/stt.js";
 import { azureHear, azureRegion, azureSay, azureTranslate, azureVoices, parts, AZURE_VOICES } from "../src/azure-speech.js";
 
 const seen = [];
@@ -69,4 +74,70 @@ for (const [status, code, kind] of [[401, 401000, "key"], [403, 403001, "busy"],
   await assert.rejects(azureTranslate({ key: "secret-key", text: "x", to: "rw" }), (e) => e.kind === kind && e.status === status && !e.message.includes("secret-key"), `${status}`);
 }
 ok("each refusal says what to do, and never repeats the key");
+
+// ---------- Dictation in the browser ----------
+const keys = new Map(), settings = {};
+const account = { getProviderKey: (id) => keys.get(id) ?? null, setProviderKey: (id, k) => keys.set(id, k), clearProviderKey: (id) => keys.delete(id) };
+const providers = new AiProviders({ account, settings, saveSettings: () => {} });
+const KEY = "speech-key-1234567";
+answer = () => json([{ ShortName: "en-US-AvaMultilingualNeural" }]);
+let asked = seen.length;
+await assert.rejects(providers.connectSpeech({ region: "westeurope" }), /Paste the key/);
+await assert.rejects(providers.connectSpeech({ key: "\u2022".repeat(32), region: "westeurope" }), /doesn't look like an Azure Speech key/, "copied from a field that shows dots");
+await assert.rejects(providers.connectSpeech({ key: KEY, region: "" }), { kind: "region" });
+await assert.rejects(providers.connectSpeech({ key: KEY, region: "0123456789abcdef0123456789abcdef" }), { kind: "region" });
+assert.equal(seen.length, asked, "nothing is asked before both are right");
+answer = () => json({ error: { code: "401000" } }, 401);
+await assert.rejects(providers.connectSpeech({ key: KEY, region: "westeurope" }), (e) => e.kind === "key" && !e.message.includes(KEY));
+assert.equal(keys.size, 0, "a refused key isn't kept");
+answer = () => json([{ ShortName: "en-US-AvaMultilingualNeural" }]);
+assert.deepEqual(await providers.connectSpeech({ key: ` ${KEY} `, region: "South Africa North" }), { region: "southafricanorth", note: null });
+assert.deepEqual([seen.at(-1).url, seen.at(-1).h["ocp-apim-subscription-key"]], ["https://southafricanorth.tts.speech.microsoft.com/cognitiveservices/voices/list", KEY], "the check uses none of the free amount");
+assert.deepEqual([...keys], [["azure-speech", KEY]]);
+answer = () => json({}, 429);
+assert.match((await providers.connectSpeech({ region: "westeurope" })).note, /couldn't be tested/, "busy: saved, and said");
+assert.ok(!JSON.stringify([settings, providers.list()]).includes(KEY) && !providers.list().some((p) => p.id === "azure-speech"), "it isn't an AI to run on, and its key stays in the account");
+ok("saving the Speech key: checked first, kept with the other keys, a refused one is not");
+
+const prefs = { ...STT_DEFAULTS, engine: "azure", azureRegion: "southafricanorth" };
+const stt = createSpeechToText({ dir: path.join(os.tmpdir(), "gp-no-speech-model"), prefs: () => prefs, providers });
+const pcm = new Float32Array(48000).map((_, i) => Math.sin(i / 8) / 4), heard = (o) => stt.transcribe({ pcm, sampleRate: 48000 }, o);
+let running = 0, most = 0;
+answer = async (n) => { most = Math.max(most, ++running); await new Promise((r) => setTimeout(r, 20)); running--; return json({ RecognitionStatus: "Success", DisplayText: `Words ${n}.` }); };
+assert.equal(stt.available(), "azure");
+asked = seen.length;
+const both = await Promise.all([heard(), heard({ language: "sw" })]);
+assert.deepEqual(both.map((r) => [r.engine, r.language, /^Words/.test(r.text)]), [["azure", "en", true], ["azure", "sw", true]]);
+assert.deepEqual(seen.slice(asked).map((s) => [new URL(s.url).host, new URL(s.url).searchParams.get("language"), s.h["ocp-apim-subscription-key"], s.body.length]),
+  [["southafricanorth.stt.speech.microsoft.com", "en-US", KEY, 44 + 32000], ["southafricanorth.stt.speech.microsoft.com", "sw-KE", KEY, 44 + 32000]], "16 kHz mono, in the language that was picked");
+assert.equal(most, 1, "one request at a time, as the free tier wants");
+// What it can't do, it says. The offline model steps in once it's there, but never for a wrong key.
+answer = () => json({ error: { code: "429001" } }, 429);
+await assert.rejects(heard(), { kind: "busy" });
+await assert.rejects(heard({ language: "auto" }), { message: /has to know the language first: pick one/ });
+answer = () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); };
+await assert.rejects(heard(), { message: "Azure Speech didn't answer in time. Try again." });
+let whisper = true;
+Object.defineProperty(stt.local, "downloaded", { get: () => whisper });
+stt.local.transcribe = async (_pcm, { language }) => ({ text: "offline words", language });
+assert.deepEqual([stt.available(), (await heard()).engine, (await heard({ language: "auto" })).text], ["azure", "local", "offline words"]);
+answer = () => json({ error: { code: "429001" } }, 429);
+assert.equal((await heard()).text, "offline words");
+answer = () => json({ error: { code: "401000" } }, 401);
+await assert.rejects(heard(), { kind: "key" });
+// Its place among the others: chosen, or the last cloud service when nothing else is there.
+prefs.engine = "auto";
+assert.equal(stt.available(), "local");
+whisper = false;
+const order = [stt.available()];
+keys.set("gemini", "AIza-x"); order.push(stt.available());
+prefs.engine = "azure"; order.push(stt.available());
+prefs.engine = "local"; order.push(stt.available());
+Object.assign(prefs, { engine: "azure", azureRegion: "" }); order.push(stt.available()); // a key without its region
+prefs.azureRegion = "southafricanorth"; providers.removeSpeech(); order.push(stt.available());
+keys.clear(); order.push(stt.available());
+assert.deepEqual(order, ["azure", "gemini", "azure", null, "gemini", "gemini", null]);
+await assert.rejects(heard(), { code: "no-engine", message: /Azure Speech key/ });
+stt.dispose();
+ok("dictation: the picked language, one request at a time, plain words when it can't, and the offline model behind it");
 console.log("Azure Speech and Translator: all passed");

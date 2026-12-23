@@ -20,6 +20,7 @@ const DEPLOYMENTS = {
   notools: { tools: false },
   blind: { images: false },
   nosight: { tools: "responses", images: false },
+  ponder: {}, // like gpt-5: a small limit is used up by its thinking, which it calls an error
   cut: {}, strict: {}, embed: {}, busy: {}, full: {}, noquota: {}, long: {}, moved: {},
 };
 const TOOLS = (m) => `Function tools with reasoning_effort are not supported for ${m} in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.`;
@@ -89,6 +90,7 @@ export async function fakeAzure({ script = once, deployments = {} } = {}) {
         if (open.size) return bad("An assistant message with 'tool_calls' must be followed by tool messages responding to each 'tool_call_id'.");
         for (const c of m.tool_calls ?? []) open.add(c.id);
       }
+      if (b.model === "ponder" && b.max_completion_tokens < 1000) return bad("Could not finish the message because max_tokens or model output limit was reached. Please try again with higher max_tokens.");
       const turn = b.messages.filter((m) => m.tool_calls?.length).length, last = b.messages.filter((m) => m.role === "tool").at(-1);
       const say = b.model === "cut" ? "" : b.tool_choice === "none" ? "ok" : script(turn, textOf(last?.content), tools.map((t) => t.function.name));
       const calls = Array.isArray(say) ? say.map((c, i) => ({ id: `call_${turn}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args ?? {}) } })) : null;

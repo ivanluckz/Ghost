@@ -2,13 +2,16 @@
 //
 //   const stt = createSpeechToText({ dir, prefs, providers, spawn?, gaming? })
 //   await stt.transcribe(wav | { pcm, sampleRate }, { language?, previous?, purpose? }) → { text, engine, language, ms }
-//   stt.available() → "local" | "openai" | "gemini" | "fake" | null      (what transcribe would use now)
+//   stt.available() → "local" | "openai" | "gemini" | "azure" | "fake" | null      (what transcribe would use now)
 //   stt.local: SttService (status(), downloaded, download(onProgress), deleteModel(), warm(), stop())
 //
 // Engine order (settings.stt.engine):
-//   "auto" (default)  local Whisper once it's downloaded, else OpenAI / Gemini if a key is set up
+//   "auto" (default)  local Whisper once it's downloaded, else OpenAI / Gemini / Azure Speech if a key is set up
 //   "local"           only the local model
-//   "cloud"           OpenAI / Gemini when a key is set up, else the local model
+//   "cloud"           OpenAI / Gemini / Azure Speech when a key is set up, else the local model
+//   "azure"           Azure Speech, in the region settings.stt.azureRegion
+// Azure Speech can't detect the language, so one has to be picked. The local model steps in for it when it's downloaded
+// and Azure can't be reached, the month's free amount is used up, or the language is "auto".
 // Neither → an error with code "no-engine" (callers say how to fix it, or offer the download).
 //
 // The local model (Whisper base/small/tiny, electron/stt-engine.js) runs in its own process, an
@@ -24,6 +27,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fork } from "node:child_process";
 import { MODELS, DEFAULT_SIZE, sizeOk, modelStatus, downloadModel, deleteModel, decodeWav, toMono16k, toWav16, SAMPLE_RATE } from "./stt-engine.js";
+import { azureHear } from "../src/azure-speech.js";
 
 const WORKER = path.join(path.dirname(fileURLToPath(import.meta.url)), "stt-worker.js");
 let seq = 0;
@@ -144,7 +148,7 @@ export function spawnUtilityWorker(utilityProcess, file) {
   return Object.assign(p, { __send: (m) => p.postMessage(m), __on: (fn) => p.on("message", fn), __exit: (fn) => p.on("exit", fn) });
 }
 
-export const STT_DEFAULTS = { engine: "auto", size: DEFAULT_SIZE, language: "en", autoDownload: true };
+export const STT_DEFAULTS = { engine: "auto", size: DEFAULT_SIZE, language: "en", autoDownload: true, azureRegion: "" };
 
 /**
  * The shared service: engine choice, local Whisper, cloud fallback, the test fake.
@@ -165,10 +169,12 @@ export function createSpeechToText({ dir, prefs, providers = null, spawn = null,
   }
   gaming?.on?.("change", () => { local.idleMs = idle(); if (gaming.isOn && !local.jobs.size) local.stop(); });
 
-  const cloudId = () => (providers?.key?.("openai") ? "openai" : providers?.key?.("gemini") ? "gemini" : null);
+  const azureReady = () => !!(prefs().azureRegion && providers?.key?.("azure-speech"));
+  const cloudId = () => (providers?.key?.("openai") ? "openai" : providers?.key?.("gemini") ? "gemini" : azureReady() ? "azure" : null);
   function available() {
     if (fake) return "fake";
     const p = prefs(), cloud = cloudId();
+    if (p.engine === "azure" && azureReady()) return "azure";
     if (p.engine === "cloud" && cloud) return cloud;
     if (local.downloaded) return "local";
     if (p.engine !== "local" && cloud) return cloud;
@@ -185,18 +191,33 @@ export function createSpeechToText({ dir, prefs, providers = null, spawn = null,
     }
     if (!engine) {
       throw Object.assign(new Error(local.downloading ? `The speech model is still downloading (${local.downloading.pct}%).`
-        : "Speech-to-text needs the offline speech model (ghost://voice-input) or an OpenAI or Gemini key."), { code: "no-engine" });
+        : "Speech-to-text needs the offline speech model (ghost://voice-input) or an OpenAI, Gemini or Azure Speech key."), { code: "no-engine" });
     }
     let pcm, sampleRate;
     if (input?.pcm) ({ pcm, sampleRate = SAMPLE_RATE } = input);
     else ({ pcm, sampleRate } = decodeWav(input));
     pcm = toMono16k(pcm instanceof Float32Array ? pcm : Float32Array.from(pcm), sampleRate);
-    if (engine === "local") {
+    const offline = async () => {
       const r = await local.transcribe(pcm, { language: lang });
-      return { text: r.text, engine, language: r.language, ms: Date.now() - t0 };
+      return { text: r.text, engine: "local", language: r.language, ms: Date.now() - t0 };
+    };
+    if (engine === "local") return offline();
+    if (engine === "azure") {
+      try { return { text: await azure(toWav16(pcm), lang), engine, language: lang, ms: Date.now() - t0 }; } catch (err) {
+        const late = err.name === "TimeoutError";
+        if (local.downloaded && (late || lang === "auto" || ["network", "busy"].includes(err.kind))) return offline();
+        throw late ? new Error("Azure Speech didn't answer in time. Try again.") : err;
+      }
     }
     const text = await cloudTranscribe(providers, engine, toWav16(pcm), { language: lang, previous, purpose });
     return { text, engine, language: lang, ms: Date.now() - t0 };
+  }
+
+  let azureTurn = Promise.resolve(); // its free tier takes one request at a time, and two features may be listening
+  function azure(wav, language) {
+    const mine = azureTurn.then(() => azureHear({ region: prefs().azureRegion, key: providers.key("azure-speech"), wav, language }));
+    azureTurn = mine.catch(() => {});
+    return mine;
   }
 
   function setPrefsChanged(before, after) {
@@ -205,7 +226,7 @@ export function createSpeechToText({ dir, prefs, providers = null, spawn = null,
 
   return Object.assign(emitter, {
     get local() { return local; },
-    available, transcribe, setPrefsChanged, cloudId,
+    available, transcribe, setPrefsChanged, cloudId, azureReady,
     setFake: (list) => { if (fake) { fakeList = (Array.isArray(list) ? list : [list]).map(String); fakeAt = 0; } },
     get fake() { return fake; },
     dispose: () => { local.cancelDownload(); local.stop(); },
