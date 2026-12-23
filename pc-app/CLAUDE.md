@@ -48,9 +48,10 @@ Claude SDK** (which then just answers "ok"); `register-electron-stub` stubs Elec
 `register-sdk-stub` the SDK only; `register-live-stubs` keeps the real Claude SDK for live checks
 (`scripts/live-*.mjs`, they spend real allowance). Browser suites need
 `GHOST_BROWSER_HEADLESS=1 GHOST_BROWSER_CHANNEL= GHOST_BROWSER_BACKEND=playwright` (the runner sets them).
-Baseline (22 Dec, Linux container with `../browser` installed): 51 suites, 842 checks, all passing under
-Node 22. On the Chromebook (12 Oct) `browser-download` and `browser-launch-error` failed for environment
-reasons. A new suite goes into the `SUITES` list in `scripts/run-offline-tests.sh`.
+Baseline (23 Dec, Linux container with `../browser` installed): 62 suites, about 1,500 checks, all passing under
+Node 22 (`terminal-win` skips itself outside Windows). On the Chromebook (12 Oct) `browser-download` and `browser-launch-error` failed for environment
+reasons. A new suite goes into the `SUITES` list in `scripts/run-offline-tests.sh`. One that can't run on this
+computer prints `SKIP: why` and ends with 0; it is then shown as skipped, not as passed.
 
 Booting the real app for a check: `DISCORD_BOT_TOKEN= timeout 30 npx electron . --ozone-platform=x11`
 (without that flag the app restarts itself in a Wayland session, and `timeout` and the log lose it;
@@ -133,9 +134,10 @@ it), to `toolSpecs` and the `executeTool` switch in `tools/index.js`, to `READ_O
 
 ## Platform notes
 
-Linux-only code still to port for Windows (details in `../docs/history/pc-app-handoff-windows-2026-10-12.md` §5): voice capture and
-playback (`arecord`/`aplay`/`espeak-ng`), terminals spawn `bash`, `screen.js` (`xdotool`/`scrot`),
-`xdg-open` in `jarvis.js`, Chrome discovery in `browser.js`, the bash launchers in `bin/`.
+On Windows the terminals (PowerShell), files, programs, the network, opening things, Chrome and spoken replies have
+their own way (`tools/windows.js`, `tools/shell-sessions.js`, `voice/index.js`). It has been tried with stand-ins for
+Windows' programs, not on a real Windows. Still Linux-only: the microphone for push-to-talk (`arecord`; on Windows the
+app says so) and `screen.js` (`xdotool`/`scrot`). Setting it up there: `../docs/history/pc-app-handoff-windows-2026-10-12.md` §5.
 `GHOST_OZONE` and `GHOST_GPU` are Linux-only and already guarded. On Windows set
 `GHOST_BRIDGE_EXT_HOST=127.0.0.1`, `GHOST_PHONE_HOST=<laptop Wi-Fi IP>`, and allow TCP 8731 in
 the firewall for the phone.
