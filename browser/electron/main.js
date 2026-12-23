@@ -62,11 +62,11 @@ import { setupBrowserColours, gradientHash, overlayGradient } from "./browser-co
 import { runAgent, DEFAULT_MODEL, MODELS } from "../src/runner.js";
 import { runGemini } from "../src/gemini-runner.js";
 import { runOpenAI } from "../src/openai-runner.js";
-import { PROVIDERS, isProvider, fastModel } from "../src/providers.js";
+import { PROVIDERS, isProvider, fastModel, meterAzure } from "../src/providers.js";
 import { AiProviders } from "./ai-providers.js";
 import { createConnectors } from "./connectors-page.js";
 import { Extensions, storeId } from "./extensions.js";
-import { Usage, fmtTokens } from "./usage.js";
+import { Usage, azureStop, fmtTokens } from "./usage.js";
 import { Profiles, PROFILE_COLORS } from "./profiles.js";
 import { spawn } from "node:child_process";
 import { showExtensionPopup } from "./extension-popup.js";
@@ -924,6 +924,7 @@ function createWindow() {
     openTab: (url) => { const id = S.tabs.create(url); return () => { if (S.tabs.tabs.has(id)) S.tabs.close(id); }; },
     refresh: () => { for (const t of S.tabs.list()) if (t.url.startsWith("ghost://connectors")) S.tabs.tabs.get(t.id)?.wc.reload(); } }));
   S.usage = new Usage(S.account.dir);
+  meterAzure({ stop: () => azureStop(S.usage, settings.azureLimit), count: (tokens) => S.usage.count("azure", aiLabel("azure"), tokens) });
   S.memory = new Memory(S.account.dir);
   S.siteNotes = new SiteNotes(S.account.dir);
   S.skills = new Skills(S.account.dir);
@@ -984,6 +985,7 @@ function createWindow() {
       image: (id) => profiles.imageUrl(id), pickImage: (id) => pickProfilePicture(id), clearImage: (id) => clearProfilePicture(id),
       remove: (id) => profiles.remove(id) },
     fallback: { get: () => settings.fallback, set: (on) => { settings.fallback = !!on; saveSettings(); } },
+    azureLimit: { get: () => settings.azureLimit ?? 0, set: (tokens) => { settings.azureLimit = tokens; saveSettings(); } },
     extensions: S.extensions, pickExtension, openExtensionPage, onExtensionAdded: (r) => send("ext:added", r),
     vault: S.vault, vaultImport, vaultExport, onVaultChange: vaultChanged, copy: (text) => clipboard.writeText(text),
     newtab: (S.newtabStore = new NewTabData({ dir: app.getPath("userData"), store: S.store, wallpapers, settings, saveSettings,

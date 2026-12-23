@@ -3,15 +3,19 @@
 // that a live resource agrees. No network and no key needed.
 import assert from "node:assert/strict";
 import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { z } from "zod";
 import { fakeAzure, KEY, HOST } from "../../shared/test/fake-azure.mjs";
 import { azureAddress, azureChat, azureCheck, azureWait, forgetAzure } from "../src/azure.js";
-import { isAzure } from "../src/providers.js";
+import { isAzure, meterAzure } from "../src/providers.js";
 import { runOpenAI } from "../src/openai-runner.js";
 import { complete } from "../src/llm.js";
 import { completeSee } from "../src/llm-vision.js";
 import { streamSee } from "../src/llm-stream.js";
 import { AiProviders } from "../electron/ai-providers.js";
+import { Usage, azureStop } from "../electron/usage.js";
 
 let n = 0;
 const ok = (what) => { n++; console.log(`ok  ${what}`); };
@@ -372,7 +376,69 @@ const hasImage = (b) => /image_url|input_image/.test(JSON.stringify(b.messages ?
   ok("other servers get the same address, header and limit as before");
 }
 
-// ---------- 8. Connecting it (electron/ai-providers.js) ----------
+// ---------- 8. What it used this month, and the user's stop ----------
+{
+  forgetAzure();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-meter-")), usage = new Usage(dir);
+  let limit = 0, counted = 0, bare = false; // bare: a gateway that leaves out what was used
+  const my = await fakeAzure({ script: (turn, last, names) => (turn === 0 && names.length ? [{ name: "look" }] : "x".repeat(400)) });
+  my.install();
+  const toAzure = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const r = await toAzure(url, init);
+    return bare ? new Response((await r.text()).replace(/"usage":\{[^}]*\}[^}]*\}/g, '"usage":null'), r) : r;
+  };
+  meterAzure({ stop: () => azureStop(usage, limit), count: (t) => { counted++; usage.count("azure", "Azure (plain)", t); } });
+  const on = (model) => ({ id: "azure", kind: "openai", label: "Azure", base: V1, key: KEY, model });
+  const row = () => usage.summary().rows.find((r) => r.key === "azure");
+  const after = async (requests) => { for (let i = 0; i < 100 && counted < requests; i++) await new Promise((r) => setTimeout(r, 10)); return [counted, row()?.input, row()?.output]; };
+
+  await job(on("plain")); await see(on("plain")); await stream(on("plain"));
+  assert.deepEqual(await after(3), [3, 33, 21], "the small jobs count, a streamed one too");
+  await agent(on("plain")); await agent(on("astra")); // two requests each, the second over the Responses API
+  assert.deepEqual(await after(7), [7, 77, 49], "each of the agent's requests counts, on either of Azure's APIs");
+  assert.equal(row().tasks, 0, "a request is no task: those are counted when they end");
+  usage.add("azure", "Azure (plain)", {});
+  assert.deepEqual([row().tasks, usage.tokens("azure")], [1, 126]);
+
+  // No numbers in the answer: about four characters make a token, and a picture isn't counted as text.
+  bare = true;
+  const before = [row().input, row().output];
+  await completeSee({ provider: on("plain"), prompt: "hi", image: { data: "A".repeat(400_000), type: "image/png" }, maxTokens: 300 });
+  await after(8);
+  assert.ok(row().input - before[0] > 900 && row().input - before[0] < 1500, `a picture is about a thousand tokens, not ${row().input - before[0]}`);
+  assert.equal(row().output - before[1], 100);
+  await stream(on("plain"));
+  await after(9);
+  assert.equal(row().output - before[1], 200, "a stream is counted by its words, not by what they come wrapped in");
+  bare = false;
+
+  // The stop: nothing is sent any more, by none of the four, and a task in progress ends there.
+  limit = usage.tokens("azure") + 18; // what one request takes here, and the agent needs two
+  let from = my.seen.length;
+  await assert.rejects(agent(on("plain")), (e) => e.kind === "quota" && /^Azure stops at [\d,]+ tokens a month, as you set it, and \w+ is there\. Raise it on ghost:\/\/memory/.test(e.message));
+  assert.equal(my.seen.length - from, 1, "it went on until the number was reached");
+  from = my.seen.length;
+  for (const ask of [agent, job, see, stream]) await assert.rejects(ask(on("plain")), { kind: "quota" });
+  assert.equal(my.seen.length, from);
+  assert.equal(await azureCheck({ base: V1, key: KEY, model: "plain" }), null, "a deployment can still be tested and saved");
+  limit = 0;
+  assert.equal((await agent(on("plain"))).end, "success", "without a limit it goes on");
+  assert.equal(azureStop(usage, 10, new Date(2027, 0, 2)).includes("January"), true);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(new Usage(dir).tokens("azure"), usage.tokens("azure"), "kept over a restart");
+
+  // Nobody else is metered.
+  const all = counted;
+  assert.equal(await complete({ provider: { id: "custom", kind: "openai", label: "Mine", base: "https://my-res.openai.azure.com/", key: KEY, model: "plain" }, prompt: "hi", maxTokens: 300 }), "x".repeat(400));
+  assert.equal(await after(all + 1).then(([c]) => c), all);
+  meterAzure(null);
+  my.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+  ok("every request to Azure counts, also with no numbers in the answer, and at the user's own stop none is sent");
+}
+
+// ---------- 9. Connecting it (electron/ai-providers.js) ----------
 {
   forgetAzure();
   const my = await fakeAzure();

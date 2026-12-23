@@ -225,7 +225,8 @@ function downloadsPage(store, downloads) {
 
 // This month's AI use per provider, and the fallback switch (electron/usage.js, main.js fallbackChain).
 const fmtTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k` : String(n));
-function usageCard({ usage, fallback }) {
+const AZURE_LIMITS = [0, 1, 2, 5, 10, 20, 50].map((n) => n * 1e6); // tokens a month; the PC app offers the same
+function usageCard({ usage, fallback, providers, azureLimit }) {
   if (!usage) return "";
   const { month, rows, total } = usage.summary();
   const name = new Date(`${month}-01T12:00:00`).toLocaleDateString([], { month: "long", year: "numeric" });
@@ -234,11 +235,20 @@ function usageCard({ usage, fallback }) {
       <div class="meter"><i style="width:${Math.max(2, Math.round(((r.input + r.output) / max) * 100))}%"></i></div></div>
       <span class="meta">${r.tasks} task${r.tasks === 1 ? "" : "s"}</span><span class="meta">${fmtTok(r.input)} in · ${fmtTok(r.output)} out</span>
       <span class="meta cost">${r.costKnown ? `$${r.cost.toFixed(2)}` : "—"}</span></div>`).join("");
+  // The one AI that bills every answer and has no stop of its own.
+  const limit = azureLimit?.get() ?? 0, used = usage.tokens("azure");
+  const azure = !azureLimit || !(providers?.connected("azure") || used) ? "" : `<h2 style="margin-top:16px" id="azure-stop">Stop Azure for the month</h2>
+      <p>${used.toLocaleString("en-GB")} tokens so far. Azure bills you for them, and its own budgets only send a warning. At the number you set here Ghost-Prime stops asking it until next month, also in the middle of a task. What a million tokens cost for your model is on Azure's price list.</p>
+      ${limit ? `<div class="meter" role="meter" aria-label="Used of this month's limit" aria-valuemin="0" aria-valuemax="${limit}" aria-valuenow="${Math.min(used, limit)}"><i style="width:${Math.min(100, (100 * used) / limit)}%"></i></div>` : ""}
+      <form method="post" action="ghost://memory/azure-limit" class="btns"><input type="hidden" name="t" value="${TOKEN}">
+        <select name="limit" class="use-limit" aria-label="Stop Azure at">${[...new Set([...AZURE_LIMITS, limit])].sort((a, b) => a - b).map((n) => `<option value="${n}"${n === limit ? " selected" : ""}>${n ? `At ${n.toLocaleString("en-GB")} tokens` : "Never"}</option>`).join("")}</select>
+        <button class="gp-btn gp-btn-glass sm" type="submit">Save</button></form>`;
   const on = fallback?.get();
-  return `<div class="card danger-zone">
+  return `<div class="card danger-zone" id="usage">
       <h2>Usage · ${esc(name)}</h2>
       <p>Tokens each AI used for Ghost-Prime this month, and the cost where the provider reports it (Claude and OpenRouter do; for others, check the provider's own billing page).</p>
       ${rows.length ? `${list}<div class="row use total"><div class="main"><a>Total</a></div><span class="meta">${total.tasks} tasks</span><span class="meta">${fmtTok(total.tokens)} tokens</span><span class="meta cost">${total.cost ? `$${total.cost.toFixed(2)}` : "—"}</span></div>` : `<p style="color:var(--gp-text-3)">Nothing yet this month.</p>`}
+      ${azure}
       <h2 style="margin-top:16px">If an AI fails</h2>
       <p>${on ? "<b>On:</b> when the AI you picked fails (a rejected key, no credit, a rate limit, an outage), the task continues on the next one you've connected, which is told what was already done. Stopping a task never falls back." : "<b>Off:</b> when the AI you picked fails, the task stops with the error."}</p>
       <div class="btns"><a class="gp-btn gp-btn-glass sm" href="ghost://memory/fallback?on=${on ? 0 : 1}&t=${TOKEN}">${on ? "Turn off fallback" : "Turn on fallback"}</a>
@@ -287,13 +297,16 @@ const PROVIDER_STYLE = `
   .prov form { padding-bottom: 8px; }
   .prov-trust { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--gp-text-2); }
   .prov-trust input { width: 16px; height: 16px; margin: 0; accent-color: var(--gp-accent); }
+  .meter[role=meter] { margin: 0 0 12px; }
+  .btns:has(.use-limit) { align-items: center; }
+  .use-limit { height: 38px; padding: 0 12px; border-radius: 13px; font: 500 13px/1 var(--gp-ui); color: var(--gp-text-1); }
   .row.use { gap: 14px; padding-inline: 10px; margin-inline: -10px; }
   .row.use .main a { font-size: 13px; }
   .row.use .meta { min-width: 64px; text-align: right; }
   .row.use .cost { min-width: 54px; color: var(--gp-text-1); }
   .row.use.total { margin-top: 2px; border-radius: 0 0 16px 16px; background: linear-gradient(var(--pg-hair), var(--pg-hair)) 0 0 / 100% 1px no-repeat; font-weight: 600; }`;
 
-function memoryPage(store, { memory, account, getAuth, providers, usage, fallback }, notice, tried) {
+function memoryPage(store, { memory, account, getAuth, providers, usage, fallback, azureLimit }, notice, tried) {
   const key = account.hasKey();
   const auth = getAuth();
   const storage = account.storage() === "keychain" ? "encrypted with your system keychain" : "stored in the app's data folder (no system keychain is available to encrypt it)";
@@ -337,7 +350,7 @@ function memoryPage(store, { memory, account, getAuth, providers, usage, fallbac
       <p style="margin:10px 0 0">Get a key at <a href="https://console.anthropic.com/settings/keys" style="color:var(--gp-accent-ink)">console.anthropic.com</a>.</p>
     </div>
     ${providersCard({ providers, getAuth }, notice === "refused" && tried?.error ? tried : null)}
-    ${usageCard({ usage, fallback })}
+    ${usageCard({ usage, fallback, providers, azureLimit })}
     <div class="card danger-zone">
       <h2>Memory · GHOST.md</h2>
       <p>Read at the start of every task. Ghost-Prime adds notes here when you tell it things worth remembering; it never stores passwords, codes, or card numbers. Edit anything.</p>
@@ -769,6 +782,7 @@ export function serveInternalPages(ses, ctx) {
           return back("ghost://memory?n=removed");
         }
         if (action === "fallback") { ctx.fallback?.set(url.searchParams.get("on") === "1"); return back("ghost://memory#usage"); }
+        if (action === "azure-limit" && form) { ctx.azureLimit?.set(Math.max(0, Math.round(Number(form.get("limit")) || 0))); return back("ghost://memory#azure-stop"); }
         if (action === "clear-usage") { ctx.usage?.clear(); return back("ghost://memory"); }
         if (action === "remove-token") { ctx.account.clearToken(); if (ctx.getAuth() === "token") ctx.setAuth(null); ctx.onKeyChange?.(); return back("ghost://memory?n=removed"); }
         return html(memoryPage(store, ctx, url.searchParams.get("n"), tried));
