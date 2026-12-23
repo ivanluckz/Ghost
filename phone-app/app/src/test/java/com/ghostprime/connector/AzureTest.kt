@@ -452,7 +452,7 @@ class AzureFormTest(private val look: String) {
     @Test fun anEmptyKeyForgetsIt() {
         Prefs.saveAi(phone.app, "azure", "good-key", "luna", V1)
         form()
-        assertEquals("luna", field("gpt-6-luna").text.toString())
+        assertEquals("one saved before there was a list stands in it", "luna", window.list("Deployment").selectedItem)
         field("API key").setText("")
         save()
         assertEquals("" to "", Prefs.aiKey(phone.app, "azure") to Prefs.aiBase(phone.app, "azure"))

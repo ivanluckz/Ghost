@@ -193,6 +193,12 @@ contextBridge.exposeInMainWorld('ghost', {
   },
   // The user's own Azure. get() -> { address, deployment, hasKey, source, problem, voice, voices, used, onlyFile }, never a
   // key; set({ limit }) saves the month's stop; set({ chat } or { voice }) tests it, saves it and -> the same + { error, unknownHost, note }; remove('chat' | 'voice') -> the same.
+  // What the model button can offer: { gemini: { ready, first, models: [{ id, name }], error? }, azure: { ready, deployment }, mode }.
+  models: {
+    get() {
+      return ipcRenderer.invoke('models:get')
+    }
+  },
   azure: {
     get() {
       return ipcRenderer.invoke('azure:get')

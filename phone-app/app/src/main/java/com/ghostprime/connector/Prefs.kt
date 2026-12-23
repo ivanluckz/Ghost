@@ -34,7 +34,7 @@ object Prefs {
         return key
     }
     fun aiModel(c: Context, provider: String): String =
-        sp(c).getString("ai_model_$provider", null) ?: AiClient.MODELS[provider]?.first() ?: "" // an Azure deployment has whatever name its owner gave it
+        sp(c).getString("ai_model_$provider", null) ?: Models.first(provider) // an Azure deployment has whatever name its owner gave it
     /** Where the user's own Azure resource is called; empty for everyone else. */
     fun aiBase(c: Context, provider: String): String = sp(c).getString("ai_base_$provider", "") ?: ""
 
@@ -43,6 +43,13 @@ object Prefs {
         sp(c).edit().putString("ai_provider", provider).putString("ai_model_$provider", model).putString("ai_base_$provider", base)
             .putString("ai_key_locked_$provider", locked).putString("ai_key_$provider", if (locked == null) key else null).apply() // null takes it out
     }
+
+    /** Another model of the same AI. The key stays as it is. */
+    fun saveModel(c: Context, provider: String, model: String) = sp(c).edit().putString("ai_model_$provider", model).apply()
+
+    // What Models last heard that a key can use, as JSON.
+    fun models(c: Context, provider: String): String = sp(c).getString("ai_models_$provider", null) ?: "[]"
+    fun saveModels(c: Context, provider: String, all: String) = sp(c).edit().putString("ai_models_$provider", all).apply()
 
     // Assistant mode: "talk" (reads replies aloud) or "instant" (just does it, never speaks).
     fun instant(c: Context): Boolean = sp(c).getString("ai_style", "talk") == "instant"

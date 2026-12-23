@@ -637,7 +637,7 @@ function AzureSettings() {
     <section className="set-section">
       <div className="set-title">Azure</div>
       <p className="set-note">
-        Let your own Azure OpenAI deployment answer. Azure bills you for it, so it is only used after /brain azure, or when
+        Let your own Azure OpenAI deployment answer. Azure bills you for it, so it is only used when you pick it (the model button in the message box), or when
         Claude is unavailable and there is no Gemini key.
       </p>
       <p className="set-note">

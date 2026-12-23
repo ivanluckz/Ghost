@@ -143,7 +143,9 @@ GHOST_PROVIDER=gemini                # claude-agent | gemini | azure
 GHOST_FALLBACK_PROVIDER=gemini       # backup for those calls when GHOST_PROVIDER=claude-agent
 ```
 
-> In chat, `/brain auto|gemini|claude|azure` overrides the routing for the session and `/model
+> **The model button** in the message box picks who answers: Automatic, a Claude model, a Gemini model that your key can use, or
+> your Azure deployment. It is saved, also across restarts.
+> In chat, `/brain auto|gemini|claude|azure` overrides the routing (saved as well) and `/model
 > sonnet|opus|haiku` picks the Claude model. `GHOST_MODEL` overrides the model for the
 > background calls above (a leftover `openrouter` setting is treated as `gemini`); `CLAUDE_AGENT_EFFORT=low` (medium | high |
 > xhigh | max) and `CLAUDE_AGENT_THINKING=0` tune the Claude brain's speed.
@@ -164,8 +166,8 @@ AZURE_SPEECH_KEY=
 GHOST_VOICE_PROVIDER=azure           # chooses the voice above (saving one in Settings does that by itself)
 ```
 
-- **The brain** costs money, so `auto` never picks it. It answers after `/brain azure` (`!brain azure` on
-  Discord) until the app closes, always with `GHOST_BRAIN_MODE=azure`, and when Claude is unavailable and
+- **The brain** costs money, so `auto` never picks it. It answers once you pick it with the model button or `/brain azure`, until you pick another
+  (on Discord `!brain azure`, until the app closes), always with `GHOST_BRAIN_MODE=azure`, and when Claude is unavailable and
   there is no Gemini key (the reply says so then). It uses the same tools as the Gemini brain, so the
   deployment must be able to call tools. Saving checks that with one tiny message (a fraction of a cent).
   `image_analyze` still needs the Gemini key.
@@ -243,7 +245,7 @@ What is in `.env` is for the app: its terminals and the apps it opens don't get 
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GHOST_BRAIN_MODE` | `auto` | `auto` \| `gemini` \| `claude` \| `azure` — chat routing; `auto` picks per turn (never `azure`). `/brain` overrides for the session. |
+| `GHOST_BRAIN_MODE` | `auto` | `auto` \| `gemini` \| `claude` \| `azure` — chat routing; `auto` picks per turn (never `azure`). The model button and `/brain` override it. |
 | `GHOST_CONTROL_BRAIN` | `claude` | `claude` \| `gemini` — brain for browser / terminal / file / app-control turns. |
 | `GEMINI_API_KEY` | — | Free AI Studio key. Needed for the Gemini brain, Gemini voice and vision. |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini chat model. |
