@@ -16,6 +16,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 
@@ -23,7 +24,12 @@ import androidx.core.content.ContextCompat
 // the two permissions the laptop needs to drive this phone, start/stop the connector; a 1 s ticker
 // keeps every status word current. CONTROL LAPTOP: the reverse direction, see ControlPanel.
 class MainActivity : AppCompatActivity() {
-    companion object { @Volatile var front = false; private set }
+    companion object {
+        @Volatile var front = false; private set
+
+        /** An address that only exists inside a home or school network, as a laptop next to the phone has. */
+        private val NEARBY = Regex("(10|127)(\\.\\d{1,3}){3}|(192\\.168|169\\.254|172\\.(1[6-9]|2\\d|3[01]))(\\.\\d{1,3}){2}|[a-z0-9-]*[a-z][a-z0-9-]*(\\.(local|lan))?|\\[?(::1|fe80:.*|f[cd][0-9a-f]{2}:.*)", RegexOption.IGNORE_CASE)
+    }
 
     private lateinit var host: EditText
     private lateinit var port: EditText
@@ -151,17 +157,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ghostprime://pair?host=…&port=…&token=… (the QR in Ghost-Prime's Settings): save it, fill the
-    // form and connect straight away. Returns false when the link isn't a pairing link.
+    // ghostprime://pair?host=…&port=…&token=… (the QR in Ghost-Prime's Settings). Returns false when the link isn't a
+    // pairing link. Any web page or message can hold such a link, and the computer it names can then see and use this
+    // phone: so the user is asked first, with the address in plain sight.
     private fun applyPairing(uri: Uri?): Boolean {
         if (uri == null || uri.scheme != "ghostprime" || uri.host != "pair") return false
         val h = uri.getQueryParameter("host")?.trim().orEmpty()
         val p = uri.getQueryParameter("port")?.toIntOrNull() ?: 8731
         val t = uri.getQueryParameter("token")?.trim().orEmpty()
-        if (h.isEmpty() || t.isEmpty()) {
+        if (!Regex("[A-Za-z0-9.:\\[\\]-]+").matches(h) || t.isEmpty()) {
             Toast.makeText(this, "That pairing link is incomplete", Toast.LENGTH_LONG).show()
             return false
         }
+        if (h == Prefs.host(this) && p == Prefs.port(this) && t == Prefs.token(this)) pair(h, p, t) // the same computer again
+        else AlertDialog.Builder(this)
+            .setTitle("Connect to $h?")
+            .setMessage("That computer will be able to see this phone's screen and use the phone. Connect only if you just scanned the code that Ghost-Prime shows on your own laptop." +
+                if (NEARBY.matches(h)) "" else "\n\nCareful: this address is not in your own network.")
+            .setPositiveButton("Connect") { _, _ -> pair(h, p, t) }
+            .setNegativeButton("Not now", null)
+            .show()
+        return true
+    }
+
+    /** Saves it, fills the form and connects straight away. */
+    private fun pair(h: String, p: Int, t: String) {
         Prefs.save(this, h, p, t)
         host.setText(h)
         port.setText(p.toString())
@@ -170,7 +190,6 @@ class MainActivity : AppCompatActivity() {
         restartBridge()
         restartControl()
         Toast.makeText(this, "Paired with $h — connecting…", Toast.LENGTH_LONG).show()
-        return true
     }
 
     override fun onResume() {
