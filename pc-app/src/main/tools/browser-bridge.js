@@ -1,7 +1,8 @@
 import { log } from '../log.js'
 import http from 'node:http'
 import { writeBridgeConfig, writeBridgeConfigs } from './ext-config.js'
-import { bridgeToken } from './bridge-token.js'
+import { bridgeToken, phoneToken } from './bridge-token.js'
+import { lockedLine } from './locked-line.js'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { join } from 'node:path'
 import { watch, cpSync, mkdirSync, readdirSync, statSync } from 'node:fs'
@@ -18,6 +19,9 @@ import { listConfirmations, resolveConfirmationRemote } from '../agent/confirm-g
 // startBridge() refuses and falls back to 127.0.0.1 until a private GHOST_BRIDGE_TOKEN is set on
 // both sides. Requests carrying a non-extension Origin are rejected regardless of bind address
 // (browser-page CSRF), and the state-changing POSTs must be application/json.
+//
+// THE PHONE'S LINE: the same requests, locked, inside POST /line (locked-line.js), because they go over the Wi-Fi. It is
+// all that other computers get to see of this bridge; plain requests are for this one only (fromHere).
 //
 // MULTIPLE NAMED DEVICES can connect at once (Chrome · Brave · Pixel). Each device gets its own
 // command queue + held poll, so they never clobber each other; commands route to the SELECTED
@@ -118,7 +122,7 @@ let lastRefusalLog = 0
 function logRefusal(msg) {
   if (Date.now() - lastRefusalLog < 10000) return // a polling client retries every second — log once per 10s
   lastRefusalLog = Date.now()
-  console.warn(`[bridge] refused: ${msg} — the token in the extension/phone must equal GHOST_BRIDGE_TOKEN in .env`)
+  console.warn(`[bridge] refused: ${msg}`)
 }
 
 // DEVICE KINDS: 'browser' (the Chrome extension) and 'phone' (the connector app). They speak
@@ -392,7 +396,13 @@ function tokenMatches(given, expected) {
 
 const isJson = (req) => String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')
 
-let bridgeInfo = null // { port, host, downgraded } — what startBridge() actually bound
+// Whether a request comes from this computer. That includes a Chromebook's own Chrome: it is outside the Linux container
+// that the app runs in, and comes in over ChromeOS's virtual network (100.115.92.0/23), which no Wi-Fi sees.
+const LOOPBACK = /^(::ffff:)?127\./
+const CHROMEBOOK = process.platform === 'linux' ? /^(::ffff:)?100\.115\.9[23]\./ : /^$/
+const fromHere = ({ remoteAddress: from, localAddress }) => from === localAddress || LOOPBACK.test(from) || CHROMEBOOK.test(from)
+
+let bridgeInfo = null // { port, host, downgraded, oldPhone } — what startBridge() actually bound, and whether a phone app from before the locked line came by
 let bridgeStartedAt = 0
 let activeToken = ''
 
@@ -414,9 +424,9 @@ export function startBridge() {
   const isLoopback = h === 'localhost' || h === '::1' || /^127\.\d+\.\d+\.\d+$/.test(h)
   let downgraded = false
   if (token === 'ghost-local') {
-    console.warn('[bridge] using the default token "ghost-local" — set a private GHOST_BRIDGE_TOKEN in .env (and the same in the extension / phone app)')
+    console.warn('[bridge] using the default token "ghost-local" — set a private GHOST_BRIDGE_TOKEN in .env (and the same in the extension)')
     if (!isLoopback) {
-      console.error(`[bridge] GHOST_BRIDGE_HOST=${host} with the default token "ghost-local" would let anything that can reach this port run tasks in the agent. Binding to 127.0.0.1 instead — set a private GHOST_BRIDGE_TOKEN (and the same token in the extension / phone app) to enable ${host}.`)
+      console.error(`[bridge] GHOST_BRIDGE_HOST=${host} with the default token "ghost-local" would let anything that can reach this port run tasks in the agent. Binding to 127.0.0.1 instead — set a private GHOST_BRIDGE_TOKEN (and the same token in the extension) to enable ${host}.`)
       host = '127.0.0.1'
       downgraded = true
     }
@@ -424,18 +434,27 @@ export function startBridge() {
   bridgeInfo = { port, host, downgraded }
   bridgeStartedAt = Date.now()
   activeToken = token
-  server = http.createServer((req, res) => {
+  const serve = (req, res, locked) => {
     let url
     try {
       url = new URL(req.url, 'http://127.0.0.1')
     } catch {
       return sendJson(res, 400, { error: 'bad url' })
     }
-    if (!tokenMatches(url.searchParams.get('token'), token)) {
+    if (!locked && !tokenMatches(url.searchParams.get('token'), token)) {
       // Say so in the log: a client with a stale token looks "connected" on its own side while the
       // app never sees it — this line is the tell.
-      if (url.pathname === '/poll') logRefusal(`bad token from ${req.socket.remoteAddress || '?'} (id=${url.searchParams.get('id') || '?'})`)
+      if (url.pathname === '/poll') logRefusal(`bad token from ${req.socket.remoteAddress || '?'} (id=${url.searchParams.get('id') || '?'}). The extension must have the one this app has`)
       return sendJson(res, 403, { error: 'bad token' })
+    }
+    if (!locked) {
+      // A phone can come in through the Chromebook's port forwarding, and then looks as if it came from there.
+      const phone = url.searchParams.get('kind') === KIND_PHONE && !LOOPBACK.test(req.socket.remoteAddress)
+      if (phone) bridgeInfo.oldPhone = true
+      if (phone || !fromHere(req.socket)) {
+        logRefusal(phone ? 'a phone app that is too old: it sends everything in the clear. Install the new one' : `${req.socket.remoteAddress}: other computers can only use the phone's locked line`)
+        return sendJson(res, phone ? 426 : 403, { error: phone ? 'update the phone app' : 'only from this computer' })
+      }
     }
     // Browser-page CSRF guard: the extension's worker/panel/options send Origin chrome-extension://…,
     // the phone app and scripts send none; any other Origin is a web page and gets refused.
@@ -635,7 +654,9 @@ export function startBridge() {
       })
     }
     sendJson(res, 404, { error: 'not found' })
-  })
+  }
+  const line = lockedLine(phoneToken(), (req, res) => serve(req, res, true), (why) => logRefusal(`${why}. If it is your phone, pair it again`))
+  server = http.createServer((req, res) => (req.method === 'POST' && req.url === '/line' ? line(req, res) : serve(req, res, false)))
   server.on('error', (e) => console.error('[bridge] error:', e.message))
   server.listen(port, host, () => log.info(`[ghost] browser bridge listening on ${host}:${port}`))
   return bridgeInfo

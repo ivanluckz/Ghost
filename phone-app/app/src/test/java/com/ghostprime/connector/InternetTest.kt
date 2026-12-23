@@ -316,7 +316,7 @@ class InternetTest(private val who: String) {
         assertTrue(Internet.works("https://ai.example/v1/x"))
         AiClient.open = { if ("gstatic" !in it) throw IOException("blocked") else Line(it) }
         assertTrue("Google's address alone is enough", Internet.works("https://ai.example/v1/x"))
-        phone.rest()
+        phone.until("the looks before this to end") { Thread.getAllStackTraces().keys.none { it.name == "look" } } // one answer is enough, so the other can come later
         looks.clear()
         AiClient.open = { if ("gstatic" in it) throw IOException("blocked") else Line(it) }
         assertTrue(Internet.works("https://ai.example/v1/x?key=1"))

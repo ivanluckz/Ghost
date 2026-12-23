@@ -250,7 +250,7 @@ const ghost = {
   phone: {
     async pairInfo(host) {
       const h = host || '10.14.46.195'
-      const uri = `ghostprime://pair?host=${h}&port=8731&token=demo-token`
+      const uri = `ghostprime://pair?host=${h}&port=8731&key=demo-key`
       return { host: h, port: 8731, uri, dataUrl: await QRCode.toDataURL(uri, { margin: 1, width: 360 }), problems: [] }
     }
   },

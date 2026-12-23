@@ -30,8 +30,13 @@ desktop app creates on first run and saves in `<appData>/Ghost-Prime Link/bridge
 
 The Ghost-Prime Browser finds the bridge through a file the PC app writes
 (`<appdata>/Ghost-Prime Link/bridge.json`, `ext-config.js`); the extension reads
-`bridge-config.json`, written next to it; the phone gets the address and token from a pairing QR code
-(`tools/pairing.js`).
+`bridge-config.json`, written next to it; the phone gets the address and a token of its own from a pairing
+QR code (`tools/pairing.js`).
+
+The phone is the only client that comes over the Wi-Fi, so its requests travel locked inside `POST /line`
+(`tools/locked-line.js`, `phone-app/.../Line.kt`): AES-256-GCM with keys made from its token, which itself is
+never sent. Each request counts once, and each answer fits only its own request. Plain requests are answered
+only when they come from this computer (on a Chromebook also from its own Chrome, outside the Linux container).
 
 ## Claude controlling the browser (MCP)
 

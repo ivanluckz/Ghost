@@ -3,11 +3,9 @@ package com.ghostprime.connector
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 
-// The phone → laptop direction: plain HTTP calls to the same token-gated bridge BridgeService polls.
+// The phone → laptop direction: calls to the same bridge BridgeService polls, over the same locked line (Line.kt).
 //   POST /task {prompt}          run a task in the Ghost-Prime app; with track: true it answers {id}
 //   GET  /task?id=&since=N       how that one is going {state, step, reply, seq, pending}
 //   POST /task/stop {id}         stop it
@@ -24,61 +22,38 @@ object LaptopApi {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun url(c: Context, path: String, query: String = ""): URL {
-        val q = if (query.isEmpty()) "" else "&$query"
-        return URL("http://${Prefs.host(c)}:${Prefs.port(c)}$path?token=${enc(Prefs.token(c))}$q")
-    }
-
-    private fun request(u: URL, method: String, body: JSONObject?, readTimeoutMs: Int): String {
-        val conn = (u.openConnection() as HttpURLConnection).apply {
-            connectTimeout = 8000
-            readTimeout = readTimeoutMs
-            requestMethod = method
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-            }
-        }
-        try {
-            if (body != null) conn.outputStream.use { it.write(body.toString().toByteArray()) }
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                val why = when (code) {
-                    403 -> "wrong token: pair again on the Connection tab"
-                    404 -> "the laptop app is too old for this (update Ghost-Prime)"
-                    503 -> "Ghost-Prime has no window open on the laptop"
-                    else -> "the laptop answered HTTP $code"
-                }
-                throw HttpError(code, why)
-            }
-            return conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
+    private fun request(c: Context, method: String, path: String, body: JSONObject?, readTimeoutMs: Int): String {
+        val answer = Line.ask(c, method, path, body, readTimeoutMs)
+        if (answer.status in 200..299) return answer.body
+        throw HttpError(answer.status, when (answer.status) {
+            404 -> "the laptop app is too old for this (update Ghost-Prime)"
+            503 -> "Ghost-Prime has no window open on the laptop"
+            else -> "the laptop answered HTTP ${answer.status}"
+        })
     }
 
     fun sendTask(c: Context, prompt: String) {
-        request(url(c, "/task"), "POST", JSONObject().put("prompt", prompt), 15000)
+        request(c, "POST", "/task", JSONObject().put("prompt", prompt), 15000)
     }
 
     data class Progress(val state: String, val step: String, val reply: String, val seq: Int, val pending: List<Confirm>)
 
     /** Hands over a task to follow. Null: an older laptop app took it, but can't report back. */
     fun give(c: Context, prompt: String, instant: Boolean): String? =
-        JSONObject(request(url(c, "/task"), "POST", JSONObject().put("prompt", prompt).put("track", true).put("style", if (instant) "instant" else "talk"), 15000))
+        JSONObject(request(c, "POST", "/task", JSONObject().put("prompt", prompt).put("track", true).put("style", if (instant) "instant" else "talk"), 15000))
             .optString("id").ifEmpty { null }
 
     // Answers at once when there is news since `since`, else after about 2 s.
     fun follow(c: Context, id: String, since: Int): Progress {
-        val j = JSONObject(request(url(c, "/task", "id=${enc(id)}&since=$since"), "GET", null, 10000))
+        val j = JSONObject(request(c, "GET", "/task?id=${enc(id)}&since=$since", null, 10000))
         return Progress(j.optString("state"), j.optString("step"), j.optString("reply"), j.optInt("seq"), confirmsIn(j))
     }
 
-    fun stop(c: Context, id: String) { request(url(c, "/task/stop"), "POST", JSONObject().put("id", id), 5000) }
+    fun stop(c: Context, id: String) { request(c, "POST", "/task/stop", JSONObject().put("id", id), 5000) }
 
     // Holds up to 25 s on the laptop side until something newer than `since` exists.
     fun chat(c: Context, since: Int): ChatState {
-        val j = JSONObject(request(url(c, "/chat", "since=$since"), "GET", null, 35000))
+        val j = JSONObject(request(c, "GET", "/chat?since=$since", null, 35000))
         val arr = j.optJSONArray("messages") ?: JSONArray()
         val list = ArrayList<ChatMessage>(arr.length())
         for (i in 0 until arr.length()) {
@@ -90,7 +65,7 @@ object LaptopApi {
         return ChatState(j.optInt("seq", 0), list, j.optBoolean("mirroring", false))
     }
 
-    fun confirms(c: Context): List<Confirm> = confirmsIn(JSONObject(request(url(c, "/confirm"), "GET", null, 8000)))
+    fun confirms(c: Context): List<Confirm> = confirmsIn(JSONObject(request(c, "GET", "/confirm", null, 8000)))
 
     private fun confirmsIn(j: JSONObject): List<Confirm> {
         val arr = j.optJSONArray("pending") ?: JSONArray()
@@ -100,6 +75,6 @@ object LaptopApi {
     }
 
     fun answer(c: Context, id: Int, accepted: Boolean) {
-        request(url(c, "/confirm"), "POST", JSONObject().put("id", id).put("accepted", accepted), 8000)
+        request(c, "POST", "/confirm", JSONObject().put("id", id).put("accepted", accepted), 8000)
     }
 }

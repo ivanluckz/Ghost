@@ -49,7 +49,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Pairing QR from the Ghost-Prime app: ghostprime://pair?host=…&port=…&token=… -->
+            <!-- Pairing QR from the Ghost-Prime app: ghostprime://pair?host=…&port=…&key=… -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

@@ -41,6 +41,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.shadows.ShadowChoreographer
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
@@ -390,12 +391,19 @@ class FakeAi(vararg turns: Turn) : Provider {
 /** A tool call for [FakeAi]: use("tap", "text" to "Search"). */
 fun use(tool: String, vararg args: Pair<String, Any>) = ToolCall("t${System.nanoTime()}", tool, JSONObject(args.toMap()))
 
-/** Answers like Ghost-Prime on a laptop (pc-app, tools/browser-bridge.js) with a chat and its open questions, on this computer only. */
-class FakeLaptop(private val chat: List<Pair<String, String>>, asks: List<Pair<String, String>> = emptyList(), private val mirroring: Boolean = true) : AutoCloseable {
+/** Answers like Ghost-Prime on a laptop (pc-app, tools/browser-bridge.js) with a chat and its open questions, over the locked line, on this computer only. */
+class FakeLaptop(private val chat: List<Pair<String, String>>, asks: List<Pair<String, String>> = emptyList(), private val mirroring: Boolean = true, private val token: String = "test") : AutoCloseable {
     private val door = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     private val guests = CopyOnWriteArrayList<Socket>()
     private val open = CopyOnWriteArrayList(asks.mapIndexed { i, (title, detail) -> JSONObject().put("id", i + 1).put("title", title).put("detail", detail) })
     val port get() = door.localPort
+
+    /** The session it takes; another one gets this as the answer. */
+    @Volatile var session: ByteArray = Line.nonce() + ByteArray(4)
+    /** Everything the phone sent, as it came over the Wi-Fi. */
+    val wire = ByteArrayOutputStream()
+    /** What it says instead of an answer, as an HTTP status and a body. */
+    @Volatile var instead: Pair<Int, ByteArray>? = null
 
     /** What it does after it has written down its open questions, and before it sends them. */
     @Volatile var dawdle: () -> Unit = {}
@@ -406,24 +414,32 @@ class FakeLaptop(private val chat: List<Pair<String, String>>, asks: List<Pair<S
     private fun serve(work: () -> Unit) { thread(isDaemon = true) { try { work() } catch (_: IOException) {} } }
 
     private fun answer(s: Socket) {
-        val from = s.getInputStream().bufferedReader()
-        val asked = from.readLine() ?: return // GET /chat?token=…&since=-1 HTTP/1.1
+        val from = s.getInputStream()
+        val head = StringBuilder()
+        while (!head.endsWith("\r\n\r\n")) head.append(from.read().also { if (it < 0) return }.toChar())
         // It listens to the end: hanging up with something unread can cut off its reply.
-        val size = generateSequence { from.readLine() }.takeWhile { it.isNotEmpty() }.toList().find { it.startsWith("Content-Length:", true) }?.substringAfter(':')?.trim()?.toInt() ?: 0
-        val said = String(CharArray(size).also { if (size > 0) from.read(it) })
-        val reply = when {
-            // Like the real one it first forgets the question, and then says that it has the answer.
-            asked.startsWith("POST /confirm") -> { val id = JSONObject(said).getInt("id"); open.removeIf { it.getInt("id") == id }; JSONObject().put("ok", true) }
-            "/confirm" in asked -> JSONObject().put("pending", JSONArray(open)).also { dawdle() }
-            "since=-1" in asked -> JSONObject().put("seq", 1).put("mirroring", mirroring)
-                .put("messages", JSONArray(chat.map { (role, words) -> JSONObject().put("role", role).put("content", words) }))
-            else -> return // nothing newer: like the real one it holds the line, until close()
-        }.toString().toByteArray()
+        val said = from.readNBytes(Regex("Content-Length: *(\\d+)", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)?.toInt() ?: 0)
+        synchronized(wire) { wire.write(head.toString().toByteArray()); wire.write(said) }
+        val (status, reply) = instead ?: if (!said.copyOf(16).contentEquals(session)) 409 to session else {
+            val nonce = said.copyOfRange(16, 28)
+            val asked = JSONObject(Line.unlock(Line.key(token, Line.TO_LAPTOP), said.copyOfRange(16, said.size), session))
+            val answer = reply(asked.getString("method") + " " + asked.getString("path"), asked.optJSONObject("body")) ?: return
+            200 to Line.lock(Line.key(token, Line.TO_PHONE), JSONObject().put("status", 200).put("body", answer.toString()).toString(), nonce)
+        }
         s.getOutputStream().run {
-            write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${reply.size}\r\nConnection: close\r\n\r\n".toByteArray())
+            write("HTTP/1.1 $status \r\nContent-Length: ${reply.size}\r\nConnection: close\r\n\r\n".toByteArray())
             write(reply)
         }
         s.close()
+    }
+
+    private fun reply(asked: String, said: JSONObject?): JSONObject? = when {
+        // Like the real one it first forgets the question, and then says that it has the answer.
+        asked == "POST /confirm" -> { val id = said!!.getInt("id"); open.removeIf { it.getInt("id") == id }; JSONObject().put("ok", true) }
+        asked == "GET /confirm" -> JSONObject().put("pending", JSONArray(open)).also { dawdle() }
+        "since=-1" in asked -> JSONObject().put("seq", 1).put("mirroring", mirroring)
+            .put("messages", JSONArray(chat.map { (role, words) -> JSONObject().put("role", role).put("content", words) }))
+        else -> null // nothing newer: like the real one it holds the line, until close()
     }
 
     override fun close() { door.close(); guests.forEach { it.close() } }

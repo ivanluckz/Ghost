@@ -83,6 +83,7 @@ SUITES=(
   "bridge-token|$E|smoke-bridge-token.mjs"
   "epipe-guard||smoke-epipe-guard.mjs"
   "phone-control||smoke-phone-control.mjs"
+  "locked-line||smoke-locked-line.mjs"
   "bridge-e2e||bridge-smoke.mjs"
   "browser-link|$E|smoke-browser-link.mjs"
   "default-browser|$E|smoke-default-browser.mjs"
