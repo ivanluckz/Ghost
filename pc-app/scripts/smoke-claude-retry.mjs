@@ -1,9 +1,9 @@
-// When Claude can't be reached (Wi-Fi with no internet, a school firewall, Anthropic down), the
-// bundled CLI retries about 10 times with backoff, roughly 3 minutes, and only reports each retry as
-// an 'api_retry' system message. The app ignored those: "working…" for 3 minutes, no hint, and the
-// run slot blocked every other message. Now each retry is shown, and a turn where Claude hasn't said
-// or done anything yet gives up after 2 network retries (3 server errors), so the router can switch
-// to Gemini or explain that it's the internet.
+// When Claude can't be reached (a school firewall, Anthropic down), the bundled CLI retries about 10
+// times with backoff, roughly 3 minutes, and only reports each retry as an 'api_retry' system message.
+// The app ignored those: "working…" for 3 minutes, no hint, and the run slot blocked every other
+// message. Now each retry is shown, and a turn where Claude hasn't said or done anything yet gives up
+// after 2 network retries (3 server errors), so the router can switch to Gemini or explain that it's
+// the internet. (Without any internet at all the task waits: smoke-internet.mjs.)
 // The same when Claude refuses (allowance used up, login gone): what the real SDK 0.3.356 hands over then is
 // copied below. Bug found 23 Dec: the reason was lost ("claude-agent error: rate_limit", and "The free AI
 // service is busy" for a used-up allowance), and background jobs did not switch to Gemini.
@@ -35,9 +35,9 @@ async function run(script, mode = 'auto', ms = 5000) {
   return { ...out, events, text, ms: Date.now() - t0 }
 }
 
-// 1. No internet: two retries, then give up quickly (the real CLI would keep going for ~3 minutes).
+// 1. Can't be reached: two retries, then give up quickly (the real CLI would keep going for ~3 minutes).
 let r = await run([retry(1), retry(2), retry(3), 'hang'])
-check(!r.hung, 'no internet: the turn ends in seconds, not minutes', `${r.ms} ms`)
+check(!r.hung, "can't be reached: the turn ends in seconds, not minutes", `${r.ms} ms`)
 const status = r.events.filter((e) => e.kind === 'status')
 check(status.length >= 1 && /reach Claude/i.test(status[0].text) && /internet|Wi-?Fi/i.test(status[0].text), 'each retry is shown to the user', JSON.stringify(status))
 check(r.events.some((e) => e.kind === 'brain' && e.brain === 'gemini' && e.fallback), 'it tries the other brain (Gemini)', JSON.stringify(r.events))

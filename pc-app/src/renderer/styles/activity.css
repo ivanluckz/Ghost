@@ -99,6 +99,9 @@
 .act-pill .gp-dot {
   background: var(--gp-success);
 }
+.act-pill.wait .gp-dot {
+  background: var(--gp-warn);
+}
 .act-pill.live .gp-dot {
   background: var(--gp-accent);
   box-shadow: 0 0 8px var(--gp-accent);

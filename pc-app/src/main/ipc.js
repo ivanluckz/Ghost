@@ -128,7 +128,10 @@ export function registerIpc() {
           partial += text
           send('chat:delta', { requestId, text })
         },
-        onEvent: (ev) => send('chat:tool', { requestId, ...ev })
+        onEvent: (ev) => {
+          if (ev.kind === 'take_back') partial = partial.slice(0, -ev.length)
+          send('chat:tool', { requestId, ...ev })
+        }
       })
       if (full) saveMessage('assistant', full, { sessionId })
       send('chat:done', { requestId })

@@ -587,7 +587,8 @@ async function respond(msg, content) {
         pump()
       },
       onEvent: (ev) => {
-        if (ev?.kind === 'queued') {
+        if (ev?.kind === 'take_back') liveText = liveText.slice(0, -ev.length)
+        else if (ev?.kind === 'queued') {
           // Another run (desktop, or another channel) holds the shared browser/terminals — we wait.
           activity = ['⏳', ev.behind === 'desktop' ? 'queued — the desktop is busy' : 'queued behind another task']
           if (!liveText) pump()

@@ -36,6 +36,7 @@ SUITES=(
   "confirm-gate|$O|smoke-confirm-gate.mjs"
   "claude-retry|$S|smoke-claude-retry.mjs"
   "claude-stop|$S|smoke-claude-stop.mjs"
+  "internet|$E|smoke-internet.mjs"
   "gemini-loop|$O|smoke-gemini-loop.mjs"
   "brain-router|$E|smoke-brain-router.mjs"
   "azure|$O|smoke-azure.mjs"

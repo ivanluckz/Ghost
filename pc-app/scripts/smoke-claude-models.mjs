@@ -60,5 +60,15 @@ check(resolveModel(' Opus55 ') === 'claude-opus-5-5' && resolveModel('claude-new
 const unknown = KNOWN_MODELS.map(resolveModel).filter((m) => !/mythos/.test(m) && !models.includes(m))
 check(!unknown.length, 'every model offered is in shared/models.json', unknown.join(', '))
 
+// What the window writes: the picker's names ("Opus 5.6") and the ids in the /model help are typed by hand,
+// and stayed behind when the short names moved on to newer models.
+const src = (f) => readFileSync(new URL(`../src/renderer/${f}`, import.meta.url), 'utf8')
+const picker = [...src('components/chat/ChatInput.jsx').matchAll(/\['(opus|sonnet|haiku|fable)', '(\w+ [\d.]+)',/g)]
+const wrong = picker.filter(([, id, name]) => resolveModel(id) !== `claude-${name.toLowerCase().replace(/[ .]/g, '-')}`)
+check(picker.length === 4 && !wrong.length, 'the /model picker names the model you get', wrong.map(([, id, name]) => `${id}: "${name}" is ${resolveModel(id)}`).join(', ') || `${picker.length} names found`)
+const typed = [...`${src('components/chat/ChatInput.jsx')}${src('screens/Main.jsx')}`.matchAll(/claude-(opus|sonnet|haiku|fable|mythos)-[\d-]+/g)]
+const stale = typed.filter(([id, family]) => resolveModel(family) !== id)
+check(typed.length > 4 && !stale.length, 'the help names the newest ones too', stale.map(([id]) => id).join(', '))
+
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

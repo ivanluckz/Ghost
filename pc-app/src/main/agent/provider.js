@@ -19,6 +19,7 @@ import { azureChat } from './azure.js'
 import { azureReady, azureSettings } from './azure-settings.js'
 import { setActiveClaude, BUILTIN_SHELL_HOOK } from './claude-guard.js'
 import { readRunCap, capSignal, capMessage } from './run-cap.js'
+import { online, looksLost, watchLine, waitForInternet, sendWhenOnline, waitMinutes } from './internet.js'
 import { BROWSER_SERVER, BROWSER_TOOL_NAMES, getBrowserMcpServer } from './mcp/browser.js'
 import { MEMORY_SERVER, MEMORY_TOOL_NAMES, getMemoryMcpServer } from './mcp/memory.js'
 import { FILES_SERVER, FILES_TOOL_NAMES, getFilesMcpServer } from './mcp/files.js'
@@ -338,9 +339,15 @@ async function connect(provider, model) {
   return { client: getClient(provider), useModel: model || process.env[cfg.modelEnv] || process.env.GHOST_MODEL || cfg.defaultModel }
 }
 
-// One completion. For Azure, agent/azure.js finds out what the deployment accepts, waits while it is busy and says in
-// plain words what is wrong, so nothing here tries those requests again.
-async function createChat(provider, client, body, { signal, quick, onEvent } = {}) {
+// One completion. Without internet it waits and asks again (internet.js); a background job (quick) doesn't.
+async function createChat(provider, client, body, opts = {}) {
+  if (opts.quick || !waitMinutes()) return askOnce(provider, client, body, opts)
+  return sendWhenOnline((signal) => askOnce(provider, client, body, { ...opts, signal }), opts)
+}
+
+// For Azure, agent/azure.js finds out what the deployment accepts, waits while it is busy and says in plain words what
+// is wrong, so nothing here tries those requests again.
+async function askOnce(provider, client, body, { signal, quick, onEvent } = {}) {
   if (provider !== 'azure') return client.chat.completions.create(body, { signal })
   const failed = (kind, friendly) => Object.assign(new Error(friendly), { kind, friendly })
   const onWait = (ms, why) => onEvent?.({ kind: 'status', text: `${why}. Trying again in ${Math.ceil(ms / 1000)} s…` })
@@ -373,7 +380,7 @@ const blocked = new Set()
 const wordsOf = (m) => (Array.isArray(m?.content) ? m.content.find((p) => p?.type === 'text')?.text : m?.content)
 
 // Gemini's agent loop, which also serves Azure: the same conversation, tools and gates, another sender.
-async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model, mode = 'auto', style, provider = 'gemini' }) {
+async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model, mode = 'auto', style, provider = 'gemini', cap }) {
   const { client, useModel } = await connect(provider, model)
 
   // Auto-inject the highest-signal memories so Gemini remembers across sessions
@@ -424,6 +431,8 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
   let liveModel = useModel // the model that last answered; later rounds stay on it
   let blind = false // an Azure deployment that refused a picture
   const started = Date.now()
+  // After a wait for the internet the same request goes out again, with a note about the time that passed.
+  const sending = { signal, onEvent, cap, onBack: (note) => conversation.push({ role: 'system', content: note }) }
 
   while (turns < MAX_TURNS) {
     turns++
@@ -446,7 +455,7 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
           tools: getToolSpecs(),
           tool_choice: isLastTurn ? 'none' : 'auto'
         },
-        { signal, onEvent }
+        sending
       )
       res = r.result
       liveModel = r.model
@@ -598,7 +607,7 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
           tools: getToolSpecs(),
           tool_choice: 'none'
         },
-        { signal, onEvent }
+        sending
       )
       const text = res.choices?.[0]?.message?.content || ''
       if (text.trim()) {
@@ -740,7 +749,7 @@ export function resolveModel(m) {
   return MODEL_ALIASES[key] || m
 }
 
-async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model, mode, effort, thinking, style }) {
+async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model, mode, effort, thinking, style, cap }) {
   const { query } = await import('@anthropic-ai/claude-agent-sdk')
   // Default to 'sonnet' (Claude Sonnet 5.6) — the balanced choice for agentic, multi-step work
   // like driving the browser. 'haiku' is fast but unreliable at tool use: it tends to *describe*
@@ -789,12 +798,6 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
     .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${flat(m.content)}`)
     .join('\n\n')
 
-  const abortController = new AbortController()
-  if (signal) {
-    if (signal.aborted) abortController.abort()
-    else signal.addEventListener('abort', () => abortController.abort(), { once: true })
-  }
-
   const browserServer = await getBrowserMcpServer()
   const memoryServer = await getMemoryMcpServer()
   const shellServer = await getShellMcpServer()
@@ -835,148 +838,210 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
   // Canva's server is a separate npx process per run; instant mode only starts it when Canva comes up.
   const canva = CANVA_ENABLED && (!instant || /canva/i.test(transcript))
   const toolNames = claudeToolNames({ screen: !!screenServer })
-  const response = query({
-    prompt: pageContext + transcript,
-    options: {
-      model: useModel,
-      effort: effortVal, // 'low' = snappy (effort guides thinking)
-      ...(thinkingOff ? { thinking: { type: 'disabled' } } : {}),
-      systemPrompt:
-        buildSystemPrompt('claude') +
-        memoryContext +
-        (canva && !planMode
-          ? '\n\nCANVA: Canva tools (mcp__canva__*) are available — use them for Canva design/app tasks. The first call may require the user to authorize Canva.'
-          : '') +
-        (planMode ? planNote(getRunContext()?.surface) : '') +
-        (instant ? INSTANT_NOTE : ''),
-      includePartialMessages: true,
-      // PLAN mode: only read-only tools are auto-approved, the rest are removed or checked per call
-      // (plan-gate.js). The SDK's own plan mode only blocks its built-in Write/Edit.
-      ...(planMode
-        ? claudePlanOptions(toolNames, { surface: getRunContext()?.surface, extraDisallowed: canva ? [`mcp__${CANVA_SERVER}`] : [] })
-        : { allowedTools: [...toolNames, ...(canva ? [`mcp__${CANVA_SERVER}`] : [])] }), // `mcp__canva` = all Canva tools
-      mcpServers: {
-        [BROWSER_SERVER]: browserServer,
-        [MEMORY_SERVER]: memoryServer,
-        [SHELL_SERVER]: shellServer,
-        [SYSTEM_SERVER]: systemServer,
-        [PHONE_SERVER]: phoneServer,
-        [FILES_SERVER]: filesServer,
-        [REMINDER_SERVER]: remindersServer,
-        [EXTRAS_SERVER]: extrasServer,
-        // External stdio server (the @canva/cli MCP). Tools are deferred behind tool-search by
-        // default, so this adds little per-turn cost until the agent actually reaches for Canva.
-        ...(canva
-          ? { [CANVA_SERVER]: { type: 'stdio', command: 'npx', args: ['-y', '@canva/cli@latest', 'mcp'] } }
-          : {}),
-        ...(screenServer ? { [SCREEN_SERVER]: screenServer } : {})
-      },
-      permissionMode, // plan | auto | bypassPermissions — from the UI mode (Shift+Tab)
-      allowDangerouslySkipPermissions: permissionMode === 'bypassPermissions',
-      settingSources: [], // isolation: no user/project MCP (higgsfield), CLAUDE.md, skills
-      strictMcpConfig: true, // only our in-process mcpServers — ignore on-disk config
-      hooks: SITE_POLICY_HOOKS, // site access also covers the built-in WebFetch
-      cwd: homedir(),
-      ...(readRunCap().turns > 0 ? { maxTurns: readRunCap().turns } : {}), // per-task cap (run-cap.js)
-      abortController
-    }
-  })
+  const options = {
+    model: useModel,
+    effort: effortVal, // 'low' = snappy (effort guides thinking)
+    ...(thinkingOff ? { thinking: { type: 'disabled' } } : {}),
+    systemPrompt:
+      buildSystemPrompt('claude') +
+      memoryContext +
+      (canva && !planMode
+        ? '\n\nCANVA: Canva tools (mcp__canva__*) are available — use them for Canva design/app tasks. The first call may require the user to authorize Canva.'
+        : '') +
+      (planMode ? planNote(getRunContext()?.surface) : '') +
+      (instant ? INSTANT_NOTE : ''),
+    includePartialMessages: true,
+    // PLAN mode: only read-only tools are auto-approved, the rest are removed or checked per call
+    // (plan-gate.js). The SDK's own plan mode only blocks its built-in Write/Edit.
+    ...(planMode
+      ? claudePlanOptions(toolNames, { surface: getRunContext()?.surface, extraDisallowed: canva ? [`mcp__${CANVA_SERVER}`] : [] })
+      : { allowedTools: [...toolNames, ...(canva ? [`mcp__${CANVA_SERVER}`] : [])] }), // `mcp__canva` = all Canva tools
+    mcpServers: {
+      [BROWSER_SERVER]: browserServer,
+      [MEMORY_SERVER]: memoryServer,
+      [SHELL_SERVER]: shellServer,
+      [SYSTEM_SERVER]: systemServer,
+      [PHONE_SERVER]: phoneServer,
+      [FILES_SERVER]: filesServer,
+      [REMINDER_SERVER]: remindersServer,
+      [EXTRAS_SERVER]: extrasServer,
+      // External stdio server (the @canva/cli MCP). Tools are deferred behind tool-search by
+      // default, so this adds little per-turn cost until the agent actually reaches for Canva.
+      ...(canva
+        ? { [CANVA_SERVER]: { type: 'stdio', command: 'npx', args: ['-y', '@canva/cli@latest', 'mcp'] } }
+        : {}),
+      ...(screenServer ? { [SCREEN_SERVER]: screenServer } : {})
+    },
+    permissionMode, // plan | auto | bypassPermissions — from the UI mode (Shift+Tab)
+    allowDangerouslySkipPermissions: permissionMode === 'bypassPermissions',
+    settingSources: [], // isolation: no user/project MCP (higgsfield), CLAUDE.md, skills
+    strictMcpConfig: true, // only our in-process mcpServers — ignore on-disk config
+    hooks: SITE_POLICY_HOOKS, // site access also covers the built-in WebFetch
+    cwd: homedir(),
+    ...(readRunCap().turns > 0 ? { maxTurns: readRunCap().turns } : {}) // per-task cap (run-cap.js)
+  }
 
   let streamed = ''
   let sawTool = false
-  setActiveClaude({ signal: abortController.signal, mode })
-  // Stop must stop NOW: race every message against the abort, so nothing more reaches the chat.
-  const it = response[Symbol.asyncIterator]()
-  let onAbort
-  const aborted = new Promise((resolve) => {
-    onAbort = () => resolve(ABORTED)
-    if (abortController.signal.aborted) onAbort()
-    else abortController.signal.addEventListener('abort', onAbort, { once: true })
-  })
-  for (;;) {
-    const step = await Promise.race([it.next(), aborted])
-    if (step === ABORTED) {
-      // Ask the CLI to stop at once, then wait (max 3 s) until it has gone, so its late tool calls
-      // hit the guard above instead of the next run's tools. Only then free the run slot.
-      response.interrupt?.().catch(() => {})
-      await Promise.race([(async () => { try { while (!(await it.next()).done); } catch {} })(), new Promise((r) => setTimeout(r, 3000))])
-      throw new Error('Request aborted')
+  let session // the CLI keeps every run on disk under an id, so a later one can go on with it
+  let open = '' // what the chat has of a piece of text that isn't complete yet
+  // When the line breaks in the middle, Claude writes that piece again. The half goes, or the chat has it twice.
+  const takeBack = () => {
+    if (!open) return
+    onEvent?.({ kind: 'take_back', length: open.length })
+    streamed = streamed.slice(0, -open.length)
+    open = ''
+  }
+  const patient = waitMinutes() > 0
+
+  // One run of the CLI. It comes back with true when it had to end because the internet is gone.
+  const run = async (prompt, resume) => {
+    const abortController = new AbortController()
+    const stop = () => abortController.abort()
+    if (signal?.aborted) stop()
+    else signal?.addEventListener('abort', stop, { once: true })
+    let lost = false
+    const lose = () => {
+      lost = true
+      stop()
     }
-    if (step.done) break
-    const msg = step.value
-    if (msg.type === 'system' && msg.subtype === 'api_retry') {
-      // The CLI retries a failed API call ~10 times with backoff (about 3 minutes) and only tells us
-      // through these messages. Show each one. Before Claude has said or done anything, give up early
-      // (2 network failures, 3 server errors): the router then tries Gemini, or the user is told it's
-      // the internet, instead of watching "working…" for 3 minutes.
-      const network = msg.error_status == null
-      onEvent?.({
-        kind: 'status',
-        text: network
-          ? `Can't reach Claude over the internet. Retrying (${msg.attempt} of ${msg.max_retries})… check the Wi-Fi.`
-          : `Claude is busy right now (error ${msg.error_status}). Retrying (${msg.attempt} of ${msg.max_retries})…`
-      })
-      if (!streamed && !sawTool && msg.attempt >= (network ? 2 : 3)) {
-        abortController.abort()
-        throw new Error(
-          network ? 'cannot reach the Claude API (network connection error)' : `the Claude API is overloaded (${msg.error_status}, ${msg.attempt} retries)`
-        )
-      }
-      continue
-    }
-    if (msg.type === 'stream_event') {
-      const ev = msg.event
-      if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
-        streamed += ev.delta.text
-        onDelta(ev.delta.text)
-      }
-    } else if (msg.type === 'assistant') {
-      if (msg.error) throw claudeRefusal(msg)
-      for (const block of msg.message?.content || []) {
-        if (block?.type === 'tool_use') {
-          sawTool = true
-          onEvent?.({ kind: 'tool_use', id: block.id, name: block.name, input: block.input })
+    const tools = new Set() // at work right now: they may take their time
+    const watch = patient ? watchLine(lose, { busy: () => tools.size > 0 }) : null
+    let refusal = null
+
+    const response = query({ prompt, options: { ...options, abortController, ...(resume && { resume }) } })
+    setActiveClaude({ signal: abortController.signal, mode })
+    // Stop must stop NOW: race every message against the abort, so nothing more reaches the chat.
+    const it = response[Symbol.asyncIterator]()
+    let onAbort
+    const aborted = new Promise((resolve) => {
+      onAbort = () => resolve(ABORTED)
+      if (abortController.signal.aborted) onAbort()
+      else abortController.signal.addEventListener('abort', onAbort, { once: true })
+    })
+    try {
+      for (;;) {
+        const step = abortController.signal.aborted ? ABORTED : await Promise.race([it.next(), aborted])
+        if (step === ABORTED) {
+          // Ask the CLI to stop at once, then wait (max 3 s) until it has gone, so its late tool calls
+          // hit the guard above instead of the next run's tools. Only then free the run slot.
+          response.interrupt?.().catch(() => {})
+          await Promise.race([(async () => { try { while (!(await it.next()).done); } catch {} })(), new Promise((r) => setTimeout(r, 3000))])
+          if (lost && !signal?.aborted) return true
+          throw new Error('Request aborted')
         }
-      }
-    } else if (msg.type === 'user') {
-      const content = msg.message?.content
-      if (Array.isArray(content)) {
-        for (const block of content) {
-          if (block?.type === 'tool_result') {
-            // A tool result is text and/or images (e.g. browser_screenshot). Pull both:
-            // text for the <pre>, the first image as a data URL the renderer can show.
-            let text = ''
-            let image = null
-            if (typeof block.content === 'string') {
-              text = block.content
-            } else if (Array.isArray(block.content)) {
-              for (const c of block.content) {
-                if (c?.type === 'text') text += c.text
-                else if (c?.type === 'image' && !image) {
-                  const data = c.data || c.source?.data
-                  const mime = c.mimeType || c.source?.media_type || 'image/png'
-                  if (data) image = `data:${mime};base64,${data}`
+        if (step.done) {
+          if (refusal) throw refusal
+          return false
+        }
+        const msg = step.value
+        watch?.heard()
+        session = msg.session_id || session
+        if (msg.type === 'system' && msg.subtype === 'api_retry') {
+          // The CLI retries a failed API call ~10 times with backoff (about 3 minutes) and only tells us
+          // through these messages. Without internet there is no point in that. Otherwise show each one, and before
+          // Claude has said or done anything, give up early (2 network failures, 3 server errors): the router then
+          // tries Gemini, or the user is told, instead of watching "working…" for 3 minutes.
+          takeBack()
+          const network = msg.error_status == null
+          if (network && patient && (await Promise.race([online(), aborted])) === false) {
+            lose()
+            continue
+          }
+          onEvent?.({
+            kind: 'status',
+            text: network
+              ? `Can't reach Claude over the internet. Retrying (${msg.attempt} of ${msg.max_retries})… check the Wi-Fi.`
+              : `Claude is busy right now (error ${msg.error_status}). Retrying (${msg.attempt} of ${msg.max_retries})…`
+          })
+          if (!streamed && !sawTool && msg.attempt >= (network ? 2 : 3)) {
+            stop()
+            throw new Error(
+              network ? 'cannot reach the Claude API (network connection error)' : `the Claude API is overloaded (${msg.error_status}, ${msg.attempt} retries)`
+            )
+          }
+          continue
+        }
+        if (msg.type === 'stream_event') {
+          const ev = msg.event
+          if (ev?.type === 'message_start') takeBack()
+          if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
+            streamed += ev.delta.text
+            open += ev.delta.text
+            onDelta(ev.delta.text)
+          }
+        } else if (msg.type === 'assistant') {
+          // Not always the end: after "Connection lost mid-response" the CLI asks again by itself.
+          refusal = msg.error ? claudeRefusal(msg) : null
+          if (refusal) continue
+          open = ''
+          for (const block of msg.message?.content || []) {
+            if (block?.type === 'tool_use') {
+              sawTool = true
+              tools.add(block.id)
+              onEvent?.({ kind: 'tool_use', id: block.id, name: block.name, input: block.input })
+            }
+          }
+        } else if (msg.type === 'user') {
+          const content = msg.message?.content
+          if (Array.isArray(content)) {
+            for (const block of content) {
+              if (block?.type === 'tool_result') {
+                tools.delete(block.tool_use_id)
+                // A tool result is text and/or images (e.g. browser_screenshot). Pull both:
+                // text for the <pre>, the first image as a data URL the renderer can show.
+                let text = ''
+                let image = null
+                if (typeof block.content === 'string') {
+                  text = block.content
+                } else if (Array.isArray(block.content)) {
+                  for (const c of block.content) {
+                    if (c?.type === 'text') text += c.text
+                    else if (c?.type === 'image' && !image) {
+                      const data = c.data || c.source?.data
+                      const mime = c.mimeType || c.source?.media_type || 'image/png'
+                      if (data) image = `data:${mime};base64,${data}`
+                    }
+                  }
                 }
+                const output = text.length > 4000 ? text.slice(0, 4000) + '\n…[truncated]' : text
+                onEvent?.({
+                  kind: 'tool_result',
+                  id: block.tool_use_id,
+                  output,
+                  image,
+                  isError: !!block.is_error
+                })
               }
             }
-            const output = text.length > 4000 ? text.slice(0, 4000) + '\n…[truncated]' : text
-            onEvent?.({
-              kind: 'tool_result',
-              id: block.tool_use_id,
-              output,
-              image,
-              isError: !!block.is_error
-            })
+          }
+        } else if (msg.type === 'result') {
+          if (msg.subtype !== 'success' || msg.is_error) throw refusal || new Error(resultError(msg))
+          if (!streamed && typeof msg.result === 'string' && msg.result) {
+            onDelta(msg.result)
+            streamed = msg.result
           }
         }
       }
-    } else if (msg.type === 'result') {
-      if (msg.subtype !== 'success' || msg.is_error) throw new Error(resultError(msg))
-      if (!streamed && typeof msg.result === 'string' && msg.result) {
-        onDelta(msg.result)
-        streamed = msg.result
-      }
+    } catch (err) {
+      // Without internet, Claude can also look as if it had logged out (it can't renew its sign-in then).
+      if (!patient || abortController.signal.aborted || !(looksLost(err) || isClaudeUnavailable(err)) || (await online())) throw err
+      stop()
+      return true
+    } finally {
+      watch?.end()
+      signal?.removeEventListener('abort', stop)
     }
+  }
+
+  let prompt = pageContext + transcript
+  let resume
+  while (await run(prompt, resume)) {
+    takeBack()
+    const note = await waitForInternet({ signal, onEvent, cap })
+    // Something was done already: the same run goes on, with all it knows. Otherwise the message simply goes out again.
+    resume = streamed || sawTool ? session : undefined
+    prompt = resume ? `${note}\n\nGo on where you left off. What you had finished stays done.` : `${pageContext}${transcript}\n\n${note}`
   }
   return streamed
 }
@@ -1231,7 +1296,7 @@ export async function streamChat(opts) {
     const minutes = Number.isFinite(opts.capMinutes) && opts.capMinutes >= 0 ? opts.capMinutes : readRunCap().minutes
     const cap = capSignal(opts.signal, minutes)
     try {
-      return await runCapped({ ...opts, signal: cap.signal }, opts.signal)
+      return await runCapped({ ...opts, signal: cap.signal, cap }, opts.signal)
     } catch (err) {
       if (cap.hit()) throw new Error(capMessage(minutes))
       throw err
@@ -1245,21 +1310,22 @@ async function runCapped(opts, userSignal) {
   {
     const brain = pickBrain(opts)
     opts.onEvent?.({ kind: 'brain', brain }) // tell the UI which brain is answering
-    let streamedAny = false
+    let streamed = 0
     let usedTools = false
     const onDelta = (t) => {
-      streamedAny = true
+      streamed += t.length
       opts.onDelta?.(t)
     }
     const onEvent = (ev) => {
       if (ev?.kind === 'tool_use') usedTools = true
+      if (ev?.kind === 'take_back') streamed -= ev.length
       opts.onEvent?.(ev)
     }
     try {
       return await runBrain({ ...opts, onDelta, onEvent }, brain)
     } catch (err) {
       // never double-answer, and never replay a turn whose tools already ran (side effects would repeat)
-      if (opts.signal?.aborted || userSignal?.aborted || streamedAny || usedTools) throw err
+      if (opts.signal?.aborted || userSignal?.aborted || streamed || usedTools) throw err
       if (!isClaudeUnavailable(err)) throw err // only availability errors fall over to the other brain
       // Claude's stand-in is the free Gemini; Azure (billed) only for someone who set it up and has no Gemini key.
       const other = brain !== 'claude' ? 'claude' : process.env.GEMINI_API_KEY || !azureReady() ? 'gemini' : 'azure'
