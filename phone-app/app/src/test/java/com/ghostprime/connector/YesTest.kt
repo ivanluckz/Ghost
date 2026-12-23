@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
+import java.util.concurrent.CountDownLatch
 
 /** Lets [ms] pass with [window] on the screen. A real phone draws every step of an animation; this one has to be asked. */
 fun Phone.seen(window: View, ms: Long = 1500) = repeat((ms / 48).toInt()) { window.requestLayout(); rest(48) }
@@ -104,12 +105,16 @@ class YesTest {
 
     /** The laptop's questions, several at once: when one is answered the next moves up into its place. */
     @Test fun onTheControlTab() = FakeLaptop(listOf("user" to "Tidy up"), List(3) { "Question ${it + 1}?" to "What question ${it + 1} is about." }, mirroring = false).use { laptop ->
+        // They may come only once the test looks: while the tab opens time runs, and then a card has long been there.
+        val look = CountDownLatch(1)
+        laptop.dawdle = { look.await() }
         phone.pair(laptop)
         phone.open()
         phone.tap(R.id.tabControl)
         val cards = phone.activity.findViewById<ViewGroup>(R.id.confirmList)
         fun yes() = cards.getChildAt(0).findViewById<View>(R.id.confirmYes)
         phone.slowly()
+        look.countDown()
         phone.until("the questions") { cards.childCount == 3 }
         yes().performClick(); phone.rest(100)
         assertTrue("only just there", yes().isEnabled)
