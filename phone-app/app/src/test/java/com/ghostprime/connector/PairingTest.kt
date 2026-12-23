@@ -15,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 
 /** Any web page can hold a pairing link, and the computer it names can then use the phone: nothing happens without a yes. */
 @RunWith(AndroidJUnit4::class)
@@ -34,32 +35,37 @@ class PairingTest {
 
     @Test fun itAsksFirst() {
         val before = saved
-        link("ghostprime://pair?host=evil.example&port=80&token=x") {
+        link("ghostprime://pair?host=evil.example&port=80&key=x") {
             val q = question!!
             assertTrue(words(q), "Connect to evil.example?" in words(q) && "not in your own network" in words(q))
             assertEquals("nothing is saved by the link alone", before, saved)
             q.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         }
         assertEquals(before, saved)
-        link("ghostprime://pair?host=192.168.1.20&port=8731&token=abc") {
+        link("ghostprime://pair?host=192.168.1.20&port=8731&key=abc") {
             val q = question!!
             assertFalse(words(q), "not in your own network" in words(q))
             assertEquals(before, saved)
             q.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         }
         assertEquals(listOf("192.168.1.20", "8731", "abc"), saved)
-        link("ghostprime://pair?host=192.168.1.20&port=8731&token=abc") { assertNull("the same laptop again", question) }
+        link("ghostprime://pair?host=192.168.1.20&port=8731&key=abc") { assertNull("the same laptop again", question) }
         BridgeService.active = false
     }
 
     @Test fun oddLinks() {
         val before = saved
-        for (l in listOf("ghostprime://pair?host=&token=x", "ghostprime://pair?host=1.2.3.4", "ghostprime://pair?host=a%20b&token=x", "ghostprime://pair?host=%E2%80%AE1.861.291&token=x", "https://pair/?host=a&token=b"))
+        for (l in listOf("ghostprime://pair?host=&key=x", "ghostprime://pair?host=1.2.3.4", "ghostprime://pair?host=a%20b&key=x", "ghostprime://pair?host=%E2%80%AE1.861.291&key=x", "https://pair/?host=a&key=b"))
             link(l) { assertNull(l, question) }
+        // From a laptop app that would have the phone send everything in the clear.
+        link("ghostprime://pair?host=192.168.1.20&port=8731&token=abc") {
+            assertNull(question)
+            assertTrue(ShadowToast.getTextOfLatestToast(), "older Ghost-Prime" in ShadowToast.getTextOfLatestToast())
+        }
         for (h in listOf("10.evil.example", "192.168.1.20.evil.example", "172.32.0.1", "8.8.8.8"))
-            link("ghostprime://pair?host=$h&token=x") { assertTrue(h, "not in your own network" in words(question!!)) }
+            link("ghostprime://pair?host=$h&key=x") { assertTrue(h, "not in your own network" in words(question!!)) }
         for (h in listOf("10.0.0.7", "172.20.10.2", "chromebook", "laptop.local", "localhost"))
-            link("ghostprime://pair?host=$h&token=x") { assertFalse(h, "not in your own network" in words(question!!)) }
+            link("ghostprime://pair?host=$h&key=x") { assertFalse(h, "not in your own network" in words(question!!)) }
         assertEquals(before, saved)
     }
 }

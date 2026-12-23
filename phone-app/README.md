@@ -197,13 +197,12 @@ base64 -w0 ghost-debug.keystore    # paste into Settings → Secrets and variabl
 
 ## Install + connect
 1. **Sideload** `app-debug.apk` (enable "install unknown apps" for your file manager/browser).
-2. Open **Ghost-Prime** on the phone and set **Bridge host** to your computer's LAN IP (same Wi-Fi),
-   port `8731`, and the **private token** you set as `GHOST_BRIDGE_TOKEN` in the app's `.env` (the
-   same value goes in the extension settings).
-3. On the computer, run the app with the bridge reachable off-loopback: `GHOST_BRIDGE_HOST=0.0.0.0`.
-   A private `GHOST_BRIDGE_TOKEN` is REQUIRED for this — with the default `ghost-local` token the
-   app refuses `0.0.0.0` and binds `127.0.0.1` instead (the phone won't be able to connect), because
-   anyone on the network who could reach the port would be able to run tasks through the agent.
+2. On the computer, put `GHOST_BRIDGE_HOST=0.0.0.0` in the app's `.env` and start it again, so that the
+   phone can reach it. (Not together with `GHOST_BRIDGE_TOKEN=ghost-local`, the public token: then the app
+   stays on `127.0.0.1`.)
+3. In Ghost-Prime on the computer open **Settings → Pair your phone**, enter the computer's Wi-Fi address and
+   scan the code with the phone's camera. Both must be in the same Wi-Fi. The code holds the phone's own token,
+   which is in `<appData>/Ghost-Prime Link/phone-token`, if you'd rather fill in the fields by hand.
 4. In the app, tap through: **1 Enable Accessibility → 2 Grant screen capture → 3 Start connector**.
    **Android 13+ (e.g. the Galaxy A05):** a sideloaded app's Accessibility toggle is greyed out
    ("Restricted setting"). Tap it once, then Settings → Apps → Ghost-Prime → ⋮ (top right) →
@@ -234,8 +233,18 @@ phone asks you to unlock first. Needs pairing, the same Wi-Fi, and an equally ne
 ## Security
 The Accessibility + screen-capture + notification permissions are powerful — that's why Android
 guards them with explicit, scary-looking prompts. Only this app (talking to your own machine on your
-own Wi-Fi, gated by the shared token) uses them. Turn off the Accessibility toggle to instantly
-revoke all control.
+own Wi-Fi, gated by the token from the pairing code) uses them. Turn off the Accessibility toggle to
+instantly revoke all control.
+
+**The line to the laptop is locked** (AES-256-GCM, `Line.kt` and pc-app's `tools/locked-line.js`). Somebody else on
+the same Wi-Fi sees that the two talk, and how much, but can't read it, change it or send it again, and the token
+that locks it never goes over the Wi-Fi. In the clear, other computers get nothing from the bridge.
+- **Up to version 1.9 everything went in the clear, the laptop's token too.** Both apps have to be new, and the
+  phone has to pair again: it has a token of its own now. On a Chromebook also delete
+  `~/.config/Ghost-Prime Link/bridge-token` (or change `GHOST_BRIDGE_TOKEN` in `.env`) and start the app again,
+  because there the bridge can't tell the Chromebook's own Chrome from another computer.
+- **A lost phone:** delete `phone-token` in the same folder, start Ghost-Prime again and pair the phones you
+  still have.
 
 ## Status
 For Android 11 and up (`minSdk` 30, `targetSdk` 36, `compileSdk` 37); the version is in `app/build.gradle.kts`.
@@ -244,7 +253,7 @@ first one, look at what those tests can't show:
 
 - **The link to the laptop**, over real Wi-Fi and for a whole day. It runs as a `connectedDevice` service,
   because Android ends a `dataSync` one after six hours a day. If Android stops it anyway and won't let it come
-  back by itself, tap **Start connector**. It is plain HTTP (`usesCleartextTraffic`): the bridge has no certificate.
+  back by itself, tap **Start connector**. It is HTTP with locked contents (`usesCleartextTraffic`): the bridge can't have a certificate.
 - **"Hey Ghost"**. sherpa-onnx 2.0.4 heard exactly what 1.12.26 did on 332 test sentences, but on a computer.
 - **Liquid glass**: whether it stays smooth, whether Auto notices when it doesn't, and whether the phone's graphics
   chip draws the shaders the way this computer does.

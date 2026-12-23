@@ -172,7 +172,7 @@ class ScreensTest(private val look: String) {
     }
 
     /** A question in a window of its own is of the same glass, only solid: that window has nothing to look through. */
-    @Test fun dialog() = ActivityScenario.launch<MainActivity>(Intent(Intent.ACTION_VIEW, Uri.parse("ghostprime://pair?host=evil.example&port=80&token=x"), phone.app, MainActivity::class.java)).use {
+    @Test fun dialog() = ActivityScenario.launch<MainActivity>(Intent(Intent.ACTION_VIEW, Uri.parse("ghostprime://pair?host=evil.example&port=80&key=x"), phone.app, MainActivity::class.java)).use {
         phone.rest()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         val own = dialog.window!!.decorView

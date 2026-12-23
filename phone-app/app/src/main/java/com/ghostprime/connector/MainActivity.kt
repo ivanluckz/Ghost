@@ -155,17 +155,18 @@ class MainActivity : AppCompatActivity() {
         else setTextColor(ContextCompat.getColorStateList(context, R.color.text_choice))
     }
 
-    // ghostprime://pair?host=…&port=…&token=… (the QR in Ghost-Prime's Settings). Returns false when the link isn't a
+    // ghostprime://pair?host=…&port=…&key=… (the QR in Ghost-Prime's Settings). Returns false when the link isn't a
     // pairing link. Any web page or message can hold such a link, and the computer it names can then see and use this
-    // phone: so the user is asked first, with the address in plain sight.
+    // phone: so the user is asked first, with the address in plain sight. With "token" in place of "key" it comes from a
+    // laptop app that knows no locked line (Line.kt).
     private fun applyPairing(uri: Uri?): Boolean {
         if (uri == null || uri.scheme != "ghostprime" || uri.host != "pair") return false
         val h = uri.getQueryParameter("host")?.trim().orEmpty()
         val p = uri.getQueryParameter("port")?.toIntOrNull() ?: 8731
-        val t = uri.getQueryParameter("token")?.trim().orEmpty()
+        val t = uri.getQueryParameter("key")?.trim().orEmpty()
         if (!Regex("[A-Za-z0-9.:\\[\\]-]+").matches(h) || t.isEmpty()) {
-            Toast.makeText(this, "That pairing link is incomplete", Toast.LENGTH_LONG).show()
-            return false
+            Toast.makeText(this, if (uri.getQueryParameter("token") == null) "That pairing link is incomplete" else "This code is from an older Ghost-Prime. Update it on the laptop, then scan the new code.", Toast.LENGTH_LONG).show()
+            return true
         }
         if (h == Prefs.host(this) && p == Prefs.port(this) && t == Prefs.token(this)) pair(h, p, t) // the same computer again
         else AlertDialog.Builder(this)

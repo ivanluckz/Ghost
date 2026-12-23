@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bridgeToken, tokenFile, readPersistedToken, appDataDir, DEFAULT_TOKEN } from '../src/main/tools/bridge-token.js'
+import { bridgeToken, phoneToken, PHONE, tokenFile, readPersistedToken, appDataDir, DEFAULT_TOKEN } from '../src/main/tools/bridge-token.js'
 import { bridgeConfigForExtension } from '../src/main/tools/ext-config.js'
 
 let pass = 0, fail = 0
@@ -47,6 +47,12 @@ check('the extension config and the bridge agree on it', bridgeConfigForExtensio
   check('…and the same one the next time', deploy() === appToken)
 }
 
+// The phone's own: phone apps before version 2.0 sent the other one over the Wi-Fi in the clear.
+const p1 = phoneToken({ GHOST_BRIDGE_TOKEN: 'my-own-token-123' }, { persist: true, dir })
+check('the phone gets a token of its own, whatever .env says', p1.length >= 30 && ![t1, 'my-own-token-123'].includes(p1), p1)
+check('…and the same one next time', phoneToken({}, { persist: true, dir }) === p1 && readFileSync(tokenFile(dir, PHONE), 'utf8').trim() === p1 && bridgeToken({}, { persist: true, dir }) === t1)
+if (process.platform !== 'win32') check('…from a file only this user can read', (statSync(tokenFile(dir, PHONE)).mode & 0o777) === 0o600)
+
 // A damaged file (too short) is replaced rather than trusted.
 writeFileSync(tokenFile(dir), 'abc\n')
 const t3 = bridgeToken({}, { persist: true, dir })
@@ -55,6 +61,8 @@ check('a too-short saved token is replaced', t3 !== 'abc' && t3.length >= 30)
 // A read-only / missing home must not stop the bridge.
 const blocked = join(dir, 'file-not-dir'); writeFileSync(blocked, 'x')
 check('if the folder cannot be written the default is used instead of crashing', bridgeToken({}, { persist: true, dir: join(blocked, 'sub') }) === DEFAULT_TOKEN)
+const p2 = phoneToken({}, { persist: true, dir: join(blocked, 'sub') })
+check('…but never for the phone: it gets a new one that lasts until the app closes', p2.length >= 30 && p2 !== p1 && phoneToken({}, { persist: true, dir: join(blocked, 'sub') }) === p2)
 
 check('appData follows the platform (Linux: XDG_CONFIG_HOME)', appDataDir({ XDG_CONFIG_HOME: '/x/cfg' }, 'linux') === '/x/cfg')
 check('appData follows the platform (Windows: APPDATA)', appDataDir({ APPDATA: 'C:\\A' }, 'win32') === 'C:\\A')

@@ -189,7 +189,7 @@ GHOST_VOICE_PROVIDER=azure           # chooses the voice above (saving one in Se
 | `npm run test:offline` | Every test that needs no internet, or only those with a name: `npm run test:offline terminal`. On Windows `node scripts/run-offline-tests.mjs`. One that can't run on this computer is shown as `[SKIP]` with the reason, and not counted as passed. |
 | `npm run bridge:smoke` | Multi-device bridge end to end with a simulated phone connector, on a private port — no Electron, no LLM. |
 | `node scripts/smoke-bridge.mjs` | Browser-bridge transport (poll / result / token / `/task` / extension live-reload) with a fake extension, on a private port — no Chrome, no LLM. |
-| `PHONE_PORT=8731 PHONE_TOKEN=… node scripts/fake-phone.mjs` | Attach a simulated phone to a **live** app to exercise the phone tools. |
+| `node scripts/fake-phone.mjs` | Attach a simulated phone to a **live** app to exercise the phone tools. |
 | `npm run smoke:db` | Integration test for persistence + memory (temp DB, no LLM, no cost). |
 | `npm run smoke:summary` | Auto-summary DB layer (migration, summary state, session-attributed memories) — no LLM. |
 | `bash scripts/electron-db-smokes.sh` | Both of these and `smoke:persistence`, also without a screen (CI runs it). |
@@ -300,7 +300,7 @@ What is in `.env` is for the app: its terminals and the apps it opens don't get 
 | Variable | Default | Meaning |
 |---|---|---|
 | `GHOST_BRIDGE_PORT` | `8731` | Local HTTP bridge port. |
-| `GHOST_BRIDGE_TOKEN` | a random token the app creates on first run | Shared secret. Leave it unset to use the saved random one (`<appData>/Ghost-Prime Link/bridge-token`; the extension and the Ghost-Prime Browser pick it up automatically, the phone via the pairing QR). Set it to use your own; outside the real app (tests) the default is `ghost-local`. |
+| `GHOST_BRIDGE_TOKEN` | a random token the app creates on first run | Shared secret. Leave it unset to use the saved random one (`<appData>/Ghost-Prime Link/bridge-token`; the extension and the Ghost-Prime Browser pick it up automatically). The phone has a token of its own, `phone-token` in the same folder, and gets it from the pairing QR. Set it to use your own; outside the real app (tests) the default is `ghost-local`. |
 | `GHOST_BRIDGE_HOST` | `127.0.0.1` | `0.0.0.0` lets a phone / host browser reach it — refused (downgraded to loopback) while the token is still the default. |
 | `GHOST_BRIDGE_URL` | `http://127.0.0.1:8731` | Where `scripts/run-task.mjs` posts tasks. |
 | `GHOST_LAUNCH_CMD` | `bin/ghost-prime`, else `gtk-launch ghost-prime` | How `run-task.mjs` starts the app when it is down; `GHOST_LAUNCH_WAIT_S` (`90`) caps the wait. |
