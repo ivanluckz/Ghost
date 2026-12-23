@@ -29,6 +29,7 @@ for (const c of ["fx:settings", "fx:open-sidebar", "fx:minimap-data"]) RECEIVE.a
 // Accent, theme cross-fade origin and focus mode (ui/fx-theme.js).
 SEND.add("focus-mode:set");
 for (const c of ["ui:accent", "ui:theme-origin", "ui:focus-mode"]) RECEIVE.add(c);
+RECEIVE.add("ui:glass"); SEND.add("glass:tier"); // liquid glass: the choice, and what Auto settled on (ui/fx-glass.js)
 RECEIVE.add("ui:gradient"); INVOKE.add("gradient:get"); // Browser colours: the gradient (ui/fx-theme.js, electron/browser-colours.js)
 // Web panels: the strip and the open panel's header (ui/fx-panels.js, electron/panels.js).
 for (const c of ["panels:toggle", "panels:close", "panels:add", "panels:menu", "panels:act", "panels:width", "panels:rect"]) SEND.add(c);

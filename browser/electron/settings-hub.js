@@ -10,6 +10,7 @@
 // links and forms work exactly as before.
 
 import { cleanSiteModes } from "../src/agent-mode.js";
+import { GLASS, cleanGlass } from "../src/glass.js";
 import { ghostHubControls } from "./ghost-buddy-settings.js"; // the ghost buddy's rows (electron/ghost-buddy.js)
 import { cleanTyping, withTypingSpeed, wpmLabel, TYPING_CHOICES } from "../src/typing-speed.js";
 
@@ -76,7 +77,7 @@ export const GROUPS = [
 const ROWS = {
   general: [
     { c: "chromebookKeys" }, { c: "chromebookLayout" },
-    { h: "Appearance" }, { c: "theme" }, { p: "appearance" }, { c: "followTab" }, { c: "accent" }, { c: "startupAnimation" }, { c: "sounds" }, { c: "showMeStyle" },
+    { h: "Appearance" }, { c: "theme" }, { p: "appearance" }, { c: "followTab" }, { c: "accent" }, { c: "glass" }, { c: "startupAnimation" }, { c: "sounds" }, { c: "showMeStyle" },
     { p: "video-wallpaper" }, { c: "videoEffect" }, { c: "videoPickup" }, // electron/video-wallpaper.js
     { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" },
     { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "verticalTabs" }, { c: "autoHideChrome" }, { c: "nowPlaying" }, { c: "nowPlayingDesktop" }, { c: "nowPlayingLyrics" }, { c: "miniWindows" }, { p: "spaces" },
@@ -140,7 +141,7 @@ function typingSiteRows(s, save) {
 }
 
 /**
- * The switches and choices. d (from main.js): { settings, saveSettings, send, setTheme, setAccent,
+ * The switches and choices. d (from main.js): { settings, saveSettings, send, setTheme, setAccent, setGlass,
  * setTabLayout, setDarkPages, setBackdrop, setFx, setAppLink, gaming, limits, showme }.
  * Each: { title, desc, k, get(), set(v), options? (a choice), ready()?, why? (shown when not ready) }.
  */
@@ -166,6 +167,8 @@ export function hubControls(d) {
       options: customGradient() ? [["gradient", "From browser colours"], ...ACCENTS] : ACCENTS,
       get: () => (customGradient() && d.colours?.()?.state?.().gradient.accent === "follow" ? "gradient" : s.accent),
       set: (v) => (v === "gradient" ? d.colours?.()?.set({ accent: "follow" }) : d.setAccent(v)) },
+    glass: { title: "Liquid glass", desc: "Full bends what's behind it at the edges, Frosted only blurs it, and Off is plain and the lightest to draw. Auto picks what this computer keeps smooth.", k: "glass transparent blur frosted refraction lens effects slow lag performance battery reduce transparency appearance",
+      options: GLASS, get: () => cleanGlass(s.glass), set: (v) => d.setGlass(v) }, // electron/appearance.js
     startupAnimation: { title: "Startup animation", desc: "The ghost's short intro when the browser opens.", k: "intro splash launch", ...flag("startupAnimation", true) },
     tabLock: { title: "Lock the tab while Ghost-Prime works", desc: "Your clicks and typing in the tab it's working in are held, so it never carries on typing in the wrong place. Scrolling still works; Take over to use the tab.", k: "lock tab click intercept typing focus agent working interfere protect", ...flag("tabLock", true) }, // electron/tab-lock.js
     sounds: { title: "Sounds", desc: "Quiet UI sounds for sends, approvals and finished tasks.", k: "audio fx", ...flag("sounds", false), set: (v) => d.setFx({ sounds: v }) },

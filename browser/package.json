@@ -114,20 +114,22 @@
     "e2e:mcp": "node test/e2e-mcp.js",
     "test:own-pages": "node test/own-pages.js",
     "test:gradient": "node test/gradient.js",
+    "test:liquid-glass": "node test/liquid-glass.js",
+    "e2e:glass": "node test/e2e-glass.js",
     "e2e:gradient": "node test/e2e-gradient.js"
   },
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.335",
-    "@anthropic-ai/sdk": "^1.16.0",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.356",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@mozilla/readability": "^0.6.0",
     "discord.js": "^14.28.1",
     "kokoro-js": "^1.2.1",
-    "playwright": "^1.65.2",
-    "three": "^0.187.0",
-    "tldts-experimental": "^7.6.4",
+    "playwright": "^1.66.1",
+    "three": "^0.188.0",
+    "tldts-experimental": "^7.6.10",
     "zod": "^4.6.7"
   },
   "type": "module",
@@ -135,8 +137,15 @@
     "browser-agent": "src/agent.js"
   },
   "devDependencies": {
-    "electron": "github:castlabs/electron-releases#v44.10.1+wvcus",
-    "electron-builder": "^26.18.0"
+    "electron": "github:castlabs/electron-releases#v45.5.0+wvcus",
+    "electron-builder": "^26.18.1"
+  },
+  "overrides": {
+    "sharp": "^0.35.6",
+    "tar": "^8.0.2",
+    "plist": "^5.0.1",
+    "semver": "^7.8.6",
+    "minimatch": "^11.0.8"
   },
   "build": {
     "appId": "dev.ghostprime.browser",

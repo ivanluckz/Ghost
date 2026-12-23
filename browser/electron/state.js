@@ -8,6 +8,7 @@ export const S = {
   slash: null,
   lock: null,
   videoWall: null, // video wallpapers (electron/video-wallpaper.js)
+  glassTier: null, // with Liquid glass on Auto, what the main window found this computer keeps smooth (electron/appearance.js glassNow)
   everyday: null,
   win: undefined,
   tabs: undefined,

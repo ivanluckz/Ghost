@@ -19,7 +19,7 @@ export class SuggestPopup {
 
   get view() { return this.lazy.view; }
 
-  show({ rect, items, selected = -1, theme, accent, accentVars = null, reduced = false, typed = "" }) {
+  show({ rect, items, selected = -1, theme, accent, accentVars = null, glass = "auto", reduced = false, typed = "" }) {
     if (!items.length) return this.hide();
     this.view.setBounds({
       x: Math.round(rect.x),
@@ -30,7 +30,7 @@ export class SuggestPopup {
     // Re-adding moves it above tabs created since.
     this.win.contentView.addChildView(this.view);
     this.visible = true;
-    this.lazy.send("suggest:items", { items, selected, theme, accent, accentVars, reduced, typed });
+    this.lazy.send("suggest:items", { items, selected, theme, accent, accentVars, glass, reduced, typed });
     // The first time, show it once its page can draw the rows.
     this.lazy.ready().then(() => { if (this.visible) this.view.setVisible(true); });
   }

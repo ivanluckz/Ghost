@@ -50,6 +50,7 @@ window.api.on("suggest:items", (data) => {
   items = data.items;
   typed = data.typed ?? "";
   document.body.classList.toggle("theme-day", data.theme === "day");
+  if (data.glass) window.GpGlass?.start({ quality: data.glass, drift: 0 });
   // Accent classes match ui/fx-accent.css; hiding the popup sends no accent, so keep the last one.
   if (data.accent) {
     const b = document.body;

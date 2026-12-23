@@ -16,4 +16,6 @@ window.applyLook = (look = {}) => {
   for (const c of look.grad?.cls ?? []) if (/^(gp-grad|gp-follow|gpf-[a-z]+)$/.test(c)) b.classList.add(c);
   // Reduced motion: the system's setting (fx-motion.css styles .gp-rm).
   b.classList.toggle("gp-rm", matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // As much liquid glass as the main window draws (electron/appearance.js), in the views that load it.
+  window.GpGlass?.start({ quality: look.glass, drift: 0 });
 };
