@@ -58,32 +58,71 @@ const TOOLS = [
   { name: 'ask_user', description: 'Ask the user a question and wait for the answer.', params: { question: { type: 'string' } }, required: ['question'] }
 ]
 
-// Clicks that look irreversible are confirmed even if the model forgot to ask.
-const RISKY = /\b(buy|place (your )?order|pay|purchase|check ?out|confirm (order|purchase|payment|booking)|submit order|book now|send|post|publish|tweet|reply|delete|remove account|close account|transfer|unsubscribe|subscribe)\b/i
+// Clicks that look irreversible are confirmed even if the model forgot to ask. English, German, French and
+// Kinyarwanda: the page is in its own language, whatever the chat is in. (\b would end a word at an ö or an é, and
+// "Comment ça marche" is no comment.)
+const RISKY = new RegExp(`(?<!\\p{L})(${[
+  'buy|purchase|pay|check ?out|order now|place (your |an? )?(order|bid)|book now|donate|transfer|(un)?subscribe',
+  'send|submit|confirm|post|publish|tweet|reply|comment(?! \\p{L})',
+  'delete|remove|erase|empty (the )?(trash|spam|(recycle )?bin)|cancel (my |your |the |this )?(order|booking|reservation|subscription|membership)|(close|deactivate) account',
+  'kaufen|bestellen|bezahlen|jetzt zahlen|buchen|spenden|überweisen|abonnieren|kündigen|stornieren|(ab)?senden|abschicken|bestätigen|veröffentlichen|posten|antworten|kommentieren|löschen|entfernen',
+  'acheter|commander|(passer|annuler) (la |ma )?commande|payer|réserver|faire un don|transférer|(dés)?abonner|résilier|envoyer|valider|confirmer|publier|répondre|commenter|supprimer|effacer',
+  '(ku)?gura|(kw)?ishyura|k?ohereza|(kw)?emeza|(gu)?siba'
+].join('|')})(?!\\p{L})`, 'iu')
 
 // ---------- Providers ----------
+
+const failure = (message, more) => Object.assign(new Error(message), more)
+const stopped = () => new DOMException('Stopped', 'AbortError')
+const pause = (ms, signal) => new Promise((res, rej) => {
+  const t = setTimeout(res, ms)
+  signal.addEventListener('abort', () => { clearTimeout(t); rej(stopped()) }, { once: true })
+})
 
 // Busy / overloaded answers (Gemini 500/503, Claude 529) are usually gone in seconds: retry them
 // a few times with growing waits before showing an error. Quota and key errors are not retried.
 const RETRY_WAITS = [2000, 5000, 10000]
 const REQUEST_MS = 90000 // one model turn; a provider that hangs longer gets a clear error
-async function post(url, init) {
+async function post(who, url, init) {
   for (let i = 0; ; i++) {
     const timeout = AbortSignal.timeout(REQUEST_MS)
-    let r
+    let r, j
     try {
-      r = await fetch(url, { ...init, signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout })
+      r = await fetch(url, { ...init, signal: AbortSignal.any([init.signal, timeout]) })
+      j = await r.json().catch((e) => {
+        if (e instanceof SyntaxError) return {}
+        throw e // it broke off halfway
+      })
     } catch (e) {
-      if (timeout.aborted && !init.signal?.aborted) throw new Error(`The AI provider didn't answer within ${REQUEST_MS / 1000} seconds. It may be overloaded: try again, or pick another model in Settings.`)
-      throw e
+      if (init.signal.aborted) throw e
+      if (timeout.aborted) throw failure(`The AI provider didn't answer within ${REQUEST_MS / 1000} seconds. It may be overloaded: try again, or pick another model in Settings.`, { kind: 'slow' })
+      throw failure(`Couldn't reach ${who}. Check that you're online, then say "go on".`, { kind: 'network' })
     }
-    if (![500, 502, 503, 504, 529].includes(r.status) || i >= RETRY_WAITS.length) return r
-    await new Promise((res, rej) => {
-      const t = setTimeout(res, RETRY_WAITS[i])
-      init.signal?.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('stopped', 'AbortError')) })
-    })
+    if (![500, 502, 503, 504, 529].includes(r.status) || i >= RETRY_WAITS.length) return [r, j]
+    await pause(RETRY_WAITS[i], init.signal)
   }
 }
+
+// A connection is often back in seconds, or after a few minutes: until then the same request goes out again.
+const LOST_MS = 300000
+async function patiently(ask, { signal, wait }) {
+  let since = null
+  for (let i = 0; ; i++) {
+    try {
+      return await ask()
+    } catch (e) {
+      since ??= Date.now()
+      if (e.kind !== 'network' || Date.now() - since > LOST_MS) throw e
+      const ms = Math.min(2000 * 2 ** i, 15000)
+      wait?.(ms, 'No connection')
+      await pause(ms, signal)
+    }
+  }
+}
+
+// Screenshots are the bulk of a long task and are sent (and billed) again every turn, so only the newest ones stay.
+const KEEP_PICTURES = 2
+const OLD_PICTURE = '(an earlier screenshot, no longer shown)'
 
 // Claude checks that a conversation comes back as it was: once an earlier message has changed, it refuses its own
 // thinking from before (Opus 5.6 always, others on some accounts) and the request fails. So nothing is edited until
@@ -104,13 +143,14 @@ function forgetThinking(history) {
 const anthropic = {
   tools: () => TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: { type: 'object', properties: t.params, required: t.required || [] } })),
   user: (text) => ({ role: 'user', content: text }),
+  said: (text) => ({ role: 'assistant', content: [{ type: 'text', text }] }),
   async call({ key, model, history, signal, base }) {
     const looks = history.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === 'tool_result' && Array.isArray(b.content))
     if (looks.length > CLAUDE_PICTURES) {
-      for (const b of looks.slice(0, -1)) b.content = '(an earlier screenshot, no longer shown)'
+      for (const b of looks.slice(0, -1)) b.content = OLD_PICTURE
       forgetThinking(history)
     }
-    const send = () => post(`${base || 'https://api.anthropic.com'}/v1/messages`, {
+    const send = () => post('Claude', `${base || 'https://api.anthropic.com'}/v1/messages`, {
       method: 'POST',
       signal,
       headers: {
@@ -121,15 +161,13 @@ const anthropic = {
       },
       body: JSON.stringify({ model, max_tokens: 16000, cache_control: { type: 'ephemeral' }, system: SYSTEM, tools: anthropic.tools(), messages: history })
     })
-    let r = await send()
-    let j = await r.json().catch(() => ({}))
+    let [r, j] = await send()
     // The one refusal that can be put right from here: go on without the thinking it no longer accepts.
     if (r.status === 400 && /signature.*thinking|thinking.*signature/i.test(j?.error?.message)) {
-      forgetThinking(history)
-      r = await send()
-      j = await r.json().catch(() => ({}))
+      forgetThinking(history);
+      [r, j] = await send()
     }
-    if (!r.ok) throw new Error(apiError('Claude', r.status, j?.error?.message))
+    if (!r.ok) throw failure(apiError('Claude', r.status, j?.error?.message), { status: r.status })
     // The whole content goes back next turn, thinking blocks included, unchanged.
     const content = j.content?.length ? j.content : [NO_ANSWER]
     history.push({ role: 'assistant', content })
@@ -168,15 +206,15 @@ const gemini = {
   tools: () => [{ functionDeclarations: TOOLS.map((t) => ({ name: t.name, description: t.description,
     ...(Object.keys(t.params).length ? { parameters: geminiSchema({ type: 'object', properties: t.params, required: t.required }) } : {}) })) }],
   user: (text) => ({ role: 'user', parts: [{ text }] }),
+  said: (text) => ({ role: 'model', parts: [{ text }] }),
   async call({ key, model, history, signal, base }) {
-    const r = await post(`${base || 'https://generativelanguage.googleapis.com'}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    const [r, j] = await post('Gemini', `${base || 'https://generativelanguage.googleapis.com'}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       signal,
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents: history, tools: gemini.tools() })
     })
-    const j = await r.json().catch(() => ({}))
-    if (!r.ok) throw new Error(apiError('Gemini', r.status, j?.error?.message))
+    if (!r.ok) throw failure(apiError('Gemini', r.status, j?.error?.message), { status: r.status })
     const cand = j.candidates?.[0]
     if (!cand?.content) {
       const why = j.promptFeedback?.blockReason || cand?.finishReason || 'no answer'
@@ -194,15 +232,18 @@ const gemini = {
     const parts = results.map((r) => ({ functionResponse: { ...(r.id && !/^c\d+$/.test(r.id) ? { id: r.id } : {}), name: r.name, response: r.error ? { error: r.text } : { result: r.text } } }))
     for (const r of results) if (r.image) parts.push({ inlineData: { mimeType: 'image/png', data: r.image } })
     history.push({ role: 'user', parts })
+    const shots = history.flatMap((m) => m.parts).filter((p) => p.inlineData)
+    for (const p of shots.slice(0, -KEEP_PICTURES)) {
+      delete p.inlineData
+      p.text = OLD_PICTURE
+    }
   }
 }
 
 // Azure (azure.js) takes ordinary Chat Completions messages, whatever the deployment behind it wants.
 const AZURE_MS = 240000 // longer than the others: it may ask to wait first, up to a minute at a time
-const KEEP_PICTURES = 2
 
-// Screenshots are the bulk of a long task and are sent (and billed) again every turn: all but the newest
-// `keep` become a note. → how many were dropped
+/** All but the newest `keep` screenshots become a note. → how many were dropped */
 function dropPictures(history, keep, note) {
   const all = history.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((p) => p.type === 'image_url') : []))
   const old = keep ? all.slice(0, -keep) : all
@@ -216,6 +257,7 @@ function dropPictures(history, keep, note) {
 const azure = {
   tools: () => TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: { type: 'object', properties: t.params, required: t.required || [] } } })),
   user: (text) => ({ role: 'user', content: text }),
+  said: (text) => ({ role: 'assistant', content: text }),
   async call({ key, model, history, signal, base, onWait }) {
     const timeout = AbortSignal.timeout(AZURE_MS)
     const stop = AbortSignal.any([signal, timeout])
@@ -224,10 +266,11 @@ const azure = {
       const r = await azureChat({ base, key, signal: stop, onWait, body: { model, messages: [{ role: 'system', content: SYSTEM }, ...history], tools: azure.tools() } })
       j = await r.json().catch((e) => {
         if (stop.aborted) throw e
-        return {}
+        if (e instanceof SyntaxError) return {}
+        throw failure("Couldn't reach Azure. Check that you're online.", { kind: 'network' }) // it broke off halfway
       })
     } catch (e) {
-      if (timeout.aborted) throw new Error(`Azure didn't answer within ${AZURE_MS / 60000} minutes. It may be overloaded: try again, or use another deployment.`)
+      if (timeout.aborted) throw failure(`Azure didn't answer within ${AZURE_MS / 60000} minutes. It may be overloaded: try again, or use another deployment.`, { kind: 'slow' })
       // Not every deployment can see, and each refuses pictures in its own words: ask once more without them.
       const refused = e.kind === 'other' || e.kind === 'model'
       if (refused && dropPictures(history, 0, "(a screenshot, but you can't see pictures: use get_page and get_text instead)")) {
@@ -251,7 +294,7 @@ const azure = {
     const pictures = results.filter((r) => r.image).map((r) => ({ type: 'image_url', image_url: { url: `data:image/png;base64,${r.image}` } }))
     if (!pictures.length) return
     history.push({ role: 'user', content: [{ type: 'text', text: 'The screenshot you just took:' }, ...pictures] })
-    dropPictures(history, KEEP_PICTURES, '(an earlier screenshot, no longer shown)')
+    dropPictures(history, KEEP_PICTURES, OLD_PICTURE)
   }
 }
 
@@ -287,7 +330,7 @@ export async function listGeminiModels(key, base) {
 
 // ---------- Browser side ----------
 
-const cmd = (name, args = {}) =>
+const runCmd = (name, args = {}) =>
   chrome.runtime.sendMessage({ type: 'ghost:cmd', cmd: name, args }).then((r) => {
     if (!r) throw new Error('The extension did not answer. Reload it at chrome://extensions.')
     if (!r.ok) throw new Error(r.error)
@@ -310,37 +353,90 @@ function formatPage(p, refs) {
   return lines.join('\n')
 }
 
+/** Stop doesn't wait for a page that is still loading. What an action brings back after it is not used any more. */
+const orStop = (promise, signal) => new Promise((res, rej) => {
+  signal.addEventListener('abort', () => rej(stopped()), { once: true })
+  promise.then(res, rej)
+})
+
+const answered = new WeakMap() // history → how long it was when the AI last answered: so far its provider accepts it
+
 /**
  * Runs one user request to completion.
  * opts: { provider, key, model, base?, history (provider-native array, kept across turns),
  *         prompt, tabId, signal, ui: { step(label) → done(ok, note), approve(action, details) → bool,
- *         ask(question) → string, tab(id) } }
+ *         ask(question) → string, tab(id), wait(ms, why), ready() → a promise while the user has taken over } }
  * Returns the final answer text.
  */
 export async function runTask(opts) {
-  const { provider, key, model, base, history, prompt, signal, ui } = opts
+  const { provider, key, history } = opts
   const ad = ADAPTERS[provider]
   if (!ad) throw new Error('Pick a provider in Settings.')
   if (!key) throw new Error('Add your API key in Settings.')
-  let tabId = opts.tabId
+  try {
+    return await work(ad, opts)
+  } catch (e) {
+    // The conversation is still on the screen, so the AI keeps it too, also what it did before this. Only what its
+    // provider refused has to go: it would be refused again with every message that follows.
+    const stop = e.name === 'AbortError'
+    if (stop || e.kind === 'network' || e.kind === 'slow' || (e.status && ![400, 413, 422].includes(e.status))) {
+      history.push(ad.said(stop ? '(The user stopped me here.)' : '(I was cut off here: the AI service did not answer.)'))
+    } else history.length = answered.get(history) ?? 0
+    throw e
+  }
+}
+
+async function work(ad, { key, model, base, history, prompt, signal, ui, tabId }) {
   const refs = new Map()
-  const at = (extra = {}) => ({ tabId, target: 'active', ...extra })
+  const at = (extra = {}) => ({ tabId, target: 'active', dialogs: 'dismiss', ...extra })
+  // "Take over" holds the next action back here in the panel: Chrome stops an idle service worker after half a minute,
+  // and with it everything it remembers. After Stop nothing goes out any more, and nothing that comes in late is used.
+  const ready = async () => {
+    await ui.ready?.()
+    if (signal.aborted) throw stopped()
+  }
+  const cmd = async (name, args) => {
+    await ready()
+    const r = await runCmd(name, args)
+    if (signal.aborted) throw stopped()
+    return r
+  }
+  // A page's own "Are you sure?" is a question to the user. It gets a No at first, and once they agree the action is
+  // done again, with a Yes this time. → null when they don't
+  const act = async (name, args) => {
+    const r = await cmd(name, at(args))
+    const asked = r.events?.find((e) => e.kind === 'dialog' && e.action === 'dismissed')
+    if (!asked) return r
+    return (await ui.approve('Say OK to a question from the page', `The page asks: "${asked.message}"`)) ? cmd(name, at({ ...args, dialogs: 'accept' })) : null
+  }
+  const setTab = (id) => {
+    if (signal.aborted) throw stopped()
+    tabId = id
+    ui.tab?.(id)
+  }
+  const tools = { refs, at, ui, ready, cmd, act, setTab }
   history.push(ad.user(prompt))
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    if (signal.aborted) throw new DOMException('stopped', 'AbortError')
-    const { text, calls } = await ad.call({ key, model, history, signal, base, onWait: ui.wait })
-    if (!calls.length) return text || '(done)'
+    if (signal.aborted) throw stopped()
+    const { text, calls } = await patiently(() => ad.call({ key, model, history, signal, base, onWait: ui.wait }), { signal, wait: ui.wait })
+    if (!calls.length) {
+      answered.set(history, history.length)
+      return text || '(done)'
+    }
     const results = []
     for (const c of calls) {
-      if (signal.aborted) throw new DOMException('stopped', 'AbortError')
+      if (signal.aborted) { // still a result for each call: without one no provider takes the conversation again
+        results.push({ id: c.id, name: c.name, text: 'Error: not done, the user stopped the task before it.', error: true })
+        continue
+      }
       const done = ui.step(describe(c, refs))
       try {
-        const out = await runTool(c, { refs, at, ui, setTab: (id) => { tabId = id; ui.tab?.(id) } })
+        const out = await orStop(runTool(c, tools), signal)
         results.push({ id: c.id, name: c.name, ...out })
         done(true)
       } catch (e) {
-        results.push({ id: c.id, name: c.name, text: `Error: ${e.message}`, error: true })
+        results.push({ id: c.id, name: c.name, text: `Error: ${signal.aborted ? 'the user stopped the task during this, so it may be done or not.' : e.message}`, error: true })
         done(false, e.message)
       }
     }
@@ -373,12 +469,14 @@ function describe(c, refs) {
 
 const DECLINED = { text: 'The user declined, so it was NOT done. Do not retry; ask the user how to proceed.' }
 
-async function runTool(c, { refs, at, ui, setTab }) {
+async function runTool(c, tools) {
+  const { refs, at, ui, ready, cmd, act, setTab } = tools
   if (c.args === null) throw new Error("The arguments weren't valid JSON, so nothing was done. Try again.")
   const a = c.args || {}
+  const stale = `No element [${a.ref}]. Call get_page again: the numbers change when the page does.`
   const byRef = () => {
     const r = refs.get(Number(a.ref))
-    if (!r) throw new Error(`No element [${a.ref}]. Call get_page again: the numbers change when the page does.`)
+    if (!r) throw new Error(stale)
     return r
   }
   const page = (r) => ({ text: `Now at ${r?.url || '?'}${r?.title ? ` — "${r.title}"` : ''}${events(r)}` })
@@ -399,20 +497,25 @@ async function runTool(c, { refs, at, ui, setTab }) {
     }
     case 'go_back': return page(await cmd('goBack', at()))
     case 'click': {
-      const target = a.ref != null ? byRef() : { label: a.text }
-      if (RISKY.test(target.label || a.text || '') && !(await ui.approve(`Click "${target.label || a.text}"`, ''))) return DECLINED
-      return page(await cmd('click', at(a.ref != null ? { selector: target.selector, text: target.label } : { text: a.text })))
+      // What is asked about is the element itself, as it is now: part of its text may have been enough to find it, and a
+      // number may be from before "Next" became "Pay". Then that very element is clicked, not the first with this text.
+      const hit = await cmd('aim', at(a.ref != null ? { selector: byRef().selector } : { text: a.text }))
+      if (!hit.selector) throw new Error(a.ref != null ? stale : `Couldn't find "${a.text}" on the page. It has: ${hit.clickables.map((t) => `"${t}"`).join(', ') || 'nothing to click'}.`)
+      if (RISKY.test(hit.label) && !(await ui.approve(`Click "${hit.label}"`, ''))) return DECLINED
+      const r = await act('click', { selector: hit.selector })
+      return r ? page(r) : DECLINED
     }
     case 'type': {
       const target = a.ref != null ? { selector: byRef().selector } : { label: a.label }
-      const r = await cmd('fill', at({ ...target, value: a.text }))
-      if (a.submit) await cmd('pressKey', at({ keys: 'Enter' }))
-      return { text: `Typed.${a.submit ? ' Pressed Enter.' : ''}${events(r)}` }
+      const r = await act('fill', { ...target, value: a.text })
+      if (!r) return DECLINED
+      if (!a.submit) return { text: `Typed.${events(r)}` }
+      const enter = await pressKeys('Enter', tools)
+      return enter ? { text: `Typed. Pressed Enter.${events(r)}${events(enter)}` } : { text: `Typed, but not sent. ${DECLINED.text}` }
     }
     case 'press_key': {
-      if (/^enter$/i.test(a.keys) && !(await gateSubmit(at, ui))) return DECLINED
-      const r = await cmd('pressKey', at({ keys: a.keys }))
-      return { text: `Pressed ${a.keys}.${events(r)}` }
+      const r = await pressKeys(a.keys, tools)
+      return r ? { text: `Pressed ${a.keys}.${events(r)}` } : DECLINED
     }
     case 'scroll': {
       await cmd('scroll', at({ direction: a.direction, amount: a.amount }))
@@ -427,6 +530,7 @@ async function runTool(c, { refs, at, ui, setTab }) {
       return { text: r.tabs.map((t) => `${t.active ? '*' : ' '} [${t.tabId}] ${t.title} — ${t.url}`).join('\n') }
     }
     case 'switch_tab': {
+      await ready()
       if (a.url) {
         const t = await chrome.tabs.create({ url: /^[a-z][a-z0-9+.-]*:/i.test(a.url) ? a.url : `https://${a.url}` })
         setTab(t.id)
@@ -446,15 +550,13 @@ async function runTool(c, { refs, at, ui, setTab }) {
   }
 }
 
-// Enter in a form whose submit button looks irreversible (e.g. "Send") is confirmed too.
-async function gateSubmit(at, ui) {
-  try {
-    const p = await cmd('getPage', at({ limit: 60 }))
-    const risky = (p.buttons || []).find((b) => RISKY.test(b.label || ''))
-    return risky ? ui.approve(`Press Enter (the page has a "${risky.label}" button)`, '') : true
-  } catch {
-    return true
+/** Enter that would send, buy or delete something is confirmed like the click it stands for. → null when declined */
+async function pressKeys(keys, { at, ui, cmd, act }) {
+  if (/(?<![a-z])(enter|return|space)(?![a-z])/i.test(keys)) {
+    const hit = await cmd('aim', at({ keys: String(keys), risky: RISKY.source }))
+    if (hit.label && !(await ui.approve(`Press ${keys} (${hit.field ? `in "${hit.label}"` : `the page has a "${hit.label}" button`})`, ''))) return null
   }
+  return act('pressKey', { keys })
 }
 
 function events(r) {

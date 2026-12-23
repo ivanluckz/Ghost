@@ -207,6 +207,9 @@ async function resolveTab(cmd, args) {
       const t = await chrome.tabs.get(args.tabId)
       if (t && t.id != null) return t
     } catch {}
+    // Closed meanwhile. The tab the user happens to look at is not a substitute: the next action would
+    // land in whatever they have open there, half-written letters included.
+    if (args.target === 'active') throw new Error('The tab this was working in was closed, so nothing was done. Ask the user how to go on, or list the open tabs and choose one.')
   }
   if (args && args.target === 'active') {
     const t = await activeTab()
@@ -692,6 +695,65 @@ function clickInPage({ selector, text, double, button, probe }) {
     if (el) return { ok: fire(el) }
   }
   return { ok: false, clickables: [] }
+}
+
+// For the side panel's approval card: what a click, or Enter, would set off, in the words of the element itself.
+// The element a click means is found by its text as in clickInPage (but line breaks don't count) and gets a selector of
+// its own, so that this very one is clicked once the user has agreed. Enter goes to the focused control or to the button
+// of its form. Without one the page itself decides what Enter does: then it is the nearest button that is `risky` (the
+// source of agent.js's expression), or a message box that has none.
+function aimInPage({ selector, text, keys, risky }) {
+  const BUTTONS = 'button, [role="button"], input[type="submit"], input[type="button"], input[type="image"]'
+  const CONTROLS = `${BUTTONS}, a, [role="link"], [role="menuitem"], [role="tab"], [role="option"], summary`
+  const visible = (el) => {
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1) return false
+    const s = getComputedStyle(el)
+    return s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'
+  }
+  const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
+  const words = (...all) => [...new Set(all.map(clean).filter(Boolean))].join(' / ').slice(0, 200)
+  // What is on it and what a screen reader says can differ, and either one can be the one that says "Pay".
+  const says = (el) => words(el.getAttribute('aria-label'), el.innerText, el.tagName === 'INPUT' && el.matches(BUTTONS) ? el.value || el.alt : '', el.title)
+
+  if (keys) {
+    let el = document.activeElement || document.documentElement
+    while (el.shadowRoot?.activeElement) el = el.shadowRoot.activeElement
+    if (/^I?FRAME$/.test(el.tagName)) return { inFrame: true }
+    if (window !== top && el === document.body) return {}
+    const isRisky = new RegExp(risky, 'iu')
+    const ask = (b) => (isRisky.test(says(b)) ? { label: says(b) } : {})
+    if (el.matches(CONTROLS)) return ask(el)
+    if (!/enter|return/i.test(keys)) return {} // a space in a text
+    const field = words(el.getAttribute('aria-label'), el.placeholder, el.getAttribute('aria-placeholder'), el.labels?.[0]?.innerText, el.title)
+    if (/(?<!re)search|suche|recherche|shakisha/i.test(`${field} ${el.type} ${el.name} ${el.id} ${el.getAttribute('role')}`)) return {}
+    const button = [...((el.form || el.closest('form'))?.elements || [])].find((b) => b.type === 'submit')
+    if (button && says(button)) return ask(button)
+    const all = [...document.querySelectorAll(BUTTONS)].filter((b) => visible(b) && isRisky.test(says(b)))
+    for (let n = el; n && all.length; n = n.parentElement || n.getRootNode().host) {
+      const near = all.find((b) => n.contains(b))
+      if (near) return ask(near)
+    }
+    return /message|comment|repl(y|ies)|nachricht|kommentar|antwort|réponse|ubutumwa/i.test(field) ? { label: field, field: true } : {}
+  }
+
+  const all = [...document.querySelectorAll(CONTROLS)].filter(visible)
+  let el = null
+  if (selector) el = [...document.querySelectorAll(selector)].find(visible) || document.querySelector(selector)
+  else if (clean(text)) {
+    const t = clean(text).toLowerCase()
+    const label = (e) => clean(e.getAttribute('aria-label') || e.innerText || e.value || e.title).toLowerCase()
+    el = all.find((e) => label(e) === t) || all.find((e) => label(e).includes(t))
+    if (!el) {
+      const leaf = [...document.querySelectorAll('*')].find((e) => visible(e) && !e.childElementCount && clean(e.innerText).toLowerCase().includes(t))
+      const pressable = (e) => e.matches(CONTROLS) || typeof e.onclick === 'function' || e.getAttribute('tabindex') === '0'
+      for (el = leaf; el && el !== document.body && !pressable(el); ) el = el.parentElement
+      if (!el || el === document.body) el = leaf
+    }
+  }
+  if (!el) return { clickables: all.map(says).filter(Boolean).slice(0, 25) }
+  if (!el.hasAttribute('data-ghost-ref')) el.setAttribute('data-ghost-ref', `aim:${Math.random().toString(36).slice(2)}`)
+  return { label: says(el), selector: `[data-ghost-ref="${el.getAttribute('data-ghost-ref')}"]` }
 }
 
 function fillInPage({ selector, label, value, probe }) {
@@ -1599,6 +1661,14 @@ async function run(cmd, args) {
       const list = clickables.length ? ` Visible clickable elements: ${clickables.map((c) => `"${c}"`).join(', ')}.` : ''
       throw new Error(`Couldn't click ${what} — not found on the page.${list} Retry with the exact visible text of the element you want.`)
     }
+    case 'aim': {
+      const frames = await injectAllFrames(tab.id, aimInPage, args)
+      const top = frames.find((f) => f.frameId === 0)
+      // The focus is inside a frame of the page only when the page itself says so.
+      const from = args.keys && !top?.result?.inFrame ? [top] : [top, ...frames.filter((f) => f !== top)]
+      const hit = from.find((f) => f?.result?.label != null)
+      return hit ? hit.result : { clickables: [...new Set(from.flatMap((f) => f?.result?.clickables || []))].slice(0, 25) }
+    }
     case 'fill': {
       const { frames, result } = await actInOneFrame(tab.id, fillInPage, args)
       if (result?.ok) return { ok: true, url: tab.url, events: await collectEvents(tab.id) }
@@ -2095,9 +2165,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
 // The side panel's own agent (agent.js) runs its tool calls through the same commands the PC app
 // uses, in the tab it pinned. Only this extension's pages can send these messages.
-// "Take over" in the panel (or its toolbar popup) holds that panel's next command until Resume;
-// Stop releases the hold with an error so a held action never runs after the user stopped.
-const holds = new Map() // panel document → [{ resolve, reject }]
 // The panel's own per-site switch (toolbar popup): sites the user turned Ghost-Prime off for.
 async function panelArgs(args) {
   if (args.policy) return args
@@ -2106,20 +2173,8 @@ async function panelArgs(args) {
 }
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id || !String(sender.url || '').startsWith(chrome.runtime.getURL(''))) return
-  const key = sender.documentId || sender.url
-  if (msg?.type === 'ghost:hold') {
-    const waiting = holds.get(key) || []
-    if (msg.on) holds.set(key, waiting)
-    else {
-      holds.delete(key)
-      for (const w of waiting) msg.cancel ? w.reject(new Error('The user stopped the task.')) : w.resolve()
-    }
-    sendResponse({ ok: true })
-    return
-  }
   if (msg?.type !== 'ghost:cmd') return
-  const held = holds.has(key) ? new Promise((resolve, reject) => holds.get(key).push({ resolve, reject })) : Promise.resolve()
-  held.then(() => panelArgs(msg.args || {})).then((args) => runGuarded(msg.cmd, args)).then(
+  panelArgs(msg.args || {}).then((args) => runGuarded(msg.cmd, args)).then(
     (data) => sendResponse({ ok: true, data }),
     (e) => sendResponse({ ok: false, error: String((e && e.message) || e) })
   )
