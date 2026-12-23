@@ -38,7 +38,7 @@ html.fx-vt::view-transition-new(root) {
    Parts slide away whole and switch off at the end of the way.) */
 .gp.focus-mode .gp-tabs,
 .gp.focus-mode .gp-vtabs,
-.gp.focus-mode .gp-sbslot { opacity: 0; pointer-events: none; transform: translateY(calc(-100% - 12px)); transition: transform var(--gp-d-sb-out) var(--gp-ease-in), opacity 0s linear var(--gp-d-sb-out); }
+.gp.focus-mode .gp-sbslot { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(calc(-100% - 12px)); transition: transform var(--gp-d-sb-out) var(--gp-ease-in), opacity 0s linear var(--gp-d-sb-out), visibility 0s linear var(--gp-d-sb-out); } /* (hidden: the Tab key has nothing to find up there either) */
 .gp.focus-mode .gp-sbslot { transform: translateX(calc(100% + 16px)); }
 .gp.focus-mode .gp-vtabs { transform: translateX(calc(-100% - 20px)); }
 .gp.focus-mode .gp-pagewrap { top: calc(var(--fx-top) + var(--gp-bars-h, 0px)); left: var(--gp-gutter); right: var(--gp-gutter); }

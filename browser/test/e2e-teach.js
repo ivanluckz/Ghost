@@ -137,7 +137,7 @@ try {
   await skillsPage.locator("details.skill summary").first().click();
   const text = await until(async () => {
     const t = await skillsPage.locator("body").innerText();
-    return t.includes("Buy a gift hub") ? t : null;
+    return t.includes("Buy a gift hub") && t.includes("that opens") ? t : null; // (the steps unfold)
   });
   const expected = [
     `Start on "Hub Shop" — ${web}/shop`,

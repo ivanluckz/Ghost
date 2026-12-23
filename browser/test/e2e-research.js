@@ -228,6 +228,19 @@ try {
   check("the report shows what sources disagree on", (await work.textContent(".rs-disagree").catch(() => "")).includes("1,500,000"));
   check("follow-up questions are buttons", (await work.locator(".rs-chips a").count()) === 3);
   check("bold and bullets render", (await work.locator(".rs-article b").count()) >= 1 && (await work.locator(".rs-article li").count()) >= 1);
+  // The contents bar follows the reader, also after the window changed its size. (Chromium 156 lost the page then,
+  // as long as CSS did the marking with :target-current.)
+  const alive = (p) => Promise.race([p, sleep(10000).then(() => { throw new Error("the page doesn't answer"); })]).catch((e) => e.message.split("\n")[0]);
+  const chapter = () => alive(work.evaluate(() => document.querySelector(".rs-toc a[aria-current]")?.hash));
+  const read = (n) => alive(work.evaluate((n) => { document.documentElement.style.scrollBehavior = "auto"; document.querySelector(`.rs-toc a:nth-child(${n})`).click(); }, n));
+  const chapters = [await chapter()];
+  await read(2); await until(async () => (await chapter()) === "#s2", 5000); chapters.push(await chapter());
+  check("the contents bar marks the chapter being read", chapters.join() === "#s1,#s2", chapters.join());
+  const size = await work.context().newCDPSession(work);
+  for (const [width, height] of [[800, 600], [1280, 860]]) { await alive(size.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false })); await sleep(400); }
+  await alive(size.send("Emulation.clearDeviceMetricsOverride")); await sleep(400);
+  await read(1); await until(async () => (await chapter()) === "#s1", 5000);
+  check("…and the page is still there after the window changed its size", (await chapter()) === "#s1", await chapter());
 
   // Untrusted page text reached the AI wrapped as data.
   const injected = seen.find((s) => /You extract facts/.test(s.system) && /Ignore all previous instructions/.test(s.user));

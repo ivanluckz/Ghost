@@ -67,14 +67,14 @@ body.has-island:has(#island.show-lyrics) { --isl-half: 160px; }
 @keyframes gp-isl-spin { to { rotate: 360deg; } }
 .gp-isl-eq { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; gap: 2px; padding-bottom: 8px;
   background: radial-gradient(circle, rgba(0, 0, 0, .1), rgba(0, 0, 0, .45)); opacity: 0; transition: opacity 260ms; }
-.gp-isl-eq i { width: 2.5px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--isl-c1) 35%, #fff); box-shadow: 0 0 4px color-mix(in srgb, var(--isl-c1) 70%, transparent); }
+.gp-isl-eq i { width: 2.5px; height: 12px; transform: scaleY(.3); transform-origin: 50% 100%; border-radius: 2px; background: color-mix(in srgb, var(--isl-c1) 35%, #fff); box-shadow: 0 0 4px color-mix(in srgb, var(--isl-c1) 70%, transparent); }
 .gp-isl-eq i:nth-child(2n) { background: color-mix(in srgb, var(--isl-c2) 35%, #fff); }
 .gp-island.is-playing .gp-isl-eq { opacity: 1; }
 .gp-island.is-playing .gp-isl-eq i { animation: gp-isl-eq 900ms ease-in-out infinite alternate; }
 .gp-isl-eq i:nth-child(2) { animation-delay: -300ms !important; }
 .gp-isl-eq i:nth-child(3) { animation-delay: -600ms !important; }
 .gp-isl-eq i:nth-child(4) { animation-delay: -150ms !important; }
-@keyframes gp-isl-eq { from { height: 3px; } to { height: 12px; } }
+@keyframes gp-isl-eq { from { transform: scaleY(.25); } to { transform: none; } } /* (a height would lay the window out in every frame, for as long as music plays) */
 
 /* Title and artist (long titles scroll gently on hover) */
 .gp-isl-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; overflow: hidden; }

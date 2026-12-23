@@ -166,8 +166,12 @@ export class TabManager extends EventEmitter {
       };
     });
 
+    // A new page goes under whatever lies over the pages (the ghost, its chat, an open card): those go back on top, in their order.
+    const pages = new Set([...this.tabs.values()].map((t) => t.view));
+    const over = this.win.contentView.children.filter((v) => !pages.has(v));
     this.win.contentView.addChildView(view);
     view.setVisible(false);
+    for (const v of over) this.win.contentView.addChildView(v);
     return wc;
   }
 

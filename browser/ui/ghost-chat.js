@@ -162,5 +162,6 @@
   bridge.on("gchat:side", (side) => { panel.classList.toggle("side-left", side === "left"); panel.classList.toggle("side-right", side !== "left"); test.side = side; });
   bridge.on("gchat:focus", () => { input.focus(); test.focused = Date.now(); });
   bridge.on("gchat:closing", () => { slash?.close(); test.open = false; st.open = up = false; window.GpOverlay.shut(panel); }); // (main hides the layer once it is back in the ghost)
+  input.focus(); // (letters typed on a slow moment are here before "gchat:focus" is)
   bridge.send("gchat:ready");
 })();

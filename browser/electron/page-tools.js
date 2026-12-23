@@ -1,5 +1,6 @@
 import path from "node:path";
 import { wrapUntrusted } from "../src/untrusted.js";
+import { S } from "./state.js";
 
 // The main-process side of electron/page-tools-preload.cjs: the selection toolbar's actions, and
 // the text index of visited pages (electron/history-index.js). An action only ever names the page
@@ -11,6 +12,8 @@ export function setupPageTools({ session, root, ipcMain, tabs, historyIndex, ask
   session.registerPreloadScript({ type: "frame", id: "gp-page-tools", matches: ["http://*/*", "https://*/*", "file:///*"], filePath: path.join(root, "electron/page-tools-preload.cjs") });
   // The toolbar's shadow root is closed; end-to-end tests open it to reach the buttons.
   ipcMain.on("pagetools:mode", (e) => { e.returnValue = process.env.GP_TEST_OPEN_SHADOW === "1" ? "open" : "closed"; });
+  // How the pieces inside a website are drawn right now, asked each time one opens (electron/boosts-preload.cjs too): by day, and without blur when liquid glass is off.
+  ipcMain.on("pagetools:look", (e) => { e.returnValue = { day: S.store?.theme === "day", solid: S.store?.glass === "solid" }; });
   const tabOf = (wc) => { for (const t of tabs.tabs.values()) if (t.wc === wc) return t; return null; };
   const urlOf = (e) => (tabOf(e.sender) ? e.sender.getURL() : null);
 

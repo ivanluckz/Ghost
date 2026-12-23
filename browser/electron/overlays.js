@@ -3,6 +3,7 @@ import path from "node:path";
 import { CommandPalette } from "./palette.js";
 import { TabPreview } from "./preview.js";
 import { mini } from "./mini-window.js";
+import { omniClose } from "./omnibox.js";
 import { GLASS } from "../src/glass.js";
 
 /**
@@ -28,6 +29,7 @@ export function setupOverlays(ctx) {
     dataDir: ctx.dataDir,
     look: ctx.look,
     page: () => tabs.bounds,
+    pages: () => [...tabs.tabs.values()].map((t) => t.wc),
     sources: {
       tabs: () => tabs.list().map((t) => ({ ...t, newTab: isNewTab(t.url), title: isNewTab(t.url) ? "New tab" : t.title })),
       history: () => store.history.slice(0, 3000),
@@ -76,7 +78,8 @@ export function setupOverlays(ctx) {
   return {
     palette,
     preview,
-    togglePalette: () => { preview.hide(); palette.toggle(); },
+    // One sheet at a time comes out of the address bar: the suggestions go as the palette comes.
+    togglePalette: () => { preview.hide(); omniClose(); palette.toggle(); },
   };
 }
 

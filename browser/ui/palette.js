@@ -178,9 +178,10 @@ function close() {
   window.overlay.send("palette:close");
 }
 
+const field = window.GpOverlay.field(input);
 window.overlay.on("palette:open", (data) => {
   window.applyLook(data.look);
-  input.value = "";
+  field.open();
   query = "";
   lastPt = null;
   items = data.items;
@@ -190,11 +191,13 @@ window.overlay.on("palette:open", (data) => {
   window.GpOverlay.open(pal, { from: data.from, list });
   document.body.classList.add("is-open");
   input.focus();
+  if (input.value) window.overlay.send("palette:query", input.value);
 });
 
 // main.js hides the view a moment after sending this, once the sheet has gone back into the bar.
 window.overlay.on("palette:hide", () => {
   window.GpOverlay.shut(pal);
+  field.shut();
   document.body.classList.remove("is-open");
 });
 

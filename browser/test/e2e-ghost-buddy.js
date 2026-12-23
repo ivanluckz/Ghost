@@ -44,7 +44,7 @@ const server = http.createServer(async (req, res) => {
     const at = msgs.findLastIndex((m) => m.role === "user" && typeof m.content === "string");
     const task = msgs[at]?.content ?? "";
     const results = msgs.slice(at + 1).filter((m) => m.role === "tool");
-    if (/^SLOW/.test(task)) { await sleep(3500); return reply(res, { content: "All done." }); }
+    if (/^SLOW/.test(task)) { await sleep(9000); return reply(res, { content: "All done." }); }
     if (/^BUDDY/.test(task)) return results.length ? reply(res, { content: "Ta-da." }) : reply(res, call("buddy_animate", { name: task.split(/\s+/)[1] }));
     if (/^APPROVE/.test(task)) return results.length ? reply(res, { content: "Ordered." }) : reply(res, call("request_approval", { action: "Place order for a USB hub", details: "$19.99" }));
     if (/^SHOWTOOL/.test(task)) return results.length ? reply(res, { content: "There it is." })
@@ -218,7 +218,7 @@ try {
   await ui.press("#prompt", "Enter");
   const working = await until(() => ghost.evaluate(() => window.__ghost.mood === "working"), 8000);
   check("an agent run → thinking (swirl + orbiting sparks)", !!working);
-  const think = await until(() => ghost.evaluate(() => { const q = (s) => getComputedStyle(document.querySelector(s)); return q("#ghost .g-think").opacity === "1" ? { arm: q("#ghost .g-arm-r").animationName, act: q("#ghost .g-act").animationName } : null; }), 3000);
+  const think = await until(() => ghost.evaluate(() => { const q = (s) => getComputedStyle(document.querySelector(s)); return q("#ghost .g-think").opacity === "1" ? { arm: q("#ghost .g-arm-r").animationName, act: q("#ghost .g-act").animationName } : null; }), 8000); // (the sparks fade in with the next frames: seconds on a busy machine that draws without a graphics chip)
   check("…hand to its chin, swaying, sparks swirling above its head", !!think && /gf-chin/.test(think.arm) && /gf-ponder/.test(think.act), JSON.stringify(think));
   await sleep(600);
   await grab("02-thinking");

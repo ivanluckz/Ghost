@@ -24,7 +24,7 @@
   const clampY = (y, h) => { const r = room(); return Math.min(Math.max(y, r.top), Math.max(r.top, r.bottom - h)); };
   const reduced = () => document.body.classList.contains("gp-rm");
   // The glass behind a piece's words (ui/overlay-glass.css).
-  const plate = (kind, cut) => { const i = el("i", "lg-plate ov-near"); i.dataset.lg = kind; if (cut) i.dataset.lgCut = JSON.stringify(cut); i.setAttribute("aria-hidden", "true"); return i; };
+  const plate = (kind, cut) => { const i = el("i", "lg-plate ov-near"); i.dataset.lg = kind; if (cut) i.dataset.lgCut = JSON.stringify(cut); i.setAttribute("aria-hidden", "true"); window.GpOverlay.mind(i); return i; };
   const SMALL = { bezel: 11, bend: 9, frost: 11 }; // calm enough in the middle for words on something 30 px high
 
   // ---------- Lighting up while a drag is on ----------

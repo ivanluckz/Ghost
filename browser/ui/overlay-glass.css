@@ -31,6 +31,10 @@
 /* The glass itself: an empty plate behind the words. It can stretch and shrink without squeezing them, and the
    words can fade without blinding it (glass sees nothing through an ancestor that fades). */
 .lg-plate { position: absolute; inset: 0; z-index: -1; display: block; border-radius: inherit; pointer-events: none; }
+.lg-plate.ov-grown { --lg-lens: initial !important; } /* (plain frost until its lens fits again: overlay-glass.js) */
+
+/* Another theme or accent: there at once (ui/overlay-look.js). */
+.ov-now, .ov-now *, .ov-now *::before, .ov-now *::after { transition: none !important; }
 
 /* ---------- Opening and closing ---------- */
 /* The plate comes out of --lg-from (the thing that opened it) as a round drop of --ov-w by --ov-h of its full
@@ -59,8 +63,9 @@
 .ov-shut > :not(.lg-plate) { animation: ov-dry 70ms linear both; }
 @keyframes ov-back { 60% { opacity: 1; } to { transform: scaleX(var(--ov-w, .5)); scale: 1 var(--ov-h, .12); border-radius: 8% / 50%; opacity: 0; } }
 @keyframes ov-dry { to { opacity: 0; transform: translateY(-5px); } }
-/* Before the first opening there is nothing to see. */
+/* Before the first opening there is nothing to see. Only the field a key leads to can have the keyboard by then. */
 .ov-away { visibility: hidden; }
+.ov-away .ov-field { visibility: visible; opacity: 0; }
 
 /* ---------- The chosen row ---------- */
 /* One bright piece lies under the chosen row and glides to the next one: its far edge leaves first, so it

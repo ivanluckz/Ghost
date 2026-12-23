@@ -147,7 +147,7 @@ export function setupVoice(ctx) {
       .vsel { min-width: 240px; }
       .vrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
       .vrow input[type=range] { width: 240px; } .vrow output { font: 500 12.5px var(--gp-mono); color: var(--gp-text-2); min-width: 44px; }
-      .bar-out { height: 8px; border-radius: 4px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); overflow: hidden; width: 100%; max-width: 420px; }
+      .bar-out { height: 8px; border-radius: 4px; background: var(--lg-track); box-shadow: var(--lg-dent), var(--lg-line); overflow: hidden; width: 100%; max-width: 420px; }
       .bar-in { height: 100%; width: 0; border-radius: inherit; background: var(--gp-ember-grad); transition: width .3s; }
       .muted { color: var(--gp-text-2); font-size: 13px; line-height: 1.55; } .vnote { margin: 14px 0 0; }
       #msg[hidden], #prog[hidden] { display: none; }`, body: `

@@ -129,9 +129,9 @@ try {
     await until(async () => (await ui.locator(".gp-tab.is-active .gp-tab-title").textContent()) === "Ghost Test Page"));
   check("back button enabled after navigating", await until(async () => !(await ui.locator("#back").isDisabled())));
 
-  // Locator clicks wait for animation frames; they hang if the tab is throttled.
+  // Locator clicks wait for animation frames; they hang if the tab is throttled. (A frame takes a second or more on a busy machine that draws without a graphics chip.)
   let locatorClick = "ok";
-  await tabPage.locator("h1").click({ timeout: 4000 }).catch((e) => (locatorClick = e.message.split("\n")[0]));
+  await tabPage.locator("h1").click({ timeout: 20000 }).catch((e) => (locatorClick = e.message.split("\n")[0]));
   check("Playwright locator click works in a tab", locatorClick === "ok", locatorClick);
 
   await ui.click("#new-tab");

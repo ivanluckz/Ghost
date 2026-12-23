@@ -293,8 +293,8 @@ export const CHROME_SCRIPT = `<script>(() => {
       g.querySelectorAll("a.it").forEach((a) => { const on = !words.length || hit(a, words); a.hidden = !on; if (on) n++; });
       g.hidden = !!words.length && !n; if (n) any = true;
     });
+    if (window.gpHubFilter) any = window.gpHubFilter(words, hit) || any; // (rows of the hub that match count too)
     const none = document.querySelector(".gp-side-none"); if (none) none.hidden = !words.length || any;
-    if (window.gpHubFilter) window.gpHubFilter(words, hit);
   }
   q.addEventListener("input", run);
   q.form.addEventListener("submit", (e) => { if (window.gpHubFilter) e.preventDefault(); });
@@ -473,25 +473,31 @@ const HUB_SCRIPT = (token) => `<script>(() => {
     });
     const none = document.querySelector(".hs-none");
     none.hidden = any; none.querySelector("b").textContent = words.join(" ");
+    return any;
   };
   // The sidebar's title for the part in view, kept in sight in the sidebar's own list.
   const heads = new Map([...document.querySelectorAll(".gp-side-group")].map((g) => [g.dataset.g, g.querySelector(".gh")]));
-  const nav = document.querySelector(".gp-side-nav");
-  const io = new IntersectionObserver((es) => es.forEach((en) => {
-    if (!en.isIntersecting) return;
-    heads.forEach((h, id) => h.classList.toggle("in", id === en.target.id));
-    const h = heads.get(en.target.id);
+  const nav = document.querySelector(".gp-side-nav"), parts = [...document.querySelectorAll(".hs-group")], last = parts.at(-1);
+  let read = ""; // the part at the line somebody reads at
+  const mark = (id) => {
+    const h = heads.get(id);
+    if (!h || h.classList.contains("in")) return;
+    heads.forEach((x) => x.classList.toggle("in", x === h));
     nav.scrollTo({ top: h.offsetTop - nav.clientHeight * .16, left: h.offsetLeft - nav.clientWidth * .3, behavior: still ? "auto" : "smooth" });
-  }), { rootMargin: "-20% 0px -70% 0px" });
-  document.querySelectorAll(".hs-group").forEach((g) => io.observe(g));
+  };
+  const io = new IntersectionObserver((es) => es.forEach((en) => { if (en.isIntersecting) mark(read = en.target.id); }), { rootMargin: "-20% 0px -70% 0px" });
+  parts.forEach((g) => io.observe(g));
+  // The last part is short and never comes up to that line: it counts as soon as all of it is there.
+  new IntersectionObserver(([en]) => mark(en.isIntersecting ? last.id : read), { threshold: .98 }).observe(last);
 })();</script>`;
 
 // ---------- How a choice looks ----------
 // Few and short enough to stand next to each other. An empty value is "choose one…", which needs a list.
 const sideBySide = (options, words) => options.length < 5 && !options.some(([v]) => v === "") && words.join("").length <= 36;
 
-// The accents that have a class of their own in ui/fx-accent.css; "auto" and "gradient" are drawn by HUB_STYLE.
-const dot = (v, theme) => `<i class="gp${theme === "day" ? " theme-day" : ""}${/^(crimson|auto|gradient)$/.test(v) ? "" : ` accent-${esc(v)}`}"></i>`;
+// The accents that have a class of their own in ui/fx-accent.css; "auto" and "gradient" are drawn by HUB_STYLE. A dot
+// is a small page of its own (.gp), so it can wear another accent; "gradient" is the one that takes this page's colours.
+const dot = (v, theme) => (v === "gradient" ? "<i></i>" : `<i class="gp${theme === "day" ? " theme-day" : ""}${/^(crimson|auto)$/.test(v) ? "" : ` accent-${esc(v)}`}"></i>`);
 
 // The pictures for "Liquid glass": bars of light behind one piece of glass, the way each choice draws it.
 // BENT is that light seen through the rim, worked out with the ramp ui/liquid-glass.js bends with.

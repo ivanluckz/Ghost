@@ -1033,7 +1033,7 @@ function createWindow() {
     volume: () => S.volume && { get: (id) => (S.tabs.tabs.has(id) ? S.volume.get(id) : null), set: (id, v) => S.volume.set(id, v) }, // tabs only (not web panels)
     openTab: (id) => (S.tabs.tabs.has(id) ? S.tabs.activate(id) : S.panels?.has?.(id) ? S.panels.open(id) : null) });
   S.islandPanel = new IslandPanel(S.win, { preload: path.join(ROOT, "electron/overlay-preload.cjs"), file: path.join(ROOT, "ui/island-panel.html"),
-    onAct: islandAct, onToggle: (open) => send("island:open", { open }) });
+    pages: () => [...S.tabs.tabs.values()].map((t) => t.wc), onAct: islandAct, onToggle: (open) => send("island:open", { open }) });
   // The pill itself: a click on the countdown pauses or resumes it.
   ipcMain.on("island:timer", (e, a) => { if (e.sender === S.win.webContents && ["pause", "stop"].includes(a)) islandAct({ action: `timer-${a}` }); });
   ipcMain.on("island:toggle", (e, rect) => {

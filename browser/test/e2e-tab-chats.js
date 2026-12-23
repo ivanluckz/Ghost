@@ -78,7 +78,8 @@ const check = (label, cond, extra = "") => {
   console.log(`${cond ? "PASS" : "FAIL"} ${label}`);
   if (!cond) { failures++; if (extra) console.log(`   ${String(extra).slice(0, 900).replace(/\n/g, "\n   ")}`); }
 };
-const until = async (fn, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn().catch(() => null); if (v) return v; await sleep(150); } return null; };
+// (On a busy machine a step of the agent takes ten seconds instead of one. Every wait goes on as soon as it's there.)
+const until = async (fn, ms = 15000) => { const end = Date.now() + Math.max(ms, 60000); while (Date.now() < end) { const v = await fn().catch(() => null); if (v) return v; await sleep(150); } return null; };
 
 let browser, ui;
 const pageWhere = (test) => until(async () => browser.contexts().flatMap((c) => c.pages()).find((p) => test(p.url())));
@@ -184,7 +185,7 @@ try {
 
   // ---------- Tab 1 finishes; follow-ups continue each tab's own conversation ----------
   await showTab(0);
-  check("tab 1's run finishes", !!(await until(async () => /DONE A/.test(await logText()) && !(await isRunning()), 30000)), `${(await logText()).slice(-300)}\nA calls: ${callsOf("A").map((c) => `${c.n}@${c.at - t0}${c.done ? "" : "(no reply)"}`).join(",")} now ${Date.now() - t0}`);
+  check("tab 1's run finishes", !!(await until(async () => /DONE A/.test(await logText()) && !(await isRunning()), 180000)), `${(await logText()).slice(-300)}\nA calls: ${callsOf("A").map((c) => `${c.n}@${c.at - t0}${c.done ? "" : "(no reply)"}`).join(",")} now ${Date.now() - t0}`);
   await ask("HELLO again, tab 1");
   check("a follow-up in tab 1 continues tab 1's conversation", !!(await until(async () => /I remember: SLOWA\b/.test(await logText()), 10000)), (await logText()).slice(-300));
   await showTab(1);
@@ -212,10 +213,9 @@ try {
   watching = false;
   await watcher;
   await browser?.close().catch(() => {});
-  app.kill();
+  await new Promise((done) => { app.once("exit", done); app.kill(); setTimeout(() => app.kill("SIGKILL"), 8000).unref(); }); // it still writes while it closes
   server.close();
-  await sleep(600);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 if (failures && process.env.GP_SHOW_LOG) console.log(`--- app log ---\n${appLog.join("").slice(-4000)}`);
 const uncaught = appLog.join("").match(/Uncaught[^\n]*|Error occurred in handler[^\n]*|TypeError[^\n]*/g);

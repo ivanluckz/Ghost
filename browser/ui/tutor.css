@@ -27,8 +27,9 @@
 .tu-chip input { position: absolute; opacity: 0; pointer-events: none; }
 .tu-chip:has(:focus-visible) { outline: 2px solid var(--gp-accent-ink); outline-offset: 2px; }
 .tu-chip.on { color: var(--gp-text-1); background: linear-gradient(var(--gp-accent-tint), var(--gp-accent-tint)), var(--lg-tile-hot); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 55%, transparent), 0 4px 12px -5px color-mix(in srgb, var(--gp-accent) 55%, transparent); }
-.tu-chip.dim { opacity: .55; }
-.tu-chip b { color: var(--gp-accent-ink); }
+.tu-chip.dim { opacity: .68; } /* (it can still be picked, so it has to be readable) */
+.tu-chip b { color: color-mix(in srgb, var(--gp-accent-ink) 84%, var(--gp-text-1)); }
+.tu-chip.on b { color: inherit; }
 /* The segments themselves are in ghost-pages.css, with the ones of the other pages. */
 .tu-seg { position: relative; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin: 0 10px 12px 0; border-radius: 20px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); anchor-scope: --lg-on; isolation: isolate; }
 .tu-seg > label { min-width: 0; }
@@ -58,7 +59,7 @@
 .tu-clock { font: 600 25px/1 var(--gp-mono); letter-spacing: .02em; padding: 9px 15px; border-radius: 17px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); font-variant-numeric: tabular-nums; }
 .tu-clock.low { color: #fff; background: var(--gp-danger); box-shadow: var(--lg-lip), 0 0 22px -4px var(--gp-danger); animation: tu-pulse 1s ease-in-out infinite alternate; }
 @keyframes tu-pulse { to { background: color-mix(in srgb, var(--gp-danger) 72%, #000); } }
-.tu-progress { position: absolute; left: 26px; right: 26px; bottom: 7px; height: 3px; border-radius: 3px; background: var(--lg-well); overflow: hidden; }
+.tu-progress { position: absolute; left: 26px; right: 26px; bottom: 7px; height: 3px; border-radius: 3px; background: var(--lg-track); overflow: hidden; }
 .tu-bar { display: block; height: 100%; width: 0; background: var(--gp-ember-grad); transition: width .25s linear; }
 .tu-q { padding: 20px 22px 20px; }
 .tu-qhead { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
@@ -84,7 +85,7 @@
 .tu-band small { grid-column: 2 / -1; color: var(--gp-text-2); font-size: 12.5px; }
 .tu-bl { width: 28px; height: 28px; border-radius: 10px; }
 .tu-bn { font-size: 14px; }
-.tu-meter { height: 9px; border-radius: 9px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); overflow: hidden; }
+.tu-meter { height: 9px; border-radius: 9px; background: var(--lg-track); box-shadow: var(--lg-dent), var(--lg-line); overflow: hidden; }
 .tu-meter i { display: block; height: 100%; border-radius: inherit; background: var(--gp-ember-grad); }
 .tu-bv { font: 600 14.5px var(--gp-mono); text-align: right; }
 .tu-visual { min-height: 40px; }
@@ -92,7 +93,8 @@
 .tu-quotes blockquote, .tu-qr blockquote { margin: 8px 0; padding: 6px 14px; border-left: 3px solid var(--gp-accent); color: var(--gp-text-2); font-style: italic; font-size: 13.5px; }
 .tu-higher { margin: 12px 0 0; padding: 13px 16px; border-radius: 16px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); font-size: 13.5px; line-height: 1.5; }
 .tu-qr { padding: 6px 0; border-bottom: 1px solid var(--pg-hair); font-size: 14px; } .tu-qr:last-child { border-bottom: 0; }
-.tu-qr summary { min-height: 36px; }
+.tu-qr summary { padding: 8px 0; align-items: baseline; } .tu-qr summary::after { align-self: center; }
+.tu-qt { flex: 1; min-width: 0; } /* the question is one text, however many bold words are in it */
 .tu-yours { color: var(--gp-text-2); white-space: pre-wrap; }
 .tu-hist { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 14px; padding: 13px 14px; border-radius: 16px; text-decoration: none; color: var(--gp-text-1); transition: background var(--gp-d-2); }
 .tu-hist:hover { background: var(--pg-hover); }

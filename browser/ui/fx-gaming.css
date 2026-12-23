@@ -7,11 +7,15 @@ body.gp.gaming {
   --gp-au-1: #003b26; --gp-au-2: #0a6e4a; --gp-au-3: #19f5a0; --gp-au-4: #001a10;
   --gp-mk-1: #9dffd8; --gp-mk-2: #19f5a0; --gp-mk-3: #00804f; --gp-mk-4: #001a10;
 }
+/* The kit's dark panes carry a crimson tint, which turns brown under neon green: graphite here. */
+body.gp.gaming:not(.theme-day) { --gp-glass-1: rgba(9, 18, 15, .5); --gp-glass-2: rgba(9, 18, 15, .64); --gp-glass-3: rgba(13, 25, 20, .72); --gp-glass-solid: #0b1512; --lg-well: rgba(0, 6, 4, .42); }
 body.gp.gaming.theme-day { --gp-accent-ink: #00734a; } /* neon words can't be read on white */
+body.gp.gaming :is(.gp-send:not(.is-stop), .gp-approve-icon) { color: var(--gp-text-on-accent); } /* and white can't be seen on neon */
 /* The GPU's two biggest costs in the UI: live blur behind glass, and moving light. */
 body.gaming *, body.gaming *::before, body.gaming *::after { backdrop-filter: none !important; }
 body.gaming .gp-aurora i, body.gaming .gp-smoke { animation: none !important; }
 body.gaming .gp-aurora { filter: saturate(.6) brightness(.55); }
+body.gaming.theme-day .gp-aurora { filter: saturate(.6); } /* darkened, white would only turn grey */
 /* A still neon line along the window's top edge. */
 body.gaming::after { content: ""; position: fixed; left: 0; right: 0; top: 0; height: 2px; z-index: 99; pointer-events: none;
   background: linear-gradient(90deg, transparent, #19f5a0 20%, #18c8ff 50%, #b48cff 80%, transparent); box-shadow: 0 0 12px #19f5a0; }
@@ -26,3 +30,4 @@ body.gaming::after { content: ""; position: fixed; left: 0; right: 0; top: 0; he
 .gp-island.is-gaming .gp-isl-artist { font: 500 10.5px/1.2 var(--gp-mono); color: var(--gp-text-2); }
 .theme-day .gp-island.is-gaming .gp-isl-title { color: #00734a; } /* and the readout is one of them */
 .gp-fps-low { color: #ffb020 !important; }
+.theme-day .gp-fps-low { color: #8a4b00 !important; }
