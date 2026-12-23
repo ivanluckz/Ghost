@@ -1823,7 +1823,11 @@ export async function browserClose() {
 // about:blank page if the closed one was the last — so subsequent commands still work.
 // Closing a popup returns to the page that opened it.
 export async function browserCloseTab() {
-  if ((await ensureBrowserBackend()) === 'extension') return bridge.sendBrowserCommand('closeTab', { ...meta() }, 15000)
+  if ((await ensureBrowserBackend()) === 'extension') {
+    const closed = await bridge.sendBrowserCommand('closeTab', { ...meta() }, 15000)
+    setTargetTab(null) // closed on purpose: what comes next starts without a pinned tab, not with "that tab is gone"
+    return closed
+  }
   await ensurePage()
   const closing = page
   const others = context.pages().filter((x) => x !== closing && !x.isClosed())

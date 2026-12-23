@@ -35,6 +35,8 @@ export function initDb(appRoot = app.getAppPath()) {
   if (!hasCol('reminders', 'origin')) db.exec('ALTER TABLE reminders ADD COLUMN origin TEXT')
   // Reminders: NULL = notify the user; 'action' = a task to run at that time ("in 10 minutes open …").
   if (!hasCol('reminders', 'kind')) db.exec('ALTER TABLE reminders ADD COLUMN kind TEXT')
+  // Reminders: the mode (auto | full) of the run that asked. An action may not do more than that run could without asking.
+  if (!hasCol('reminders', 'mode')) db.exec('ALTER TABLE reminders ADD COLUMN mode TEXT')
   // Messages: the model-facing form of a user turn when it differs from what the chat shows —
   // dropped files are inlined / images attached for the brain, while the bubble shows a 📎 chip.
   // JSON (a string or an OpenAI-style content-part array); NULL when identical to `content`.
@@ -311,7 +313,7 @@ export function deleteMemory(id) {
 }
 
 // --- Agent run context ----------------------------------------------------
-// Which surface the CURRENT agent run is serving: { surface: 'desktop' | 'discord', origin, notify }.
+// Which surface the CURRENT agent run is serving: { surface: 'desktop' | 'discord', origin, notify, mode }.
 // `origin` is stamped onto reminders created during the run ('discord:<channelId>') and `notify`
 // (optional) delivers notify_user text back to that surface. Set by provider.js for the duration
 // of each streamChat — valid as a single module-level value because agent runs are serialized
@@ -330,19 +332,20 @@ export function getRunContext() {
 export function addReminder(text, dueAt, origin = activeRunContext?.origin ?? null, kind = null) {
   if (!db || !text || !dueAt) return null
   const id = randomUUID()
-  db.prepare('INSERT INTO reminders (id, text, due_at, created_at, fired, origin, kind) VALUES (?, ?, ?, ?, 0, ?, ?)').run(
+  db.prepare('INSERT INTO reminders (id, text, due_at, created_at, fired, origin, kind, mode) VALUES (?, ?, ?, ?, 0, ?, ?, ?)').run(
     id,
     String(text),
     dueAt,
     Date.now(),
     origin ? String(origin) : null,
-    kind ? String(kind) : null
+    kind ? String(kind) : null,
+    activeRunContext?.mode ?? null
   )
   return id
 }
 export function dueReminders(now = Date.now()) {
   if (!db) return []
-  return db.prepare('SELECT id, text, due_at, created_at, origin, kind FROM reminders WHERE fired = 0 AND due_at <= ? ORDER BY due_at ASC').all(now)
+  return db.prepare('SELECT id, text, due_at, created_at, origin, kind, mode FROM reminders WHERE fired = 0 AND due_at <= ? ORDER BY due_at ASC').all(now)
 }
 export function pendingReminders() {
   if (!db) return []

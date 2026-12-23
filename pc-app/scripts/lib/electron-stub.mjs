@@ -8,7 +8,22 @@ import { tmpdir } from 'node:os'
 const dataDir = process.env.GHOST_STUB_DATA_DIR || join(tmpdir(), 'ghost-prime-stub') // a test can use its own
 mkdirSync(dataDir, { recursive: true })
 
-export const app = { getPath: () => dataDir, getAppPath: () => process.cwd(), isPackaged: false, on() {} }
+// The switches the app starts Chromium with, and the options of the windows it opens, for a test that looks at them.
+export const switches = []
+export const windows = []
+export const app = {
+  getPath: () => dataDir,
+  getAppPath: () => process.cwd(),
+  isPackaged: false,
+  on() {},
+  commandLine: { appendSwitch: (name) => void switches.push(name), getSwitchValue: () => '' },
+  requestSingleInstanceLock: () => true,
+  whenReady: async () => {}
+}
+export const ipcMain = { on() {}, handle() {} }
+export const globalShortcut = { register: () => true, unregister() {} }
+export const shell = {}
+export const screen = { getPrimaryDisplay: () => ({ workAreaSize: { width: 1920, height: 1080 } }) }
 // Not real encryption, but enough to see that what lands on disk isn't the key itself. With globalThis.__noKeyring = true
 // the system can't encrypt, nor read what it encrypted before (a profile moved to another computer).
 export const safeStorage = {
@@ -20,6 +35,9 @@ export const safeStorage = {
   }
 }
 export class BrowserWindow {
+  constructor(options) {
+    windows.push(options)
+  }
   static getAllWindows() {
     return []
   }

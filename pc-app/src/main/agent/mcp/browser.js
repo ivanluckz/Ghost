@@ -47,6 +47,7 @@ export async function getBrowserMcpServer() {
   browserMcpServer = createSdkMcpServer({
     name: BROWSER_SERVER,
     version: '1.0.0',
+    alwaysLoad: true,
     tools: [
       tool(
         'browser_navigate',

@@ -176,8 +176,10 @@ export default function Main() {
   const offline = Object.values(running).find((t) => t.offline)?.offline // since when it waits for the internet
   const dockRef = useRef(null) // everything that floats over the end of the thread; MessageList measures it
 
-  // The wallpaper drifts while a task runs and rests otherwise.
-  useEffect(() => window.GpGlass.flow(busy), [busy])
+  // The wallpaper drifts while a task runs and rests otherwise, also while the task only waits for the internet:
+  // that can take hours, and anything that moves has all the glass drawn again in every frame.
+  const moving = busy && !offline
+  useEffect(() => window.GpGlass.flow(moving), [moving])
   const refreshSessions = () => window.ghost.recentSessions().then(setSessions).catch(() => {})
 
   // Spoken replies on Windows: main sends Gemini's audio here to play (voice-player.js).
@@ -415,10 +417,10 @@ export default function Main() {
   // they arrive, and speak them if voice output is on. Main buffers these until we say ui:ready, so
   // subscribe first, then announce readiness (order matters: the flush must not race the listeners).
   useEffect(() => {
-    // With an id it's a task the phone follows: like the live call's, straight into the queue.
-    const offT = window.ghost.onExternalTask?.(({ prompt, id, style }) => {
-      if (id) setQueue((q) => [...q, { text: prompt, liveId: id, style }])
-      else if (prompt) sendRef.current?.(prompt)
+    // With an id it's a task the phone follows, with a time a timed action: like the live call's, straight into the queue.
+    const offT = window.ghost.onExternalTask?.(({ prompt, id, style, mode, dueAt }) => {
+      if (id || dueAt) setQueue((q) => [...q, { text: prompt, liveId: id, style, mode, dueAt }])
+      else if (prompt) sendRef.current?.(prompt, []) // the files in the message box are for what he is writing there
     })
     const offTs = window.ghost.onExternalStop?.(({ id }) => {
       const reqId = Object.keys(liveByReq.current).find((r) => liveByReq.current[r] === id)
@@ -560,6 +562,7 @@ export default function Main() {
   }
 
   function stopTask(reqId) {
+    window.ghost.voice?.stopSpeaking() // it may be reading an earlier reply
     stoppedRef.current.add(reqId)
     window.ghost.abort(reqId)
     setRunning((prev) => {
@@ -584,6 +587,7 @@ export default function Main() {
   function takeOver() {
     const wasBusy = Object.keys(runningRef.current).length > 0
     stopAll()
+    window.ghost.voice?.stopSpeaking()
     if (wasBusy) setTookOver(Date.now())
   }
 
@@ -907,7 +911,7 @@ export default function Main() {
   // t = what the chat shows (text + 📎 chips); modelContent = what the brain gets (inlined text
   // files / image parts), kept on the message so EVERY later turn's history still carries the
   // attachment — both brains are stateless per turn and rebuild context from this list.
-  function dispatch(t, modelContent, modeOverride, liveId, taskStyle) {
+  function dispatch(t, modelContent, modeOverride, { liveId, style: taskStyle, dueAt } = {}) {
     playActivate() // swell as the Core powers up for this task
     const history = messages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
@@ -921,7 +925,7 @@ export default function Main() {
     // Instant also skips thinking and keeps effort low, unless he set those himself.
     const how = taskStyle || style // the phone's own "Just do it" counts for the task it sent
     const settings = how === 'instant' ? { ...agent, style: how, effort: agent.effort || 'low', thinking: agent.thinking || 'off' } : agent
-    const reqId = window.ghost.sendMessage(history, modeOverride || mode, settings)
+    const reqId = window.ghost.sendMessage(history, modeOverride || mode, dueAt ? { ...settings, dueAt } : settings)
     if (liveId) liveByReq.current[reqId] = liveId
     if (fromPhone(liveId)) window.ghost.taskUpdate?.(liveId, { state: 'running' })
     setMessages((prev) => [...prev, { role: 'user', content: t, reqId, ...(rich ? { modelContent } : {}) }]) // chat shows the display string
@@ -936,18 +940,18 @@ export default function Main() {
   }
 
   // One task runs at a time. If something's already running (or queued), this message waits its turn.
-  function send(text) {
+  function send(text, files = attachments) {
     const t = (text || '').trim()
-    if (!t && attachments.length === 0) return
+    if (!t && files.length === 0) return
     if (t && runCommand(t)) return // a "/" command — handled locally, nothing goes to the agent
 
-    const textFiles = attachments.filter((a) => a.kind === 'text')
-    const imgs = attachments.filter((a) => a.kind === 'image')
+    const textFiles = files.filter((a) => a.kind === 'text')
+    const imgs = files.filter((a) => a.kind === 'image')
     // Text files are inlined so any brain can read them; images ride along as vision content.
     let modelText = t
     for (const f of textFiles) modelText += `\n\n[Attached file: ${f.name}]\n\`\`\`\n${f.text}\n\`\`\``
-    const display = t + (attachments.length ? (t ? '\n' : '') + attachments.map((a) => `📎 ${a.name}`).join('   ') : '')
-    setAttachments([])
+    const display = t + (files.length ? (t ? '\n' : '') + files.map((a) => `📎 ${a.name}`).join('   ') : '')
+    if (files === attachments) setAttachments([])
 
     const busy = Object.keys(running).length > 0 || queue.length > 0
     if (imgs.length && !busy) {
@@ -973,9 +977,9 @@ export default function Main() {
     const next = queue[0]
     setQueue((q) => q.slice(1))
     // FULL AUTO asks nothing, but speech gets misheard and he may not be at this screen: a task from the
-    // phone still asks before risky steps, with a card on the phone.
-    const phoneMode = fromPhone(next.liveId) && mode === 'full' ? 'auto' : undefined
-    dispatch(next.text, undefined, phoneMode, next.liveId, next.style)
+    // phone still asks before risky steps, with a card on the phone. So does a timed action, unless FULL AUTO took it.
+    const asks = fromPhone(next.liveId) || (next.mode && next.mode !== 'full')
+    dispatch(next.text, undefined, asks && mode === 'full' ? 'auto' : undefined, next)
   }, [running, queue])
 
   const modeInfo = MODES.find((m) => m.id === mode) || MODES[1]
@@ -984,7 +988,7 @@ export default function Main() {
 
   return (
     <div
-      className={`main fade-in${tookOver && !busy ? ' is-paused' : ''}`}
+      className={`main fade-in${tookOver && !busy ? ' is-paused' : ''}${offline ? ' is-offline' : ''}`}
       onDragEnter={(e) => {
         if (!e.dataTransfer?.types?.includes('Files')) return
         e.preventDefault()

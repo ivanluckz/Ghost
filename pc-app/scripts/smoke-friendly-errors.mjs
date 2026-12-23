@@ -27,6 +27,7 @@ const cases = [
   ['timeout', err('Request timed out.'), /too long|internet/i],
   ['Claude not logged in', err('Invalid API key · Please run /login (error_during_execution)'), /log in|sign(ed)? in/i],
   ['Claude CLI missing', err('spawn claude ENOENT'), /Claude Code/i],
+  ['Claude CLI missing, as the SDK says it', err('Claude Code native binary not found at /home/sam/Ghost/node_modules/x/claude. Please ensure Claude Code is installed via native installer or specify a valid path with options.pathToClaudeCodeExecutable.'), /isn't installed|not installed/i, /pathToClaude/],
   ['usage limit', err('Claude AI usage limit reached|1790370000 (error_during_execution)'), /allowance|limit/i],
   ['5-hour limit, as Claude words it now', err("claude-agent error: rate_limit: You've hit your 5-hour limit · resets 5:42am (Africa/Kigali)"), /^Claude's usage allowance is used up.*\(Details: You've hit your 5-hour limit · resets 5:42am \(Africa\/Kigali\)\)$/],
   ['the week of one model', err("claude-agent error: rate_limit: You've reached your Fable limit for this week."), /^Claude's usage allowance is used up/],
@@ -54,6 +55,16 @@ const stacky = new Error('boom at the router')
 stacky.message = 'boom at the router\n    at streamChat (/home/lol/Projects/Ghost-Prime/out/main/index.js:4521:11)\n    at async Object.<anonymous> (node:internal/foo:1:1)'
 const s1 = friendlyError(stacky)
 check(!/\bat \S+ \(|node:internal|\/home\/|out\/main/.test(s1), 'stack frames and file paths are stripped', s1)
+// The same on Windows. The user's name is in most of these paths, and can have a space in it.
+for (const [text, want] of [
+  [String.raw`EPERM: operation not permitted, open 'C:\Users\Sam Lee\AppData\Roaming\Ghost-Prime\ghost.db'`, "EPERM: operation not permitted, open '…'"],
+  [String.raw`EBUSY: resource busy or locked, copyfile 'C:\Users\Sam Lee\a.txt' -> '\\school\students\sam lee\a.txt'`, "EBUSY: resource busy or locked, copyfile '…' -> '…'"],
+  [String.raw`git is not in C:\Windows\system32;C:\Users\Sam Lee\bin`, 'git is not in …;…'],
+  [String.raw`400 {"message":"cannot parse C:\\Users\\Sam Lee\\notes.json"}`, '400 cannot parse …'],
+  [String.raw`Two problems:\n- drive C: is full, see https://example.com`, String.raw`Two problems:\n- drive C: is full, see https://example.com`] // no path in it
+]) check(friendlyError(err(text)) === `Something went wrong: ${want}`, `Windows paths: ${want}`, friendlyError(err(text)))
+const gone = friendlyError(err(String.raw`Failed to spawn Claude Code process: spawn C:\Users\Sam Lee\Ghost\pc-app\node_modules\@anthropic-ai\claude-agent-sdk-win32-x64\claude.exe ENOENT`))
+check(/^Claude Code is not installed/.test(gone) && !/Sam|Lee|\\/.test(gone), "a long Windows path doesn't hide what went wrong with Claude Code", gone)
 const ipc = friendlyError("Error invoking remote method 'chat:send': Error: getaddrinfo ENOTFOUND generativelanguage.googleapis.com")
 check(!/invoking remote method/i.test(ipc) && /internet/i.test(ipc), 'the Electron IPC wrapper is removed', ipc)
 const json = friendlyError(err('400 {"error":{"code":400,"message":"Request contains an invalid argument.","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.BadRequest","fieldViolations":[{"field":"contents[3]"}]}]}}'))

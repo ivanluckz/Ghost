@@ -680,6 +680,10 @@ html.native-frame .topbar {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* The raised tile of the open chat is brighter, and more so with the pointer's light on it. */
+.session-item.active .session-meta {
+  color: var(--gp-text-2);
+}
 .session-twisty,
 .session-twisty-spacer {
   flex: 0 0 auto;
@@ -938,6 +942,19 @@ html.native-frame .topbar {
   outline: none;
   box-shadow: none;
 }
+/* A small window with both side panels open: the buttons go below the words, which would have no room beside them. */
+@container pane (max-width: 440px) {
+  .composer {
+    flex-wrap: wrap;
+  }
+  .chat-input textarea {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .composer textarea + .btn {
+    margin-left: auto;
+  }
+}
 
 .chat-input .btn {
   position: relative;
@@ -1049,6 +1066,12 @@ html.native-frame .topbar {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+/* No room for them in the lowest windows, where the suggestions reach under the box. */
+@media (max-height: 620px) {
+  .input-hint {
+    display: none;
+  }
 }
 @container pane (max-width: 560px) {
   .input-hint span:nth-child(2),
@@ -1365,4 +1388,24 @@ html.theme-day .cmd-list:has(.cmd-item.sel)::before {
 }
 .status-label::first-letter {
   text-transform: uppercase;
+}
+
+/* ============================================================
+   AT REST — anything that moves has all the glass drawn again, in every frame, all day. So an idle mark
+   floats only while the wallpaper drifts too (liquid-glass.js sets data-lg-flow), a ring that can't be seen
+   doesn't turn, and a task that waits for the internet stands still.
+   ============================================================ */
+.gp-orbit:not(.on)::before,
+.gp-orbit:not(.on)::after,
+:root:not([data-lg-flow]) :is(.gp-mark.is-idle, .gp-halo) {
+  animation-play-state: paused;
+}
+/* Paused, the eyes could stay shut. */
+:root:not([data-lg-flow]) .gp-mark:not(.is-working, .is-thinking, .is-paused) .gp-mark-eyes,
+.is-offline .gp-mark,
+.is-offline .gp-mark .gp-mark-eyes,
+.is-offline .gp-live::after,
+.is-offline .btn-stop::before,
+.is-offline .act-live::before {
+  animation: none;
 }

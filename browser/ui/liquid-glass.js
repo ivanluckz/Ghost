@@ -196,11 +196,13 @@
       if (busy) { bare(target, p); p.timer = setTimeout(() => cut(target), 170); } else cut(target);
     }
   });
-  function add(el) { if (!pieces.has(el)) { pieces.set(el, {}); sizes.observe(el); cut(el); } }
+  function add(el) { if (!pieces.has(el)) { pieces.set(el, {}); sizes.observe(el); cut(el); if (pieces.size === 1) stir(); } }
   function drop(el) { const p = pieces.get(el); if (p) { sizes.unobserve(el); bare(el, p); pieces.delete(el); lit.delete(el); } }
 
+  let written = 0; // frames in which the page was rewritten; pace() leaves them out
   const watch = new MutationObserver((all) => {
     let gone = false;
+    written = 2; // this one, and the next, which draws it
     for (const m of all) {
       if (m.type === "attributes") { drop(m.target); if (m.target.hasAttribute("data-lg")) add(m.target); continue; }
       for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.hasAttribute("data-lg")) add(n); if (n.firstElementChild) n.querySelectorAll("[data-lg]").forEach(add); }
@@ -241,16 +243,21 @@
   // ---------- The wallpaper drifts only while something is happening ----------
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   let held = false, rest = 0, low = false;
+  let hello = 0; // ms of movement owed since the start: it waits for the first glass and for the window to be in use
   function wake(ms) {
     if (tier === "solid" || low || still.matches || document.hidden || !document.hasFocus() || root.classList.contains("gp-rm")) return;
     if (!root.hasAttribute("data-lg-flow")) { root.setAttribute("data-lg-flow", ""); pace(); }
     clearTimeout(rest);
-    if (!held) rest = setTimeout(sleep, ms);
+    if (!held) rest = setTimeout(tire, ms);
   }
+  function stir() { if (held || (hello && pieces.size)) wake(hello); }
   function sleep() { clearTimeout(rest); root.removeAttribute("data-lg-flow"); }
+  // To sleep, but pace() gets up to 20 s more for its answer.
+  function tire(tries = 50) { if (pacing && tries) rest = setTimeout(tire, 400, tries - 1); else { hello = 0; sleep(); } }
 
   // ---------- How much this machine can draw ----------
   const less = matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)");
+  const WEEK = 6048e5;
   let chip = null, slow = 0, pacing = false;
   function gpu() {
     if (chip != null) return chip;
@@ -268,27 +275,32 @@
     const name = gpu();
     if (!name || /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) return "solid";
     const was = recall();
-    return was.gpu === name && TIERS.includes(was.tier) ? was.tier : low ? "frosted" : "full";
+    return was.gpu === name && TIERS.includes(was.tier) && Date.now() - was.at < WEEK ? was.tier : low ? "frosted" : "full";
   }
   // Automatic quality only: late frames twice in a row mean this chip can't keep up, so step down one
-  // tier and remember it. Choosing a quality by hand clears that memory.
+  // tier and remember it for a week (it may have been busy with something else). Choosing a quality by
+  // hand clears that memory. A frame in which the page was rewritten doesn't count: when an answer
+  // streams in, the processor makes it late, and less glass wouldn't help.
   function pace() {
     if (pacing || asked !== "auto" || tier === "solid") return;
     pacing = true;
     const gaps = [];
-    let last = 0;
+    let last = 0, sum = 0;
     requestAnimationFrame(function tick(t) {
-      if (last) gaps.push(t - last);
+      if (written) written--; else if (last) { gaps.push(t - last); sum += t - last; }
       last = t;
-      if (gaps.length < 40 && !document.hidden && root.hasAttribute("data-lg-flow")) return requestAnimationFrame(tick);
+      const enough = gaps.length === 40 || sum > 1500; // at one frame a second nobody waits for forty
+      if (!enough && !document.hidden && root.hasAttribute("data-lg-flow")) return requestAnimationFrame(tick);
       pacing = false;
-      if (gaps.length < 40) return;
-      const typical = gaps.sort((a, b) => a - b)[20];
+      if (!enough) return;
+      const typical = gaps.sort((a, b) => a - b)[gaps.length >> 1];
       slow = typical > 30 ? slow + 1 : 0;
-      if (slow < 2) { if (slow) setTimeout(pace, 400); return; }
+      if (slow === 1) { pacing = true; setTimeout(() => { pacing = false; pace(); }, 400); }
+      if (slow < 2) return;
       slow = 0;
-      try { localStorage.setItem(STORE, JSON.stringify({ gpu: gpu(), tier: TIERS[TIERS.indexOf(tier) - 1] })); } catch {}
+      try { localStorage.setItem(STORE, JSON.stringify({ gpu: gpu(), tier: TIERS[TIERS.indexOf(tier) - 1], at: Date.now() })); } catch { return; }
       settle();
+      pace(); // the next one down can be too much as well
     });
   }
 
@@ -313,7 +325,8 @@
       settle();
       if (on) return;
       on = true;
-      watch.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-lg", "data-lg-cut"] });
+      hello = drift; // a few seconds of movement, which is also when a slow chip shows itself
+      watch.observe(root, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["data-lg", "data-lg-cut"] });
       document.querySelectorAll("[data-lg]").forEach(add);
       mood = moodOf(document.body ?? root);
       for (const el of [root, document.body]) if (el) themes.observe(el, { attributes: true, attributeFilter: ["class"] });
@@ -321,17 +334,16 @@
       addEventListener("pointermove", (e) => { px = e.clientX; py = e.clientY; raf ||= requestAnimationFrame(light); }, { passive: true });
       root.addEventListener("pointerleave", () => { px = py = -9999; raf ||= requestAnimationFrame(light); });
       // Nobody is looking: rest. (An app may keep its page "visible" in the background, so focus counts too.)
-      document.addEventListener("visibilitychange", () => (document.hidden ? sleep() : held && wake(0)));
+      document.addEventListener("visibilitychange", () => (document.hidden ? sleep() : stir()));
       addEventListener("blur", sleep);
-      addEventListener("focus", () => held && wake(0));
-      if (drift) wake(drift); // a few seconds of movement, which is also when a slow chip shows itself
+      addEventListener("focus", stir);
       navigator.getBattery?.().then((b) => {
         const check = () => { const was = low; low = !b.charging && b.level <= 0.2; if (low) sleep(); if (low !== was) settle(); };
         check(); b.addEventListener("levelchange", check); b.addEventListener("chargingchange", check);
       }).catch(() => {});
     },
     setQuality(q) { asked = known(q); slow = 0; try { localStorage.removeItem(STORE); } catch {} settle(); },
-    flow(hold) { held = !!hold; if (held) wake(0); else if (root.hasAttribute("data-lg-flow")) { clearTimeout(rest); rest = setTimeout(sleep, 1500); } },
+    flow(hold) { const was = held; held = !!hold; if (held) wake(0); else if (was && root.hasAttribute("data-lg-flow")) { clearTimeout(rest); rest = setTimeout(tire, 1500); } },
     refresh() { for (const el of [...pieces.keys()]) cut(el); }, // after a change of corner radius alone
     get quality() { return asked; },
     get tier() { return tier; },

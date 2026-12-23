@@ -1016,7 +1016,7 @@ export async function executeTool(name, args = {}, { signal } = {}) {
         if (!r.dataUrl) return { output: `Can't make the pairing QR yet: ${r.problems.join(' ')}`, isError: true }
         const notes = r.problems.length ? `\nHeads-up: ${r.problems.join(' ')}` : ''
         return {
-          output: `Pairing QR ready (${r.host}:${r.port}). Tell the user: open the phone camera, point it at the code, tap the link — the connector app opens and connects. Port forwarding for ${r.port} must be on in Chrome OS Linux settings.${notes}`,
+          output: `Pairing QR ready (${r.host}:${r.port}). Tell the user: open the phone camera, point it at the code, tap the link — the connector app opens and connects. ${r.access}${notes}`,
           image: r.dataUrl
         }
       }
@@ -1121,9 +1121,7 @@ export async function executeTool(name, args = {}, { signal } = {}) {
           const { dueAt } = reminders.setReminder({ text: args.text, at: args.at_time, inSeconds: args.delay_seconds })
           return { output: `Reminder set for ${new Date(dueAt).toLocaleString()}: "${args.text}"` }
         } catch (e) {
-          // reminders.js names its own arg names; translate to the ones in this tool's schema
-          const msg = String(e.message || e).replace(/`at` \(ISO 8601\) or `inMinutes` \/ `inSeconds`/, '`at_time` (ISO 8601) or `delay_seconds`')
-          return { output: `Could not set reminder: ${msg}`, isError: true }
+          return { output: `Could not set reminder: ${e.message || e}`, isError: true }
         }
       }
       case 'action_later': {
@@ -1131,8 +1129,7 @@ export async function executeTool(name, args = {}, { signal } = {}) {
           const { dueAt } = reminders.scheduleAction({ task: args.task, at: args.at_time, inSeconds: args.delay_seconds })
           return { output: `Scheduled for ${new Date(dueAt).toLocaleString()}: "${args.task}". It runs then if Ghost-Prime is open. Do not do it now.` }
         } catch (e) {
-          const msg = String(e.message || e).replace(/`at` \(ISO 8601\) or `inMinutes` \/ `inSeconds`/, '`at_time` (ISO 8601) or `delay_seconds`')
-          return { output: `Could not schedule it: ${msg}`, isError: true }
+          return { output: `Could not schedule it: ${e.message || e}`, isError: true }
         }
       }
       case 'wait': {

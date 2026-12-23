@@ -257,6 +257,8 @@ export class GhostLink extends EventEmitter {
     if (args.tabId != null) {
       const t = all.get(`t${Number(args.tabId)}`);
       if (t) return t;
+      // Closed meanwhile. The tab you're looking at is no substitute: the next click would land in whatever you have open there.
+      if (args.target === "active") throw new Error("The tab this was working in was closed, so nothing was done. Ask the user how to go on, or list the open tabs and choose one.");
     }
     if (args.target === "active" && this.tabs.active) return this.tabs.active;
     // No URL: an initial about:blank load would race the app's first navigate.

@@ -9,7 +9,7 @@ import * as shell from '../tools/shell-sessions.js'
 import * as reminders from '../tools/reminders.js'
 import { memoryDigest, getRunContext, setRunContext } from '../memory/db.js'
 import { getToolSpecs, executeTool } from '../tools/index.js'
-import { envBool } from '../env.js'
+import { childEnv, envBool } from '../env.js'
 import { errorDetail } from './friendly-error.js'
 import { claudePlanOptions, isReadOnlyCall, planModeMessage } from './plan-gate.js'
 import { confirmGate } from './confirm-gate.js'
@@ -80,7 +80,12 @@ const AGENT_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebFetch', 'WebSe
 // via npx; needs Node >= 22. On by default; set GHOST_CANVA=0 to drop it (saves tokens for this
 // cost-sensitive user). `mcp__canva` in allowedTools permits all of its tools.
 const CANVA_ENABLED = envBool('GHOST_CANVA', true)
+// One version, not "latest": that would ask npm with every message, and run whatever is put there next without anybody looking.
+const CANVA_CLI = '@canva/cli@2.21.1'
 const CANVA_SERVER = 'canva'
+// Claude's program, and Canva's package that it starts, get none of the other keys in .env: only what is meant for Claude
+// and what a school network needs (its proxy, its certificate).
+const claudeEnv = () => childEnv(/^(ANTHROPIC_|CLAUDE_|NODE_EXTRA_CA_CERTS$|(HTTPS?|ALL|NO)_PROXY$)/i)
 
 // Experimental desktop control (screenshot + keyboard/mouse for native Linux apps, beyond the
 // browser). Off unless GHOST_SCREEN_TOOLS=1 — limited on Crostini (see src/main/tools/screen.js).
@@ -184,6 +189,8 @@ const MACHINE = IS_WIN ? 'Windows laptop' : 'Chrome OS / Crostini Linux machine'
 const SHELL_NOTE = IS_WIN
   ? '\n- The terminals run Windows PowerShell, not bash: write PowerShell (Get-ChildItem, $env:NAME = "x", Set-Location, `;` between commands; Windows PowerShell 5.1 has no && or ||). Paths look like C:\\Users\\<name>\\Documents.'
   : ''
+// ("All already loaded" is true for Claude because the servers in mcp/ say alwaysLoad: the CLI keeps the tools of an
+// MCP server back otherwise, and calling one without having seen its parameters fails.)
 const SHARED_HEAD = `You are Ghost-Prime an autonomous AI desktop assistant running locally on the user's ${MACHINE}. You act on their behalf with real tools — you do the work, you don't just advise on how to do it.
 
 YOUR TOOLS — all already loaded and directly callable this turn. There is NO step to "load", "search for", "enable", or "initialize" a tool first; when a task needs one, just call it.`
@@ -340,26 +347,40 @@ async function connect(provider, model) {
   return { client: getClient(provider), useModel: model || process.env[cfg.modelEnv] || process.env.GHOST_MODEL || cfg.defaultModel }
 }
 
-// One completion. Without internet it waits and asks again (internet.js); a background job (quick) doesn't.
+// One completion. Without internet it waits and asks again (internet.js), and a line that only broke for a moment gets
+// one more try, or it would cost the task everything it had done. A background job (quick) has neither.
 async function createChat(provider, client, body, opts = {}) {
   if (opts.quick || !waitMinutes()) return askOnce(provider, client, body, opts)
-  return sendWhenOnline((signal) => askOnce(provider, client, body, { ...opts, signal }), opts)
+  return sendWhenOnline((signal) => askOnce(provider, client, body, { ...opts, signal }), { ...opts, own: client.base }) // Azure's address
 }
 
 // For Azure, agent/azure.js finds out what the deployment accepts, waits while it is busy and says in plain words what
 // is wrong, so nothing here tries those requests again.
 async function askOnce(provider, client, body, { signal, quick, onEvent } = {}) {
   if (provider !== 'azure') return client.chat.completions.create(body, { signal })
-  const failed = (kind, friendly) => Object.assign(new Error(friendly), { kind, friendly })
+  const failed = (kind, friendly, cause) => Object.assign(new Error(friendly), { kind, friendly, cause })
   const stop = azureStop() // the user's own limit for the month
   if (stop) throw failed('quota', stop)
-  const onWait = (ms, why) => onEvent?.({ kind: 'status', text: `${why}. Trying again in ${Math.ceil(ms / 1000)} s…` })
-  const res = await azureChat({ base: client.base, key: client.key, body, signal, quick, onWait })
-  const answer = await res.json().catch((e) => {
-    if (signal?.aborted) throw e
-    if (e?.name === 'SyntaxError') return null // a web page, for one
-    throw failed('network', 'The connection to Azure broke off halfway through the answer. Ask again.')
-  })
+  let idleUntil = 0 // while azure.js waits for its turn, Azure has nothing from us
+  const onWait = (ms, why) => {
+    idleUntil = Date.now() + ms
+    onEvent?.({ kind: 'status', text: `${why}. Trying again in ${Math.ceil(ms / 1000)} s…` })
+  }
+  let answer
+  try {
+    const res = await azureChat({ base: client.base, key: client.key, body, signal, quick, onWait })
+    answer = await res.json().catch((e) => {
+      if (signal?.aborted) throw e
+      if (e?.name === 'SyntaxError') return null // a web page, for one
+      throw failed('network', 'The connection to Azure broke off halfway through the answer. Ask again.', e)
+    })
+  } catch (e) {
+    // Azure bills what it has to work on, also when nobody gets the answer: the task was stopped, the line broke, or
+    // nothing came for five minutes and Node gave up. What never got there costs nothing, nor does a refusal.
+    const broke = /terminated|SOCKET|RESET|HEADERS_TIMEOUT/.test(`${e?.cause?.message} ${e?.cause?.cause?.code}`)
+    if (signal?.aborted ? Date.now() >= idleUntil : broke) countAzure(null, body)
+    throw e
+  }
   if (!Array.isArray(answer?.choices)) throw failed('address', "Something answered at that address, but not Azure's chat API. Check the Azure address.")
   const said = answer.choices[0]?.message
   countAzure(answer.usage, body.messages, said)
@@ -840,7 +861,7 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
   const planMode = permissionMode === 'plan'
   const instant = style === 'instant' && !planMode // a plan has to be said
   // Canva's server is a separate npx process per run; instant mode only starts it when Canva comes up.
-  const canva = CANVA_ENABLED && (!instant || /canva/i.test(transcript))
+  const canva = CANVA_ENABLED && !planMode && (!instant || /canva/i.test(transcript))
   const toolNames = claudeToolNames({ screen: !!screenServer })
   const options = {
     model: useModel,
@@ -849,16 +870,19 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
     systemPrompt:
       buildSystemPrompt('claude') +
       memoryContext +
-      (canva && !planMode
+      (canva
         ? '\n\nCANVA: Canva tools (mcp__canva__*) are available — use them for Canva design/app tasks. The first call may require the user to authorize Canva.'
         : '') +
       (planMode ? planNote(getRunContext()?.surface) : '') +
       (instant ? INSTANT_NOTE : ''),
     includePartialMessages: true,
+    // allowedTools only says what runs without asking. Unless this names the built-in tools, the CLI brings all of its
+    // own: a Bash nobody sees, timers that keep a finished task open, helper agents. ToolSearch is how it finds Canva's.
+    tools: [...AGENT_TOOLS, ...(canva ? ['ToolSearch'] : [])],
     // PLAN mode: only read-only tools are auto-approved, the rest are removed or checked per call
     // (plan-gate.js). The SDK's own plan mode only blocks its built-in Write/Edit.
     ...(planMode
-      ? claudePlanOptions(toolNames, { surface: getRunContext()?.surface, extraDisallowed: canva ? [`mcp__${CANVA_SERVER}`] : [] })
+      ? claudePlanOptions(toolNames, { surface: getRunContext()?.surface, extraDisallowed: [`mcp__${CANVA_SERVER}`] })
       : { allowedTools: [...toolNames, ...(canva ? [`mcp__${CANVA_SERVER}`] : [])] }), // `mcp__canva` = all Canva tools
     mcpServers: {
       [BROWSER_SERVER]: browserServer,
@@ -872,7 +896,7 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
       // External stdio server (the @canva/cli MCP). Tools are deferred behind tool-search by
       // default, so this adds little per-turn cost until the agent actually reaches for Canva.
       ...(canva
-        ? { [CANVA_SERVER]: { type: 'stdio', command: 'npx', args: ['-y', '@canva/cli@latest', 'mcp'] } }
+        ? { [CANVA_SERVER]: { type: 'stdio', command: 'npx', args: ['-y', CANVA_CLI, 'mcp'] } }
         : {}),
       ...(screenServer ? { [SCREEN_SERVER]: screenServer } : {})
     },
@@ -882,6 +906,7 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
     strictMcpConfig: true, // only our in-process mcpServers — ignore on-disk config
     hooks: SITE_POLICY_HOOKS, // site access also covers the built-in WebFetch
     cwd: homedir(),
+    env: claudeEnv(),
     ...(readRunCap().turns > 0 ? { maxTurns: readRunCap().turns } : {}) // per-task cap (run-cap.js)
   }
 
@@ -897,6 +922,7 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
     open = ''
   }
   const patient = waitMinutes() > 0
+  let doubted = false // a guess of the watch (internet.js) ended a run, and Claude hasn't been heard since
 
   // One run of the CLI. It comes back with true when it had to end because the internet is gone.
   const run = async (prompt, resume) => {
@@ -910,7 +936,11 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
       stop()
     }
     const tools = new Set() // at work right now: they may take their time
-    const watch = patient ? watchLine(lose, { busy: () => tools.size > 0 }) : null
+    const hangUp = (guess) => {
+      doubted ||= guess
+      lose()
+    }
+    const watch = patient ? watchLine(hangUp, { busy: () => tools.size > 0, sure: () => doubted }) : null
     let refusal = null
 
     const response = query({ prompt, options: { ...options, abortController, ...(resume && { resume }) } })
@@ -967,6 +997,7 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
           continue
         }
         if (msg.type === 'stream_event') {
+          doubted = false
           const ev = msg.event
           if (ev?.type === 'message_start') takeBack()
           if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
@@ -1293,9 +1324,15 @@ export async function streamChat(opts) {
   const ctx = {
     surface: opts.surface === 'discord' ? 'discord' : 'desktop',
     origin: opts.origin || null,
-    notify: typeof opts.notify === 'function' ? opts.notify : null
+    notify: typeof opts.notify === 'function' ? opts.notify : null,
+    mode: opts.mode || 'auto' // kept with a timed action (memory/db.js)
   }
   return withRunSlot(opts, ctx, async () => {
+    const late = opts.dueAt ? reminders.lateNote(opts.dueAt) : ''
+    if (late) {
+      opts.onDelta?.(late)
+      return late
+    }
     // Hard time cap for this task (run-cap.js): the brains only see the combined signal.
     const minutes = Number.isFinite(opts.capMinutes) && opts.capMinutes >= 0 ? opts.capMinutes : readRunCap().minutes
     const cap = capSignal(opts.signal, minutes)
@@ -1385,11 +1422,12 @@ async function summarizeViaClaude(systemPrompt, prompt, signal) {
       systemPrompt,
       thinking: { type: 'disabled' },
       effort: 'low', // for the models that always think
-      allowedTools: [],
+      tools: [],
       mcpServers: {},
       settingSources: [],
       strictMcpConfig: true,
       cwd: homedir(),
+      env: claudeEnv(),
       abortController
     }
   })

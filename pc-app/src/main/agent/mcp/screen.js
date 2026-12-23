@@ -17,6 +17,7 @@ export async function getScreenMcpServer() {
   screenMcpServer = createSdkMcpServer({
     name: SCREEN_SERVER,
     version: '1.0.0',
+    alwaysLoad: true,
     tools: [
       tool(
         'launch_app',

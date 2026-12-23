@@ -1,6 +1,6 @@
 // A run that has to wait shows it as the step the agent's own `wait` tool has, so every place that shows a run (the
 // sidebar, the island, Discord, the ghost command, a background task) already knows how to.
-import { looksLost, sendWhenOnline, waitMinutes } from "./internet.js";
+import { sendWhenOnline, waitMinutes } from "./internet.js";
 
 let seq = 0;
 /** Starts such a step: "Waiting for <what>". → end(), or end(true) when it came to nothing. */
@@ -31,11 +31,5 @@ export async function sendPatiently(send, { base, signal, onEvent, onBack }) {
   let host = "";
   try { host = new URL(base).hostname; } catch {}
   if (!waitMinutes() || (NEAR.test(host) && !process.env.GHOST_ONLINE_CHECK_URL)) return send(signal);
-  const patient = () => sendWhenOnline(send, { signal, onEvent: internetStep(onEvent), onBack });
-  try {
-    return await patient();
-  } catch (err) {
-    if (signal.aborted || err.name === "TimeoutError" || !looksLost(err)) throw err;
-    return patient();
-  }
+  return sendWhenOnline(send, { signal, onEvent: internetStep(onEvent), onBack, own: base });
 }

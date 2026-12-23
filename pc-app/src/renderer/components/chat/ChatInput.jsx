@@ -49,7 +49,7 @@ export function voiceProblem(error) {
   if (/network|fetch|enotfound|eai_again|econn|etimedout|offline|socket|unreachable/.test(e))
     return "I couldn't reach the speech service. Check the internet, or type it."
   if (/arecord|audio|capture|device|no such file|enoent|permission|not-allowed|microphone/.test(e))
-    return "I couldn't use the microphone. Check that Linux may use the mic (ChromeOS Settings → Developers → Linux), or type it."
+    return "I couldn't use the microphone. Check that one is connected and that Linux may use it (on a Chromebook: Settings → Developers → Linux), or type it."
   return "Voice didn't work that time. Try again, or type it."
 }
 

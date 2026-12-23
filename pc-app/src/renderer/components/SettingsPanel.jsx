@@ -798,7 +798,10 @@ function PhonePairing() {
         <>
           <img className="set-pair-qr" src={info.dataUrl} alt="Phone pairing QR code" />
           <p className="set-note">
-            Also needed once: Chrome OS Settings → Developers → Linux → Port forwarding → add {info.port}.
+            Also needed once:{' '}
+            {window.ghost.platform?.isLinux
+              ? `Chrome OS Settings → Developers → Linux → Port forwarding → add ${info.port}.`
+              : `Windows Security → Firewall & network protection → Advanced settings → Inbound Rules → New Rule → Port: allow TCP ${info.port} on private networks.`}
           </p>
         </>
       )}

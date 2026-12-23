@@ -8,7 +8,7 @@
 //
 // Only things that are hard to take back are gated. Moving or writing files, volume, brightness and
 // the like have undo (file-undo.js) or are harmless; an assistant that asks before everything is one
-// nobody uses.
+// nobody uses. A click or a tap at a point ({ x, y }) isn't judged: nothing here knows what is under it.
 //
 // PLAN mode never reaches this (plan-gate.js blocks the call first); FULL AUTO skips it on purpose.
 import { bareToolName, isReadOnlyCall } from './plan-gate.js'
@@ -24,22 +24,29 @@ const RISKY_LABEL =
 const MESSAGE_FIELD = /\b(message|reply|comment|chat|tweet|post|write something)\b/i
 
 // Shell commands that delete, power off, change system settings or run downloaded code. Matched as
-// whole words in the command line, so "address" does not count as "dd".
+// whole words in the command line, so "address" does not count as "dd". /bin/rm, \rm and rm.exe are "rm" too.
+const FOLDER = `(?:\\\\|[^\\s;&|(\`'"]*[\\\\/](?:s?bin|system32)[\\\\/])?`
 const RISKY_COMMAND = new RegExp(
   [
-    'rm', 'rmdir', 'del', 'erase', 'rd', 'remove-item', 'ri', 'shred', 'format', 'mkfs', 'dd', 'diskpart',
+    'rm', 'rmdir', 'del', 'erase', 'rd', 'remove-item', 'ri', 'shred', '(?<!\\b(?:run|yarn|pnpm|bun|ruff|dart|mix)\\s+)format', 'mkfs(?:\\.\\w+)?', 'dd', 'diskpart',
+    '--?delete', '(?:-x\\s*|--?method\\s+|--request\\s+)delete', 'unlink', 'truncate', 'clear-(?:content|disk|recyclebin)', 'clc', 'format-volume', 'remove-partition',
     'shutdown', 'reboot', 'poweroff', 'halt', 'restart-computer', 'stop-computer',
     'reg\\s+(?:add|delete|import)', 'set-itemproperty', 'bcdedit', 'netsh', 'sc(?:\\.exe)?\\s+(?:stop|delete|config)',
     'stop-service', 'set-service', 'taskkill', 'stop-process', 'kill', 'pkill', 'killall',
-    'invoke-expression', 'iex', 'git\\s+push', 'git\\s+reset\\s+--hard', 'git\\s+clean',
+    'invoke-expression', 'iex',
+    'git(?:\\s+-c\\s+\\S+)*\\s+(?:push|reset\\s+--hard|clean|restore(?!\\s+--staged)|checkout\\s+(?:\\S+\\s+)?(?:--|-f|\\.))',
     'npm\\s+publish', 'chmod\\s+-r', 'chown\\s+-r', 'sudo', 'runas', 'start-process\\b.*-verb\\s+runas'
   ]
-    .map((w) => `(?:^|[\\s;&|(\`'"])${w}(?=$|[\\s;&|)'"])`)
+    .map((w) => `(?:^|[\\s;&|(\`'"])${FOLDER}${w}(?:\\.exe|\\.com)?(?=$|[\\s;&|)'"])`)
     .join('|'),
   'i'
 )
 // `curl … | sh` style: piping a download straight into a shell.
 const PIPE_TO_SHELL = /\b(curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod)\b[^|]*\|\s*(sh|bash|iex|powershell|pwsh|python)\b/i
+// A file emptied by writing nothing to it (`: > notes.txt`), and the calls that delete from a line of Python, Node or .NET.
+const EMPTIES_FILE = /(?:^|[;(|]|&&)\s*(?:(?::|\$null|cat\s+\/dev\/null)\s*)?>(?![>&|])/i
+const CODE_DELETES = /\b(?:rmtree|os\.remove|rm|rmdir|unlink)(?:Sync)?\(|::Delete\(/
+const isRisky = (cmd) => [RISKY_COMMAND, PIPE_TO_SHELL, EMPTIES_FILE, CODE_DELETES].some((re) => re.test(cmd))
 // Programs that run whatever they are given: shells and interpreters, terminal emulators (-e runs a
 // command), and wrappers that start another program. Also the app_launch names that map to a terminal.
 const INTERPRETER = /^(?:.*[\\/])?(?:(?:ba|z|da|k|fi|c|tc)?sh|cmd|powershell|pwsh|python[0-9.]*|node|deno|bun|perl|ruby|php|lua|tclsh|awk|gawk|mawk|busybox|osascript|wscript|cscript|mshta|rundll32|regsvr32|env|xargs|nohup|setsid|sudo|doas|pkexec|su|terminal|xterm|uxterm|gnome-terminal|konsole|x-terminal-emulator|xfce4-terminal|lxterminal|mate-terminal|terminator|tilix|alacritty|kitty|wezterm|foot|wt|conhost)(?:\.exe)?$/i
@@ -52,9 +59,14 @@ const short = (s, n = 160) => {
   return t.length > n ? t.slice(0, n - 1) + '…' : t
 }
 
+// The element a browser call names: its label, or else the words of its selector (#pay_now, #sendButton).
+const labelOf = (a, lookupRef) =>
+  [a.text, a.label, lookupRef(a.ref), String(a.selector || '').replace(/_|(?<=[a-z])(?=[A-Z])/g, ' ')].filter(Boolean).join(' ')
+
 // What the user sees for a call that needs confirming, or null when it can just run.
 // `lookupRef(ref)` returns the label of a browser element from the last snapshot (or '').
-export function confirmationFor(name, args = {}, { lookupRef = () => '' } = {}) {
+// `field` is the label of what was last clicked or filled: that is where Enter goes.
+export function confirmationFor(name, args = {}, { lookupRef = () => '', field = '' } = {}) {
   const bare = bareToolName(name)
   const a = args && typeof args === 'object' ? args : {}
   switch (bare) {
@@ -68,14 +80,14 @@ export function confirmationFor(name, args = {}, { lookupRef = () => '' } = {}) 
     case 'terminal_run':
     case 'shell_run': {
       const cmd = String(a.command || '')
-      return RISKY_COMMAND.test(cmd) || PIPE_TO_SHELL.test(cmd) ? { title: 'Run a risky command', detail: short(cmd, 300) } : null
+      return isRisky(cmd) ? { title: 'Run a risky command', detail: short(cmd, 300) } : null
     }
     // launch_app runs its text through `sh -c`; app_launch spawns a program with arguments. Opening an app
     // by name needs no card; anything more (arguments, a shell or terminal, chaining) is a command and asks.
     case 'launch_app': {
       const cmd = String(a.command || '').trim()
       const app = cmd.replace(/^gtk-launch\s+/i, '')
-      return PLAIN_APP.test(cmd) && !INTERPRETER.test(app) ? null : { title: 'Run a command', detail: short(cmd, 300) }
+      return PLAIN_APP.test(cmd) && !INTERPRETER.test(app) && !isRisky(app) ? null : { title: 'Run a command', detail: short(cmd, 300) }
     }
     case 'app_launch': {
       const app = String(a.app || '').trim()
@@ -83,17 +95,22 @@ export function confirmationFor(name, args = {}, { lookupRef = () => '' } = {}) 
       // One file, folder or link, opened with its default app (xdg-open); not a script or a launcher file.
       const opensOne = /^([/~.]|https?:)/i.test(app) && !args.length && !INTERPRETER.test(app)
         && !/\.(desktop|sh|bash|zsh|py|pl|rb|php|js|mjs|jar|exe|com|bat|cmd|ps1|vbs|msi|appimage|run|bin|command)$/i.test(app)
-      const plain = !args.length && /^[\w.+ -]+$/.test(app) && !INTERPRETER.test(app)
+      const plain = !args.length && /^[\w.+ -]+$/.test(app) && !INTERPRETER.test(app) && !isRisky(app)
       return opensOne || plain ? null : { title: 'Run a program', detail: short([app, ...args].join(' '), 300) }
     }
     case 'browser_click': {
-      const label = [a.text, lookupRef(a.ref)].filter(Boolean).join(' ')
+      const label = labelOf(a, lookupRef)
       return RISKY_LABEL.test(label) ? { title: `Click "${short(label, 60)}"`, detail: 'This may send, pay or delete something.' } : null
     }
+    case 'phone_tap':
+      return RISKY_LABEL.test(a.text) ? { title: `Tap "${short(a.text, 60)}" on the phone`, detail: 'This may send, pay or delete something.' } : null
     case 'browser_fill': {
       if (!a.pressEnter) return null
-      const label = [a.label, lookupRef(a.ref)].filter(Boolean).join(' ')
-      return MESSAGE_FIELD.test(label) ? { title: 'Send a message', detail: short(a.value, 240) } : null
+      return MESSAGE_FIELD.test(labelOf(a, lookupRef)) ? { title: 'Send a message', detail: short(a.value, 240) } : null
+    }
+    case 'browser_press_key': {
+      const enter = /\n/.test(a.text) || [a.keys, a.sequence].flat().some((k) => /(^|\+)\s*(enter|return)\s*$/i.test(k))
+      return enter && MESSAGE_FIELD.test(field) ? { title: 'Send a message', detail: short(a.text || `Enter in "${field}"`, 240) } : null
     }
     default:
       return null
@@ -183,13 +200,16 @@ const REFUSED = {
   'no-window': 'This needs the user to confirm in the Ghost-Prime window, which is not open, so it was NOT done.'
 }
 
+let lastField = '' // see confirmationFor
+
 // The one check both brains call before a tool runs. Returns null to go ahead, or the text to hand
 // back to the model as the (error) result of the call.
 export async function confirmGate(name, args, { mode = 'auto', signal, lookupRef } = {}) {
   // FULL AUTO skips the card on purpose; PLAN never gets here (plan-gate.js). Any other value, a typo
   // in DISCORD_MODE included, is treated as AUTO: fail closed, never open.
   if (mode === 'full' || mode === 'plan') return null
-  const need = confirmationFor(name, args, { lookupRef })
+  const need = confirmationFor(name, args, { lookupRef, field: lastField })
+  if (/^browser_(click|fill|navigate|use_tab)/.test(bareToolName(name))) lastField = labelOf(args || {}, lookupRef || (() => ''))
   if (!need) return null
   const outcome = await askUser(need, { signal })
   if (outcome === 'confirmed') return null

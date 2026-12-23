@@ -226,6 +226,7 @@ GHOST_BROWSER_DIALOGS=accept         # accept | dismiss — how confirm()/prompt
 Every switch the app reads, with its **code default** (what you get when the line is absent).
 Every on/off flag takes the same spelling: `1` / `0` is canonical, and `true`/`on`/`yes` and
 `false`/`off`/`no` are accepted aliases (`src/main/env.js` → `envBool`). Unset or empty = the default.
+What is in `.env` is for the app: its terminals and the apps it opens don't get it, so `printenv` shows no keys.
 
 **Brains & models**
 

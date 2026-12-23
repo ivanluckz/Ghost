@@ -98,6 +98,7 @@ check(cards(r)[0] === cards(r)[1] && again[0] === again[1] && again[0] !== cards
 for (const [name, what, last] of [
   ['luna', 'tools only without thinking: it moves to the Responses API', RESPONSES],
   ['astra', 'tools on the Responses API only', RESPONSES],
+  ['codex', 'a model that is on the Responses API only', RESPONSES],
   ['forgetful', "a model that can't hand its thinking back", RESPONSES],
   ['chatonly', 'an address without the Responses API: Chat Completions, not thinking', CHAT],
   ['old', "an older model that doesn't think", CHAT]
@@ -165,9 +166,14 @@ check(r.claude === 1 && /reached its limit for this minute/.test(r.shown), "a li
 globalThis.fetch = async () => { throw new TypeError('fetch failed') }
 r = await ask('plain')
 check(r.claude === 1 && r.shown.includes(`Couldn't reach ${HOST}`), 'no network: it says which address it was after', r.shown || why(r))
-globalThis.fetch = async () => new Response(new ReadableStream({ pull: (c) => c.error(new TypeError('terminated')) }))
+const halfway = async () => new Response(new ReadableStream({ pull: (c) => c.error(new TypeError('terminated')) }))
+globalThis.fetch = halfway
 r = await ask('plain')
 check(r.claude === 1 && /broke off halfway/.test(r.shown), 'the line drops while the answer arrives: the same, in plain words', r.shown || why(r))
+let answers = 0
+globalThis.fetch = (url, init) => (String(url).endsWith('/responses') && ++answers === 2 ? halfway() : real(url, init))
+r = await ask('astra')
+check(answers === 2 && oneTool(r) && /broke off halfway/.test(r.says), '…on the Responses API too, where the task ended there and looked finished', why(r))
 globalThis.fetch = async () => new Response('<!doctype html><title>Sign in</title>')
 r = await ask('plain')
 check(/^Something answered at that address, but not Azure's chat API/.test(r.says) && r.claude === 0, 'a web page instead of an answer: the address is wrong', why(r))
@@ -277,6 +283,31 @@ await setAzure({ limit: 0 })
 writeFileSync(USED, 'not json')
 forgetMeter()
 check(azureUsed().tokens === 0 && azureUsed().limit === 0, 'a broken file counts as nothing used')
+
+// Azure bills what it worked on, whether or not anybody gets the answer: what it was sent is the least of it.
+const fails = (code) => async () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code }) }) }
+const thinks = ({ signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true }))
+const refuses = (status) => async () => Response.json({ error: { message: 'No.' } }, { status, headers: { 'retry-after': '30' } })
+for (const [counts, what, server, stops] of [
+  [true, 'stopped while Azure thinks', thinks, true],
+  [true, 'the line breaks before the answer', fails('UND_ERR_SOCKET')],
+  [true, 'the line breaks in the middle of it', halfway],
+  [true, 'no answer in five minutes', fails('UND_ERR_HEADERS_TIMEOUT')],
+  [false, 'it never got there', fails('ENOTFOUND')],
+  [false, 'refused', refuses(401)],
+  [false, 'stopped while it waits for its turn', refuses(429), true]
+]) {
+  rmSync(USED, { force: true })
+  forgetMeter()
+  let size = 0
+  globalThis.fetch = (_url, init) => ((size = init.body.length / 4), server(init))
+  const stop = new AbortController()
+  if (stops) setTimeout(() => stop.abort(), 100)
+  await ask('plain', { signal: stop.signal })
+  const { answers, tokens } = azureUsed()
+  check(answers === 0 && (counts ? tokens > 1000 && Math.abs(tokens - size) < 9 : tokens === 0), `${what}: ${counts ? 'what was sent is counted' : 'nothing is counted'}`, JSON.stringify([answers, tokens, size]))
+}
+globalThis.fetch = real
 
 // ---- 7. Settings → Azure -------------------------------------------------------------------------------------------
 fromEnv('', '', '')

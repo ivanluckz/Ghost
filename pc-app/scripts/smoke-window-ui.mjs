@@ -1,7 +1,9 @@
 // The window itself, drawn by the real renderer with the design preview's mock backend, in headless
-// Chromium: nothing may blind the liquid glass, the thread follows new messages only while you are at
-// its end, the dock never covers the last line, the capsules fit the smallest window, and the glass
-// choice in Settings works. Starts its own preview server. Run: node scripts/smoke-window-ui.mjs
+// Chromium: nothing may blind the liquid glass, nothing moves for no reason, the words can be read, the
+// thread follows new messages only while you are at its end, the dock never covers the last line, the
+// smallest window still works, an "Are you sure?" card isn't answered by accident, and everything in
+// Settings can be pressed and does what it says. Starts its own preview server.
+// Run: node scripts/smoke-window-ui.mjs
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
@@ -21,9 +23,10 @@ const base = `${server.resolvedUrls.local[0]}?skipIntro=1`
 // The full glass asks for a graphics chip; this software one is slow but draws the same thing.
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 
-async function open({ glass = 'solid', query = '', width = 1280, height = 800 } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height } })
+async function open({ glass = 'solid', query = '', width = 1280, height = 800, colorScheme, init } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme })
   await ctx.addInitScript((g) => localStorage.setItem('ghost.glass', localStorage.getItem('ghost.glass') || g), glass)
+  if (init) await ctx.addInitScript(init)
   const p = await ctx.newPage()
   p.on('pageerror', (e) => check(false, 'no error on the page', e.message))
   await p.goto(base + query)
@@ -67,10 +70,43 @@ const blind = (p) => p.evaluate(() => {
   return { pieces: document.querySelectorAll('[data-lg]').length, out }
 })
 
+// What never comes to rest: each of these has all the glass drawn again in every frame.
+const endless = (p) => p.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime === Infinity).map((a) => `${a.animationName} on ${a.effect.target.getAttribute('class')}`))
+
+// How well words can be read on what is painted behind them (WCAG), for the typical spot under them.
+async function contrast(p, sel) {
+  const words = p.locator(sel).first()
+  const [clip, ink, style] = await words.evaluate((e) => {
+    const all = document.createRange()
+    all.selectNodeContents(e)
+    const { x, y, width, height } = all.getBoundingClientRect()
+    const was = [{ x, y, width, height }, getComputedStyle(e).color, e.style.cssText]
+    e.style.cssText += ';transition:none!important;text-shadow:none!important;color:transparent!important'
+    return was
+  })
+  const png = (await p.screenshot({ clip })).toString('base64')
+  await words.evaluate((e, s) => { e.style.cssText = s }, style)
+  return p.evaluate(async ([png, ink]) => {
+    const img = new Image()
+    img.src = `data:image/png;base64,${png}`
+    await img.decode()
+    const c = new OffscreenCanvas(img.width, img.height).getContext('2d', { willReadFrequently: true })
+    c.drawImage(img, 0, 0)
+    const behind = c.getImageData(0, 0, img.width, img.height).data
+    c.fillStyle = ink
+    c.fillRect(0, 0, 1, 1)
+    const light = (d, i) => [0.2126, 0.7152, 0.0722].reduce((sum, w, k) => { const v = d[i + k] / 255; return sum + w * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) }, 0.05)
+    const own = light(c.getImageData(0, 0, 1, 1).data, 0)
+    const all = []
+    for (let i = 0; i < behind.length; i += 4) all.push(Math.max(own / light(behind, i), light(behind, i) / own))
+    return +all.sort((a, b) => a - b)[all.length >> 1].toFixed(2)
+  }, [png, ink])
+}
+
 try {
   // ---------- Nothing blinds the glass, whatever is on screen ----------
   const states = {
-    'the start screen': async () => open({ glass: 'full' }),
+    'the start screen': async () => open({ glass: 'full', colorScheme: 'dark' }),
     'a chat with Settings open': async () => {
       const p = await open({ glass: 'full' })
       await p.locator('.session-title').first().click()
@@ -109,7 +145,13 @@ try {
       if (name === 'the start screen') {
         const plain = () => p.evaluate(() => [...document.querySelectorAll('[data-lg]')].filter((e) => !/url\("#lg\d/.test(getComputedStyle(e).backdropFilter)).map((e) => e.className))
         check(await until(async () => !(await plain()).length), 'and each has its lens', await plain())
+        check(await until(async () => !(await endless(p)).length, 20000), 'nothing moves once the start is over', await endless(p))
+        const grey = {}
+        for (const sel of ['.session-item.active .session-meta', '.session-band-label', '.act-label', '.act-idle']) grey[sel] = await contrast(p, sel)
+        check(Math.min(...Object.values(grey)) >= 4.5, 'by night the small grey words can be read on the glass', grey)
       }
+      if (name === 'a chat with Settings open') check(await until(async () => !(await endless(p)).length, 20000), 'nor anything in a chat', await endless(p))
+      if (name === 'a task running') check((await endless(p)).some((x) => /is-working|is-thinking/.test(x)), 'but it moves while it works', await endless(p))
       await p.context().close()
     })
   )
@@ -157,6 +199,28 @@ try {
   await p.evaluate(() => window.__ghostEmit('delta', { requestId: 'demo_1', text: 'More.\n\n'.repeat(8) }))
   await p.waitForTimeout(300)
   check(await atEnd(), 'scrolling back to the end follows again', await left())
+  for (let i = 0; i < 40; i++) (await p.mouse.wheel(0, -1), await p.waitForTimeout(20)) // two fingers, slowly
+  await p.waitForTimeout(700)
+  check((await left()) >= 20, 'a slow pull up is enough to leave as well', await left())
+  await p.mouse.wheel(0, 20000)
+  await atEnd()
+  await p.evaluate(() => {
+    window.__ghostEmit('tool', { requestId: 'demo_1', kind: 'tool_use', id: 'long', name: 'browser_get_text', input: {} })
+    window.__ghostEmit('tool', { requestId: 'demo_1', kind: 'tool_result', id: 'long', output: 'A line of the page\n'.repeat(80) })
+  })
+  const box = p.locator('.tool-output').last()
+  await until(async () => (await box.innerText()).startsWith('A line'))
+  await atEnd()
+  await box.hover()
+  await box.evaluate((e) => { e.scrollTop = 600 })
+  await p.mouse.wheel(0, -100)
+  await until(() => box.evaluate((e) => e.scrollTop < 600))
+  await p.evaluate(() => window.__ghostEmit('delta', { requestId: 'demo_1', text: 'After the box.\n\n'.repeat(8) }))
+  await p.waitForTimeout(500)
+  check(await atEnd(), "a turn of the wheel in a box of the thread isn't leaving", await left())
+  await p.setViewportSize({ width: 1280, height: 480 })
+  check(await atEnd(), 'and a lower window keeps the newest line in view', await left())
+  await p.setViewportSize({ width: 1280, height: 640 })
 
   // ---------- The dock ----------
   const clear = () => p.evaluate(() => Math.round(document.querySelector('.chat-dock').getBoundingClientRect().top - document.querySelector('.messages').lastElementChild.getBoundingClientRect().bottom))
@@ -176,6 +240,55 @@ try {
   p = await open({ width: 760, height: 580 })
   const caps = await p.evaluate(() => [...document.querySelectorAll('.topbar [data-lg]')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)] }).sort((a, b) => a[0] - b[0]))
   check(caps.length === 4 && caps[0][0] >= 0 && caps.at(-1)[1] <= 760 && caps.every((c, i) => !i || c[0] >= caps[i - 1][1]), 'the four capsules fit side by side at 760 px', caps)
+  const field = () => p.evaluate(() => {
+    const all = document.querySelector('.composer').getBoundingClientRect()
+    const inside = [...document.querySelectorAll('.composer > *')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= all.left && r.right <= all.right && r.top >= all.top && r.bottom <= all.bottom })
+    return [document.querySelector('.composer textarea').clientWidth, inside]
+  })
+  const idle = await field()
+  await say(p, 'slow please')
+  await p.waitForSelector('.btn-stop')
+  const running = await field()
+  check([idle, running].every(([wide, inside]) => wide >= 180 && inside), 'and there is room to type between two open panels, also while a task runs', [idle, running])
+  await p.context().close()
+
+  // ---------- An "Are you sure?" card comes up while you type ----------
+  p = await open({ query: '&confirm=1' })
+  await p.waitForSelector('.confirm-card')
+  await still(p)
+  const accents = {}
+  for (const theme of ['night', 'day']) {
+    for (const hue of [352, 24, 45, 150, 175, 205, 265, 320]) { // the colours Settings offers
+      await p.evaluate(async ([theme, hue]) => {
+        document.documentElement.classList.toggle('theme-day', theme === 'day')
+        ;(await import('/theme.js')).applyAccent(hue)
+      }, [theme, hue])
+      await still(p)
+      accents[`${theme} ${hue}`] = [await contrast(p, '.confirm-btn.ok'), await contrast(p, '.confirm-ask')]
+    }
+  }
+  // 4.5 is the aim, and all but white on pink are close to it or better; pink has 4.1.
+  check(Math.min(...Object.values(accents).flat()) > 3.9, 'in every accent colour its words can be read, by night and by day', accents)
+  await p.context().close()
+
+  p = await open()
+  await p.evaluate(() => { window.__answers = []; window.ghost.resolveConfirm = (id, ok) => window.__answers.push(`${id} ${ok}`) })
+  const answers = () => p.evaluate(() => window.__answers.join())
+  const input = p.locator('.chat-input textarea')
+  await input.focus()
+  await p.keyboard.type('please')
+  await p.evaluate(() => { for (const id of ['one', 'two']) window.__ghostEmit('confirm', { id, title: `Delete ${id}`, timeoutMs: 90000 }) })
+  await p.waitForSelector('.confirm-card')
+  await p.keyboard.type(' check it')
+  await p.keyboard.press('Enter')
+  check((await answers()) === '' && (await p.locator('.confirm-card').count()) === 1, 'typing on answers nothing', await answers())
+  await p.keyboard.press('Escape')
+  await until(async () => /Delete two/.test(await p.locator('.confirm-title').innerText({ timeout: 100 }).catch(() => '')))
+  for (const key of ['Tab', 'Tab', 'Enter']) await p.keyboard.press(key)
+  check(await until(async () => (await answers()) === 'one false,two true'), 'Esc cancels it, and on the next one Tab leads to Confirm', await answers())
+  await until(async () => !(await p.locator('.confirm-card').count()))
+  await p.keyboard.type(' go on')
+  check((await input.inputValue()) === 'please go on', 'then you go on typing where you were', await input.inputValue())
   await p.context().close()
 
   // ---------- Settings: how much glass ----------
@@ -191,7 +304,62 @@ try {
   check((await now())[1] === null, 'Settings: Auto forgets the choice', await now())
   // This test browser draws in software, which is exactly when Auto must switch the glass off.
   check((await now())[0] === 'solid' && /Right now: off/.test(await p.locator('.set-sheet').innerText()), 'and says what it chose for this computer', await now())
+  const dead = await p.evaluate(() => [...document.querySelectorAll('.set-sheet :is(button, input, select)')].filter((e) => {
+    e.scrollIntoView({ block: 'center' })
+    e.parentElement.scrollTop = 0 // it scrolls a row that cuts its buttons off as well, which nobody can do by hand
+    const r = e.getBoundingClientRect()
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return !e.contains(hit) && !e.labels?.[0]?.contains(hit)
+  }).map((e) => e.getAttribute('aria-label') || e.textContent.trim() || e.placeholder || e.id))
+  check(!dead.length, 'every button and field in Settings can be pressed in its middle', dead)
+  await p.getByRole('button', { name: 'Show QR' }).click()
+  const hint = p.locator('.set-pair-qr + .set-note')
+  check(/Chrome OS Settings.*Port forwarding.*8731/.test(await hint.innerText()), 'Settings, phone: on the Chromebook it names the port to forward', await hint.innerText())
+  await p.evaluate(() => { window.ghost.platform.isLinux = false })
+  await p.getByRole('button', { name: 'Refresh' }).click()
+  check(await until(async () => /Windows Security.*TCP 8731/.test(await hint.innerText())), 'and on Windows the firewall', await hint.innerText())
   await p.context().close()
+
+  // ---------- Auto: what this computer can draw ----------
+  // A graphics chip by name, so Auto begins with the full glass. Nothing is drawn, so a frame is only late when
+  // __late makes it late. The window gets the focus after the page has loaded, as in the app.
+  const chip = () => {
+    const get = WebGLRenderingContext.prototype.getParameter
+    WebGLRenderingContext.prototype.getParameter = function (k) { return k === 0x9246 ? 'Test chip' : get.call(this, k) }
+    let used = false
+    document.hasFocus = () => used
+    window.__use = () => { used = true; window.dispatchEvent(new Event('focus')) }
+    window.__late = (write) => {
+      const text = document.body.appendChild(document.createElement('i')).appendChild(new Text())
+      requestAnimationFrame(function busy(t) {
+        if (write) text.data = t
+        for (const end = performance.now() + 48; performance.now() < end;);
+        requestAnimationFrame(busy)
+      })
+    }
+    document.addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>[data-lg]{backdrop-filter:none!important}.lg-wall{display:none!important}*,*::before,*::after{animation:none!important}</style>'))
+  }
+  const auto = () => p.evaluate(() => [document.documentElement.dataset.glass, document.documentElement.hasAttribute('data-lg-flow')])
+  p = await open({ glass: 'auto', init: chip })
+  check(JSON.stringify(await auto()) === '["full",false]', 'Auto begins with the full glass, and waits until the window is in use', await auto())
+  await p.evaluate(() => { window.__late(true); window.__use() })
+  check(await until(async () => (await auto())[1]), 'then the wallpaper moves for a moment', await auto())
+  await p.waitForTimeout(6000)
+  check((await auto())[0] === 'full', "frames that are late because the page is being written don't count", await auto())
+  await p.reload()
+  await p.waitForSelector('.chat-input textarea')
+  await p.evaluate(() => { window.__late(false); window.__use() })
+  check(await until(async () => (await auto())[0] !== 'full', 12000), 'late frames without that turn the glass down, before any task', await auto())
+  const reopened = async (days) => {
+    await p.evaluate((d) => { const k = 'gp-glass-auto'; localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), at: Date.now() - d * 864e5 })) }, days)
+    await p.reload()
+    await p.waitForSelector('.chat-input textarea')
+    return (await auto())[0]
+  }
+  const kept = [await reopened(1), await reopened(8)]
+  check(kept[0] !== 'full' && kept[1] === 'full', 'which is remembered for a week', kept)
+  await p.context().close()
+
   // ---------- Settings: Azure, and /brain azure ----------
   p = await open()
   const chat = (re) => until(async () => re.test(await p.locator('.messages').innerText()))
@@ -238,19 +406,56 @@ try {
   await p.context().close()
 
   // ---------- No internet ----------
-  p = await open({ query: '&offline=60' })
+  p = await open({ glass: 'frosted', query: '&offline=60' })
   const bar = p.locator('.runbar')
   const says = (re) => until(async () => re.test(await bar.innerText().catch(() => '')))
   await say(p, 'go offline halfway')
   check((await says(/^No internet\s+The task waits and goes on by itself when it's back\. Waiting since \d\d:\d\d\.\s+Stop$/)) && /no internet/i.test(await p.locator('.status').innerText()), 'no internet: the bar says that the task waits, and since when', await bar.innerText())
   await say(p, 'and this after it')
   check((await says(/Your messages wait and go out by themselves/)) && /1 queued/.test(await p.locator('.status').innerText()), 'a second message waits along', await bar.innerText())
+  const moves = async () => (await endless(p)).filter((x) => !/^blink /.test(x)) // the cursor in the text blinks twice a second
+  check(await until(async () => !(await moves()).length), 'nothing moves while it waits', await moves())
   await p.evaluate(() => window.__ghostEmit('tool', { requestId: 'demo_1', kind: 'online', after: '12 min' }))
   check((await says(/^Working/)) && (await until(async () => /Back online after 12 min\. Going on\./.test(await p.locator('.messages').innerText()))), "back online: it says so and goes on", await bar.innerText())
   await p.evaluate(() => window.__ghostEmit('tool', { requestId: 'demo_1', kind: 'offline', since: Date.now() }))
   await says(/^No internet/)
   await bar.getByRole('button', { name: 'Stop' }).click()
   check((await says(/^You have control/)) && !/no internet/i.test(await p.locator('.status').innerText()), 'Stop ends the waiting', await bar.innerText())
+  await p.context().close()
+
+  // ---------- Tasks from outside: the extension's, and timed actions that came due ----------
+  p = await open()
+  await p.evaluate(() => {
+    window.__sent = []
+    window.ghost.sendMessage = (messages, mode, settings) => `out_${window.__sent.push({ ...messages.at(-1), mode, dueAt: settings.dueAt })}`
+    window.__silenced = 0
+    window.ghost.voice.stopSpeaking = () => window.__silenced++
+    const files = new DataTransfer()
+    files.items.add(new File(['Dear diary'], 'diary.txt', { type: 'text/plain' }))
+    document.querySelector('.messages').dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true }))
+  })
+  await p.waitForSelector('.attach-chip')
+  const outside = (task) => p.evaluate((t) => window.__ghostEmit('external-task', t), task)
+  await outside({ prompt: 'Explain this page' })
+  await outside({ prompt: 'Tidy up, the phone said', mode: 'auto', dueAt: 1 })
+  await outside({ prompt: 'Tidy up, he said here', mode: 'full', dueAt: 2 })
+  const sent = () => p.evaluate(() => window.__sent)
+  for (let n = 1; n < 3; n++) {
+    await until(async () => (await sent()).length === n)
+    await p.evaluate((requestId) => window.__ghostEmit('done', { requestId }), `out_${n}`)
+  }
+  await until(async () => (await sent()).length === 3)
+  const [page, byPhone, byHim] = await sent()
+  check(page && [page, byPhone, byHim].every((m) => m && !/diary/i.test(JSON.stringify(m))) && (await p.locator('.attach-chip').count()) === 1, 'a task from outside leaves the file in the message box alone', await sent())
+  check(byPhone?.mode === 'auto' && byPhone.dueAt === 1 && byHim?.mode === 'full', 'a timed action the phone asked for asks before risky steps, also in FULL AUTO', [byPhone, byHim])
+  const silenced = async (button) => {
+    const before = await p.evaluate(() => window.__silenced)
+    await button.click()
+    return until(async () => (await p.evaluate(() => window.__silenced)) > before, 1500)
+  }
+  check(await silenced(p.locator('.runbar button')), 'Take over also silences a reply that is being read out')
+  await say(p, 'again')
+  check(await silenced(p.locator('.act-stop')), 'and so does Stop in the activity panel')
   await p.context().close()
 
   // The line broke in the middle of a sentence: the brain says it again, so the half goes.

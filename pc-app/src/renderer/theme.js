@@ -15,6 +15,8 @@ export const DEFAULT_HUE = 352 // the kit's crimson (#FF1A3C)
 export const accentFor = (h) => `hsl(${h}, 100%, 55%)`
 const accent2For = (h) => `hsl(${h}, 100%, 38%)`
 const accent3For = (h) => `hsl(${(h + 17) % 360}, 100%, 59%)`
+// Words on the accent are white, but on orange, yellow, green and cyan white has less than 3:1: near-black there.
+const wordsFor = (h) => (h > 18 && h < 207 ? `hsl(${h}, 100%, 6%)` : '')
 
 export function getSavedHue() {
   try {
@@ -32,6 +34,7 @@ export function applyAccent(hue, { persist = true } = {}) {
   s.setProperty('--gp-accent', accentFor(h))
   s.setProperty('--gp-accent-2', accent2For(h))
   s.setProperty('--gp-ember', accent3For(h))
+  s.setProperty('--gp-text-on-accent', wordsFor(h)) // '' leaves it to the kit
   root.classList.add('has-hue')
   if (persist) {
     try {
@@ -47,6 +50,7 @@ export function resetAccent() {
   s.removeProperty('--gp-accent')
   s.removeProperty('--gp-accent-2')
   s.removeProperty('--gp-ember')
+  s.removeProperty('--gp-text-on-accent')
   root.classList.remove('has-hue')
   try {
     localStorage.removeItem(KEY)

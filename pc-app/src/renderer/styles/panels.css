@@ -178,8 +178,6 @@
   border-radius: 14px;
   font: 500 13px/1 var(--gp-ui);
 }
-.set-add,
-.set-hotkey,
 /* How much of the month's limit is used: a groove that fills up. */
 .set-meter {
   height: 9px;
@@ -200,6 +198,8 @@
 .set-meter.full i {
   background: var(--gp-danger);
 }
+.set-add,
+.set-hotkey,
 .set-pair-row {
   display: flex;
   align-items: center;

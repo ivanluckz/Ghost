@@ -5,12 +5,32 @@
 // reported (and leaves the command running), a busy terminal refuses a second command, reading and
 // killing work, and df -h (the demo's command) returns a filesystem table. Plus the overnight
 // regressions: the default terminal is reused, bad quoting is refused before it is typed, multi-line
-// commands run as one, lines that run nothing return at once, no pagers, sane working folders.
+// commands run as one, lines that run nothing return at once, no pagers, sane working folders, no keys.
 // node-pty has to be built (npm install does it; by hand: npm run rebuild). The same build works in Node
 // and in Electron; to run this one inside Electron:
 //   ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-terminal.mjs
 // Run: node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-terminal.mjs
+import { spawn } from 'node:child_process'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+// Ghost's keys are in .env, which env.js reads into the app's own environment. A made-up one here, read as in the app.
+const dir = mkdtempSync(join(tmpdir(), 'ghost-terminal-'))
+writeFileSync(join(dir, '.env'), 'GEMINI_API_KEY=made-up-key\nDISCORD_BOT_TOKEN=made-up-token\n')
+delete process.env.GEMINI_API_KEY
+process.env.DISCORD_BOT_TOKEN = '' // set by hand: comes before .env, and stays
+const [here, inElectron] = [process.cwd(), 'electron' in process.versions]
+process.chdir(dir)
+if (!inElectron) process.versions.electron = 'pretended'
+await import('../src/main/env.js')
+if (!inElectron) delete process.versions.electron
+process.chdir(here)
+
 const sh = await import('../src/main/tools/shell-sessions.js')
+const { runCommand } = await import('../src/main/tools/terminal.js')
+const { launchApp } = await import('../src/main/tools/screen.js')
+const { appLaunch, processKill, processList } = await import('../src/main/tools/extras.js')
 
 let pass = 0
 let fail = 0
@@ -107,11 +127,56 @@ try {
   sh.killSession(bg.sessionId)
   await new Promise((r) => setTimeout(r, 400))
   check(!sh.listSessions().some((s) => s.id === bg.sessionId && s.alive), 'shell_kill stops the background terminal')
+
+  // printenv showed every key from .env, on the screen and to the AI. What the AI opens beside a terminal had them too.
+  const toFile = (tool) => `cd '${dir}' && printenv > part && mv part ${tool}` // it has its name when it is complete
+  const fromFile = async (tool) => {
+    for (let i = 0; i < 100 && !existsSync(join(dir, tool)); i++) await new Promise((r) => setTimeout(r, 100))
+    return readFileSync(join(dir, tool), 'utf8')
+  }
+  const envs = {
+    shell_run: (await sh.runForAgent({ id: stale.sessionId, command: 'printenv', timeoutMs: 15000 })).output,
+    terminal_run: (await runCommand({ command: 'printenv' })).stdout,
+    launch_app: await launchApp({ command: toFile('launch_app') }).then(() => fromFile('launch_app')),
+    app_launch: await appLaunch({ app: 'sh', args: ['-c', toFile('app_launch')] }).then(() => fromFile('app_launch'))
+  }
+  check(process.env.GEMINI_API_KEY === 'made-up-key' && process.env.DISCORD_BOT_TOKEN === '', 'the app has what .env says, and what was set by hand comes first')
+  for (const [tool, env] of Object.entries(envs)) {
+    check(!/made-up/.test(env), `${tool}: the keys from .env are not in its environment`, env.match(/^.*made-up.*$/gm))
+    check(/^PATH=\S/m.test(env) && /^DISCORD_BOT_TOKEN=$/m.test(env), `${tool}: …and the rest is`)
+  }
+
+  // The filter and the name went into a shell line, where $(…) is a command. Listing programs never asks first.
+  const planted = join(dir, 'planted')
+  const nap = join(dir, 'ghost.nap+1')
+  copyFileSync('/bin/sleep', nap)
+  const napping = () => {
+    const child = spawn(nap, ['60'], { stdio: 'ignore' })
+    return { child, ended: new Promise((r) => child.on('exit', (code, signal) => r(signal))) }
+  }
+  const one = napping()
+  const all = await processList()
+  check(all.count === 20 && all.processes.every((p) => p.pid > 0 && p.command), 'process_list: the twenty that use the most', JSON.stringify(all).slice(0, 200))
+  const found = await processList({ filter: 'GHOST.NAP+1' })
+  check(found.count === 1 && found.processes[0].pid === String(one.child.pid), 'process_list: a filter finds one, by its name as written', JSON.stringify(found))
+  const none = await processList({ filter: `$(touch '${planted}')` })
+  check(none.count === 0 && !existsSync(planted), 'process_list: a filter is only text, never a command', JSON.stringify(none))
+  await processKill({ target: `$(touch '${planted}')` })
+  const oddSignal = await processKill({ target: String(one.child.pid), signal: `0; touch '${planted}' #` })
+  check(/no signal called/.test(oddSignal.error) && !existsSync(planted), 'process_kill: neither is a name or a signal', JSON.stringify(oddSignal))
+  const pattern = await processKill({ target: 'ghost.*' })
+  check(/No process named/.test(pattern.error) && one.child.exitCode === null, 'process_kill: a name is a name, not a pattern for many', JSON.stringify(pattern))
+  const byName = await processKill({ target: 'ghost.nap+1' })
+  check(byName.success && (await one.ended) === 'SIGTERM', 'process_kill: closes a program by its name', JSON.stringify(byName))
+  const two = napping()
+  const byPid = await processKill({ target: two.child.pid, signal: 'kill' })
+  check(byPid.success && (await two.ended) === 'SIGKILL', 'process_kill: …and by its number', JSON.stringify(byPid))
 } catch (e) {
   fail++
   console.log('✗ unexpected error:', e?.stack || e)
 } finally {
   sh.killAll()
+  rmSync(dir, { recursive: true, force: true })
 }
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
