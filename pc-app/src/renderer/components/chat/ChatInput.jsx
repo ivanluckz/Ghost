@@ -31,10 +31,10 @@ const COMMANDS = [
 // '' means no override: the .env CLAUDE_AGENT_MODEL, else Sonnet.
 export const MODELS = [
   ['', 'Default (recommended)', 'CLAUDE_AGENT_MODEL from .env, else Sonnet'],
-  ['opus', 'Opus 5.5', 'most capable, for hard tasks · uses the allowance faster'],
-  ['sonnet', 'Sonnet 5.5', 'balanced, reliable with the browser and tools'],
+  ['opus', 'Opus 5.6', 'for hard tasks · uses the allowance faster'],
+  ['sonnet', 'Sonnet 5.6', 'balanced, reliable with the browser and tools'],
   ['haiku', 'Haiku 5.5', 'fastest, for quick answers · weaker at using tools'],
-  ['fable', 'Fable 5.1', 'strong writer and reasoner'],
+  ['fable', 'Fable 5.2', 'most capable, slower · uses the allowance fastest'],
 ]
 const NEEDS_ARG = ['/model', '/brain', '/effort', '/thinking', '/mode', '/voice', '/tab', '/mirror', '/site', '/theme', '/live']
 

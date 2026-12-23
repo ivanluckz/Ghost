@@ -173,6 +173,7 @@ export default function Main() {
   }
 
   const busy = Object.keys(running).length > 0
+  const offline = Object.values(running).find((t) => t.offline)?.offline // since when it waits for the internet
   const dockRef = useRef(null) // everything that floats over the end of the thread; MessageList measures it
 
   // The wallpaper drifts while a task runs and rests otherwise.
@@ -269,7 +270,25 @@ export default function Main() {
         })
         return
       }
+      // The line broke in the middle of a sentence and the brain writes it again: take the half back.
+      if (ev.kind === 'take_back') {
+        replyTextRef.current[ev.requestId] = (replyTextRef.current[ev.requestId] || '').slice(0, -ev.length)
+        setMessages((prev) => {
+          const i = lastIndexFor(prev, ev.requestId)
+          if (i < 0 || prev[i].role !== 'assistant') return prev
+          const content = prev[i].content.slice(0, -ev.length)
+          return content ? prev.map((m, j) => (j === i ? { ...m, content } : m)) : prev.filter((_, j) => j !== i)
+        })
+        return
+      }
       const phoneTask = liveByReq.current[ev.requestId]
+      // No internet: the task keeps its place and goes on by itself (agent/internet.js). The run bar says so.
+      if (ev.kind === 'offline' || ev.kind === 'online') {
+        setRunning((prev) => (prev[ev.requestId] ? { ...prev, [ev.requestId]: { ...prev[ev.requestId], offline: ev.since } } : prev))
+        if (ev.kind === 'online') setMessages((prev) => [...prev, { role: 'system', content: `✓ Back online after ${ev.after}. Going on.`, reqId: ev.requestId }])
+        if (fromPhone(phoneTask)) window.ghost.taskUpdate?.(phoneTask, { step: ev.kind === 'offline' ? 'Waiting for the internet' : 'Back online' })
+        return
+      }
       if (ev.kind === 'tool_use' && fromPhone(phoneTask)) window.ghost.taskUpdate?.(phoneTask, { step: stepLabel(ev.name) })
       // Instant acknowledgment: speak once, the first time a task uses a tool (if voice is on).
       if (ev.kind === 'tool_use' && voiceOutRef.current && ev.requestId && !ackedRef.current.has(ev.requestId)) {
@@ -650,7 +669,7 @@ export default function Main() {
     const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
     switch (c) {
       case 'model':
-        if (!arg) note(`Model is ${agent.model || 'sonnet (default)'}. Usage: /model <id>  e.g. claude-opus-5-5 | claude-sonnet-5-5 | claude-haiku-5-5 | claude-fable-5-1 | claude-mythos-5-1  (short aliases opus | sonnet | haiku | fable | mythos also work)`)
+        if (!arg) note(`Model is ${agent.model || 'sonnet (default)'}. Usage: /model <id>  e.g. claude-opus-5-6 | claude-sonnet-5-6 | claude-haiku-5-5 | claude-fable-5-2 | claude-mythos-5-2  (short aliases opus | sonnet | haiku | fable | mythos also work)`)
         else if (arg === 'default') { setAgent((a) => ({ ...a, model: undefined })); note('✓ Model → default (saved)') }
         else { setAgent((a) => ({ ...a, model: arg })); note(`✓ Model → ${arg} (saved)`) }
         return true
@@ -1005,7 +1024,7 @@ export default function Main() {
             <IconSidebar />
           </button>
           <span className="brand">
-            <GhostMark size={22} state={busy ? 'working' : tookOver ? 'paused' : 'idle'} className="brand-mark" />
+            <GhostMark size={22} state={offline ? 'waiting' : busy ? 'working' : tookOver ? 'paused' : 'idle'} className="brand-mark" />
             <span className="brand-word">Ghost</span>
             <span className="brand-accent">-Prime</span>
           </span>
@@ -1015,12 +1034,12 @@ export default function Main() {
           <span
             className={`status ${busy ? 'status-busy' : tookOver ? 'status-paused' : ''}`}
             role="status"
-            title={busy ? 'Working' : tookOver ? 'You have control' : 'Ready'}
+            title={offline ? 'No internet' : busy ? 'Working' : tookOver ? 'You have control' : 'Ready'}
           >
-            {busy ? <span className="gp-live" aria-hidden="true" /> : tookOver ? <IconHand size={14} /> : <span className="status-dot" aria-hidden="true" />}
+            {busy ? <span className={`gp-live${offline ? ' wait' : ''}`} aria-hidden="true" /> : tookOver ? <IconHand size={14} /> : <span className="status-dot" aria-hidden="true" />}
             <span className="status-label">
               {busy
-                ? `working${queue.length ? ` · ${queue.length} queued` : ''}`
+                ? `${offline ? 'no internet' : 'working'}${queue.length ? ` · ${queue.length} queued` : ''}`
                 : queue.length
                   ? `${queue.length} queued`
                   : tookOver
@@ -1180,6 +1199,8 @@ export default function Main() {
           <RunBar
             busy={busy}
             waiting={confirms.length > 0}
+            offline={offline}
+            queued={queue.length}
             tookOver={tookOver}
             step={[...tools].reverse().find((t) => t.status === 'running' && runningIds.has(t.reqId))}
             steps={tools.filter((t) => runningIds.has(t.reqId)).length}

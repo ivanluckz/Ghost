@@ -55,9 +55,10 @@ export default function ActivityPanel({
   const listening = voiceState === 'listening' || voiceState === 'transcribing'
 
   // One phase at a time, from real state: the mic is on (LISTEN), a tool is running (ACT), or the
-  // task is running between tools (THINK). Nothing lit = standby.
-  const phase = listening ? 'listen' : busy && liveTool ? 'act' : busy ? 'think' : null
-  const status = phase === 'listen' ? 'Listening' : busy ? 'Working' : 'Standby'
+  // task is running between tools (THINK). Nothing lit = standby, or no internet.
+  const offline = runEntries[0]?.[1].offline
+  const phase = listening ? 'listen' : offline ? null : busy && liveTool ? 'act' : busy ? 'think' : null
+  const status = phase === 'listen' ? 'Listening' : offline ? 'No internet' : busy ? 'Working' : 'Standby'
   const line =
     phase === 'listen'
       ? voiceState === 'transcribing'
@@ -67,7 +68,9 @@ export default function ActivityPanel({
         ? `Acting · ${cleanName(liveTool.name)}`
         : phase === 'think'
           ? 'Thinking about the next step'
-          : 'Ready when you are.'
+          : offline
+            ? 'Waiting for it. Then this goes on by itself.'
+            : 'Ready when you are.'
   // Steps so far in the running task (its tool calls), for "Step 4 · file_write".
   const runId = runEntries[0]?.[0]
   const runSteps = runId ? all.filter((t) => t.reqId === runId) : []
@@ -89,10 +92,10 @@ export default function ActivityPanel({
         <section className={`act-panel lg-tile act-status phase-${phase || 'idle'}`} aria-label="Status">
           <div className="act-status-top">
             <div className="act-core">
-              <GhostMark size={34} orbit={busy || listening} state={phase === 'act' ? 'working' : phase === 'think' ? 'thinking' : phase === 'listen' ? 'waiting' : 'idle'} />
+              <GhostMark size={34} orbit={(busy && !offline) || listening} state={phase === 'act' ? 'working' : phase === 'think' ? 'thinking' : phase === 'listen' || offline ? 'waiting' : 'idle'} />
             </div>
             <div className="act-status-text">
-              <span className={`act-pill ${busy || listening ? 'live' : ''}`} role="status">
+              <span className={`act-pill ${listening ? 'live' : offline ? 'wait' : busy ? 'live' : ''}`} role="status">
                 <i className="gp-dot" aria-hidden="true" />
                 {status}
               </span>

@@ -225,6 +225,38 @@ try {
   await say(p, '/brain azure')
   check(await chat(/Brain → azure \(your deployment gpt-6-luna, billed by Azure\)/), '/brain azure now names the deployment and who bills it')
   await p.context().close()
+
+  // ---------- No internet ----------
+  p = await open({ query: '&offline=60' })
+  const bar = p.locator('.runbar')
+  const says = (re) => until(async () => re.test(await bar.innerText().catch(() => '')))
+  await say(p, 'go offline halfway')
+  check((await says(/^No internet\s+The task waits and goes on by itself when it's back\. Waiting since \d\d:\d\d\.\s+Stop$/)) && /no internet/i.test(await p.locator('.status').innerText()), 'no internet: the bar says that the task waits, and since when', await bar.innerText())
+  await say(p, 'and this after it')
+  check((await says(/Your messages wait and go out by themselves/)) && /1 queued/.test(await p.locator('.status').innerText()), 'a second message waits along', await bar.innerText())
+  await p.evaluate(() => window.__ghostEmit('tool', { requestId: 'demo_1', kind: 'online', after: '12 min' }))
+  check((await says(/^Working/)) && (await until(async () => /Back online after 12 min\. Going on\./.test(await p.locator('.messages').innerText()))), "back online: it says so and goes on", await bar.innerText())
+  await p.evaluate(() => window.__ghostEmit('tool', { requestId: 'demo_1', kind: 'offline', since: Date.now() }))
+  await says(/^No internet/)
+  await bar.getByRole('button', { name: 'Stop' }).click()
+  check((await says(/^You have control/)) && !/no internet/i.test(await p.locator('.status').innerText()), 'Stop ends the waiting', await bar.innerText())
+  await p.context().close()
+
+  // The line broke in the middle of a sentence: the brain says it again, so the half goes.
+  p = await open({ query: '&lateDone=1' })
+  await say(p, 'slow please')
+  await p.waitForSelector('.toolcard')
+  const emit = (kind, more) => p.evaluate(([k, m]) => window.__ghostEmit(k, { requestId: 'demo_1', ...m }), [kind, more])
+  const bubble = p.locator('.msg-assistant').last()
+  await emit('delta', { text: 'First part. ' })
+  await emit('delta', { text: 'The answer' })
+  await emit('tool', { kind: 'take_back', length: 10 })
+  await emit('delta', { text: 'The answer is 42.' })
+  check(await until(async () => /^\s*First part\. The answer is 42\.\s*$/.test(await bubble.locator('.md, .msg-body, .bubble').first().innerText().catch(() => bubble.innerText()))), 'a sentence that broke off is there once', await bubble.innerText())
+  const before = await p.locator('.msg-assistant').count()
+  await emit('tool', { kind: 'take_back', length: 29 })
+  check(await until(async () => (await p.locator('.msg-assistant').count()) === before - 1), 'and a bubble with nothing left in it goes')
+  await p.context().close()
 } catch (e) {
   check(false, 'the checks ran to the end', e.message)
 } finally {

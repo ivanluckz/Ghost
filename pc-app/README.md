@@ -39,6 +39,9 @@ sessions** — wrapped in a Higgsfield-generated cinematic intro.
   middle is frosted, a light follows the pointer. Night, Day, any accent colour. Settings → Appearance has
   Auto, Full, Frosted and Off; Auto measures what the computer can draw and steps down by itself, and
   without graphics hardware the panels are solid.
+- **Waits for the internet** — when it drops, a message or a task that is halfway waits, says so above the
+  composer, and goes on by itself when it is back: finished steps aren't done again, and the brain is told how
+  long it took. Up to 12 hours (`GHOST_OFFLINE_WAIT_MINUTES`), or until you press Stop.
 - **Voice** — push-to-talk speech input and spoken replies. With a `GEMINI_API_KEY` set it uses
   Gemini's free-tier STT/TTS by default; `GHOST_VOICE_PROVIDER=local` (or no key) runs fully
   offline on **Whisper** + **espeak-ng** / **Piper**. **Azure Speech** can do both instead (free up to a
@@ -183,6 +186,7 @@ GHOST_VOICE_PROVIDER=azure           # chooses the voice above (saving one in Se
 | `npm run smoke:summary` | Auto-summary DB layer (migration, summary state, session-attributed memories) — no LLM. |
 | `bash scripts/electron-db-smokes.sh` | Both of these and `smoke:persistence`, also without a screen (CI runs it). |
 | `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-brain-router.mjs` | Which brain each kind of message routes to (no LLM). |
+| `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-internet.mjs` | Losing the internet in the middle of a task, on each brain. Runs the real Claude CLI against a stand-in for its API. |
 | `node --import ./scripts/lib/register-offline-stubs.mjs scripts/smoke-azure.mjs` | Azure as a brain, its settings and its errors, against a stand-in for Azure (no key, no cost). `smoke-voice-azure.mjs`: the same for the voice. |
 | `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-env-bool.mjs` | Boolean env-flag parsing (`envBool`): every accepted spelling + defaults (no LLM). |
 | `node scripts/smoke-proactive.mjs` | Proactive engine's morning-briefing bookkeeping (delivered-once-per-day, bounded retries) — in-memory stubs, no LLM, no DB, no Electron. |
@@ -242,6 +246,7 @@ Every on/off flag takes the same spelling: `1` / `0` is canonical, and `true`/`o
 | `GHOST_SCREEN_TOOLS` | `0` | `1` enables the experimental `screen_screenshot` desktop tool (limited on Crostini). |
 | `GHOST_RUN_MAX_MINUTES` | `15` | Hard time cap per task, every brain (`0` = off). `/cap <minutes>` in the chat overrides it and is saved. |
 | `GHOST_RUN_MAX_TURNS` | `60` | Hard step cap per task for the Claude brain (`0` = off; Gemini and Azure stop after 30 tool rounds). |
+| `GHOST_OFFLINE_WAIT_MINUTES` | `720` | How long a task waits when the internet is gone, before it says so and stops (`0` = it fails at once). Waiting doesn't count towards the time cap. |
 
 **Behaviour**
 

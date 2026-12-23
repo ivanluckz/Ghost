@@ -3,7 +3,8 @@
 // main.jsx only in dev and only when the real preload is absent, so it never ships in the app.
 //
 // Scripted replies: send any message to get a streamed answer with tool cards. Include "slow" to
-// keep a tool running (spinner + Activity panel busy), "error" for a failed tool + error reply.
+// keep a tool running (spinner + Activity panel busy), "error" for a failed tool + error reply,
+// "offline" to lose the internet for a while halfway (?offline=<seconds>, default 6).
 import QRCode from 'qrcode'
 import { azureAddress } from '../../main/agent/azure.js'
 import { AZURE_VOICES } from '../../main/voice/azure-speech.js'
@@ -146,6 +147,13 @@ async function script(requestId, prompt) {
   ]
   for (const [i, s] of steps.entries()) {
     if (aborted()) return
+    if (i === 3 && /offline/i.test(prompt)) {
+      emit('tool', { requestId, kind: 'offline', since: Date.now() })
+      const ms = 1000 * (new URLSearchParams(location.search).get('offline') || 6)
+      for (let t = 0; t < ms && !aborted(); t += 100) await wait(100)
+      if (aborted()) return
+      emit('tool', { requestId, kind: 'online', after: `${ms / 1000} s` })
+    }
     const id = `${requestId}-t${i}`
     emit('tool', { requestId, kind: 'tool_use', id, name: s.name, input: s.input })
     await wait(s.ms)
