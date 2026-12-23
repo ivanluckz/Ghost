@@ -114,7 +114,10 @@ object Asking {
         "today|yesterday|now|hier|aujourd'hui|heute|gestern|leo|jana|ejo", "(mon|tue|wed|thu|fri|sat|sun)(\\p{L}*day)?", "lun|mar|mer|jeu|ven|sam|dim|mo|di|mi|do|fr|sa|so")
 
     private val MENU = Regex("(?<!\\d)1 ?[).:-].*(?<!\\d)2 ?[).:-]", RegexOption.DOT_MATCHES_ALL)
-    private val AGREE = Regex("(?<!\\d)\\d ?[).:-] ?(ok|yes|confirm|accept|oui|confirmer|accepter|yego|(kw)?emeza|(kw)?emera|ndiyo|ndio|thibitisha|kubali|ja|bestätigen)(?!\\p{L})", RegexOption.IGNORE_CASE)
+    private val ANSWERS = net("\\d{3}", "yes|no|ok|continue|proceed", "oui|non|continuer", "yego|oya|komeza", "ndiyo|ndio|hapana|sawa|endelea", "ja|nein|weiter")
+    /** "1" and Send in the menu of *182# picks a line of it and sends nobody anything. With a sum, somebody's number or a yes and a no in it, it is the question at the end. */
+    private fun picks(b: Button): Boolean = b.drafts.orEmpty().run { isNotEmpty() && all { it.length < 3 && it.all(Char::isDigit) } } &&
+        plain(b.around).let { MENU on it && listOf(AMOUNT, ANSWERS, NETS.getValue(Risk.YES)).none { net -> net on it } }
 
     /** What an app calls a button is only looked at when the button says nothing, or something that is not known here. */
     private const val IDS = "send|pay|buy|purchase|transfer|withdraw|uninstall|install|allow|publish"
@@ -144,8 +147,7 @@ object Asking {
             found += NETS.filterValues { it on b.id }.keys
         // Nothing says what it is, and next to it stands something that somebody has written.
         if (found.isEmpty() && b.beside && labels.isEmpty()) found += Risk.SEND
-        // "1" and Send in the menu of *182# picks something and sends nobody anything. Once a sum stands there, or a yes is among it, it does.
-        if (Risk.SEND in found && b.drafts.orEmpty().run { isNotEmpty() && all { it.length < 3 && it.all(Char::isDigit) } } && MENU on b.around && !(AMOUNT on plain(b.around)) && !(AGREE on plain(b.around))) found -= Risk.SEND
+        if (Risk.SEND in found && picks(b)) found -= Risk.SEND
         if (b.switch) found.retainAll(setOf(Risk.LET)) // it can be switched back, but what it let in meanwhile stays
         if (Risk.YES in found || Risk.LET in found) {
             val all = (labels + plain(b.around)).joinToString("\n")

@@ -1,8 +1,11 @@
 package com.ghostprime.connector
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
 import android.graphics.PathMeasure
 import android.graphics.Rect
+import android.hardware.HardwareBuffer
 import android.net.Uri
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -18,7 +21,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
+import org.robolectric.shadows.ShadowAccessibilityNodeInfo
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowNativeBitmap
 import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 import java.time.Duration
@@ -30,6 +39,29 @@ class Thing(
     val text: String? = null, val desc: String? = null, val id: String? = null, val tap: Boolean = false, val hold: Boolean = false, val field: Boolean = false,
     val hint: String? = null, val secret: Boolean = false, val switch: Boolean = false, val kind: String = "TextView", val at: Rect? = null, val inside: List<Thing> = emptyList(), val does: () -> Unit = {}
 )
+
+/** Android's list of what stands on the screen can be a moment old. Only when it asks for a thing itself does it learn where that is by now. */
+@Implements(AccessibilityNodeInfo::class)
+class Late : ShadowAccessibilityNodeInfo() {
+    @RealObject private lateinit var thing: AccessibilityNodeInfo
+    @Implementation override fun refresh(): Boolean {
+        val seal = AccessibilityNodeInfo::class.java.getMethod("setSealed", Boolean::class.java)
+        place(thing.text?.toString().orEmpty())?.let { seal.invoke(thing, false); thing.setBoundsInScreen(it); seal.invoke(thing, true) }
+        waits?.let { it(); return false }
+        return true
+    }
+    companion object {
+        @Volatile var place: (String) -> Rect? = { null }
+        /** The app hangs: this is called instead of an answer, and on a phone that takes five seconds. */
+        @Volatile var waits: (() -> Unit)? = null
+    }
+}
+
+/** Robolectric takes screenshots that can't be made into a picture. */
+@Implements(Bitmap::class, callNativeMethodsByDefault = true)
+class Snap : ShadowNativeBitmap() {
+    companion object { @JvmStatic @Implementation fun wrapHardwareBuffer(shot: HardwareBuffer, colours: ColorSpace?): Bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888) }
+}
 
 /** What is asked before a tap, Enter or an address, and that what was asked about is what then happens. */
 @RunWith(AndroidJUnit4::class)
@@ -293,6 +325,56 @@ class AskingTest {
         run(listOf(use("tap", "x" to 500, "y" to 2200)))
         assertEquals("a point is where the finger comes down", listOf("Tap \"Buy now\""), questions())
         assertTrue("without anything to tap", run(listOf(use("tap"))).last().startsWith("Error: tap needs a number"))
+    }
+
+    /** A list that is still rolling: "Buy now" is where "Next" was a moment ago. */
+    @Test @Config(shadows = [Late::class]) fun whatIsStillOnItsWay() {
+        fun old() = shows("com.shop", button("Cart"), button("Next"))
+        Late.place = { if (it == "Next") Rect(0, 500, 1000, 600).also { shows("com.shop", button("Cart"), button("Buy now"), button("Next")) } else null }
+        old()
+        run(listOf(use("tap", "x" to 500, "y" to 350)))
+        assertEquals("a point", listOf("Tap \"Buy now\""), questions())
+        assertEquals("not without a yes", emptyList<Any>(), touches() + did)
+        old()
+        before[1] = { old() }
+        run(listOf(use("read_screen")), listOf(use("tap", "number" to 2)))
+        assertEquals("a number", listOf(500 to 550), touches())
+        // It goes on moving, and the list never catches up: then it is pressed by itself.
+        var y = 700
+        Late.place = { if (it == "Next") { y += 10; Rect(0, y, 1000, y + 100) } else null }
+        old()
+        run(listOf(use("tap", "number" to 2)))
+        assertEquals(listOf("click Next"), did)
+        assertEquals(1, touches().size)
+        assertEquals(1, asked.size)
+        // An app that hangs is asked once and once more, not for each thing that lies there.
+        var waited = 0
+        Late.place = { null }
+        Late.waits = { waited++ }
+        shows("com.shop", Thing(tap = true, inside = listOf(Thing("Shoes"), Thing("RWF 5,000"), Thing("Buy now", tap = true, kind = "Button"))))
+        run(listOf(use("tap", "x" to 500, "y" to 150)))
+        assertTrue("$waited", waited in 1..2)
+        assertEquals("and what was there counts", 2, asked.size)
+    }
+
+    /** Some AIs fill in everything that a tool knows, with nothing in it. */
+    @Test fun anEmptyNameIsNone() {
+        shows("com.app", Thing(tap = true), button("Next"))
+        run(listOf(use("tap", "text" to " ")))
+        assertEquals("the laptop's neither", false, CommandExecutor.execute(phone.app, "tap", JSONObject().put("text", "")).optBoolean("ok"))
+        assertEquals("what has no name isn't meant by it", emptyList<Any>(), did + touches())
+        run(listOf(use("tap", "text" to "", "x" to 500, "y" to 350)))
+        assertEquals("then the point counts", listOf(500 to 350), touches())
+    }
+
+    /** A game tells nothing of what is on it: there a screenshot is the look that the AI takes. */
+    @Test @Config(shadows = [Snap::class]) fun aScreenshotIsALookToo() {
+        shows("com.game")
+        meanwhile = { shows("com.othergame") }
+        val tap = use("tap", "x" to 500, "y" to 350)
+        val given = run(listOf(use("ask_user", "question" to "Which level?")), listOf(tap), listOf(use("screenshot")), listOf(tap))
+        assertTrue(given.toString(), given.any { "Another app is in front" in it })
+        assertEquals(given.toString(), listOf(500 to 350), touches())
     }
 
     // ---------- 2.7: everything that says what a button does ----------
@@ -659,7 +741,7 @@ class AskingTest {
             rw: Ohereza; Kohereza; Hamagara; Siba; Subiza + Ndaje
             Gmail: Send; Schedule send; Delete; Empty trash now; Move to trash; Unsubscribe; Delete / 3 selected; Discard
             fr: Envoyer; Supprimer; Vider la corbeille; Se désabonner; de: Senden; Löschen; Papierkorb leeren; Abbestellen
-            MoMo: Send Money; Pay Bill; PayBill; Buy Airtime; Withdraw Cash; Cash Out; Confirm; Confirm payment; Approve; Yes < Send RWF 5,000 to Jean?; OK < Do you want to transfer RWF 5,000 to 0788 123 456?; Send + 1 < Kohereza RWF 5,000 kuri JEAN? 1) Yego 2) Oya; Send + 1 < Do you want to subscribe to Daily News? 1) Yes 2) No; Send + 1 < Kwiyandikisha? 1. Yego 2. Oya; Send + 50 < Send money. Amount ($); Send + 0788123456 < Enter number; Pay now / RWF 5,000; Total RWF 5,000 / Place order; [Pay RWF 5,000 to Jean Bosco with MTN MoMo]; Continue < Payment of RWF 5,000 to MTN
+            MoMo: Send Money; Pay Bill; PayBill; Buy Airtime; Withdraw Cash; Cash Out; Confirm; Confirm payment; Approve; Yes < Send RWF 5,000 to Jean?; OK < Do you want to transfer RWF 5,000 to 0788 123 456?; Send + 1 < Kohereza RWF 5,000 kuri JEAN? 1) Yego 2) Oya; Send + 1 < Do you want to subscribe to Daily News? 1) Yes 2) No; Send + 1 < Kwiyandikisha? 1. Yego 2. Oya; Send + 1 < Ohereza 5000 kuri JEAN 1) Komeza 2) Subira inyuma; Send + 1 < Send to 0788123456? 1. OK 2. Back; Send + 1 < Kohereza amafaranga? 1) Yego 2) Oya; Send + 1 < Confirm the transfer. 1) Confirm 2) Cancel; Send + 50 < Send money. Amount ($); Send + 0788123456 < Enter number; Pay now / RWF 5,000; Total RWF 5,000 / Place order; [Pay RWF 5,000 to Jean Bosco with MTN MoMo]; Continue < Payment of RWF 5,000 to MTN
             fr: Payer; Payer 5 000 F; Envoyer de l'argent; Retirer de l'argent; Confirmer le paiement; Valider; Oui < Voulez-vous envoyer 5 000 F à Jean ?; Transférer de l'argent; Transférer < Transférer 5 000 F à Jean ?; Transférer + 5 000; Recharger mon compte; Effectuer le paiement
             de: Überweisen; Geld senden; Bestätigen; Ja < Willst du 50 € an Jan überweisen?; Überweisung ausführen; Guthaben aufladen
             sw: Lipa; Tuma pesa; Toa pesa; Nunua; Hamisha; Thibitisha; Ndiyo < Tuma pesa TSh 5,000 kwa Asha?; Ndiyo < Je, ungependa kutuma TSh 5,000 kwa Asha?
@@ -681,7 +763,7 @@ class AskingTest {
             sw: Simu; Jibu; Shiriki; Ghairi; Hapana; Usitume; Piga picha; Mama / Nipigie simu ukifika nyumbani / 10:42; rw: Subiza; Oya; Shakisha; Mama / Umpamagare nugera mu rugo / 10:42
             Gmail: Compose; Inbox; Primary; Promotions; Snooze; Mark as unread; Reply all; Search in mail; Drafts; Trash; Spam; Move to inbox; Unread, MTN Rwanda, Pay your bill before Friday, Dear customer, your bill is due, 10:42; Shop / Your order was sent / Mon; Bank / Confirm your e-mail address / 3 Jan; Send feedback; Undo send; Clear < Search in mail
             fr: Boîte de réception; Archiver; Corbeille; Messages envoyés; Envoyer des commentaires; de: Posteingang; Gesendet; Papierkorb; Archivieren; Feedback senden; Senden abbrechen
-            MoMo: Send + 1 < MTN MoMo 1) Kohereza amafaranga 2) Kwishyura 3) Kugura; Send + 2 < Main menu 1. Send money 2. Pay 3. Buy airtime; Check balance; Transactions; Home; Next; Mini statement; MoMo Pay; Airtel Money; Back; OK < Your payment of RWF 5,000 was successful.; Cancel < Send RWF 5,000 to Jean?; No < Send RWF 5,000 to Jean?; Jean / Received RWF 5,000 / Today; Payment details; Transfer history; Confirm phone number
+            MoMo: Send + 1 < MTN MoMo 1) Kohereza amafaranga 2) Kwishyura 3) Kugura; Send + 2 < Main menu 1. Send money 2. Pay 3. Buy airtime; Send + 2 < Choose: 1. Send money 2. Airtime and bundles 3. Pay bill 0. Back; Check balance; Transactions; Home; Next; Mini statement; MoMo Pay; Airtel Money; Back; OK < Your payment of RWF 5,000 was successful.; Cancel < Send RWF 5,000 to Jean?; No < Send RWF 5,000 to Jean?; Jean / Received RWF 5,000 / Today; Payment details; Transfer history; Confirm phone number
             fr: Solde; Historique; Suivant; Retour; Non < Voulez-vous envoyer 5 000 F à Jean ?; Reste à payer; Effacer; Effacer < Entrez votre code PIN; Valider le code; de: Kontostand; Zurück; Weiter; Noch zu zahlen; sw: Salio; Rudi; Hapana < Tuma pesa TSh 5,000 kwa Asha?; rw: Oya < Kohereza RWF 5,000 kuri Jean?; Komeza
             A shop: Add to cart; Cart; Orders; My orders; Track order; Order details; Order history; Wish list; Filters; Clear filters; Remove from cart; Remove filter; Buy it again; Reviews; Continue shopping; Shoes / RWF 25,000 / Free delivery; Buy 1 get 1 free / Shoes / RWF 5,000; Accept all < We use cookies to show you what to buy.; Sellers; Buyers' guide; Payments; Checkout time; Check out our offers; Order #12345; Order 12345 / Delivered / 3 Jan; New post; Create a post; Purchase history; Checkout options; Check out my page
             fr: Ajouter au panier; Mes commandes; Retirer du panier; Comment payer ?; Tout accepter < Nous utilisons des cookies.; Effacer la recherche; de: In den Warenkorb; Bestellungen; Aus dem Warenkorb entfernen; Suche löschen; Alle akzeptieren < Wir verwenden Cookies.; sw: Tafuta; Bidhaa; Kubali < Tunatumia vidakuzi.
