@@ -7,13 +7,14 @@
     <script src="theme.js"></script>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
     <link rel="stylesheet" href="ghost-prime.css">
+    <link rel="stylesheet" href="liquid-glass.css">
     <link rel="stylesheet" href="ext.css">
   </head>
   <body>
-    <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+    <div class="lg-wall" aria-hidden="true"><i class="w1"></i><i class="w2"></i></div>
 
     <section id="sb" class="gp-sb gp-panel-sb is-idle" aria-label="Ghost-Prime">
-      <header class="gp-sb-head">
+      <header class="gp-sb-head" data-lg="bar">
         <span class="gp-sb-mark">
           <span class="gp-orbit" aria-hidden="true"></span>
           <svg id="sbMark" class="gp-mark is-idle" viewBox="0 0 32 32" aria-hidden="true"><path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.6L9.1 25.4L12.6 29.3L16 25.8L19.4 29.3L22.9 25.4L26.5 28.6V13.2C26.5 7.2 22.1 2.5 16 2.5Z"></path><path class="gp-mark-eyes" d="M10 18H13L15 11H12ZM17 18H20L22 11H19Z"></path></svg>
@@ -22,11 +23,11 @@
           <span class="gp-sb-name">Ghost-Prime</span>
           <span class="gp-sb-live" role="status"><i id="dot" class="gp-dot"></i><span id="status">Ready</span></span>
         </div>
-        <button id="newchat" class="gp-ibtn sm" type="button" aria-label="New chat" title="New chat" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5"></path><path d="M17.6 3.6a1.9 1.9 0 0 1 2.8 2.8L13 13.8l-3.6.8.8-3.6z"></path></svg></button>
-        <button id="gear" class="gp-ibtn sm" type="button" aria-label="Settings" title="Settings" aria-pressed="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg></button>
+        <button id="newchat" class="gp-ibtn sm lg-press" type="button" aria-label="New chat" title="New chat" hidden><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5"></path><path d="M17.6 3.6a1.9 1.9 0 0 1 2.8 2.8L13 13.8l-3.6.8.8-3.6z"></path></svg></button>
+        <button id="gear" class="gp-ibtn sm lg-press" type="button" aria-label="Settings" title="Settings" aria-pressed="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg></button>
       </header>
 
-      <section id="settings" class="gp-set" hidden aria-labelledby="setTitle">
+      <section id="settings" class="gp-set lg-fade" hidden aria-labelledby="setTitle">
         <div>
           <h2 class="gp-set-title" id="setTitle">Settings</h2>
           <p>Stored in this browser only.</p>
@@ -34,7 +35,7 @@
 
         <div class="gp-set-group">
           <span class="gp-set-label" id="brainLabel">Who answers here</span>
-          <div id="brain" class="gp-seg" role="radiogroup" aria-labelledby="brainLabel">
+          <div id="brain" class="gp-seg lg-seg" role="radiogroup" aria-labelledby="brainLabel">
             <button type="button" role="radio" data-value="gemini" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c.6 4.6 3.9 7.9 8.5 8.5-4.6.6-7.9 3.9-8.5 8.5-.6-4.6-3.9-7.9-8.5-8.5 4.6-.6 7.9-3.9 8.5-8.5z"></path></svg><span>Gemini</span></button>
             <button type="button" role="radio" data-value="anthropic" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5.1 8l13.8 8M5.1 16l13.8-8"></path></svg><span>Claude</span></button>
             <button type="button" role="radio" data-value="app" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"></rect><path d="M9 20h6M12 16v4"></path></svg><span>PC app</span></button>
@@ -69,7 +70,7 @@
 
         <div class="gp-set-group">
           <span class="gp-set-label" id="themeLabel">Appearance</span>
-          <div id="theme" class="gp-seg" role="radiogroup" aria-labelledby="themeLabel">
+          <div id="theme" class="gp-seg lg-seg" role="radiogroup" aria-labelledby="themeLabel">
             <button type="button" role="radio" data-value="auto" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path class="f" d="M12 3.5a8.5 8.5 0 0 1 0 17z"></path></svg><span>Auto</span></button>
             <button type="button" role="radio" data-value="dark" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"></path></svg><span>Night</span></button>
             <button type="button" role="radio" data-value="day" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.8"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"></path></svg><span>Day</span></button>
@@ -77,16 +78,21 @@
           <p class="gp-set-hint">Auto follows your browser's light or dark setting.</p>
         </div>
 
-        <p class="gp-set-hint"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true" style="display: inline; width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg>The key stays in this browser profile (extension storage, not synced) and is only sent to the provider you pick.</p>
-
-        <div class="gp-set-actions">
-          <button id="cancel" class="gp-btn gp-btn-glass" type="button">Back</button>
-          <button id="save" class="gp-btn gp-btn-primary" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Save</button>
+        <div class="gp-set-group">
+          <span class="gp-set-label" id="glassLabel">Liquid glass</span>
+          <div id="glass" class="gp-seg lg-seg" role="radiogroup" aria-labelledby="glassLabel">
+            <button type="button" role="radio" data-value="auto" aria-checked="false"><span>Auto</span></button>
+            <button type="button" role="radio" data-value="full" aria-checked="false"><span>Full</span></button>
+            <button type="button" role="radio" data-value="frosted" aria-checked="false"><span>Frosted</span></button>
+            <button type="button" role="radio" data-value="solid" aria-checked="false"><span>Off</span></button>
+          </div>
+          <p class="gp-set-hint">Auto draws as much as this computer can keep smooth.</p>
         </div>
-        <span id="saved" role="status"></span>
+
+        <p class="gp-set-hint"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true" style="display: inline; width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg>The key stays in this browser profile (extension storage, not synced) and is only sent to the provider you pick.</p>
       </section>
 
-      <div id="log" class="gp-sb-scroll" aria-live="polite">
+      <div id="log" class="gp-sb-scroll lg-fade" aria-live="polite">
         <div id="empty" class="gp-first">
           <div class="gp-first-mark">
             <span class="gp-halo" aria-hidden="true"></span>
@@ -109,16 +115,18 @@
         </div>
       </div>
 
-      <div id="runbar" class="gp-runbar" role="status" hidden>
+      <!-- What floats over the end of the chat. sidepanel.js measures it (--dock-h), so the last line always rests above it. -->
+      <div id="dock" class="ex-dock">
+      <div class="gp-hint" id="hint" data-lg="chip"></div>
+
+      <div id="runbar" class="gp-runbar" data-lg="bar" role="status" hidden>
         <span id="runLive" class="gp-live" aria-hidden="true"></span>
         <svg id="runHand" class="gp-i" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2.7-3.6a1.6 1.6 0 0 1 2.5-2L8 14"></path></svg>
         <div class="gp-runbar-txt"><b id="runTitle">Working…</b><span id="runSub"></span></div>
         <button id="takeover" class="gp-btn gp-btn-glass sm" type="button"></button>
       </div>
 
-      <div class="gp-hint" id="hint"></div>
-
-      <div class="gp-composer">
+      <div class="gp-composer" data-lg="bar">
         <label class="gp-sr" for="box">Message Ghost-Prime</label>
         <textarea id="box" class="gp-input" rows="1" placeholder="Ask Ghost-Prime to do anything…"></textarea>
         <div class="gp-composer-row">
@@ -132,8 +140,18 @@
         </div>
       </div>
 
+      <div id="setBar" class="ex-setbar" data-lg="bar" hidden>
+        <span id="saved" role="status"></span>
+        <div class="gp-set-actions">
+          <button id="cancel" class="gp-btn gp-btn-glass lg-press" type="button">Back</button>
+          <button id="save" class="gp-btn gp-btn-primary lg-press" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Save</button>
+        </div>
+      </div>
+
       <footer class="gp-sb-foot"><span id="mode"></span><span id="footR">Shift+Enter for a new line</span></footer>
+      </div>
     </section>
+    <script src="liquid-glass.js"></script>
     <script type="module" src="sidepanel.js"></script>
   </body>
 </html>

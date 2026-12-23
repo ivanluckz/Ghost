@@ -27,6 +27,15 @@ const hintEl = $('hint')
 const boxEl = $('box')
 const sendEl = $('send')
 const composerEl = document.querySelector('.gp-composer')
+const footEl = document.querySelector('.gp-sb-foot')
+
+// The run bar and the composer float over the chat. Whoever is at its end stays there when they grow.
+const dockEl = $('dock')
+new ResizeObserver(() => {
+  const atEnd = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80
+  sbEl.style.setProperty('--dock-h', `${dockEl.offsetHeight}px`)
+  if (atEnd) logEl.scrollTop = logEl.scrollHeight
+}).observe(dockEl)
 
 async function loadCfg() {
   try {
@@ -282,13 +291,15 @@ function setSaved(text, warn) {
 function openSettings(open) {
   settingsEl.hidden = !open
   logEl.hidden = !!open
-  composerEl.hidden = !!open
+  composerEl.hidden = footEl.hidden = !!open
+  $('setBar').hidden = !open
   hintEl.hidden = !!open
   $('gear').setAttribute('aria-pressed', String(!!open))
   setSaved('')
   if (open) {
     segSet($('brain'), brain)
     segSet($('theme'), window.gpTheme?.get() || 'auto')
+    segSet($('glass'), window.gpTheme?.glass() || 'auto')
     $('appControl').checked = !!local.appControl
     showSettingsFor(brain)
   }
@@ -306,6 +317,7 @@ $('showKey').onclick = () => {
 }
 segWire($('brain'), (b) => showSettingsFor(b))
 segWire($('theme'), (v) => window.gpTheme?.set(v))
+segWire($('glass'), (v) => window.gpTheme?.setGlass(v))
 $('save').onclick = async () => {
   const b = segGet($('brain')) || brain
   const patch = { brain: b, appControl: $('appControl').checked }
@@ -634,6 +646,7 @@ function refresh() {
     t.replaceChildren(icon(paused ? 'resume' : 'takeOver'), paused ? 'Resume' : 'Take over')
     t.disabled = !!waiting && !paused
   }
+  window.GpGlass?.flow(!!running && !paused) // the silk moves while the agent does
   sendEl.classList.toggle('is-stop', !!running)
   sendEl.setAttribute('aria-label', running ? 'Stop Ghost-Prime (Esc)' : 'Send')
   sendEl.disabled = !running && !boxEl.value.trim()
