@@ -8,6 +8,7 @@ import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
@@ -42,6 +43,25 @@ class SpokenTest {
         Ears(phone.app, { heard += it }, { _, _ -> }, { problems += it }).start()
         phone.rest()
         return shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+    }
+
+    @Test fun pickedInTheSettings() {
+        phone.open()
+        phone.tap(R.id.headSettings)
+        fun list() = phone.front.list("Language you speak")
+        assertEquals("The phone's own (English)", list().selectedItem)
+        assertEquals("looking at the settings changes nothing", "", Prefs.spoken(phone.app))
+        assertEquals(listOf("The phone's own (English)", "English", "French", "Kinyarwanda", "Swahili", "German"), (0 until list().count).map { list().getItemAtPosition(it) })
+        list().setSelection(3)
+        phone.rest()
+        assertEquals("rw-RW", Prefs.spoken(phone.app))
+        phone.look(night = false) // a new screen, as when the phone turns or goes to Day
+        assertEquals("rw-RW", Prefs.spoken(phone.app))
+        if (phone.front.all().filterIsInstance<TextView>().none { it.isShown && it.text.toString() == "Language you speak" }) phone.tap(R.id.headSettings)
+        assertEquals("Kinyarwanda", list().selectedItem)
+        list().setSelection(0)
+        phone.rest()
+        assertEquals("", Prefs.spoken(phone.app))
     }
 
     @Test fun theRecogniserIsAskedForIt() {

@@ -64,4 +64,19 @@ class LifeTest {
         phone.close()
         assertEquals("nothing moves on a closed screen", 0, Motion.loops.size)
     }
+
+    @Test fun nothingTurnsWhileTheAgentIsInAnotherApp() {
+        phone.ai(FakeAi(Turn("", listOf(use("request_approval", "action" to "Send it")))))
+        phone.accessibility()
+        phone.open()
+        phone.slowly()
+        phone.leave()
+        fun turning() = Motion.loops.count { it.isStarted && !it.isPaused }
+        Engine.submit("Send it") // said to the floating ghost
+        phone.until("the approval card") { Engine.question != null }
+        phone.rest(320)
+        assertEquals("for nobody", 0, turning())
+        phone.comeBack()
+        assertTrue("${turning()} things turn: the orbit, the step, the card's ring and the dot", turning() == 4)
+    }
 }

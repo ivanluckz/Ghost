@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ghost-Prime</string>
-    <string name="accessibility_label">Ghost-Prime Connector</string>
     <string name="accessibility_description">Lets Ghost-Prime see this screen, tap, swipe and type for you, and float on top of your other apps: when you ask it here, or from your paired computer. Turn this off any time to revoke control.</string>
 </resources>

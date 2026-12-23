@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quiet glass (GlassKit.kt) for cards among what scrolls. The view keeps its own padding. -->
+<drawable xmlns:app="http://schemas.android.com/apk/res-auto" class="com.ghostprime.connector.GlassDrawable" app:gpBody="tile" app:gpRadius="20dp" />

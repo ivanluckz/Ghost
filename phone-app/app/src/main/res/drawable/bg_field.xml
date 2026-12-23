@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A field sunk into the glass; the one you type in has the accent around it. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:state_focused="true">
+        <layer-list>
+            <item><drawable class="com.ghostprime.connector.GlassDrawable" app:gpBody="well" app:gpRadius="14dp" /></item>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="14dp" />
+                    <stroke android:width="1.5dp" android:color="@color/gp_accent" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item><drawable class="com.ghostprime.connector.GlassDrawable" app:gpBody="well" app:gpRadius="14dp" /></item>
+</selector>

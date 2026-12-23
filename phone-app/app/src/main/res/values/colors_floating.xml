@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What floats over other apps (Floating.kt, GhostPet.kt, Overlay.kt, PenView.kt), NIGHT. Day is in values-notnight/.
+     It can't see the app underneath, so its glass is painted, with GlassBody.COVER and the colours below. -->
+<resources>
+    <!-- The ghost's drop of glass: where light falls on it, its body, its far side, and the light that gathers there. -->
+    <color name="gp_fl_drop_lit">#E0782E40</color>
+    <color name="gp_fl_drop">#D63A0C19</color>
+    <color name="gp_fl_drop_deep">#E61A0509</color>
+    <color name="gp_fl_drop_wall">#8C0A0103</color>
+    <color name="gp_fl_gather">#CCFF2B45</color>
+    <color name="gp_fl_gloss">#F2FFFFFF</color>
+    <color name="gp_fl_back">#BFFF9A86</color>
+    <color name="gp_fl_shadow">#80000000</color>
+    <!-- The mark in it, from its head to its hem: gp-mk-1 to 3 of the kit, and the bright eyes of its big version. -->
+    <color name="gp_fl_mark_1">#FF7A55</color>
+    <color name="gp_fl_mark_2">#FF1A3C</color>
+    <color name="gp_fl_mark_3">#B5001D</color>
+    <color name="gp_fl_eye">#FFF3EE</color>
+    <!-- Glow of the accent inside big pieces, like the app's wall seen through them. -->
+    <color name="gp_fl_bloom_1">#42FF1A3C</color>
+    <color name="gp_fl_bloom_2">#4DC0001A</color>
+    <!-- Its light when a task is over: gp_success and gp_danger are as dark by Day as words must be. -->
+    <color name="gp_fl_done">#3FE0A4</color>
+    <color name="gp_fl_failed">#FF3D5E</color>
+    <!-- What the light around the screen and on the ghost runs through, one list for each mood. -->
+    <array name="gp_fl_waiting">
+        <item>#FFB547</item>
+        <item>#FF7A2E</item>
+        <item>#FFD98A</item>
+        <item>#FF9A3C</item>
+    </array>
+    <array name="gp_fl_listening">
+        <item>#FF1A3C</item>
+        <item>#FF6FB5</item>
+        <item>#8B5CFF</item>
+        <item>#FF4D2E</item>
+    </array>
+    <array name="gp_fl_talking">
+        <item>#FFF0F2</item>
+        <item>#FF1A3C</item>
+        <item>#FF8A5C</item>
+        <item>#FF1A3C</item>
+    </array>
+    <array name="gp_fl_working">
+        <item>#7A0012</item>
+        <item>#FF1A3C</item>
+        <item>#7A0012</item>
+        <item>#FF4D2E</item>
+    </array>
+</resources>

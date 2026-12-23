@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A question in a window of its own, where glass has nothing to look through and can't blur (GlassKit.kt): so it is solid. Around it
+     is room for its shadow. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:inset="16dp">
+    <drawable class="com.ghostprime.connector.GlassDrawable" app:gpBody="solid" app:gpRadius="28dp" />
+</inset>
