@@ -9,10 +9,12 @@ console.anthropic.com) or **Azure** (below), paste the key and choose a model. T
 things: it reads the page, clicks, types, scrolls, opens sites and switches tabs in the window the
 panel belongs to.
 Steps show as it goes; anything irreversible (buying, sending, posting, deleting) shows an
-**Approve / Deny** card first (Esc denies), and questions (a code, a choice) show as a card you
-answer. **Take over** pauses it (its next browser action waits until **Resume**); the square button
-or Esc **stops** the task; **New chat** starts a fresh conversation. The key stays in the
-extension's local storage and only goes to that provider.
+**Approve / Deny** card first (Esc denies), and so does a page's own "Are you sure?". It goes by the
+words on the button, in English, German, French and Kinyarwanda. Questions (a code, a choice) show as
+a card you answer. **Take over** pauses it (its next browser action waits until **Resume**); the square
+button or Esc **stops** the task; **New chat** starts a fresh conversation. If you close the tab it
+works in, it says so instead of going on in another one. The key stays in the extension's local
+storage and only goes to that provider.
 
 **Azure** answers with a model on your own Azure resource, billed by Azure. It needs three things: the
 resource's address (its name is enough, and a deployment's whole Target URI fills in the deployment
@@ -42,7 +44,8 @@ Icons are the kit's inline SVGs (`icons.js`).
 
 Works in Chrome, Edge, Brave, Opera and Vivaldi (any Chromium browser with side panels). Busy
 providers are retried a few times, and a turn that takes over 90 seconds stops with a message (4
-minutes on Azure, which may ask to wait for up to a minute at a time).
+minutes on Azure, which may ask to wait for up to a minute at a time). When the connection is lost it
+keeps trying for five minutes. After that, as after **Stop**, it still knows the conversation: say "go on".
 The agent code is `agent.js` (providers, tools, loop) and `sidepanel.js` (chat, settings, cards);
 `azure.js` is a copy of `shared/azure.js` (keep it identical) and does the talking to Azure;
 the popup is `popup.js`; the browser actions are the same commands the PC app uses, in `background.js`.

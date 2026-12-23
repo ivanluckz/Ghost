@@ -32,6 +32,13 @@ body { overflow: hidden; font-family: var(--gp-ui); color: var(--gp-text-1); }
 /* Text runs from edge to edge here, so the silk behind it stays darker (Day: paler) than in a big window. */
 .lg-wall::after { background: radial-gradient(120% 70% at 50% 50%, rgba(5,3,4,.72), rgba(5,3,4,.42) 100%); }
 .gp.theme-day .lg-wall::after { background: radial-gradient(120% 70% at 50% 50%, rgba(250,246,247,.76), rgba(250,246,247,.36) 100%); }
+/* At rest: whatever moves has the glass drawn again in every frame. So an idle mark floats only while the silk drifts
+   too (liquid-glass.js sets data-lg-flow), and a ring that can't be seen doesn't turn. */
+.gp-send:not(.is-stop) .gp-send-ring,
+:is(.gp-sb, .ex-popup):not(.is-working, .is-waiting) .gp-orbit::before,
+:is(.gp-sb, .ex-popup):not(.is-working, .is-waiting) .gp-orbit::after,
+:root:not([data-lg-flow]) :is(.gp-mark.is-idle, .gp-halo) { animation-play-state: paused; }
+:root:not([data-lg-flow]) .gp-mark.is-idle .gp-mark-eyes { animation: none; } /* paused, they could stay shut */
 /* A state's colour goes into the glass (--lg-tint), so it shows in every tier. */
 .ex-dock > .gp-runbar { margin: 0; border-radius: 19px; box-shadow: var(--lg-bevel), var(--lg-drop); animation: ex-rise 520ms var(--lg-spring-soft) backwards; }
 .gp-sb.is-waiting .gp-runbar { --lg-tint: linear-gradient(90deg, color-mix(in srgb, var(--gp-warn) 20%, transparent), transparent 70%); }

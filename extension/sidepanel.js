@@ -206,7 +206,11 @@ for (const chip of document.querySelectorAll('#chips .gp-chip')) {
     send()
   })
 }
-chrome.storage.onChanged.addListener((_c, area) => { if (area === 'sync') loadCfg() })
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'sync') loadCfg()
+  // What this panel saves itself is in `local` before it is written.
+  else if (area === 'local' && Object.entries(changes).some(([k, c]) => k in LOCAL_DEFAULTS && (c.newValue ?? LOCAL_DEFAULTS[k]) !== local[k])) changedElsewhere()
+})
 
 // ---------- Settings ----------
 
@@ -216,12 +220,28 @@ let local = { ...LOCAL_DEFAULTS }
 let brain = 'gemini'
 const settingsEl = $('settings')
 
-async function loadLocal() {
+async function loadLocal(sameBrain) {
   local = await chrome.storage.local.get(LOCAL_DEFAULTS)
   // The app writes bridge-config.json into a copy it deployed: that copy defaults to app mode.
   const deployed = await fetch(chrome.runtime.getURL('bridge-config.json')).then((r) => r.ok, () => false)
-  brain = local.brain || (deployed ? 'app' : 'gemini')
+  if (!sameBrain) brain = local.brain || (deployed ? 'app' : 'gemini')
   if (local.appControl == null) local.appControl = deployed
+}
+
+// Every window has its own panel, and they share the settings. Without this an old copy here would bring back, with the
+// next Save, a key that was removed there, or remove a new one.
+async function changedElsewhere() {
+  const was = brain
+  const wasReady = !!local[`${brain}Key`]
+  const talking = running || logEl.querySelector('.tx') // a conversation goes on with the AI it began with
+  saves++ // what is being checked here started from the old ones
+  await loadLocal(talking)
+  if (!talking && (was !== brain || wasReady !== !!local[`${brain}Key`])) startMode()
+  else updateModeLabel()
+  if (settingsEl.hidden) return
+  $('appControl').checked = !!local.appControl
+  showSettingsFor(segGet($('brain')))
+  setSaved('')
 }
 
 // Segmented pickers (role=radiogroup of buttons).
@@ -371,8 +391,8 @@ $('address').oninput = () => {
 }
 $('forget').onclick = async () => {
   saves++
+  local.azureKey = ''
   await chrome.storage.local.set({ azureKey: '' })
-  await loadLocal()
   showSettingsFor('azure')
   setSaved('Key removed')
   if (brain === 'azure') startMode()
@@ -396,9 +416,10 @@ $('save').onclick = async () => {
     patch[`${b}Key`] = $('key').value.trim()
     patch[`${b}Model`] = $('model').value
   }
-  await chrome.storage.local.set(patch)
   const was = brain
   const wasReady = !!local[`${brain}Key`]
+  Object.assign(local, patch)
+  await chrome.storage.local.set(patch)
   await loadLocal()
   if (b === 'azure' || patch.geminiKey) showSettingsFor(b) // show what was saved; refresh the model list for a new key
   setSaved(note ? `Saved. ${note}` : 'Saved', !!note)
@@ -577,8 +598,8 @@ function card(kind, title, details) {
       thinking(true)
     }
     if (kind === 'ask') {
-      const secret = /password|passcode|code|pin|otp|cvv|cvc/i.test(title)
-      const input = h('input', { class: `gp-field${/code|pin|otp/i.test(title) ? ' code' : ''}`, type: secret ? 'password' : 'text', 'aria-label': 'Your answer', autocomplete: 'off', spellcheck: 'false' })
+      const secret = /password|passcode|\b(pin|code|otp|2fa|cvv|cvc)\b/i.test(title)
+      const input = h('input', { class: `gp-field${/\b(pin|code|otp|2fa)\b/i.test(title) ? ' code' : ''}`, type: secret ? 'password' : 'text', 'aria-label': 'Your answer', autocomplete: 'off', spellcheck: 'false' })
       const go = () => {
         const v = input.value.trim()
         if (!v) return
@@ -638,11 +659,13 @@ async function panelTab() {
   return t?.id
 }
 
-// The "This tab" chip in the composer: favicon + site of the tab Ghost-Prime acts in.
+// The "This tab" chip in the composer: favicon + site of the tab Ghost-Prime acts in. While a task runs that is the
+// task's own tab, whichever one the user looks at meanwhile; the approval card names its site too.
 let tabInfo = { id: null, url: '', title: '' }
+let taskTab = null
 async function updateCtx() {
   try {
-    const id = await panelTab()
+    const id = taskTab ?? (await panelTab())
     const t = id != null ? await chrome.tabs.get(id) : null
     tabInfo = { id, url: t?.url || '', title: t?.title || '' }
     const host = hostOf(tabInfo.url)
@@ -660,11 +683,12 @@ chrome.tabs.onUpdated.addListener((id, info) => {
   if (id === tabInfo.id && (info.url || info.title || info.favIconUrl)) updateCtx()
 })
 
-// The user takes over: the background holds this panel's next browser command until Resume.
+// The user takes over: the agent's next browser action waits (agent.js asks ready() before each one) until Resume.
+let held = [] // the actions that wait
 function setPaused(on, cancel) {
   if (!running && on) return
   paused = !!on
-  chrome.runtime.sendMessage({ type: 'ghost:hold', on: paused, cancel: !!cancel }).catch(() => {})
+  if (!paused) for (const go of held.splice(0)) go()
   document.documentElement.classList.toggle('is-paused', paused)
   if (running && !cancel) append(h('div', { class: 'gp-note-line tx' }, paused ? icon('takeOver') : icon('resume'), paused ? `You took over at ${time()}` : `Ghost-Prime resumed at ${time()}`))
   refresh()
@@ -673,8 +697,8 @@ $('takeover').onclick = () => setPaused(!paused)
 
 function stopTask() {
   if (!running) return
-  if (paused) setPaused(false, true)
   running.abort()
+  if (paused) setPaused(false, true)
 }
 
 document.addEventListener('keydown', (e) => {
@@ -791,20 +815,22 @@ async function sendLocal() {
   thinking(true)
   refresh()
   try {
+    taskTab = await panelTab()
     const answer = await runTask({
       provider: brain, key, model: local[`${brain}Model`] || p.defaultModel, base: brain === 'azure' ? local.azureBase : local.apiBase || undefined,
-      history, prompt: text, tabId: await panelTab(), signal: running.signal,
+      history, prompt: text, tabId: taskTab, signal: running.signal,
       ui: {
         step: addStep,
         approve: (action, details) => card('approve', action, details),
         ask: (question) => card('ask', question),
-        // Azure's limit per minute. The time comes first: a narrow panel cuts the rest off.
+        // Azure's limit per minute, or no connection. The time comes first: a narrow panel cuts the rest off.
         wait: (ms, why) => {
           const line = stepLabelNow = `Waiting ${Math.ceil(ms / 1000)} s. ${why}`
           refresh()
           setTimeout(() => { if (stepLabelNow === line) { stepLabelNow = ''; refresh() } }, ms)
         },
-        tab: () => updateCtx()
+        tab: (id) => { taskTab = id; updateCtx() },
+        ready: () => (paused ? new Promise((go) => held.push(go)) : null)
       }
     })
     thinking(false)
@@ -814,11 +840,11 @@ async function sendLocal() {
     append(e.name === 'AbortError'
       ? h('div', { class: 'gp-note-line tx' }, h('i', { class: 'sq' }), `Stopped by you · ${stepNo} step${stepNo === 1 ? '' : 's'}`)
       : h('div', { class: 'gp-note-err tx', role: 'alert' }, icon('error'), h('p', { text: e.message })))
-    // A failed turn can leave a half-finished exchange; start the next message fresh.
-    history = []
   } finally {
     if (paused) setPaused(false, true)
     running = null
+    taskTab = null
+    updateCtx()
     waiting = null
     pendingDeny = null
     finishBlock()

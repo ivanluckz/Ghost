@@ -20,6 +20,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const page = `<!doctype html><title>Form test</title><input id=name placeholder="Name"><button onclick="out.textContent='hello '+document.getElementById('name').value">Go</button>
 <button onclick="out2.textContent='sent'">Send message</button><p id=out></p><p id=out2></p>`
+// Buttons with the same words, a link with two lines, and one button that changes what it says.
+const shop = `<!doctype html><title>Shop</title><p id=out></p><button onclick="out.textContent+='one;'">Add to cart</button><button onclick="out.textContent+='two;'">Add to cart</button>
+<a href="#hub"><b>USB-C hub</b><br>shop.example</a><button onclick="if(this.textContent==='Next')this.textContent='Pay 5 EUR';else out.textContent+='paid;'">Next</button>`
+// What a page can send, order and delete, behind more buttons than get_page lists. A word that isn't known is asked about by the page itself.
+const WORDS = ['Remove', 'Empty trash', 'Cancel order', 'Löschen', 'Envoyer', 'Ohereza']
+const act = (what) => `onclick="out.textContent+='${what};'"`
+const risks = `<!doctype html><meta charset=utf-8><title>Risks</title><p id=out></p>${'<button>More</button>'.repeat(70)}
+<form onsubmit="out.textContent+='sent;';return false"><input placeholder="Say something"><button>Send</button></form>
+<div><textarea aria-label="Your status" onkeydown="if(event.key==='Enter'&&event.ctrlKey)out.textContent+='posted;'"></textarea><button ${act('posted')}>Post</button></div>
+<input type=search placeholder="Find" onkeydown="if(event.key==='Enter')out.textContent+='searched;'">
+<button ${act('ordered')}>Place your order</button>${WORDS.map((w) => `<button ${act(w)}>${w}</button>`).join('')}
+<button onclick="if(confirm('Give up your seat?'))out.textContent+='gave up;'">Give up</button>`
+const chat = `<!doctype html><title>Chat</title><p id=out></p><div contenteditable=true role=textbox aria-label="Message @mum" onkeydown="if(event.key==='Enter')out.textContent+='sent;'">.</div>`
+const letter = '<!doctype html><title>Letter</title><textarea>two hours of work</textarea>'
 // Scripted model: get_page → type + click Go → click "Send message" → get_text → answer.
 const seen = { anthropic: [], gemini: [], refused: [] }
 function script(turn, lastResult) {
@@ -73,7 +87,9 @@ const server = http.createServer((req, res) => {
       return res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts: calls.map((c, i) => ({ functionCall: { name: c.name, args: c.args }, ...(i === 0 ? { thoughtSignature: 'ts' + turn } : {}) })) } }] }))
     }
     if (req.url.startsWith('/v1beta/models')) return res.end(JSON.stringify({ models: [{ name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] }] }))
-    if (req.url === '/form') { res.setHeader('Content-Type', 'text/html'); return res.end(page) }
+    const html = { '/form': page, '/shop': shop, '/risks': risks, '/chat': chat, '/letter': letter }[req.url]
+    if (html) { res.setHeader('Content-Type', 'text/html'); return res.end(html) }
+    if (req.url === '/never') return // a page that doesn't finish loading
     res.statusCode = 404; res.end('{}')
   })
 }).listen(0, '127.0.0.1')
@@ -105,15 +121,16 @@ try {
   const badge = await sw.evaluate(() => chrome.action.getBadgeText({}))
   check('standalone: no "not connected" badge', badge === '', JSON.stringify(badge))
 
-  /** A page to work on and a side panel for it. */
-  async function open() {
+  /** A page to work on and a side panel for it; with free: true the panel follows the tab the user looks at, as in Chrome. */
+  async function open(path = '/form', { free = false } = {}) {
     const web = await ctx.newPage()
-    await web.goto(`${base}/form`)
-    const tabId = await sw.evaluate(async (u) => (await chrome.tabs.query({ url: u + '/form' })).at(-1).id, base)
+    await web.goto(base + path)
+    const tabId = await sw.evaluate(async (u) => (await chrome.tabs.query({ url: u })).at(-1).id, base + path)
     const panel = await ctx.newPage()
     await panel.setViewportSize({ width: 360, height: 724 }) // the size Chrome opens the side panel with
-    await panel.goto(`chrome-extension://${id}/sidepanel.html?tab=${tabId}`)
+    await panel.goto(`chrome-extension://${id}/sidepanel.html${free ? '' : `?tab=${tabId}`}`)
     await panel.waitForSelector('#box')
+    if (free) await web.bringToFront()
     return { web, panel, close: async () => { await panel.close(); await web.close() } }
   }
 
@@ -132,6 +149,13 @@ try {
     check(`${name}: the page really changed`, (await web.textContent('#out')) === 'hello Ivan' && (await web.textContent('#out2')) === 'sent')
     check(`${name}: steps shown, all done`, steps.length >= 5 && unfinished === 0 && (await panel.locator('.gp-step.is-done').count()) === steps.length, steps.join(' / '))
   }
+
+  // Whatever moves has the glass drawn again in every frame, so a panel that only stands open keeps still.
+  const idle = await open()
+  await sleep(1000)
+  const moving = await idle.panel.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').map((a) => a.animationName || a.transitionProperty))
+  check('at rest nothing in the panel moves', !moving.length, moving.join(' '))
+  await idle.close()
 
   for (const provider of ['gemini', 'anthropic']) {
     await sw.evaluate(async ({ provider, base }) => chrome.storage.local.set({ brain: provider, [`${provider}Key`]: 'test-key', apiBase: base }), { provider, base })
@@ -216,6 +240,11 @@ try {
     return ends.nth(n).innerText()
   }
   const impatient = () => at.panel.evaluate(() => { const real = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = () => real(400) })
+  const hurry = () => at.panel.evaluate(() => { // five minutes pass in three seconds
+    const [now, start, later] = [Date.now, Date.now(), setTimeout]
+    Date.now = () => start + (now() - start) * 100
+    window.setTimeout = (f, ms, ...x) => later(f, ms / 100, ...x)
+  })
   const never = () => true // for front.instead: no answer at all
 
   // ---------- Azure: the form ----------
@@ -388,9 +417,10 @@ try {
     said = await say('hello')
     check('azure chat: no answer at all', /^Azure didn't answer within 4 minutes/.test(said), said)
     await at.panel.reload() // patient again
+    await hurry()
     front.instead = (q, r, body) => body.includes('"role":"tool"') && q.socket.destroy()
     said = await say('hello')
-    check('azure chat: the connection drops halfway', /^Couldn't reach my-res\.openai\.azure\.com/.test(said) && (await at.panel.locator('.gp-step.is-done').count()) === 2, said)
+    check('azure chat: the connection drops halfway and does not come back', /^Couldn't reach my-res\.openai\.azure\.com/.test(said) && (await at.panel.locator('.gp-step.is-done').count()) === 2, said)
     front.instead = (q, r) => r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ choices: [{ message: { content: '<think>secret plan</think>Hello', tool_calls: front.broken ? undefined : [{ id: 'c1', type: 'function', function: { name: 'navigate', arguments: '{"url":' } }] } }] }, front.broken = true))
     await at.panel.reload()
     said = await say('hello')
@@ -506,6 +536,230 @@ try {
     await form('gemini')
     check('gemini form: lists the models of its key', await at.panel.locator('#model option', { hasText: 'gemini-9' }).waitFor({ state: 'attached', timeout: 5000 }).then(() => true, () => false))
     await at.close()
+  })
+
+  // ---------- Who decides: the user ----------
+  // Claude as each part needs it: its n-th answer is answers[n], a list of [tool, input] or a text, or a function of
+  // what the tools said last that returns one (or null, when it has dealt with the request itself).
+  let answers, got
+  const claude = (...list) => { answers = list; got = [] }
+  async function withClaude(path, how) {
+    await put({ brain: 'anthropic', anthropicKey: 'claude-key', anthropicModel: 'claude-opus-5-6' })
+    at = await open(path, how)
+    await at.panel.route('**/v1/messages', async (r) => {
+      const { messages } = r.request().postDataJSON()
+      const next = answers[got.push(messages) - 1] ?? 'Done'
+      const told = [messages.at(-1).content].flat().map((c) => c.content ?? c).join('\n')
+      const say = typeof next === 'function' ? await next(told, r) : next
+      if (say) await r.fulfill({ json: { content: typeof say === 'string' ? [{ type: 'text', text: say }] : say.map(([name, input], i) => ({ type: 'tool_use', id: `t${got.length}_${i}`, name, input })), stop_reason: 'end_turn' } }).catch(() => {})
+    })
+  }
+  const out = () => at.web.textContent('#out')
+  /** For say(): answers the cards that come up. asked: what they wanted. */
+  let asked = []
+  const answer = (button, times = 1) => async () => {
+    asked = []
+    for (let i = 0; i < times; i++) {
+      const card = at.panel.locator('.gp-approve')
+      await card.waitFor({ timeout: 15000 })
+      asked.push((await card.locator('.gp-approve-item, .gp-approve-desc, dd').allInnerTexts()).join(' | '))
+      await card.getByRole('button', { name: button }).dispatchEvent('click') // the panel may be behind another tab, where click() waits forever
+    }
+  }
+
+  await part('numbers', async () => {
+    await withClaude('/shop')
+    const ref = (told, label) => Number(told.match(new RegExp(`.*\\[(\\d+)\\] \\w+ "${label}`, 's'))[1]) // the last one of that name
+    let next
+    claude([['get_page', {}]], (told) => {
+      next = ref(told, 'Next')
+      return [['click', { ref: ref(told, 'Add to cart') }], ['click', { ref: ref(told, 'USB-C hub') }], ['click', { ref: next }]]
+    })
+    await say('put the second one in my cart')
+    check('click by number: that very button, not the first with its text', (await out()) === 'two;', await out())
+    check('click by number: a link with two lines', at.web.url().endsWith('#hub'), await at.panel.locator('.gp-step.is-fail').allTextContents())
+    claude([['get_page', {}]], [['click', { ref: next }]], [['click', { text: 'USB-C hub shop.example' }]])
+    await at.web.evaluate(() => history.replaceState(null, '', '/shop'))
+    await say('go on', answer('Deny'))
+    check('click by number: asks about what the button says now', asked.join().startsWith('Click "Pay 5 EUR"') && (await out()) === 'two;', asked)
+    check('click by text: a link with two lines', at.web.url().endsWith('#hub'))
+    await at.close()
+  })
+
+  await part('approval', async () => {
+    await withClaude('/risks')
+    claude([['type', { label: 'Say something', text: 'hi', submit: true }], ['press_key', { keys: 'Return' }], ['type', { label: 'Your status', text: 'hi' }], ['press_key', { keys: 'Control+Enter' }],
+      ['click', { text: 'your order' }], ...WORDS.map((text) => ['click', { text }]), ['click', { text: 'Give up' }], ['type', { label: 'Find', text: 'hi', submit: true }], ['press_key', { keys: 'Backspace' }]])
+    const wanted = ['Press Enter (the page has a "Send" button)', 'Press Return (the page has a "Send" button)', 'Press Control+Enter (the page has a "Post" button)', 'Click "Place your order"',
+      ...WORDS.map((w) => `Click "${w}"`), 'Say OK to a question from the page | The page asks: "Give up your seat?"'].map((w) => `${w} | 127.0.0.1`)
+    await say('do it all', answer('Deny', wanted.length))
+    check('approval: asked before everything that sends, orders or deletes', asked.join('\n') === wanted.join('\n'), asked.join('\n'))
+    check('approval: nothing of it happens after Deny, and a search asks nothing', (await out()) === 'searched;', await out())
+    claude([['type', { label: 'Say something', text: 'hi', submit: true }], ['click', { text: 'Give up' }]])
+    await say('do it now', answer('Approve', 2))
+    check('approval: after Approve it happens, once', (await out()) === 'searched;sent;gave up;', await out())
+    await at.web.goto(`${base}/chat`)
+    claude([['type', { label: 'Message @mum', text: 'hi', submit: true }]])
+    await say('write to mum', answer('Deny'))
+    check('approval: a message box without a button', asked.join().startsWith('Press Enter (in "Message @mum")') && (await out()) === '', asked)
+    await at.close()
+  })
+
+  await part('the tab of the task', async () => {
+    await withClaude('/risks', { free: true })
+    const other = await ctx.newPage()
+    await other.goto(`${base.replace('127.0.0.1', 'localhost')}/letter`)
+    await at.web.bringToFront()
+    let ordered
+    claude(async () => {
+      await other.bringToFront()
+      await sleep(300)
+      return [['click', { text: 'Place your order' }]]
+    }, async () => {
+      ordered = await out()
+      await at.web.close()
+      return [['navigate', { url: `${base}/form` }], ['type', { label: '', text: 'hi' }]]
+    }, (told) => told)
+    said = await say('order it', answer('Approve'))
+    check("the task's tab: the card names its site, not the one the user looks at", asked.join() === 'Click "Place your order" | 127.0.0.1' && ordered === 'ordered;', asked)
+    check("the task's tab: once it is closed, nothing is done in another one", other.url().endsWith('/letter') && (await other.inputValue('textarea')) === 'two hours of work' && said.split('was closed, so nothing was done').length === 3, said)
+    check('the chip shows the tab the user looks at again', (await at.panel.textContent('#ctxLabel')) === 'localhost', await at.panel.textContent('#ctxLabel'))
+    await other.close()
+    await at.close()
+  })
+
+  await part('take over and stop', async () => {
+    await withClaude('/shop')
+    // Chrome stops the extension's worker after half a minute without work, and it forgets everything then.
+    const stopWorker = async () => {
+      const cdp = await ctx.newCDPSession(at.panel)
+      const { targetInfos } = await cdp.send('Target.getTargets')
+      await cdp.send('Target.closeTarget', { targetId: targetInfos.find((t) => t.type === 'service_worker' && t.url.includes(id)).targetId })
+    }
+    /** Says it, takes over before Claude answers, and waits until its click would have come. */
+    const takeOver = async (text) => {
+      claude(async () => {
+        await at.panel.click('#takeover')
+        await stopWorker()
+        await sleep(300)
+        return [['click', { text: 'Add to cart' }]]
+      })
+      await say(text) // "You took over at …"
+      await at.panel.waitForSelector('.gp-step.is-run', { timeout: 15000 })
+      await sleep(1500)
+      return `${await at.panel.textContent('#status')}: ${await out()}`
+    }
+    said = await takeOver('put it in my cart')
+    await at.panel.click('#takeover')
+    await at.panel.waitForSelector('.gp-msg-agent', { timeout: 15000 })
+    check('take over: nothing is done until Resume, also when Chrome stopped the worker meanwhile', said === 'Paused · you have control: ' && (await out()) === 'one;', `${said} | ${await out()}`)
+    await takeOver('and once more')
+    await at.panel.click('#send') // it is the stop button now
+    await sleep(500)
+    check('take over: after Stop it is not done at all', (await out()) === 'one;' && !(await see('#runbar')), await out())
+
+    let t
+    claude([['navigate', { url: `${base}/never` }], ['click', { text: 'Add to cart' }]])
+    said = await say('open the slow page', async () => {
+      await at.panel.waitForSelector('.gp-step.is-run', { timeout: 15000 })
+      await sleep(500)
+      t = Date.now()
+      await at.panel.click('#send')
+    })
+    t = Date.now() - t
+    check('stop: at once, also while a page is loading', /^Stopped by you/.test(said) && t < 3000, `${said} after ${t} ms`)
+    claude('You wanted me to open the slow page.')
+    await say('what were you doing?')
+    const [was, call, results, note, now] = got[0].slice(-5)
+    check('stop: the AI still knows the conversation that is on the screen', was.content === 'open the slow page' && call.content.length === 2 && results.content.length === 2 && results.content.every((r) => r.is_error && /stopped/.test(r.content)) && /stopped me/.test(note.content[0].text) && now.content === 'what were you doing?', JSON.stringify(got[0].slice(-5)))
+    sw = ctx.serviceWorkers().at(-1) || await ctx.waitForEvent('serviceworker', { timeout: 10000 })
+    await at.close()
+  })
+
+  await part('the connection', async () => {
+    await withClaude('/shop')
+    const lost = (told, r) => { r.abort('internetdisconnected') }
+    const roles = () => got.at(-1).map((m) => (typeof m.content === 'string' ? m.content : m.role)).join(' > ')
+    claude([['get_page', {}]], lost, (told) => (told.includes('Add to cart') ? 'All there' : 'Nothing there'))
+    said = await say('look at it', () => at.panel.getByText('Waiting 2 s. No connection').waitFor({ timeout: 15000 }))
+    check('connection: a short break is waited for, and the task goes on', /All there$/.test(said), said)
+    await hurry()
+    claude([['get_page', {}]], ...Array(99).fill(lost))
+    said = await say('again')
+    check('connection: a long one ends the task', /^Couldn't reach Claude\. Check that you're online/.test(said) && got.length > 10, `${said} | ${got.length} requests`)
+    claude('Hi')
+    await say('go on')
+    check('connection: and the AI still knows the conversation', roles() === 'look at it > assistant > user > assistant > again > assistant > user > assistant > go on', roles())
+    claude((told, r) => r.fulfill({ status: 400, json: { error: { message: 'too long' } } }), 'Hi')
+    await say('refuse this')
+    await say('and now?')
+    check('connection: what Claude refused is not sent again', roles().endsWith('go on > assistant > and now?'), roles())
+    await at.close()
+  })
+
+  await part('answers', async () => {
+    await withClaude('/form')
+    const questions = { 'Which shipping option?': 'text', 'What is your opinion on pink?': 'text', 'What is your postcode?': 'text', 'What is your PIN?': 'password', 'Type the code from the SMS': 'password', 'Your password?': 'password' }
+    claude(Object.keys(questions).map((question) => ['ask_user', { question }]), (told) => told)
+    const types = []
+    said = await say('ask me', async () => {
+      for (const q of Object.keys(questions)) {
+        const field = at.panel.locator('.gp-ask', { hasText: q }).locator('input')
+        types.push(await field.getAttribute('type', { timeout: 15000 }))
+        await field.fill(`re ${q}`)
+        await field.press('Enter')
+      }
+    })
+    check('answers: only a secret is hidden while it is typed', types.join() === Object.values(questions).join() && said.split('re ').length === 7, types.join())
+    await at.close()
+  })
+
+  await part('gemini pictures', async () => {
+    await put({ brain: 'gemini', geminiKey: 'test-key' })
+    at = await open()
+    const sent = []
+    await at.panel.route('**/v1beta/models/*:generateContent', (r) => {
+      sent.push(r.request().postDataJSON().contents.flatMap((c) => c.parts))
+      const parts = sent.length < 6 ? [{ functionCall: { name: 'screenshot', args: {} } }] : [{ text: 'Looked around.' }]
+      return r.fulfill({ json: { candidates: [{ content: { role: 'model', parts } }] } })
+    })
+    said = await say('look around')
+    const pictures = sent.map((parts) => parts.filter((p) => p.inlineData).length)
+    check('gemini: only the newest two screenshots go along', /Looked around/.test(said) && pictures.join() === '0,1,2,2,2,2' && sent.at(-1).filter((p) => /earlier screenshot/.test(p.text)).length === 3, pictures.join())
+    await at.close()
+  })
+
+  await part('two windows', async () => {
+    const now = () => sw.evaluate(() => chrome.storage.local.get(['brain', 'azureKey', 'appControl', 'geminiKey']))
+    await put({ brain: 'azure', azureBase: V1, azureKey: KEY, azureModel: 'plain', appControl: true, geminiKey: '' })
+    const second = at = await open()
+    await form()
+    const first = at = await open()
+    await form()
+    await forget()
+    await at.panel.click('#appControl', { force: true })
+    await save()
+    at = second
+    await at.panel.bringToFront()
+    await sleep(500)
+    said = await save()
+    check('two windows: a key removed in one is not brought back by Save in the other', (await now()).azureKey === '' && /^Paste the resource's key too/.test(said), said)
+    check('two windows: nor is the switch that lets the PC app in turned on again', (await now()).appControl === false)
+    await form('gemini')
+    at = first
+    await at.panel.bringToFront()
+    await form('gemini')
+    await at.panel.fill('#key', 'new-key')
+    await at.panel.click('#save')
+    await closed()
+    at = second
+    await at.panel.bringToFront()
+    await sleep(500)
+    await at.panel.click('#save')
+    await closed()
+    check('two windows: a key saved in one is not removed by Save in the other', (await now()).geminiKey === 'new-key', (await now()).geminiKey)
+    await first.close()
+    await second.close()
   })
 } catch (e) {
   check('no exception', false, e.stack)
