@@ -379,7 +379,7 @@ const PAGE_STYLE = `
   .ap-mock .orb { left: 9px; top: 8px; width: 20px; height: 20px; border-radius: 50%; }
   .ap-mock .orb::after { content: ""; position: absolute; inset: 6px 6.5px; border-radius: 4px 4px 1px 1px; background: var(--gp-accent); }
   .ap-mock .tabs { left: 33px; top: 8px; height: 20px; padding: 2px; border-radius: 10px; display: flex; gap: 2px; }
-  .ap-mock .tab { width: 66px; box-sizing: border-box; border-radius: 8px; padding: 2.5px 8px; white-space: nowrap; overflow: hidden; }
+  .ap-mock .tab { width: 66px; box-sizing: border-box; border-radius: 8px; padding: 2.5px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ap-mock .tab.a { background: var(--m-raise); box-shadow: inset 0 1px 1px -.5px var(--m-hi); }
   .ap-mock .nav { left: 9px; top: 33px; width: 42px; height: 20px; border-radius: 10px; }
   .ap-mock .nav::after { content: ""; position: absolute; inset: 9px 9px auto; height: 2px; border-radius: 2px; background: currentColor; opacity: .5; }
