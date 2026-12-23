@@ -1220,7 +1220,13 @@ async function resolveTarget(page, { ref, text, selector }, kind = 'click') {
     return loc
   }
   if (text != null && String(text).trim() !== '') {
-    const loc = kind === 'fill' ? await findField(page, String(text)) : await findClickable(page, String(text))
+    const look = () => (kind === 'fill' ? findField(page, String(text)) : findClickable(page, String(text)))
+    let loc = await look()
+    // A page that is still being built, as right after the click that opened it, gets a moment for the rest.
+    for (let i = 0; !loc && i < 5; i++) {
+      await page.waitForTimeout(300)
+      loc = await look()
+    }
     if (!loc) {
       const e = new Error(`no visible ${kind === 'fill' ? 'field' : 'clickable element'} matched "${text}"`)
       e.ghostNotFound = true

@@ -50,6 +50,7 @@ const pages = {
     <iframe srcdoc="<button onclick='parent.document.title=&quot;CLICKED:iframe&quot;'>Embedded Action</button>"></iframe>
     <p style="margin-top:2000px">Far below the fold: <a href="/about">Off-screen link</a></p>
   </body>`,
+  '/late': `<!doctype html><title>Late</title><body><h1>Still loading</h1><script>setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<button onclick="document.title=1">Come late</button>'), 1200)</script></body>`,
   '/about': `<!doctype html><title>About</title><body><h1>About page</h1><p>Everything about us, in a few more words.</p><a href="/">Home</a></body>`,
   '/boot-alert': `<!doctype html><title>Boot</title><body><script>alert('boot')</script><p>after</p><button onclick="document.title='CLICKED:after'">After</button></body>`
 }
@@ -166,6 +167,10 @@ try {
   await sleep(3200)
   r = await browser.browserWaitForNavigation({ timeoutMs: 3000 })
   check('waitForNavigation → navigated:false when nothing happens', r.navigated === false, JSON.stringify(r))
+  // A page that is still being built when the AI already clicks, as on a slow line.
+  await browser.browserNavigate({ url: BASE + '/late' })
+  err = await browser.browserClick({ text: 'Come late' }).then(() => '', (e) => e.message)
+  check('a button that comes a moment later is still clicked', (await title()) === '1', err)
 
   // A site that is turned off in the toolbar popup counts for the app too, also as a frame of another page.
   const turnOff = (blockedSites) => context.serviceWorkers()[0].evaluate((blockedSites) => chrome.storage.local.set({ blockedSites }), blockedSites)
