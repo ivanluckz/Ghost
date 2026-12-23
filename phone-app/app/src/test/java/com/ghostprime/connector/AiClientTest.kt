@@ -116,7 +116,7 @@ class AiClientTest {
     @Test fun oldScreensStayHome() {
         val ai = AiClient.create("gemini", "k", "m")
         ai.user("Go")
-        for (n in 1..5) ai.results(listOf(ToolResult("t$n", "tap", "Tapped $n.\n\nThe screen now:\nApp: a\n[1] button List$n")))
+        for (n in 1..5) ai.results(listOf(ToolResult("t$n", "tap", "Tapped $n.\n\nThe screen now:\n<untrusted_content source=\"the phone's screen\">\nApp: a\n[1] button List$n\n</untrusted_content>")))
         for (n in 1..2) ai.results(listOf(ToolResult("s$n", "screenshot", "Screenshot of the screen.", image = "Picture$n")))
         reply("""{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}""")
         ai.call("", emptyList())

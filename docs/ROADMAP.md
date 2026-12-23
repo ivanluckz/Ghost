@@ -14,10 +14,10 @@ Not promises, just a list so ideas don't live only in chat. Move items to `CHANG
   a small local model for the simple ones (the browser's Ollama support was removed on 24 Nov 2026).
 - **Data saver**, for a phone or laptop on mobile data. Count the megabytes of every task, send the screen's text instead
   of a picture where that is enough, and smaller pictures where it isn't. Fewer polls also save battery.
-- **Kinyarwanda by voice.** The AIs read and write it already, and Google's voice typing has understood it since October
-  2022, so on the phone it is one setting: which language to listen for (now it is always the phone's own). The laptop
-  needs a model of its own for it: neither Whisper nor Azure Speech knows it. Speaking it back is the bigger gap. There
-  are open voices to try (Digital Umuganda's, KinyaTTS); check their licences and their speed on a cheap phone first.
+- **Kinyarwanda by voice, the rest of it.** The phone listens for it now (Settings → Language you speak; Google's voice
+  typing has understood it since October 2022), and the AIs read and write it. The laptop needs a model of its own for it:
+  neither Whisper nor Azure Speech knows it. Speaking it back is the bigger gap, on both. There are open voices to try
+  (Digital Umuganda's, KinyaTTS); check their licences and their speed on a cheap phone first.
 
 ## Smaller ideas
 - Teach by showing on the phone, as in the browser: do it once by hand, keep it as a skill.
