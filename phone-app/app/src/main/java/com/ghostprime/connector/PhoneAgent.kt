@@ -310,7 +310,7 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
             "screenshot" -> "Looking at the screen"
             "tap" -> "Tapping " + when {
                 a.has("number") -> nodes.optJSONObject(a.optInt("number") - 1)?.let { quoted(label(it)) } ?: "#${a.optInt("number")}"
-                a.has("text") -> quoted(a.optString("text"))
+                a.optString("text").isNotBlank() -> quoted(a.optString("text"))
                 else -> "at ${a.optInt("x")},${a.optInt("y")}"
             }
             "type" -> "Typing ${typed(a.optString("text"), 40)}"
@@ -365,7 +365,7 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
                 look(300) { s.again(n) } ?: throw IllegalStateException("\"${short(label(n))}\" isn't there any more. Look at the screen as it is now.")
             }
             // It may still be on its way onto the screen: look for it for a moment.
-            a.has("text") -> look(2500) { s.named(a.optString("text"), a.optBoolean("hold")) } ?: throw IllegalStateException("The tap didn't go through. Read the screen and try again.")
+            a.optString("text").isNotBlank() -> look(2500) { s.named(a.optString("text"), a.optBoolean("hold")) } ?: throw IllegalStateException("The tap didn't go through. Read the screen and try again.")
             a.has("x") && a.has("y") -> s.at(a.getDouble("x").toFloat() * scale, a.getDouble("y").toFloat() * scale)
             else -> throw IllegalArgumentException("tap needs a number, a text, or x and y.")
         }
@@ -492,6 +492,7 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
                 val shot = (GhostAccessibilityService.instance ?: throw IllegalStateException("The Accessibility switch is off.")).shot()
                 scale = shot.scale
                 known.looks()
+                elsewhere = false
                 "Screenshot of the screen." to shot.data
             }
             "tap" -> {

@@ -155,6 +155,7 @@ class GhostAccessibilityService : AccessibilityService() {
 
     /** What a tap on [text] presses: first what says exactly that, then what has it somewhere in its words, then what is called so in the list. */
     fun named(text: String, hold: Boolean = false): Target? {
+        if (text.isBlank()) return null
         fun says(w: String) = w.equals(text.trim(), ignoreCase = true)
         val found = root()?.findAccessibilityNodeInfosByText(text.trim()).orEmpty().sortedBy { n -> (if (n.isVisibleToUser) 0 else 2) + if (words(n).any(::says)) 0 else 1 }
         val (f, n) = found.firstNotNullOfOrNull { f -> generateSequence(f) { it.parent }.take(6).toList().run { firstOrNull { hold && it.isLongClickable } ?: firstOrNull { it.isClickable } }?.let { f to it } }
@@ -180,8 +181,8 @@ class GhostAccessibilityService : AccessibilityService() {
         val r = box(n)
         if (now.getValue(how).any { !Rect.intersects(r, box(it)) } || !n.refresh()) return null // which of them was meant?
         val there = hits(r.exactCenterX(), r.exactCenterY())
-        // Another window can lie over it, such as the keyboard or a call that comes in: a finger would press that.
-        val free = there.any { box(it) == r && sure(was, line(it, r), false) == how }
+        // Another window can lie over it, such as the keyboard or a call that comes in: a finger would press that. And a list can still be on its way.
+        val free = box(n) == r && there.any { box(it) == r && sure(was, line(it, r), false) == how }
         return if (free) meant(n, there, r.exactCenterX(), r.exactCenterY()) else target(n, listOf(n), r.exactCenterX(), r.exactCenterY(), finger = false)
     }
 
@@ -209,17 +210,25 @@ class GhostAccessibilityService : AccessibilityService() {
     }
 
     /** What lies at this point, from the top down, in the topmost window that has something there. */
-    private fun hits(x: Float, y: Float): List<AccessibilityNodeInfo> {
+    private fun hits(x: Float, y: Float, last: Boolean = false): List<AccessibilityNodeInfo> {
         fun Rect.has() = contains(x.toInt(), y.toInt())
+        var late = false
         fun AccessibilityNodeInfo?.all(out: MutableList<AccessibilityNodeInfo> = ArrayList()): List<AccessibilityNodeInfo> {
             if (this == null || !isVisibleToUser) return out
             kids(this).sortedBy { it.drawingOrder }.asReversed().forEach { it.all(out) } // what is drawn last lies on top
-            if (box(this).has() && (takesTaps(this) || words(this).isNotEmpty())) out += this
+            if (box(this).has() && (takesTaps(this) || words(this).isNotEmpty())) {
+                late = late || !refresh() || !box(this).has() // once is enough: an app that hangs takes five seconds to say nothing
+                if (box(this).has()) out += this
+            }
             return out
         }
         // One that only runs along the edges has the whole screen for its box, and nothing in the middle: then the next one counts.
-        return runCatching { windows }.getOrNull().orEmpty().asSequence().filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && Rect().also(it::getBoundsInScreen).has() }
+        val found = runCatching { windows }.getOrNull().orEmpty().asSequence().filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && Rect().also(it::getBoundsInScreen).has() }
             .map { it.root.all() }.firstOrNull { it.isNotEmpty() } ?: root().all()
+        // Android's list of what stands there is a moment old: by now something else can be in its place.
+        if (!late || last) return found
+        Thread.sleep(200)
+        return hits(x, y, true)
     }
 
     /** [all]: what lies under the finger from the top down, or without a finger the words that this was found by. */
