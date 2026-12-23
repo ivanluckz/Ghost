@@ -164,7 +164,6 @@
   font-family: var(--gp-mono);
   font-size: 11.5px;
   color: var(--gp-text-3);
-  opacity: 0.85;
 }
 
 .tool-meta {
@@ -199,7 +198,7 @@
   height: 12px;
 }
 .pill-done {
-  color: var(--gp-success);
+  color: var(--word-ok);
   background: var(--gp-success-tint);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-success) 30%, transparent);
 }
@@ -213,7 +212,7 @@
   height: 13px !important;
 }
 .pill-failed {
-  color: var(--gp-danger);
+  color: var(--word-danger);
   background: var(--gp-danger-tint);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 40%, transparent);
 }
