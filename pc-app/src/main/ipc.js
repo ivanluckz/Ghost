@@ -25,6 +25,7 @@ import { discordStatus, setDiscordEnabled } from './discord/index.js'
 import * as shell from './tools/shell-sessions.js'
 import { maybeSummarizeSession } from './memory/auto-summary.js'
 import { friendlyError } from './agent/friendly-error.js'
+import { azureLook, setAzure, removeAzure } from './agent/azure-settings.js'
 
 // requestId -> AbortController, so the renderer can cancel an in-flight stream.
 const controllers = new Map()
@@ -119,7 +120,7 @@ export function registerIpc() {
         thinking: settings?.thinking,
         style: settings?.style, // 'instant' = act and stay quiet, from /instant (provider.js)
         capMinutes: settings?.capMinutes, // per-task time cap from /cap (run-cap.js)
-        brain: settings?.brain, // 'gemini' | 'claude' | 'auto' — router override from /brain
+        brain: settings?.brain, // 'gemini' | 'claude' | 'azure' | 'auto' — router override from /brain
         surface: 'desktop',
         signal: controller.signal,
         abort: () => controller.abort(), // lets another surface (Discord `!stop all`) cancel a stuck desktop run
@@ -235,6 +236,11 @@ export function registerIpc() {
   // --- Control from Discord: the switch (off until turned on); the token and allowed ids stay in .env ---
   ipcMain.handle('discord:get', () => discordStatus())
   ipcMain.handle('discord:set', (_event, on) => setDiscordEnabled(on === true))
+
+  // --- Azure: the chat resource and the voice (agent/azure-settings.js). Keys go in here and never come back out ---
+  ipcMain.handle('azure:get', () => azureLook())
+  ipcMain.handle('azure:set', (_event, input) => setAzure(input))
+  ipcMain.handle('azure:remove', (_event, part) => removeAzure(part))
 
   // --- Live terminals (node-pty); data/sessions are pushed to the renderer as events ---
   ipcMain.handle('shell:list', () => shell.listSessions())

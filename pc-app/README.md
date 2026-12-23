@@ -17,7 +17,8 @@ sessions** — wrapped in a Higgsfield-generated cinematic intro.
   (free AI Studio key; plain chat, dropped images, reminders and clipboard) and **Claude** (the **Claude
   Agent SDK** on your **Claude Code login**, no API key; hard/long tasks and computer-control
   turns). Claude uses Claude Pro's Agent-SDK allotment; with usage credits off it simply pauses when
-  spent and **never charges**. See [Switching the brain](#switching-the-brain-env).
+  spent and **never charges**. See [Switching the brain](#switching-the-brain-env). A third brain, your
+  own **Azure** deployment, is billed by Azure and only answers when you choose it. See [Azure](#azure-optional).
 - **Streaming chat** with **Markdown** rendering (code blocks, lists, links), stop/abort mid-stream.
 - **Autonomy modes — Shift+Tab** to cycle (like Claude Code): **PLAN** (read-only: it looks things up
   and answers with a numbered list of what it *would* do) → **AUTO** (acts on its own, but risky steps
@@ -28,18 +29,23 @@ sessions** — wrapped in a Higgsfield-generated cinematic intro.
 - **Tools the agent can use:** live persistent terminals (`shell_run` — there is no `Bash` tool; shell
   work runs in terminals you can watch), `Read`, `Write`, `Edit`, `Glob`, `Grep`, `WebFetch`,
   `WebSearch`, reversible file ops + undo, reminders, clipboard, plus a **persistent, visible browser**
-  (navigate / read / click / fill / screenshot). The Gemini brain gets the equivalent set from
+  (navigate / read / click / fill / screenshot). The Gemini and Azure brains get the equivalent set from
   `src/main/tools`.
 - **Live tool feed** — each tool call shows a typed glyph, args, elapsed time, collapsible output,
   and **inline screenshots** from the browser.
 - **Mission Control layout** — a right-hand **Activity** panel shows live browser status, the running
   task with a timer, the queue, and a streaming tool feed; toggle it from the top bar (**◨**).
+- **Liquid Glass** — the bars and panels are glass: the edges bend and split what is behind them, the
+  middle is frosted, a light follows the pointer. Night, Day, any accent colour. Settings → Appearance has
+  Auto, Full, Frosted and Off; Auto measures what the computer can draw and steps down by itself, and
+  without graphics hardware the panels are solid.
 - **Voice** — push-to-talk speech input and spoken replies. With a `GEMINI_API_KEY` set it uses
   Gemini's free-tier STT/TTS by default; `GHOST_VOICE_PROVIDER=local` (or no key) runs fully
-  offline on **Whisper** + **espeak-ng** / **Piper**. Instant spoken acknowledgements either way.
+  offline on **Whisper** + **espeak-ng** / **Piper**. **Azure Speech** can do both instead (free up to a
+  monthly amount, see [Azure](#azure-optional)). Instant spoken acknowledgements either way.
 - **Two ways to work** — **Talk** (it says what it is doing) or **Just do it** (`/instant`, the bolt in the
-  top bar): it acts at once, skips thinking, never speaks, and answers "Done." or just the fact you
-  asked for. It still says when something failed. `/talk` switches back; the choice is remembered.
+  top bar): it acts at once, thinks as little as it can, never speaks, and answers "Done." or just the
+  fact you asked for. It still says when something failed. `/talk` switches back; the choice is remembered.
 - **Live voice** — the wave button by the mic (or `/live on`) keeps one connection open to Gemini's
   Live API, so there is no record-then-transcribe step. Keep talking while it works: each request joins
   the queue. "Stop" clears it. Follows the mode above: Talk answers aloud, Just do it stays silent.
@@ -64,7 +70,7 @@ sessions** — wrapped in a Higgsfield-generated cinematic intro.
 ## Quick start
 
 ```bash
-npm install --legacy-peer-deps   # deps + rebuilds better-sqlite3 / node-pty for Electron (postinstall)
+npm install                      # Node 22.12 or newer, 24 is best (see "Installing"); also fetches Electron
 npx electron-vite build          # build to out/ (NOT `npm run build`: its postbuild hook commits and pushes)
 
 # install the `ghost-prime` terminal command (one-time):
@@ -78,6 +84,20 @@ npm run dev            # dev mode with HMR
 Out of the box you need **both** a free `GEMINI_API_KEY` (plain chat / vision turns) and the
 **`claude` CLI installed and logged in** (hard and computer-control turns) — no paid API key. Pin a
 single brain with `GHOST_BRAIN_MODE` if you only have one (see below).
+
+### Installing
+
+Node 22.12 is the minimum; take a current 24 or newer if you can. npm 11.16 and newer follow the
+`allowScripts` list in `package.json`, which leaves out two install scripts nobody needs here. Older ones
+(`npm -v` tells; Node 22 brings npm 10) ignore that list, and then:
+
+- **Windows without Visual Studio:** `npm install` stops at `better-sqlite3`, trying to compile what the
+  package already contains. Use `npm ci --ignore-scripts`, then `node scripts/postinstall.mjs`.
+- **Linux:** put `ONNXRUNTIME_NODE_INSTALL=skip` in front, or it also downloads NVIDIA files.
+
+On Linux the terminals (`node-pty`) are compiled, which needs `sudo apt install -y build-essential python3`.
+On one older than Debian 12 or Ubuntu 22.04 so is SQLite, which takes a few minutes. Not sure whether an
+install is complete? `node scripts/postinstall.mjs` checks it and builds what is missing.
 
 ### Voice setup (local, free)
 
@@ -99,21 +119,52 @@ computer-control turns). **Both brains have tool use** (terminal, browser, files
 brain is unavailable (rate limit / auth) the turn falls over to the other.
 
 ```dotenv
-GHOST_BRAIN_MODE=auto                # auto | gemini | claude — auto = per-turn heuristic
+GHOST_BRAIN_MODE=auto                # auto | gemini | claude | azure — auto = per-turn heuristic (never azure)
 GHOST_CONTROL_BRAIN=claude           # claude | gemini — where browser/terminal/file/app turns go
 CLAUDE_AGENT_MODEL=sonnet            # sonnet | opus | haiku for the Claude brain
 GEMINI_API_KEY=                      # https://aistudio.google.com/apikey (free tier)
 GEMINI_MODEL=gemini-2.5-flash
 
 # Background work ONLY (session auto-summaries, proactive check-ins) — never chat:
-GHOST_PROVIDER=gemini                # claude-agent | gemini
+GHOST_PROVIDER=gemini                # claude-agent | gemini | azure
 GHOST_FALLBACK_PROVIDER=gemini       # backup for those calls when GHOST_PROVIDER=claude-agent
 ```
 
-> In chat, `/brain auto|gemini|claude` overrides the routing for the session and `/model
+> In chat, `/brain auto|gemini|claude|azure` overrides the routing for the session and `/model
 > sonnet|opus|haiku` picks the Claude model. `GHOST_MODEL` overrides the model for the
 > background calls above (a leftover `openrouter` setting is treated as `gemini`); `CLAUDE_AGENT_EFFORT=low` (medium | high |
 > xhigh | max) and `CLAUDE_AGENT_THINKING=0` tune the Claude brain's speed.
+
+### Azure (optional)
+
+Your own **Azure OpenAI** deployment can be a third brain, and **Azure Speech** the voice. Set them up in
+**Settings → Azure**: what you enter is tested before it is saved, and the keys are encrypted by the system and
+never shown again (on Linux without a keyring they are kept in a file only your account can read, and Settings
+says so). Or use `.env`:
+
+```dotenv
+AZURE_OPENAI_ENDPOINT=https://my-resource.openai.azure.com   # or just: my-resource
+AZURE_OPENAI_API_KEY=                # Azure portal → the resource → Keys and Endpoint
+AZURE_OPENAI_DEPLOYMENT=gpt-6-luna   # the deployment's own name, not the model's
+AZURE_SPEECH_REGION=southafricanorth # a Speech resource has its own region and key
+AZURE_SPEECH_KEY=
+GHOST_VOICE_PROVIDER=azure           # chooses the voice above (saving one in Settings does that by itself)
+```
+
+- **The brain** costs money, so `auto` never picks it. It answers after `/brain azure` (`!brain azure` on
+  Discord) until the app closes, always with `GHOST_BRAIN_MODE=azure`, and when Claude is unavailable and
+  there is no Gemini key (the reply says so then). It uses the same tools as the Gemini brain, so the
+  deployment must be able to call tools. Saving checks that with one tiny message (a fraction of a cent).
+  `image_analyze` still needs the Gemini key.
+- **The voice** has a free amount every month on Azure's free tier (F0): 500,000 characters read aloud and 5 hours
+  of listening. Past that Azure refuses, and the usual voice takes over (Gemini, else the local one). It listens
+  in the language of the voice you pick; Kinyarwanda isn't one of them. On Windows it only talks (there is no
+  voice input there), and Live voice stays with Gemini.
+- An address that isn't one of Microsoft's own (a company gateway) would get your key and your chats, so it is
+  refused until you allow it in Settings or name it in `AZURE_OPENAI_TRUST_HOST`.
+- When Azure's content filter blocks a message, the chat says so. No other AI answers it instead, and it isn't sent
+  again with your next message.
+- Tested against a stand-in only (`npm run test:offline azure`), not yet against a real Azure resource.
 
 ## Scripts
 
@@ -121,16 +172,18 @@ GHOST_FALLBACK_PROVIDER=gemini       # backup for those calls when GHOST_PROVIDE
 |---|---|
 | `npm run dev` | Launch in dev (Vite HMR + Electron). |
 | `npm run build` | Build to `out/`; with `GP_AUTOPUSH=1` it then **auto-commits + pushes** the current branch (see below), otherwise it doesn't. Use `npx electron-vite build` for a build with no git side effects. |
-| `npm start` | `electron-vite preview` — run the last build without HMR. |
-| `npm run rebuild` | Rebuild `better-sqlite3` + `node-pty` against Electron's ABI (also on `postinstall`). |
+| `npm start` | `electron-vite preview` — build, then run without HMR. |
+| `npm run rebuild` | Compile `node-pty` again (`postinstall` does it when it doesn't load). An Electron update doesn't need it. |
 | `npm run ext:deploy` | Copy `extension/` to `GHOST_EXT_DEPLOY` (a Chrome OS shared folder) so host Chrome can load it. Chrome loads the **deployed** copy — re-run + reload at `chrome://extensions` after extension edits. |
 | `node scripts/run-task.mjs "…"` | Send a prompt to the running app's `/task` endpoint (cron / timers); launches the app via `bin/ghost-prime` if it is down. |
 | `npm run bridge:smoke` | Multi-device bridge end to end with a simulated phone connector, on a private port — no Electron, no LLM. |
 | `node scripts/smoke-bridge.mjs` | Browser-bridge transport (poll / result / token / `/task` / extension live-reload) with a fake extension, on a private port — no Chrome, no LLM. |
 | `PHONE_PORT=8731 PHONE_TOKEN=… node scripts/fake-phone.mjs` | Attach a simulated phone to a **live** app to exercise the phone tools. |
-| `npx electron scripts/smoke-db.cjs` | Integration test for persistence + memory (temp DB, no LLM, no cost). |
-| `npx electron scripts/smoke-summary.cjs` | Auto-summary DB layer (migration, summary state, session-attributed memories) — no LLM. |
+| `npm run smoke:db` | Integration test for persistence + memory (temp DB, no LLM, no cost). |
+| `npm run smoke:summary` | Auto-summary DB layer (migration, summary state, session-attributed memories) — no LLM. |
+| `bash scripts/electron-db-smokes.sh` | Both of these and `smoke:persistence`, also without a screen (CI runs it). |
 | `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-brain-router.mjs` | Which brain each kind of message routes to (no LLM). |
+| `node --import ./scripts/lib/register-offline-stubs.mjs scripts/smoke-azure.mjs` | Azure as a brain, its settings and its errors, against a stand-in for Azure (no key, no cost). `smoke-voice-azure.mjs`: the same for the voice. |
 | `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-env-bool.mjs` | Boolean env-flag parsing (`envBool`): every accepted spelling + defaults (no LLM). |
 | `node scripts/smoke-proactive.mjs` | Proactive engine's morning-briefing bookkeeping (delivered-once-per-day, bounded retries) — in-memory stubs, no LLM, no DB, no Electron. |
 | `node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-gemini-agent.mjs` | Gemini brain + tools end to end (free tier). |
@@ -145,7 +198,8 @@ GHOST_FALLBACK_PROVIDER=gemini       # backup for those calls when GHOST_PROVIDE
 | `node scripts/smoke-tools.mjs` | Bare terminal + Playwright sanity check (no app code, no LLM). |
 | `node scripts/voice-transcribe.mjs` | The Whisper STT worker the app spawns per utterance (not run by hand). |
 
-The Playwright-backed smokes need the bundled browser once: `npx playwright install chromium`.
+The Playwright-backed smokes need the bundled browser: `npx playwright install chromium`, once and again after
+every Playwright update.
 
 ### Browser control
 
@@ -170,20 +224,24 @@ Every on/off flag takes the same spelling: `1` / `0` is canonical, and `true`/`o
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GHOST_BRAIN_MODE` | `auto` | `auto` \| `gemini` \| `claude` — chat routing; `auto` picks per turn. `/brain` overrides for the session. |
+| `GHOST_BRAIN_MODE` | `auto` | `auto` \| `gemini` \| `claude` \| `azure` — chat routing; `auto` picks per turn (never `azure`). `/brain` overrides for the session. |
 | `GHOST_CONTROL_BRAIN` | `claude` | `claude` \| `gemini` — brain for browser / terminal / file / app-control turns. |
 | `GEMINI_API_KEY` | — | Free AI Studio key. Needed for the Gemini brain, Gemini voice and vision. |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini chat model. |
+| `AZURE_OPENAI_ENDPOINT` | — | Your Azure OpenAI or Foundry resource: its address, or just its name. Billed by Azure. What is saved in Settings → Azure comes first. |
+| `AZURE_OPENAI_API_KEY` | — | That resource's key. |
+| `AZURE_OPENAI_DEPLOYMENT` | — | The deployment's own name. |
+| `AZURE_OPENAI_TRUST_HOST` | — | Host name of an address that isn't Microsoft's, to allow it anyway. |
 | `CLAUDE_AGENT_MODEL` | `sonnet` | `sonnet` \| `opus` \| `haiku` — Claude brain model (`/model` in chat). |
-| `CLAUDE_AGENT_EFFORT` | `low` | `low` \| `medium` \| `high` \| `xhigh` \| `max` (ignored on haiku). |
-| `CLAUDE_AGENT_THINKING` | `1` | `0` disables extended thinking for the fastest first token (`/thinking off` in chat does the same per session). |
-| `GHOST_PROVIDER` | `gemini` | `claude-agent` \| `gemini` — **background only** (auto-summaries, proactive lines). |
+| `CLAUDE_AGENT_EFFORT` | `low` | `low` \| `medium` \| `high` \| `xhigh` \| `max` (Haiku 4.5 has none). |
+| `CLAUDE_AGENT_THINKING` | `1` | `0`: as little thinking as the model can do, for the fastest first token (`/thinking off` in chat does the same per session). The newest models always think a little. |
+| `GHOST_PROVIDER` | `gemini` | `claude-agent` \| `gemini` \| `azure` — **background only** (auto-summaries, proactive lines). |
 | `GHOST_FALLBACK_PROVIDER` | `gemini` | Backup for those background calls when `GHOST_PROVIDER=claude-agent` is unavailable. |
-| `GHOST_MODEL` | — | Overrides the model for background calls on any OpenAI-compatible provider. |
+| `GHOST_MODEL` | — | Overrides the model for background calls on any OpenAI-compatible provider (not on Azure: there it is the deployment). |
 | `GHOST_CANVA` | `1` | `0` skips spawning the Canva MCP server for the Claude brain (saves tokens; needs Node ≥ 22 when on). |
 | `GHOST_SCREEN_TOOLS` | `0` | `1` enables the experimental `screen_screenshot` desktop tool (limited on Crostini). |
-| `GHOST_RUN_MAX_MINUTES` | `15` | Hard time cap per task, both brains (`0` = off). `/cap <minutes>` in the chat overrides it and is saved. |
-| `GHOST_RUN_MAX_TURNS` | `60` | Hard step cap per task for the Claude brain (`0` = off; Gemini stops after 30 tool rounds). |
+| `GHOST_RUN_MAX_MINUTES` | `15` | Hard time cap per task, every brain (`0` = off). `/cap <minutes>` in the chat overrides it and is saved. |
+| `GHOST_RUN_MAX_TURNS` | `60` | Hard step cap per task for the Claude brain (`0` = off; Gemini and Azure stop after 30 tool rounds). |
 
 **Behaviour**
 
@@ -200,7 +258,9 @@ Every on/off flag takes the same spelling: `1` / `0` is canonical, and `true`/`o
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GHOST_VOICE_PROVIDER` | `gemini` if `GEMINI_API_KEY` is set, else `local` | `gemini` \| `local` (Whisper + espeak-ng/Piper). |
+| `GHOST_VOICE_PROVIDER` | `gemini` if `GEMINI_API_KEY` is set, else `local` | `gemini` \| `local` (Whisper + espeak-ng/Piper) \| `azure`. A voice saved in Settings → Azure comes before it. |
+| `AZURE_SPEECH_REGION` / `AZURE_SPEECH_KEY` | — | The Speech resource's region (like `southafricanorth`) and key. Not the ones of the chat above. |
+| `AZURE_SPEECH_VOICE` | `en-US-AvaMultilingualNeural` | Any of Azure's voices; it also listens in that voice's language. |
 | `GEMINI_LIVE_MODEL` | `gemini-3.8-live` | Gemini Live model for Live voice. |
 | `GEMINI_STT_MODEL` | `gemini-2.5-flash` | Gemini speech-to-text model. |
 | `GEMINI_TTS_MODEL` / `GEMINI_TTS_VOICE` | `gemini-2.5-flash-preview-tts` / `Kore` | Gemini text-to-speech model and voice. |
@@ -248,7 +308,7 @@ Every on/off flag takes the same spelling: `1` / `0` is canonical, and `true`/`o
 | Variable | Default | Meaning |
 |---|---|---|
 | `GHOST_GPU` | `1` | `0` forces software rendering (see gotchas). |
-| `GHOST_OZONE` | unset (Electron's own x11) | `x11` \| `wayland` \| `auto` — Linux Ozone backend. The `ghost-prime` launcher injects `wayland`; `npm run dev` / bare `npx electron .` pin/keep x11. |
+| `GHOST_OZONE` | `x11` | `x11` \| `wayland` \| `auto` — which display server the window uses on Linux; `x11` is the one with hardware graphics under Crostini. Electron only takes it from its command line: `ghost-prime` passes it, `npm run dev` always asks for x11, and `npm start` / `npx electron .` restart the app once when it landed on the wrong one (`npx electron . --ozone-platform=x11` avoids that). |
 | `GHOST_NATIVE_FRAME` | `0` | `1` uses the OS title bar (escape hatch for lost clicks on Wayland). |
 | `GHOST_SINGLE_INSTANCE` | `1` | `0` allows a second instance (the `GHOST_CAPTURE` flow skips the lock too). |
 | `GHOST_CAPTURE` | — | Path: boot headless, skip the intro, screenshot the UI there and quit (verification). |
@@ -277,17 +337,19 @@ The hook never fails the build — if there's nothing to commit or no remote, it
 ```
 src/
 ├── main/                    # Electron main process (Node)
-│   ├── index.js             # app lifecycle, BrowserWindow, Crostini GPU/Wayland flags, bridge + hotkey boot
+│   ├── index.js             # app lifecycle, BrowserWindow, Crostini GPU flags, bridge + hotkey boot
+│   ├── ozone.js             # Linux: X11 or Wayland (GHOST_OZONE)
 │   ├── ipc.js               # chat:* / db:* / voice:* handlers (+ streaming events)
-│   ├── agent/provider.js    # per-turn brain router: gemini (tools/index.js) | claude (Agent SDK)
+│   ├── agent/provider.js    # per-turn brain router: gemini (tools/index.js) | claude (Agent SDK) | azure
 │   │                        #   + in-process MCP servers (shell, browser, memory, files, reminders…)
+│   │                        #   azure.js (sends to Azure; copy of ../shared), azure-settings.js (address, keys)
 │   ├── tools/               # index.js (Gemini tool specs), browser.js + browser-bridge.js (Playwright /
 │   │                        #   extension / phone), shell-sessions.js + terminal.js, files.js + file-undo.js,
 │   │                        #   web.js, reminders.js, screen.js (experimental), site-policy.js
 │   ├── discord/index.js     # Discord bot: DM / channel → agent, live-edited replies, !commands
 │   ├── proactive.js         # morning briefing + idle check-ins
 │   ├── hotkey.js            # global wake-up shortcut (recordable in Settings)
-│   ├── voice/index.js       # Gemini STT/TTS, or arecord -> Whisper and Piper/espeak-ng -> aplay
+│   ├── voice/index.js       # Azure or Gemini STT/TTS, or arecord -> Whisper and Piper/espeak-ng -> aplay
 │   └── memory/              # db.js (better-sqlite3: sessions, messages, memories), auto-summary.js
 ├── preload/index.js         # contextBridge -> window.ghost (typed IPC only)
 └── renderer/                # React UI
@@ -310,8 +372,9 @@ main → renderer over IPC (`chat:delta` / `chat:tool` / `chat:done` / `chat:err
   core). If the window black-screens or the GPU process crash-loops on launch (`exit_code=8704` —
   Wayland's GBM stack can't allocate scanout buffers), set `GHOST_GPU=0` in `.env` to fall back to
   software rendering. Rebuild (`npx electron-vite build`) after main-process changes.
-- **Native modules** must match Electron's ABI — `better-sqlite3` **and `node-pty`** are rebuilt on
-  `postinstall` (`npm run rebuild` does it again by hand). The Whisper transcriber runs as a
+- **Native modules:** `better-sqlite3` and `node-pty` use Node-API, so the same file works in Node and in
+  every Electron. The first comes ready for every platform (see "Installing" for older Linux); the second is
+  compiled on Linux at install (`npm run rebuild` does it again by hand). The Whisper transcriber runs as a
   separate Node process (`ELECTRON_RUN_AS_NODE=1`) so its `onnxruntime-node` stays out of Electron.
 - **Voice provider:** `GHOST_VOICE_PROVIDER=local|gemini` — defaults to `gemini` when a
   `GEMINI_API_KEY` is set (free-tier STT/TTS), otherwise `local` (Whisper + espeak-ng/Piper).

@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
-import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
+import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 
 const root = process.cwd()
@@ -20,12 +20,9 @@ const versionDefine = {
 }
 
 export default defineConfig({
-  main: {
-    plugins: [externalizeDepsPlugin()]
-  },
-  preload: {
-    plugins: [externalizeDepsPlugin()]
-  },
+  // Nothing to set: electron-vite keeps everything in node_modules out of these two bundles by itself.
+  main: {},
+  preload: {},
   renderer: {
     define: versionDefine,
     // The mic worklet must stay a file: inlined as a data: URL, the page's CSP (script-src 'self') blocks it.

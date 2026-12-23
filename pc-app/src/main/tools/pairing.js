@@ -15,7 +15,7 @@ export async function pairingInfo({ host } = {}) {
   const token = bridgeToken()
   const h = String(host || process.env.GHOST_PHONE_HOST || '').trim()
   const problems = []
-  if (!h) problems.push("Enter the Chromebook's Wi-Fi IP (Settings → Network → Wi-Fi → IP address).")
+  if (!h) problems.push("Enter this computer's Wi-Fi IP (on a Chromebook: Settings → Network → Wi-Fi → IP address).")
   if (info.host && info.host !== '0.0.0.0')
     problems.push(`The bridge only listens on ${info.host}, so the phone can't reach it — set GHOST_BRIDGE_HOST=0.0.0.0 and a private GHOST_BRIDGE_TOKEN in .env, then restart Ghost-Prime.`)
   const uri = h

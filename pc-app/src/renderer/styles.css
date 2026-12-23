@@ -1,9 +1,9 @@
 /* Base layer: fonts, the token bridge and the backdrop. The design language is the shared
    Ghost-Prime kit (styles/kit/ghost-prime.css, a verbatim copy of design/ghost-prime.css, the same
    file the Ghost-Prime Browser ships): "liquid glass" on red-black, Night and Day, Bodoni Moda for
-   display, Geist for the UI, Geist Mono for data. The kit's tokens live on `.gp`, which main.jsx puts
-   on <html>; this file maps the renderer's older token names onto them so every area sheet speaks
-   the kit's values. */
+   display, Geist for the UI, Geist Mono for data. The glass itself is styles/kit/liquid-glass.css and
+   .js, shared the same way. The kit's tokens live on `.gp`, which main.jsx puts on <html>; this file
+   maps the renderer's older token names onto them so every area sheet speaks the kit's values. */
 
 /* Bundled faces (the app runs offline, so no Google Fonts). Latin subsets from Fontsource,
    SIL Open Font License. */
@@ -40,9 +40,15 @@
    "ink" form of it is mixed here, lighter on Night and darker on Day. */
 html.gp.has-hue {
   --gp-accent-ink: color-mix(in oklab, var(--gp-accent) 78%, #fff);
+  /* The big glass ghost wears it too, from a lit crown down to a dark hem (the kit's own crimson steps). */
+  --gp-mk-1: color-mix(in oklab, var(--gp-ember) 86%, #fff);
+  --gp-mk-2: var(--gp-accent);
+  --gp-mk-3: color-mix(in oklab, var(--gp-accent-2) 86%, #000);
+  --gp-mk-4: color-mix(in oklab, var(--gp-accent-2) 24%, #000);
 }
 html.gp.theme-day.has-hue {
   --gp-accent-ink: color-mix(in oklab, var(--gp-accent) 80%, #000);
+  --gp-mk-4: color-mix(in oklab, var(--gp-accent-2) 74%, #000);
 }
 
 /* "You have control": the user stopped the task. The kit's paused palette (desaturated accent),
@@ -103,28 +109,6 @@ html.theme-day .main.is-paused {
 
   --bg-0: var(--gp-void);
   --bg-1: var(--gp-bg-1);
-
-  /* Glass: tint + sheen, specular top edge and a hairline. Panels skip backdrop-filter (expensive
-     under Crostini's software GL); over the still aurora the tint does the work. */
-  --glass: var(--gp-sheen), var(--gp-glass-2);
-  --glass-soft: var(--gp-sheen), var(--gp-glass-1);
-  --glass-card: var(--gp-sheen), var(--gp-glass-3);
-  --glass-pop: var(--gp-sheen), var(--gp-glass-4);
-  --glass-brd: var(--gp-line-2);
-  --glass-hi: var(--gp-spec);
-  --blur: none;
-  --blur-soft: none;
-  --edge: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1);
-  --edge-2: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2);
-
-  --shadow: var(--gp-shadow-2);
-  --shadow-lg: var(--gp-shadow-3);
-  --inset-hi: inset 0 1px 0 0 var(--gp-spec);
-  --inset-lo: inset 0 -1px 0 0 rgba(0, 0, 0, 0.18);
-  --glow-accent: var(--gp-glow-1);
-  --glow-accent-2: 0 0 22px color-mix(in srgb, var(--gp-accent-2) 40%, transparent);
-  --glow-accent-3: 0 0 22px color-mix(in srgb, var(--gp-ember) 36%, transparent);
-  --hairline: var(--gp-line-1);
 
   /* Motion (Motion board: 120 press, 180 hover, 240 rows, 320 panels, 480 approval, 640 pause) */
   --ease-out: var(--gp-ease-out);

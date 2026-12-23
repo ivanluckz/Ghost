@@ -3,7 +3,7 @@
 //
 //   1. start the app with a debugging port (Discord/proactive off so nothing external fires):
 //      DISCORD_BOT_TOKEN= GHOST_PROACTIVE=0 GHOST_CANVA=0 GHOST_AUTO_SUMMARIZE=0 GHOST_SINGLE_INSTANCE=0 \
-//        ELECTRON_OZONE_PLATFORM_HINT=x11 npx electron . --remote-debugging-port=9333
+//        npx electron . --ozone-platform=x11 --remote-debugging-port=9333
 //   2. node scripts/ui-capture.mjs <outdir> [prefix]
 //
 // Captures: main (empty state), terminal dock, grown composer, settings, activity-hidden. It never

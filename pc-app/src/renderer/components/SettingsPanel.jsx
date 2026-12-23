@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { applyAccent, resetAccent, getSavedHue, accentFor, DEFAULT_HUE, getThemePref, setThemePref, resolvedTheme, onThemeChange } from '../theme.js'
+import { applyAccent, resetAccent, getSavedHue, accentFor, DEFAULT_HUE, getThemePref, setThemePref, resolvedTheme, onThemeChange, getGlassPref, setGlassPref } from '../theme.js'
 import { IconMonitor, IconMoon, IconSun } from './icons.jsx'
 
 // A few one-tap accent presets (hue degrees) alongside the free hue slider.
@@ -36,6 +36,31 @@ function prettyAccel(acc) {
     .join(' + ')
 }
 
+// The sheet of glass Settings lives on. The glass itself stays put and the part below the title
+// scrolls: a piece that scrolled itself would carry its lit rim away with the rows.
+function Sheet({ innerRef, onClose, children }) {
+  return (
+    <div className="set-sheet lg-pop" data-lg="sheet" ref={innerRef} role="dialog" aria-label="Settings">
+      <div className="set-head">
+        <span>Settings</span>
+        <button className="set-close" onClick={onClose} aria-label="Close settings">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+            <path d="m4 4 8 8M12 4l-8 8" />
+          </svg>
+        </button>
+      </div>
+      <div className="settings-pop">{children}</div>
+    </div>
+  )
+}
+
+// What each quality of glass means, in one line.
+const GLASS_NOTE = {
+  full: 'The edges bend and split what is behind them, and the middle is frosted.',
+  frosted: 'Frosted only: lighter work for modest graphics.',
+  solid: 'No see-through at all.'
+}
+
 // Settings popover: the three "Claude-for-Chrome parity" controls in one place so the topbar stays
 // clean — which tab Ghost drives, whether the chat mirrors into Chrome's side panel, and per-site
 // access. Tab target and site policy live in the main process; we load + save them here. The
@@ -68,6 +93,14 @@ export default function SettingsPanel({ onClose, mirror, onMirrorChange, onChats
   const [themePref, setThemePrefState] = useState(getThemePref())
   const [shown, setShown] = useState(resolvedTheme())
   useEffect(() => onThemeChange(setShown), [])
+  // What he chose, and what is really drawn: 'auto' may step down when this computer can't keep up.
+  const [glassPref, setGlassPrefState] = useState(getGlassPref())
+  const [glassTier, setGlassTier] = useState(window.GpGlass.tier)
+  useEffect(() => {
+    const drawn = (e) => setGlassTier(e.detail.tier)
+    document.addEventListener('gp-glass', drawn)
+    return () => document.removeEventListener('gp-glass', drawn)
+  }, [])
   const [memList, setMemList] = useState(null) // null = not loaded; [] = loaded, empty
   const ref = useRef(null)
 
@@ -250,19 +283,10 @@ export default function SettingsPanel({ onClose, mirror, onMirrorChange, onChats
   )
 
   return (
-    <div className="settings-pop" ref={ref} role="dialog" aria-label="Settings">
-      <div className="set-head">
-        <span>Settings</span>
-        <button className="set-close" onClick={onClose} aria-label="Close settings">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-            <path d="m4 4 8 8M12 4l-8 8" />
-          </svg>
-        </button>
-      </div>
-
+    <Sheet innerRef={ref} onClose={onClose}>
       <section className="set-section">
         <div className="set-title">Browser acts on</div>
-        <div className="set-seg">
+        <div className="set-seg lg-seg">
           <button className={target !== 'active' ? 'on' : ''} aria-pressed={target !== 'active'} onClick={() => changeTarget('group')}>
             Its own tab
           </button>
@@ -318,9 +342,11 @@ export default function SettingsPanel({ onClose, mirror, onMirrorChange, onChats
         </section>
       )}
 
+      <AzureSettings />
+
       <section className="set-section">
         <div className="set-title">Appearance</div>
-        <div className="set-seg set-seg-3" role="group" aria-label="Theme">
+        <div className="set-seg lg-seg" role="group" aria-label="Theme">
           {[
             ['system', 'System', IconMonitor],
             ['night', 'Night', IconMoon],
@@ -343,6 +369,23 @@ export default function SettingsPanel({ onClose, mirror, onMirrorChange, onChats
             : themePref === 'day'
               ? 'Day: pale smoked glass, for bright rooms.'
               : 'Night: black glass with crimson, the default.'}
+        </p>
+        <div className="set-sub">Liquid glass</div>
+        <div className="set-seg lg-seg" role="group" aria-label="Liquid glass">
+          {[
+            ['auto', 'Auto'],
+            ['full', 'Full'],
+            ['frosted', 'Frosted'],
+            ['solid', 'Off']
+          ].map(([id, label]) => (
+            <button key={id} className={glassPref === id ? 'on' : ''} aria-pressed={glassPref === id} onClick={() => setGlassPrefState(setGlassPref(id))}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="set-note">
+          {glassPref === 'auto' ? `Draws what this computer keeps smooth. Right now: ${glassTier === 'solid' ? 'off' : glassTier}. ` : ''}
+          {glassPref !== 'auto' && glassTier !== glassPref ? 'Your computer asks for less transparency or more contrast, so it stays off.' : GLASS_NOTE[glassTier]}
         </p>
       </section>
 
@@ -401,7 +444,7 @@ export default function SettingsPanel({ onClose, mirror, onMirrorChange, onChats
 
       <section className="set-section">
         <div className="set-title">Site access</div>
-        <div className="set-seg">
+        <div className="set-seg lg-seg">
           <button className={policy.mode !== 'strict' ? 'on' : ''} aria-pressed={policy.mode !== 'strict'} onClick={() => savePolicy({ ...policy, mode: 'open' })}>
             Open
           </button>
@@ -470,7 +513,177 @@ export default function SettingsPanel({ onClose, mirror, onMirrorChange, onChats
           </button>
         </div>
       </section>
+    </Sheet>
+  )
+}
+
+// The user's own Azure: a deployment that answers (billed by Azure) and a voice (free up to a monthly amount), each with
+// its own key. The main process tests what is typed before it saves it, and never sends a key back (agent/azure-settings.js).
+function AzureSettings() {
+  const [az, setAz] = useState(null)
+  const [form, setForm] = useState({}) // what is in the fields: { address, key, deployment, region, voiceKey, voice }
+  const [trust, setTrust] = useState({ host: '', ok: false }) // an address that isn't Microsoft's, and whether to use it anyway
+  const [busy, setBusy] = useState('') // '' | 'chat' | 'voice'
+  const [said, setSaid] = useState({}) // 'chat' / 'voice' -> { text, bad }: what came of the last click
+
+  const saved = {
+    chat: (a) => ({ address: a.address, deployment: a.deployment, key: '' }),
+    voice: (a) => ({ region: a.voice.region, voice: a.voice.voice, voiceKey: '' })
+  }
+  useEffect(() => {
+    window.ghost.azure
+      ?.get()
+      .then((a) => {
+        setAz(a)
+        setForm({ ...saved.chat(a), ...saved.voice(a) })
+      })
+      .catch(() => {})
+  }, [])
+  if (!az) return null
+
+  const show = (part, a, text, bad = false) => {
+    setAz(a)
+    setSaid((s) => ({ ...s, [part]: { text, bad } }))
+    if (!bad) setForm((f) => ({ ...f, ...saved[part](a) })) // what was typed stays when it has to be corrected
+  }
+  async function save(part, input) {
+    if (busy) return
+    setBusy(part)
+    setSaid((s) => ({ ...s, [part]: { text: 'Testing…' } }))
+    const a = await window.ghost.azure.set({ [part]: input }).catch(() => ({ ...az, error: "That couldn't be saved. Try again." }))
+    setBusy('')
+    if (part === 'chat' && (a.unknownHost || !a.error)) setTrust({ host: a.unknownHost || '', ok: false })
+    if (a.error) show(part, a, a.error, true)
+    else show(part, a, a.note ? `Saved. ${a.note}` : part === 'chat' ? 'It works. Type /brain azure in the chat to use it.' : 'It works. Azure is now the voice.')
+  }
+  async function remove(part) {
+    if (busy) return
+    const a = await window.ghost.azure.remove(part).catch(() => null)
+    if (!a) return show(part, az, "That couldn't be removed. Try again.", true)
+    show(part, a, (part === 'chat' ? a : a.voice).source ? 'Removed. The one in pc-app/.env counts again.' : 'Removed.')
+  }
+
+  // Before anything is clicked: how things stand.
+  const status = {
+    chat: az.source && (az.problem ? { text: az.problem, bad: true } : { text: `Ready${az.source === 'env' ? ', from pc-app/.env' : ''}. Type /brain azure in the chat to use it.` }),
+    voice:
+      az.voice.source &&
+      (az.voice.problem
+        ? { text: az.voice.problem, bad: true }
+        : { text: az.voice.inUse ? `Azure is the voice${az.voice.source === 'env' ? ', from pc-app/.env' : ''}.` : 'Found in pc-app/.env, but not in use. Save it to use it.' })
+  }
+  const line = (part) => {
+    const { text, bad } = said[part] || status[part] || {}
+    return (
+      <p className={`set-note ${bad ? 'set-warn' : ''}`} role="status">
+        {text}
+      </p>
+    )
+  }
+  // A plain render function, like renderDomainList: a component made in here would lose focus on every keystroke.
+  const field = (name, label, props) => (
+    <>
+      <p className="set-note">
+        <label htmlFor={`az-${name}`}>{label}</label>
+      </p>
+      <div className="set-pair-row">
+        <input
+          id={`az-${name}`}
+          className="set-pair-host"
+          value={form[name] || ''}
+          onChange={(e) => setForm((f) => ({ ...f, [name]: e.target.value }))}
+          spellCheck={false}
+          autoComplete="off"
+          {...props}
+        />
+      </div>
+    </>
+  )
+  // aria-disabled, because a button that is really disabled loses the keyboard's place.
+  const buttons = (part, source) => (
+    <div className="set-pair-row">
+      <button type="submit" aria-disabled={!!busy}>
+        Save and test
+      </button>
+      {source === 'settings' && (
+        <button type="button" aria-disabled={!!busy} onClick={() => remove(part)}>
+          Remove
+        </button>
+      )}
     </div>
+  )
+  const voices = az.voices.some((v) => v.id === form.voice) ? az.voices : [...az.voices, { id: form.voice, name: form.voice }]
+
+  return (
+    <section className="set-section">
+      <div className="set-title">Azure</div>
+      <p className="set-note">
+        Let your own Azure OpenAI deployment answer. Azure bills you for it, so it is only used after /brain azure, or when
+        Claude is unavailable and there is no Gemini key.
+      </p>
+      <p className="set-note">
+        The address and the key are in the Azure portal, on the resource's Keys and Endpoint page. The deployment is the model
+        you added to the resource, by the name you gave it.
+      </p>
+      <form
+        aria-label="Azure deployment"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save('chat', { address: form.address, key: form.key, deployment: form.deployment, trustHost: trust.ok ? trust.host : '' })
+        }}
+      >
+        {field('address', 'Resource address or name', {
+          placeholder: 'https://my-resource.openai.azure.com',
+          onChange: (e) => {
+            setForm((f) => ({ ...f, address: e.target.value }))
+            setTrust({ host: '', ok: false })
+          }
+        })}
+        {field('key', 'Key', { type: 'password', placeholder: az.hasKey ? 'saved, leave empty to keep it' : 'key 1 or 2, from Keys and Endpoint' })}
+        {field('deployment', "Deployment's name", { placeholder: 'gpt-6-luna' })}
+        {buttons('chat', az.source)}
+      </form>
+      {line('chat')}
+      {trust.host && (
+        <label className="set-row">
+          <span className="set-note">Use {trust.host} anyway</span>
+          <input type="checkbox" className="set-switch" checked={trust.ok} onChange={(e) => setTrust({ ...trust, ok: e.target.checked })} />
+        </label>
+      )}
+      <p className="set-note">Saving sends one tiny test message (a fraction of a cent).</p>
+
+      <div className="set-sub">Voice (free amount every month)</div>
+      <p className="set-note">
+        A Speech resource on Azure's free tier (F0) reads replies aloud and hears you: 500,000 characters and 5 hours a
+        month. Its region and key are on its own Keys and Endpoint page. Azure listens in the language of the voice you pick.
+        Kinyarwanda isn't one of them.
+      </p>
+      <form
+        aria-label="Azure voice"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save('voice', { region: form.region, key: form.voiceKey, voice: form.voice })
+        }}
+      >
+        {field('region', 'Region', { placeholder: 'southafricanorth' })}
+        {field('voiceKey', "The Speech resource's key", { type: 'password', placeholder: az.voice.hasKey ? 'saved, leave empty to keep it' : 'not the key above' })}
+        <p className="set-note">
+          <label htmlFor="az-voice">Voice</label>
+        </p>
+        <div className="set-pair-row">
+          <select id="az-voice" className="set-pair-host" value={form.voice} onChange={(e) => setForm((f) => ({ ...f, voice: e.target.value }))}>
+            {voices.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.language ? `${v.name}, ${v.language}` : v.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        {buttons('voice', az.voice.source)}
+      </form>
+      {line('voice')}
+      {az.onlyFile && <p className="set-note">This computer has no keyring, so the keys are kept in a file that only your account can read.</p>}
+    </section>
   )
 }
 
@@ -507,8 +720,8 @@ function PhonePairing() {
     <section className="set-section">
       <div className="set-title">Pair your phone</div>
       <p className="set-note">
-        Scan with the phone's camera — the Ghost-Prime connector app opens and connects by itself. Phone and
-        Chromebook must be on the same Wi-Fi.
+        Scan with the phone's camera — the Ghost-Prime connector app opens and connects by itself. The phone and
+        this computer must be on the same Wi-Fi.
       </p>
       <div className="set-pair-row">
         <input
@@ -516,7 +729,7 @@ function PhonePairing() {
           value={host}
           onChange={(e) => setHost(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && show()}
-          placeholder="Chromebook Wi-Fi IP, e.g. 10.14.46.195"
+          placeholder="This computer's Wi-Fi IP, e.g. 10.14.46.195"
           spellCheck={false}
         />
         <button onClick={() => show()} disabled={busy}>

@@ -1,7 +1,6 @@
 import { homedir, tmpdir } from 'node:os'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { clipboard, Notification } from 'electron'
 import OpenAI from 'openai'
 import * as browser from '../tools/browser.js'
 import * as phone from '../tools/phone.js'
@@ -16,6 +15,8 @@ import { claudePlanOptions, isReadOnlyCall, planModeMessage } from './plan-gate.
 import { confirmGate } from './confirm-gate.js'
 import { checkUrl } from '../tools/site-policy.js'
 import { withModelLadder, TEXT_MODELS } from '../gemini-ladder.js'
+import { azureChat } from './azure.js'
+import { azureReady, azureSettings } from './azure-settings.js'
 import { setActiveClaude, BUILTIN_SHELL_HOOK } from './claude-guard.js'
 import { readRunCap, capSignal, capMessage } from './run-cap.js'
 import { BROWSER_SERVER, BROWSER_TOOL_NAMES, getBrowserMcpServer } from './mcp/browser.js'
@@ -28,14 +29,17 @@ import { SYSTEM_SERVER, SYSTEM_TOOL_NAMES, getSystemMcpServer, notifySurface } f
 import { SCREEN_SERVER, SCREEN_TOOL_NAMES, getScreenMcpServer } from './mcp/screen.js'
 import { SHELL_SERVER, SHELL_TOOL_NAMES, getShellMcpServer } from './mcp/shell.js'
 
-// Two chat brains, picked PER TURN by pickBrain() below:
+// Three chat brains, picked PER TURN by pickBrain() below:
 //   gemini — Google AI Studio free tier (Gemini 2.5 Flash) with full tool calling (src/main/tools)
 //   claude — Claude Agent SDK on the user's Claude Code login, with the in-process MCP servers below
-// Chat selectors: GHOST_BRAIN_MODE=auto|gemini|claude, GHOST_CONTROL_BRAIN=claude|gemini, and the
-// per-turn /brain override. GHOST_PROVIDER / GHOST_FALLBACK_PROVIDER (claude-agent | gemini) only
+//   azure  — the user's own Azure deployment, with Gemini's loop and tools. They are billed for it, so "auto"
+//            never picks it: only /brain azure, GHOST_BRAIN_MODE=azure, or when Claude is unavailable and
+//            there is no Gemini key (runCapped)
+// Chat selectors: GHOST_BRAIN_MODE=auto|gemini|claude|azure, GHOST_CONTROL_BRAIN=claude|gemini, and the
+// per-turn /brain override. GHOST_PROVIDER / GHOST_FALLBACK_PROVIDER (claude-agent | gemini | azure) only
 // choose the model for background work — session auto-summaries and proactive check-ins
 // (summarizeConversation / generateShort) — never a chat reply. The OpenAI-compatible table below
-// serves both the Gemini chat brain and that path.
+// serves both the Gemini chat brain and that path; Azure has its own address, key and model (azure-settings.js).
 //
 // Every streamChat call also carries a `surface` ('desktop' | 'discord'), an `origin` and an
 // optional `notify(text)` (see streamChat) so reminders / notify_user set from Discord are
@@ -273,7 +277,7 @@ function getOpenAIConfig(providerName) {
   const cfg = OPENAI_PROVIDERS[providerName]
   if (!cfg) {
     throw new Error(
-      `Unknown provider "${providerName}". Use one of: ${[...Object.keys(OPENAI_PROVIDERS), 'claude-agent'].join(', ')}.`
+      `Unknown provider "${providerName}". Use one of: ${[...Object.keys(OPENAI_PROVIDERS), 'azure', 'claude-agent'].join(', ')}.`
     )
   }
   return cfg
@@ -323,10 +327,54 @@ function modelLadder(providerName) {
   return providerName === 'gemini' ? TEXT_MODELS : [OPENAI_PROVIDERS[providerName]?.defaultModel]
 }
 
-async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model, mode = 'auto', style, provider = 'gemini' }) {
+// Who to ask, and for which model. On Azure that is always the user's own deployment (GHOST_MODEL and the defaults
+// name models of other providers), read once per run: a change in Settings counts from the next message on.
+async function connect(provider, model) {
+  if (provider === 'azure') {
+    const azure = await azureSettings()
+    return { client: azure, useModel: azure.deployment }
+  }
   const cfg = getOpenAIConfig(provider)
-  const openai = getClient(provider)
-  const useModel = model || process.env[cfg.modelEnv] || process.env.GHOST_MODEL || cfg.defaultModel || 'gemini-2.5-flash'
+  return { client: getClient(provider), useModel: model || process.env[cfg.modelEnv] || process.env.GHOST_MODEL || cfg.defaultModel }
+}
+
+// One completion. For Azure, agent/azure.js finds out what the deployment accepts, waits while it is busy and says in
+// plain words what is wrong, so nothing here tries those requests again.
+async function createChat(provider, client, body, { signal, quick, onEvent } = {}) {
+  if (provider !== 'azure') return client.chat.completions.create(body, { signal })
+  const failed = (kind, friendly) => Object.assign(new Error(friendly), { kind, friendly })
+  const onWait = (ms, why) => onEvent?.({ kind: 'status', text: `${why}. Trying again in ${Math.ceil(ms / 1000)} s…` })
+  const res = await azureChat({ base: client.base, key: client.key, body, signal, quick, onWait })
+  const answer = await res.json().catch((e) => {
+    if (signal?.aborted) throw e
+    if (e?.name === 'SyntaxError') return null // a web page, for one
+    throw failed('network', 'The connection to Azure broke off halfway through the answer. Ask again.')
+  })
+  if (!Array.isArray(answer?.choices)) throw failed('address', "Something answered at that address, but not Azure's chat API. Check the Azure address.")
+  // Some models there (DeepSeek) write their thinking into the answer: it isn't for the user, nor to be sent back.
+  const said = answer.choices[0]?.message
+  if (typeof said?.content === 'string') said.content = said.content.replace(/^\s*<think>[\s\S]*?(<\/think>\s*|$)/, '')
+  return answer
+}
+
+// The same down the ladder of models → { result, model }. An Azure deployment is the one the user named: there is no other.
+async function createOnLadder(provider, client, model, body, opts) {
+  if (provider === 'azure') return { result: await createChat(provider, client, { ...body, model }, opts), model }
+  return withModelLadder(model, modelLadder(provider), (m) => createChat(provider, client, { ...body, model: m }, opts), { signal: opts.signal })
+}
+
+// What an Azure deployment gets in place of a picture it refused: a screenshot, or one from the user.
+const NO_PICTURE = { type: 'text', text: "(A picture was here, but this model couldn't take it. If it was a screenshot, read the page with browser_get_page or browser_get_text. If the user sent it, tell them that you can't see it.)" }
+
+// Messages Azure's filter blocked. It judges the whole conversation each time, so one of these sent along with the
+// next message would get that one blocked as well. They are known by their own words: the rest of a message changes
+// when ipc.js puts a line of text in place of an old picture.
+const blocked = new Set()
+const wordsOf = (m) => (Array.isArray(m?.content) ? m.content.find((p) => p?.type === 'text')?.text : m?.content)
+
+// Gemini's agent loop, which also serves Azure: the same conversation, tools and gates, another sender.
+async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model, mode = 'auto', style, provider = 'gemini' }) {
+  const { client, useModel } = await connect(provider, model)
 
   // Auto-inject the highest-signal memories so Gemini remembers across sessions
   const digest = memoryDigest(8)
@@ -355,9 +403,11 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
     content: `${buildSystemPrompt('gemini')}${memoryContext}${pageContext}\n\nCurrent Autonomy Mode: ${mode.toUpperCase()}. In PLAN mode, do not execute state-modifying actions — lay out an investigation plan first.${style === 'instant' && mode !== 'plan' ? INSTANT_NOTE : ''}`
   }
 
+  // (The newest message always goes: the user may be trying it again.)
+  const told = provider === 'azure' ? messages.filter((m, i) => i === messages.length - 1 || !blocked.has(wordsOf(m))) : messages
   const conversation = [
     systemMessage,
-    ...messages.map((m) => ({
+    ...told.map((m) => ({
       role: m.role === 'user' ? 'user' : 'assistant',
       // Pass rich content (array of text + image_url parts) straight through for vision; else a string.
       content: typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content : String(m.content || '')
@@ -372,6 +422,8 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
   let lastFinish = 'unknown' // finish_reason of the final completion, for the empty-reply notice
   let lastText = '' // what the FINAL round said: a preamble in an earlier round is not an answer
   let liveModel = useModel // the model that last answered; later rounds stay on it
+  let blind = false // an Azure deployment that refused a picture
+  const started = Date.now()
 
   while (turns < MAX_TURNS) {
     turns++
@@ -383,27 +435,33 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
     if (isLastTurn) exhausted = true // whatever happens now, the budget is spent
     let res
     try {
-      const r = await withModelLadder(
+      const r = await createOnLadder(
+        provider,
+        client,
         liveModel,
-        modelLadder(provider),
-        (m) =>
-          openai.chat.completions.create(
-            {
-              model: m,
-              messages: isLastTurn
-                ? [...conversation, { role: 'system', content: 'Tool budget exhausted. Do not call tools. Summarise what you did, what succeeded/failed, and what remains.' }]
-                : conversation,
-              tools: getToolSpecs(),
-              tool_choice: isLastTurn ? 'none' : 'auto'
-            },
-            { signal }
-          ),
-        { signal }
+        {
+          messages: isLastTurn
+            ? [...conversation, { role: 'system', content: 'Tool budget exhausted. Do not call tools. Summarise what you did, what succeeded/failed, and what remains.' }]
+            : conversation,
+          tools: getToolSpecs(),
+          tool_choice: isLastTurn ? 'none' : 'auto'
+        },
+        { signal, onEvent }
       )
       res = r.result
       liveModel = r.model
     } catch (apiErr) {
-      if (apiErr?.message && /tools|function/i.test(apiErr.message) && turns === 1) {
+      if (apiErr?.kind === 'filter' && turns === 1) blocked.add(wordsOf(messages.at(-1)))
+      // Not every Azure deployment can see: leave the pictures out from here on and ask again.
+      if (provider === 'azure' && !blind && apiErr?.status === 400 && apiErr.kind !== 'filter' && /image|vision|multimodal/i.test(apiErr.said) && conversation.some((m) => contentHasImage(m.content))) {
+        blind = true
+        for (const m of conversation) if (contentHasImage(m.content)) m.content = m.content.map((p) => (p?.type === 'image_url' ? NO_PICTURE : p))
+        turns--
+        continue
+      }
+      // Not on Azure: its error already says that the deployment can't use tools, and an agent that quietly turns into
+      // a chat without them would only claim to have done things.
+      if (provider !== 'azure' && apiErr?.message && /tools|function/i.test(apiErr.message) && turns === 1) {
         console.warn('[ghost-agent] Tools not supported by model, falling back to chat:', apiErr.message)
         return streamChatOpenAI({ messages, signal, onDelta, model: model || liveModel, provider })
       }
@@ -443,7 +501,9 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
     for (const call of toolCalls) {
       if (signal?.aborted) throw new Error('Request aborted')
 
-      const callId = call.id
+      // The window finds the card by this id. Some models on Azure only count their calls ("functions.reminder_list:0"),
+      // so the same id comes back in a later message.
+      const callId = provider === 'azure' ? `${started}_${call.id}` : call.id
       const name = call.function.name
       let args = {}
       try {
@@ -514,7 +574,7 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
           role: 'user',
           content: [
             { type: 'text', text: `[Image result of ${name} — this is the screenshot you just took, not a new message from the user.]` },
-            { type: 'image_url', image_url: { url: image } }
+            blind ? NO_PICTURE : { type: 'image_url', image_url: { url: image } }
           ]
         }
         imageTurns.add(turn)
@@ -526,16 +586,19 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
   // Tools ran but the final round came back empty (Gemini 2.5 does this now and then after a function
   // result): the reply would end at a preamble like "Checking your battery now." Ask once more, for
   // words only.
-  if (!lastText.trim() && turns > 1 && !exhausted && !signal?.aborted) {
+  const filtered = provider === 'azure' && lastFinish === 'content_filter' // it can also cut an answer off halfway
+  if (!lastText.trim() && turns > 1 && !exhausted && !filtered && !signal?.aborted) {
     try {
-      const res = await openai.chat.completions.create(
+      const res = await createChat(
+        provider,
+        client,
         {
           model: liveModel,
           messages: [...conversation, { role: 'system', content: 'Now answer the user in plain words, using the tool results above. Do not call tools.' }],
           tools: getToolSpecs(),
           tool_choice: 'none'
         },
-        { signal }
+        { signal, onEvent }
       )
       const text = res.choices?.[0]?.message?.content || ''
       if (text.trim()) {
@@ -556,10 +619,12 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
   // the turn silently (ipc.js skips persisting an empty reply; Discord shows "(no response)").
   // Only blame the tool budget when it really ran out — an empty first-turn reply (safety block,
   // finish_reason length, provider hiccup) gets a truthful notice instead.
-  if (!lastText.trim()) {
-    const notice = exhausted
-      ? `*Stopped after ${MAX_TURNS} tool rounds without a final reply. Ask me to continue if the task is unfinished.*` // *…* — no _italic_ rule in the renderer
-      : `*The model returned an empty reply (finish_reason: ${lastFinish}). Please try again.*`
+  if (!lastText.trim() || filtered) {
+    const notice = filtered
+      ? "*Azure's content filter stopped this answer. It can be wrong: try other words or a new chat.*"
+      : exhausted
+        ? `*Stopped after ${MAX_TURNS} tool rounds without a final reply. Ask me to continue if the task is unfinished.*` // *…* — no _italic_ rule in the renderer
+        : `*The model returned an empty reply (finish_reason: ${lastFinish}). Please try again.*`
     const sep = fullOutput.trim() ? '\n\n' : ''
     onDelta(sep + notice)
     fullOutput += sep + notice
@@ -572,11 +637,9 @@ async function streamChatGeminiAgent({ messages, signal, onDelta, onEvent, model
 // the model rejects tool definitions — always called with an explicit provider, never the
 // background-job GHOST_PROVIDER.
 async function streamChatOpenAI({ messages, signal, onDelta, model, provider }) {
-  const cfg = getOpenAIConfig(provider)
-  const openai = getClient(provider)
-  const useModel = model || process.env[cfg.modelEnv] || process.env.GHOST_MODEL || cfg.defaultModel
+  const { client, useModel } = await connect(provider, model)
 
-  const stream = await openai.chat.completions.create(
+  const stream = await client.chat.completions.create(
     {
       model: useModel,
       messages: [
@@ -607,19 +670,22 @@ async function streamChatOpenAI({ messages, signal, onDelta, model, provider }) 
 // ---------------------------------------------------------------------------
 const ABORTED = Symbol('aborted')
 
-// Short-name aliases → full model IDs (as of 2026-10).
+// Short-name aliases → full model IDs (as of 2026-12).
 // Users can type either the short alias (/model sonnet) or the full ID
-// (/model claude-sonnet-4-6) — both are passed through to the SDK unchanged
-// because the Claude Agent SDK accepts both forms. This map is only used for
-// display/validation; the SDK itself resolves 'sonnet' → latest Sonnet.
+// (/model claude-sonnet-5-6). resolveModel() turns the first into the second.
 const MODEL_ALIASES = {
-  // family short names → latest full ID (verified against platform.claude.com, Oct 2026)
-  'sonnet':    'claude-sonnet-5-5',
-  'opus':      'claude-opus-5-5',
+  // family short names → latest full ID
+  'sonnet':    'claude-sonnet-5-6',
+  'opus':      'claude-opus-5-6',
   'haiku':     'claude-haiku-5-5',
-  'fable':     'claude-fable-5-1',
-  'mythos':    'claude-mythos-5-1',
-  // version-specific shorthands — current 5.5 / 5.1 generation
+  'fable':     'claude-fable-5-2',
+  'mythos':    'claude-mythos-5-2',
+  // version-specific shorthands — current 5.6 / 5.2 generation
+  'opus56':    'claude-opus-5-6',
+  'sonnet56':  'claude-sonnet-5-6',
+  'fable52':   'claude-fable-5-2',
+  'mythos52':  'claude-mythos-5-2',
+  // version-specific shorthands — 5.5 / 5.1 generation
   'opus55':    'claude-opus-5-5',
   'sonnet55':  'claude-sonnet-5-5',
   'haiku55':   'claude-haiku-5-5',
@@ -639,13 +705,17 @@ const MODEL_ALIASES = {
   'haiku45':   'claude-haiku-4-5',
 }
 // Full current model IDs the user can type directly (for validation + display).
-// Active per the official model-deprecations table (platform.claude.com), Oct 2026.
+// All of them were still served in December 2026.
 export const KNOWN_MODELS = [
-  'claude-opus-5-5',    // flagship — long-horizon agentic coding (default for 'opus')
-  'claude-sonnet-5-5',  // balanced, fast everyday (default for 'sonnet')
+  'claude-opus-5-6',    // flagship — long-horizon agentic coding (default for 'opus')
+  'claude-sonnet-5-6',  // balanced, fast everyday (default for 'sonnet')
   'claude-haiku-5-5',   // fastest / cheapest (default for 'haiku')
-  'claude-fable-5-1',   // most capable frontier (default for 'fable')
-  'claude-mythos-5-1',  // frontier sibling of Fable
+  'claude-fable-5-2',   // most capable frontier (default for 'fable')
+  'claude-mythos-5-2',  // frontier sibling of Fable, for verified organisations
+  'claude-opus-5-5',
+  'claude-sonnet-5-5',
+  'claude-fable-5-1',
+  'claude-mythos-5-1',
   'claude-opus-5',
   'claude-sonnet-5',
   'claude-fable-5',
@@ -672,24 +742,25 @@ export function resolveModel(m) {
 
 async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model, mode, effort, thinking, style }) {
   const { query } = await import('@anthropic-ai/claude-agent-sdk')
-  // Default to 'sonnet' (Claude Sonnet 4.6) — the balanced choice for agentic, multi-step work
+  // Default to 'sonnet' (Claude Sonnet 5.6) — the balanced choice for agentic, multi-step work
   // like driving the browser. 'haiku' is fast but unreliable at tool use: it tends to *describe*
   // using a tool (or claim it must "load" one) instead of actually calling it. Override per
   // environment with CLAUDE_AGENT_MODEL ('opus' for the hardest tasks, 'haiku' for cheap simple
   // chat). Runs on your Claude Pro login, so model choice changes how fast the Pro allotment is
   // spent, never your bill.
-  // Accepts both short aliases (sonnet, opus, haiku) and full IDs (claude-sonnet-4-6, etc.)
+  // Accepts both short aliases (sonnet, opus, haiku) and full IDs (claude-sonnet-5-6, etc.)
   const useModel = resolveModel(model || process.env.CLAUDE_AGENT_MODEL || 'sonnet')
   const permissionMode = MODE_TO_PERMISSION[mode] || 'auto'
-  // Speed: Sonnet 4.6 defaults to HIGH effort (deliberate → slower). Drop to 'low' for snappy
-  // replies: fewer/consolidated tool calls, less preamble, faster first token. Bump
-  // CLAUDE_AGENT_EFFORT to medium/high/xhigh/max for harder multi-step work. Effort is only valid
-  // on Sonnet 4.6 / Opus / Fable (Haiku 4.5 would 400), so we skip it for haiku. Set
-  // CLAUDE_AGENT_THINKING=0 to disable thinking entirely for the fastest possible first token
-  // (the per-session /thinking off|adaptive override wins over the env flag).
-  const effortVal = effort || process.env.CLAUDE_AGENT_EFFORT || 'low'
-  const supportsEffort = !/haiku/i.test(useModel)
+  // Speed: left alone, the models think at medium or high effort (deliberate → slower). 'low' gives
+  // snappy replies: fewer/consolidated tool calls, less preamble, faster first token. Bump
+  // CLAUDE_AGENT_EFFORT to medium/high/xhigh/max for harder multi-step work. Set
+  // CLAUDE_AGENT_THINKING=0 for as little thinking as the model can do, and so the fastest first token
+  // (the per-session /thinking off|adaptive override wins over the env flag). Since Sonnet 5.5 and
+  // Opus 5.5 thinking can't be switched off; asked for that alone, the SDK quietly sends MEDIUM effort,
+  // which is slower than our normal 'low'. So the effort always goes along, and the SDK leaves out
+  // what a model doesn't take (Haiku 4.5 knows no effort).
   const thinkingOff = thinking ? String(thinking).toLowerCase() === 'off' : !envBool('CLAUDE_AGENT_THINKING', true)
+  const effortVal = effort || (thinkingOff ? 'low' : process.env.CLAUDE_AGENT_EFFORT || 'low')
   // Flatten any rich (image) content to text — the Agent SDK prompt is a string, so images dropped
   // into the chat are noted but not shown on the Claude brain (they DO work on the Gemini brain).
   // The Agent SDK prompt is text, so a dropped image is written to a file and Claude looks at it
@@ -768,7 +839,7 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
     prompt: pageContext + transcript,
     options: {
       model: useModel,
-      ...(supportsEffort && !thinkingOff ? { effort: effortVal } : {}), // 'low' = snappy (effort guides thinking)
+      effort: effortVal, // 'low' = snappy (effort guides thinking)
       ...(thinkingOff ? { thinking: { type: 'disabled' } } : {}),
       systemPrompt:
         buildSystemPrompt('claude') +
@@ -860,7 +931,7 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
         onDelta(ev.delta.text)
       }
     } else if (msg.type === 'assistant') {
-      if (msg.error) throw new Error(`claude-agent error: ${msg.error}`)
+      if (msg.error) throw claudeRefusal(msg)
       for (const block of msg.message?.content || []) {
         if (block?.type === 'tool_use') {
           sawTool = true
@@ -900,16 +971,7 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
         }
       }
     } else if (msg.type === 'result') {
-      if (msg.subtype !== 'success' || msg.is_error) {
-        // SDKResultError carries the reason in `errors: string[]` (no `result`); a success-with-
-        // is_error carries a `result` string. Surface it so the user sees why and so
-        // isClaudeUnavailable() can match not-logged-in / usage-limit text and fall over.
-        const detail =
-          (Array.isArray(msg.errors) && msg.errors.filter(Boolean).join('\n')) ||
-          (typeof msg.result === 'string' && msg.result) ||
-          ''
-        throw new Error(detail ? `${detail} (${msg.subtype})` : `claude-agent failed (${msg.subtype})`)
-      }
+      if (msg.subtype !== 'success' || msg.is_error) throw new Error(resultError(msg))
       if (!streamed && typeof msg.result === 'string' && msg.result) {
         onDelta(msg.result)
         streamed = msg.result
@@ -919,18 +981,42 @@ async function streamChatClaudeAgent({ messages, signal, onDelta, onEvent, model
   return streamed
 }
 
+// Claude's API refused: the Agent SDK then writes an answer itself, with its own word for what happened ("rate_limit")
+// and a sentence for the user ("You've hit your 5-hour limit · resets 5:42am (Africa/Kigali)"). Both are kept: the word
+// decides whether another brain steps in, the sentence is what the user can act on.
+function claudeRefusal(msg) {
+  const said = (msg.message?.content || []).map((b) => (b?.type === 'text' ? b.text : '')).join(' ').trim()
+  return new Error(`claude-agent error: ${msg.error}${said ? `: ${said}` : ''}`)
+}
+
+// Why a run ended badly, from the Agent SDK's last message. SDKResultError carries the reason in `errors: string[]`
+// (no `result`); a success-with-is_error carries a `result` string. Surfaced so the user sees why and so
+// isClaudeUnavailable() can match not-logged-in / usage-limit text and fall over.
+function resultError(msg) {
+  const detail =
+    (Array.isArray(msg.errors) && msg.errors.filter(Boolean).join('\n')) ||
+    (typeof msg.result === 'string' && msg.result) ||
+    ''
+  return detail ? `${detail} (${msg.subtype})` : `claude-agent failed (${msg.subtype})`
+}
+
 // Errors that mean "Claude itself is unavailable right now" — credit/usage/rate/auth — rather
 // than a bug in a tool or our own code. Only these make a chat turn fall over to the other brain
 // (streamChat) or a background job to GHOST_FALLBACK_PROVIDER (summaries / proactive lines).
+// The words with an underscore are the Agent SDK's own (SDKAssistantMessageError).
 function isClaudeUnavailable(err) {
+  // Azure says what kind of refusal it is (agent/azure.js). What its content filter blocked must not go to another
+  // AI, and a wrong address or name is for the user to put right.
+  if (err?.kind) return ['busy', 'quota', 'key', 'network'].includes(err.kind)
   const msg = (err?.message || String(err)).toLowerCase()
-  return /cannot reach the claude api|usage limit|rate.?limit|too many requests|\b429\b|\b529\b|\b503\b|quota|credit|insufficient|balance|billing|payment|overloaded|temporarily unavailable|service unavailable|\b401\b|\b403\b|unauthorized|forbidden|authentication|not authenticated|not logged in|invalid api key|please log ?in|token (?:expired|invalid)|subscription/.test(
+  return /cannot reach the claude api|usage limit|rate.?limit|too many requests|\b429\b|\b529\b|\b503\b|quota|credit|insufficient|balance|billing|payment|overloaded|temporarily unavailable|service unavailable|\b401\b|\b403\b|unauthorized|forbidden|authentication|not authenticated|not logged in|invalid api key|please log ?in|token (?:expired|invalid)|subscription|oauth_org_not_allowed|account_on_hold|verification_required|cloud_credential_error|server_error/.test(
     msg
   )
 }
 
 // Background jobs only (summaries / proactive): is GHOST_FALLBACK_PROVIDER usable?
 function fallbackReady() {
+  if (summaryFallback() === 'azure') return azureReady()
   const cfg = OPENAI_PROVIDERS[summaryFallback()]
   return !!(cfg && process.env[cfg.apiKeyEnv])
 }
@@ -992,14 +1078,16 @@ export function isComputerControl(text) {
   if (/\b(whatsapp|instagram|tiktok|snapchat|telegram)\b/i.test(t)) return true
   return false
 }
-// Returns 'gemini' | 'claude'. Order: explicit per-turn override → GHOST_BRAIN_MODE → heuristic.
+// Returns 'gemini' | 'claude' | 'azure'. Order: explicit per-turn override → GHOST_BRAIN_MODE → heuristic, which
+// leaves Azure out: it costs money, so it answers only when it was chosen.
+const BRAINS = ['gemini', 'claude', 'azure']
 export function pickBrain(opts = {}) {
   const ov = String(opts.brain || '').toLowerCase()
-  if (ov === 'gemini' || ov === 'claude') return ov
+  if (BRAINS.includes(ov)) return ov
   // GHOST_BRAIN_MODE=claude is a full override: Claude has the reminder/clipboard tools and file-backed image
   // viewing, so nothing needs Gemini except speech and background summaries.
   const mode = String(process.env.GHOST_BRAIN_MODE || 'auto').toLowerCase()
-  if (mode === 'gemini' || mode === 'claude') return mode
+  if (BRAINS.includes(mode)) return mode
   // Auto with no Gemini key: every simple ask used to go to Gemini and come back as "Gemini is not
   // set up". Claude answers instead; /brain gemini still says plainly that the key is missing.
   if (!process.env.GEMINI_API_KEY) return 'claude'
@@ -1020,9 +1108,9 @@ function runBrain(opts, brain) {
   const { surface, origin, notify, ...brainOpts } = opts
   if (brain === 'claude') return streamChatClaudeAgent(brainOpts)
   // `model` is the Claude alias from /model (sonnet|opus|haiku), effort/thinking are Claude-only —
-  // never send them to Gemini (it would 404 on model "opus").
+  // never send them to Gemini or Azure (they would 404 on model "opus").
   const { model, effort, thinking, ...rest } = brainOpts
-  return streamChatGeminiAgent({ ...rest, provider: 'gemini' })
+  return streamChatGeminiAgent({ ...rest, provider: brain })
 }
 
 // --- Global run slot -------------------------------------------------------
@@ -1173,12 +1261,17 @@ async function runCapped(opts, userSignal) {
       // never double-answer, and never replay a turn whose tools already ran (side effects would repeat)
       if (opts.signal?.aborted || userSignal?.aborted || streamedAny || usedTools) throw err
       if (!isClaudeUnavailable(err)) throw err // only availability errors fall over to the other brain
-      const other = brain === 'claude' ? 'gemini' : 'claude'
-      const reason = errorDetail(err) // one short line: no stack, paths or JSON body
+      // Claude's stand-in is the free Gemini; Azure (billed) only for someone who set it up and has no Gemini key.
+      const other = brain !== 'claude' ? 'claude' : process.env.GEMINI_API_KEY || !azureReady() ? 'gemini' : 'azure'
+      // One short line: no stack, paths or JSON body. Azure's texts are written for people and go on with advice, so
+      // their first sentence is the reason.
+      const reason = err?.kind ? err.message.split('. ')[0] : errorDetail(err)
       console.warn(`[ghost] ${brain} unavailable → ${other}: ${reason}`)
       opts.onEvent?.({ kind: 'brain', brain: other, fallback: true })
-      opts.onDelta?.(`*⚡ ${brain} was unavailable (${reason}). Using ${other} for this reply.*\n\n`) // *…* — the renderer has no _italic_ rule
-      return await runBrain({ ...opts, onDelta, onEvent }, other)
+      const note = `*⚡ ${brain} was unavailable (${reason}). Using ${other}${other === 'azure' ? ' (billed by Azure)' : ''} for this reply.*\n\n` // *…* — the renderer has no _italic_ rule
+      opts.onDelta?.(note)
+      const reply = await runBrain({ ...opts, onDelta, onEvent }, other)
+      return [brain, other].includes('azure') ? note + reply : reply // Discord shows only this, and it has to say who pays
     }
   }
 }
@@ -1221,6 +1314,7 @@ async function summarizeViaClaude(systemPrompt, prompt, signal) {
       model: 'haiku', // cheapest brain — summarizing is easy, keep the Pro allotment for real work
       systemPrompt,
       thinking: { type: 'disabled' },
+      effort: 'low', // for the models that always think
       allowedTools: [],
       mcpServers: {},
       settingSources: [],
@@ -1232,27 +1326,24 @@ async function summarizeViaClaude(systemPrompt, prompt, signal) {
   let out = ''
   for await (const msg of response) {
     if (msg.type === 'assistant') {
+      if (msg.error) throw claudeRefusal(msg) // else "You've hit your 5-hour limit" would be the summary
       for (const b of msg.message?.content || []) if (b?.type === 'text' && b.text) out += b.text
-    } else if (msg.type === 'result' && msg.subtype === 'success' && !out && typeof msg.result === 'string') {
-      out = msg.result
+    } else if (msg.type === 'result') {
+      if (msg.subtype !== 'success' || msg.is_error) throw new Error(resultError(msg))
+      if (!out && typeof msg.result === 'string') out = msg.result
     }
   }
   return out
 }
 
 async function summarizeViaOpenAI(systemPrompt, prompt, signal, provider) {
-  const cfg = getOpenAIConfig(provider)
-  const openai = getClient(provider)
-  const model = process.env[cfg.modelEnv] || process.env.GHOST_MODEL || cfg.defaultModel
-  const { result: res } = await withModelLadder(
-    model,
-    modelLadder(provider),
-    (m) =>
-      openai.chat.completions.create(
-        { model: m, messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: prompt }], temperature: 0 },
-        { signal }
-      ),
-    { signal }
+  const { client, useModel } = await connect(provider)
+  const { result: res } = await createOnLadder(
+    provider,
+    client,
+    useModel,
+    { messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: prompt }], temperature: 0 },
+    { signal, quick: true }
   )
   return res.choices?.[0]?.message?.content || ''
 }
@@ -1263,7 +1354,7 @@ async function summarizeWithFallback(systemPrompt, prompt, signal) {
   try {
     return await summarizeViaOpenAI(systemPrompt, prompt, signal, summaryProvider())
   } catch (e) {
-    if (signal?.aborted || summaryFallback() === summaryProvider() || !fallbackReady()) throw e
+    if (signal?.aborted || e?.kind === 'filter' || summaryFallback() === summaryProvider() || !fallbackReady()) throw e
     console.warn(`[ghost] ${summaryProvider()} failed for a background job → ${summaryFallback()}: ${errorDetail(e)}`)
     return summarizeViaOpenAI(systemPrompt, prompt, signal, summaryFallback())
   }

@@ -7,8 +7,8 @@ const clipboard =
   typeof electron === 'object' && electron?.clipboard
     ? electron.clipboard
     : {
-        readText: () => '',
-        writeText: () => {}
+        readText: async () => '',
+        writeText: async () => {}
       }
 import { chromium } from 'playwright'
 import * as bridge from './browser-bridge.js'
@@ -329,7 +329,7 @@ function enrichLaunchError(err, userDataDir) {
   if (/Missing X server|\$DISPLAY|cannot open display|without having a XServer/i.test(msg)) {
     return new Error(
       "Couldn't start the browser: there is no display for its window (no X server / $DISPLAY). Start Ghost-Prime " +
-        'from the Chromebook desktop, or set GHOST_BROWSER_HEADLESS=1 to run the browser without a window.'
+        'from the desktop, or set GHOST_BROWSER_HEADLESS=1 to run the browser without a window.'
     )
   }
   if (/No such file|executable doesn'?t exist|channel .* not found|Chromium distribution|spawn .* ENOENT/i.test(head)) {
@@ -1712,10 +1712,10 @@ export async function browserPressKey({ keys, text } = {}) {
   if (!hasText && !keyList.length) throw new Error('browser_press_key needs "text" to type and/or "keys" to press')
   if ((await ensureBrowserBackend()) === 'extension') {
     // Hand the extension the current clipboard text (for paste) and take back any copied selection.
-    const r = await bridge.sendBrowserCommand('pressKey', { keys, text, clipboardText: clipboard.readText(), ...meta() }, 30000 + (hasText ? String(text).length * 1000 : 0))
+    const r = await bridge.sendBrowserCommand('pressKey', { keys, text, clipboardText: await clipboard.readText(), ...meta() }, 30000 + (hasText ? String(text).length * 1000 : 0))
     if (r && typeof r.copied === 'string' && r.copied) {
       try {
-        clipboard.writeText(r.copied)
+        await clipboard.writeText(r.copied)
       } catch {}
     }
     return r
@@ -1728,7 +1728,7 @@ export async function browserPressKey({ keys, text } = {}) {
   let submitted = hasText && /\n$/.test(String(text))
   for (const combo of keyList) {
     const intent = clipboardIntent(combo)
-    if (intent === 'paste') await p.keyboard.insertText(clipboard.readText())
+    if (intent === 'paste') await p.keyboard.insertText(await clipboard.readText())
     else if (intent === 'copy' || intent === 'cut') {
       const sel = await p.evaluate(() => {
         const el = document.activeElement
@@ -1736,7 +1736,7 @@ export async function browserPressKey({ keys, text } = {}) {
           return el.value.slice(el.selectionStart, el.selectionEnd)
         return String(window.getSelection() || '')
       })
-      if (sel) clipboard.writeText(sel)
+      if (sel) await clipboard.writeText(sel)
       if (intent === 'cut') await p.keyboard.press('Backspace')
     } else {
       const k = normalizeCombo(combo)

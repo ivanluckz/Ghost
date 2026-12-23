@@ -1,10 +1,13 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
-import { initAccent, initTheme } from './theme.js'
+import { initAccent, initGlass, initTheme } from './theme.js'
 // The shared Ghost-Prime kit first (tokens on .gp, Night/Day, glass, buttons, menus, the mark),
 // then the renderer's base layer, which bundles the kit's fonts (Geist, Geist Mono, Bodoni Moda).
 import './styles/kit/ghost-prime.css'
+// The liquid glass on top of it: the material, and the script that cuts the lenses.
+import './styles/kit/liquid-glass.css'
+import './styles/kit/liquid-glass.js'
 import './styles.css'
 // Per-area design layers, loaded after the base sheet so they refine it.
 import './styles/shell.css'
@@ -33,6 +36,7 @@ const boot = Promise.all([mock, fonts])
 // Theme and the saved accent go on before the first render, so nothing flashes in the wrong colours.
 initTheme()
 initAccent()
+initGlass()
 
 boot.then(() =>
   createRoot(document.getElementById('root')).render(

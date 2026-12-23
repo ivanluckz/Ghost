@@ -5,6 +5,8 @@
 // Scripted replies: send any message to get a streamed answer with tool cards. Include "slow" to
 // keep a tool running (spinner + Activity panel busy), "error" for a failed tool + error reply.
 import QRCode from 'qrcode'
+import { azureAddress } from '../../main/agent/azure.js'
+import { AZURE_VOICES } from '../../main/voice/azure-speech.js'
 import { wikiShot } from './fake-shots.js'
 
 const listeners = { delta: new Set(), tool: new Set(), done: new Set(), error: new Set() }
@@ -82,6 +84,31 @@ const memories = [
   { id: 'm2', type: 'fact', content: 'Favourite subject is chemistry', importance: 7, created_at: now - 2 * day, tags: [] },
   { id: 'm3', type: 'task', content: 'Chemistry revision plan lives in ~/Showcase', importance: 6, created_at: now - day, tags: ['school'] }
 ]
+
+// Settings → Azure. ?azure=saved starts with everything set up; the key "bad" is refused, and an address that isn't
+// Microsoft's asks first, like the real thing (main/agent/azure-settings.js).
+const azureEmpty = { address: '', deployment: '', hasKey: false, source: null, problem: "Azure isn't set up. Add it in Settings → Azure." }
+const azureVoiceEmpty = { region: '', voice: AZURE_VOICES[0].id, hasKey: false, source: null, problem: '', inUse: false }
+let azure = { ...azureEmpty, voice: azureVoiceEmpty, voices: AZURE_VOICES, onlyFile: false }
+function saveDemoAzure({ chat, voice }) {
+  if (chat?.key === 'bad') return { ...azure, error: "Azure didn't accept the key. The key and the address must belong to the same resource." }
+  if (voice?.key === 'bad') return { ...azure, error: "Azure Speech didn't accept the key. The key and the region must belong to the same resource." }
+  if (voice) azure = { ...azure, onlyFile: true, voice: { region: voice.region, voice: voice.voice, hasKey: true, source: 'settings', problem: '', inUse: true } }
+  else {
+    try {
+      const at = azureAddress(chat.address)
+      if (!at.known && chat.trustHost !== at.host) return { ...azure, error: `${at.host} isn't one of Microsoft's own addresses, and it would get your key and your chats. Only go on if it's yours.`, unknownHost: at.host }
+      azure = { ...azure, onlyFile: true, address: at.base, deployment: chat.deployment, hasKey: true, source: 'settings', problem: '' }
+    } catch (e) {
+      return { ...azure, error: e.message }
+    }
+  }
+  return azure
+}
+if (new URLSearchParams(location.search).get('azure') === 'saved') {
+  saveDemoAzure({ chat: { address: 'my-resource', deployment: 'gpt-6-luna' } })
+  saveDemoAzure({ voice: { region: 'southafricanorth', voice: 'en-KE-AsiliaNeural' } })
+}
 
 let reqSeq = 0
 let active = 's-web'
@@ -226,6 +253,17 @@ const ghost = {
   hotkey: {
     get: async () => ({ accelerator: 'CommandOrControl+Shift+G', default: 'CommandOrControl+Shift+G' }),
     set: async (accelerator) => ({ ok: true, accelerator, default: 'CommandOrControl+Shift+G' })
+  },
+  azure: {
+    get: async () => azure,
+    async set(input) {
+      await wait(900)
+      return saveDemoAzure(input)
+    },
+    async remove(part) {
+      azure = part === 'chat' ? { ...azure, ...azureEmpty } : { ...azure, voice: azureVoiceEmpty }
+      return azure
+    }
   },
   shell: {
     list: async () => [],

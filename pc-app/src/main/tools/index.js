@@ -320,7 +320,7 @@ const ALL_TOOL_SPECS = [
         "Show a QR code that pairs the user's Android phone (the Ghost-Prime connector app) with this computer — they scan it with the phone camera and it connects. Use when they ask to connect/pair/set up their phone, or when a phone_* tool says no phone is connected.",
       parameters: {
         type: 'object',
-        properties: { host: { type: 'string', description: "The Chromebook's Wi-Fi IP, only if the user just told you a new one." } }
+        properties: { host: { type: 'string', description: "This computer's Wi-Fi IP, only if the user just told you a new one." } }
       }
     }
   },
@@ -1158,11 +1158,11 @@ export async function executeTool(name, args = {}, { signal } = {}) {
 
       // Desktop
       case 'clipboard_read': {
-        const text = clipboard.readText()
+        const text = await clipboard.readText()
         return { output: text ? `Clipboard content:\n${text}` : 'Clipboard is empty.' }
       }
       case 'clipboard_write': {
-        clipboard.writeText(args.text || '')
+        await clipboard.writeText(String(args.text ?? ''))
         return { output: 'Text copied to clipboard.' }
       }
       case 'notify_user': {

@@ -4,9 +4,10 @@ import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { app, BrowserWindow } from 'electron'
 
-// node-pty is a native module. Load it lazily + defensively: an ABI mismatch (e.g. after an
-// Electron upgrade without a rebuild) must never crash the whole app at import time — terminals
-// just report "backend unavailable" until rebuilt (`npx electron-rebuild -f -o node-pty`).
+// node-pty is a native module, compiled at install time on Linux. Load it lazily + defensively: a
+// missing or wrong binary (no compiler, or node_modules copied from another system) must never crash
+// the whole app at import time — terminals just report "backend unavailable" until it is built
+// (`npm run rebuild`).
 let pty = null
 let ptyTried = false
 let ptyError = null

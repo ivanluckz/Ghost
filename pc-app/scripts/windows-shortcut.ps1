@@ -5,7 +5,7 @@
 $root = Split-Path -Parent $PSScriptRoot
 $electron = Join-Path $root 'node_modules\electron\dist\electron.exe'
 $icon = Join-Path $root 'assets\icons\ghost-prime.ico'
-if (-not (Test-Path $electron)) { throw "Electron is missing: run npm install --legacy-peer-deps first" }
+if (-not (Test-Path $electron)) { throw "Electron is missing: run npm install first" }
 if (-not (Test-Path (Join-Path $root 'out\main'))) { throw "No build yet: run npx electron-vite build first" }
 
 $shell = New-Object -ComObject WScript.Shell

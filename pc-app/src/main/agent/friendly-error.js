@@ -12,6 +12,7 @@ export function errorDetail(e) {
   let s = typeof e === 'string' ? e : e?.message || (e == null ? '' : String(e))
   s = s.replace(/^Error invoking remote method '[^']*':\s*/i, '')
   s = s.replace(/^(?:(?:Type|Range|Reference)?Error:\s*)+/i, '')
+  s = s.replace(/^claude-agent error: \w+: /, '') // Claude's own sentence follows (provider.js, claudeRefusal)
   // Keep only the first line that isn't a stack frame.
   const first = s.split('\n').map((l) => l.trim()).find((l) => l && !/^at\s/.test(l)) || ''
   s = first
@@ -35,11 +36,11 @@ export function errorDetail(e) {
 const RULES = [
   [/ghost run cap: time \((\d+) min\)/i, null, 'Stopped: this task hit its time cap, so it stopped instead of using up more of the allowance. Say "continue" to pick it up, or raise GHOST_RUN_MAX_MINUTES in the settings file.'],
   [/error_max_turns|maximum number of turns/i, null, 'Stopped: this task hit its step cap, so it stopped instead of using up more of the allowance. Say "continue" to pick it up, or raise GHOST_RUN_MAX_TURNS in the settings file.'],
-  [/ENOENT|command not found|no such file/i, /claude/i, 'Claude Code is not installed or could not start on this Chromebook. Run `claude` in the terminal once to check, or type /brain gemini to use the free brain.'],
+  [/ENOENT|command not found|no such file/i, /claude/i, 'Claude Code is not installed or could not start on this computer. Run `claude` in the terminal once to check, or type /brain gemini to use the free brain.'],
   [/api key not valid|pass a valid api key|api_key_invalid|api key expired/i, null, "Google Gemini didn't accept its API key (wrong, expired or replaced). Ask the owner to update it in the settings file, or type /brain claude."],
-  [/please run \/login|not logged in|invalid api key|authentication|unauthori[sz]ed|\b401\b|oauth|token (?:expired|invalid)|please log ?in/i, null, 'Claude is not signed in on this Chromebook. Run `claude` in the terminal and log in, or type /brain gemini to use the free brain for now.'],
-  [/usage limit|credit|billing|subscription/i, null, "Claude's usage allowance is used up for now. It pauses instead of charging extra. Try again later, or type /brain gemini to use the free brain."],
-  [/\b429\b|quota|resource.?(?:has been )?exhausted|rate.?limit|too many requests/i, null, 'The free AI service is busy or has hit its limit for now. Wait a minute and ask again, or switch brain with /brain claude or /brain gemini.'],
+  [/please run \/login|not logged in|invalid api key|authentication|unauthori[sz]ed|\b401\b|oauth|token (?:expired|invalid)|please log ?in/i, null, 'Claude is not signed in on this computer. Run `claude` in the terminal and log in, or type /brain gemini to use the free brain for now.'],
+  [/usage limit|(?:hit|reached) your .{0,60}limit|out of (?:extra )?usage|credit|billing|subscription/i, null, "Claude's usage allowance is used up for now. It pauses instead of charging extra. Try again later, or type /brain gemini to use the free brain."],
+  [/\b429\b|quota|resource.?(?:has been )?exhausted|rate.?limit|too many requests/i, null, 'The AI service is busy or has hit its limit for now. Wait a minute and ask again, or switch brain with /brain claude or /brain gemini.'],
   [/\b503\b|\b529\b|overloaded|temporarily unavailable|service unavailable/i, null, 'The AI service is overloaded right now. Please try again in a moment.'],
   [/(?:GEMINI|GOOGLE)[A-Z_]*_API_KEY is not set|api key not (?:set|found)/i, null, 'Google Gemini is not set up: its API key is missing from the settings file. Ask the owner to add it, or type /brain claude.'],
   [/timed? ?out|timeout|ETIMEDOUT/i, null, 'The AI took too long to answer. Check the internet connection and ask again.'],
@@ -47,6 +48,7 @@ const RULES = [
 ]
 
 export function friendlyError(e) {
+  if (e?.friendly) return e.friendly // Azure's refusals are already in plain words (agent/azure.js), and would match the rules for others
   const detail = errorDetail(e)
   const hay = `${detail} ${typeof e === 'object' && e ? e.status || e.code || '' : ''}`
   for (const [re, also, text] of RULES) {

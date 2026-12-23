@@ -4,7 +4,7 @@
 // the renderer over the DevTools protocol, and waits for the chat box to be back.
 // Run: node scripts/check-renderer-crash.mjs      (needs xvfb-run when there is no display)
 import { chromium } from 'playwright'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -13,7 +13,13 @@ const port = 9300 + Math.floor(Math.random() * 500)
 const home = mkdtempSync(join(tmpdir(), 'ghost-crash-home-'))
 const env = { ...process.env, HOME: home, GHOST_PROACTIVE: '0', GHOST_AUTO_SUMMARIZE: '0', GHOST_CANVA: '0', DISCORD_BOT_TOKEN: '', GHOST_BRIDGE_PORT: String(port + 1000) }
 const cmd = process.env.DISPLAY ? ['node_modules/electron/dist/electron'] : ['xvfb-run', '-a', 'node_modules/electron/dist/electron']
-const app = spawn(cmd[0], [...cmd.slice(1), '.', '--no-sandbox', `--remote-debugging-port=${port}`], { env, cwd: new URL('..', import.meta.url).pathname })
+// Without the display flag the app restarts itself in a Wayland session, and this script loses it.
+const app = spawn(cmd[0], [...cmd.slice(1), '.', '--no-sandbox', '--ozone-platform=x11', `--remote-debugging-port=${port}`], { env, cwd: new URL('..', import.meta.url).pathname })
+// Its children first: xvfb-run leaves its X server running when only xvfb-run itself is stopped.
+const stopApp = () => {
+  spawnSync('pkill', ['-P', String(app.pid)])
+  app.kill('SIGTERM')
+}
 let log = ''
 app.stdout.on('data', (d) => (log += d))
 app.stderr.on('data', (d) => (log += d))
@@ -45,7 +51,7 @@ let browser
 // A window that never comes back must fail the check, not hang it.
 const watchdog = setTimeout(() => {
   console.log('✗ the window did not come back within 150 s')
-  app.kill('SIGTERM')
+  stopApp()
   spawn('pkill', ['-f', `remote-debugging-port=${port}`])
   process.exit(1)
 }, 150_000)
@@ -74,7 +80,7 @@ try {
   check(false, 'no unexpected error', `${e.message}\n${log.slice(-800)}`)
 } finally {
   await browser?.close().catch(() => {})
-  app.kill('SIGTERM')
+  stopApp()
   await sleep(800)
   spawn('pkill', ['-f', `remote-debugging-port=${port}`])
   rmSync(home, { recursive: true, force: true })

@@ -2,6 +2,7 @@
 import { envBool } from './env.js'
 import './epipe-guard.js'
 import { log } from './log.js'
+import { chooseOzone } from './ozone.js'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { app, BrowserWindow, ipcMain, globalShortcut, Notification, shell } from 'electron'
@@ -30,57 +31,29 @@ app.commandLine.appendSwitch('disable-background-timer-throttling')
 app.commandLine.appendSwitch('disable-renderer-backgrounding')
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 
-// Ozone backend (Linux). Default x11 — the backend the GPU path below is stable on under Crostini
-// (see the GPU notes). Wayland is opt-in (GHOST_OZONE=wayland): crisper fractional scaling, but
-// Chromium's Wayland/GBM path can't allocate scanout buffers on virtio-gpu, so it runs software-
-// rendered, and frameless Electron can drop mouse clicks on some Wayland compositors —
-// GHOST_NATIVE_FRAME=1 (OS title bar) is the escape for that. GHOST_OZONE=auto lets Electron pick.
-//
-// GHOST_OZONE (.env) is the single source of truth. Electron resolves the backend from
-// ELECTRON_OZONE_PLATFORM_HINT / --ozone-platform-hint during pre-early init — BEFORE this script
-// runs — so `app.commandLine.appendSwitch('ozone-platform-hint', …)` here would be inert (verified:
-// it only adds the hint switch; --ozone-platform stays whatever the env decided). The launchers
-// (bin/ghost-prime, ghost-prime.sh) therefore export the hint from GHOST_OZONE up front. When the
-// app is started some other way (`npx electron .`, a stray .desktop entry) with GHOST_OZONE set but
-// no hint in the environment, relaunch once with the hint exported so the .env value still wins.
-// Not under electron-vite dev though: the dev server exits with the first instance
-// (`ps.on('close', process.exit)`), so a relaunch there would load a dead ELECTRON_RENDERER_URL —
-// the `dev` script sets the hint itself instead.
+// X11 or Wayland (Linux): GHOST_OZONE decides, default x11. ozone.js has the rule and the reasons,
+// including why it can mean starting once more. Wayland is opt-in: crisper fractional scaling, but
+// software-rendered here (GPU notes below), and frameless Electron can drop mouse clicks on some
+// Wayland compositors: GHOST_NATIVE_FRAME=1 (OS title bar) is the escape for that.
 const USE_NATIVE_FRAME =
   process.platform === 'linux' && envBool('GHOST_NATIVE_FRAME', false)
-const OZONE_HINT = process.env.ELECTRON_OZONE_PLATFORM_HINT || ''
-const OZONE_WANT = (process.env.GHOST_OZONE || '').trim().toLowerCase()
-const OZONE_VALID = ['wayland', 'x11', 'auto']
-const IS_VITE_DEV = !!process.env.ELECTRON_RENDERER_URL
-// What Electron actually picked (empty switch = Chromium's default, x11).
-const ozoneEffective = () => app.commandLine.getSwitchValue('ozone-platform') || 'x11'
+const ozonePlatform = () => app.commandLine.getSwitchValue('ozone-platform') || 'x11'
 let ozoneRelaunch = false
-if (process.platform === 'linux' && OZONE_WANT) {
-  if (!OZONE_VALID.includes(OZONE_WANT)) {
-    console.warn(`[ghost] ignoring GHOST_OZONE='${OZONE_WANT}' (expected ${OZONE_VALID.join(' | ')})`)
-  } else if (
-    !OZONE_HINT && // a launcher (or the user) already decided — respect it
-    !app.commandLine.hasSwitch('ozone-platform') && // explicit CLI override — respect it
-    !envBool('GHOST_OZONE_RELAUNCHED', false) && // never loop, even if the env somehow isn't inherited
-    OZONE_WANT !== ozoneEffective() // already what we want (x11 is the default) → nothing to do
-  ) {
-    if (IS_VITE_DEV) {
-      log.info(
-        `[ghost] ozone: not relaunching under electron-vite dev (GHOST_OZONE=${OZONE_WANT}) — set ELECTRON_OZONE_PLATFORM_HINT in the dev script`
-      )
-    } else {
-      process.env.ELECTRON_OZONE_PLATFORM_HINT = OZONE_WANT
-      process.env.GHOST_OZONE_RELAUNCHED = '1'
-      log.info(`[ghost] ozone: relaunching with ELECTRON_OZONE_PLATFORM_HINT=${OZONE_WANT} (from GHOST_OZONE)`)
-      app.relaunch()
-      app.exit(0)
-      ozoneRelaunch = true
-    }
+if (process.platform === 'linux') {
+  const { note, relaunchArgs } = chooseOzone({
+    env: process.env,
+    argv: process.argv,
+    current: ozonePlatform(),
+    dev: !!process.env.ELECTRON_RENDERER_URL
+  })
+  log.info(`[ghost] ozone: ${note}`)
+  delete process.env.GHOST_OZONE_RELAUNCHED // meant for this process only, not for the terminals it opens
+  if (relaunchArgs) {
+    process.env.GHOST_OZONE_RELAUNCHED = '1'
+    app.relaunch({ args: relaunchArgs })
+    app.exit(0)
+    ozoneRelaunch = true
   }
-}
-if (process.platform === 'linux' && !ozoneRelaunch) {
-  const src = OZONE_HINT ? `hint=${OZONE_HINT}` : 'no hint'
-  log.info(`[ghost] ozone: ${ozoneEffective()} (${src}${OZONE_WANT ? `, GHOST_OZONE=${OZONE_WANT}` : ''})`)
 }
 
 // GPU acceleration. Crostini's GPU is reachable once "GPU support" is on in chrome://flags, but
@@ -93,16 +66,20 @@ if (process.platform === 'linux' && !ozoneRelaunch) {
 // crash-looping our way there. If the window ever black-screens or crash-loops on launch, set
 // GHOST_GPU=0 to force software.
 const GHOST_GPU = envBool('GHOST_GPU', true)
-const GPU_SAFE_BACKEND = process.platform !== 'linux' || (!ozoneRelaunch && ozoneEffective() === 'x11')
+const GPU_SAFE_BACKEND = process.platform !== 'linux' || (!ozoneRelaunch && ozonePlatform() === 'x11')
 if (GHOST_GPU && GPU_SAFE_BACKEND) {
   app.commandLine.appendSwitch('ignore-gpu-blocklist')
   app.commandLine.appendSwitch('enable-gpu-rasterization')
   app.commandLine.appendSwitch('enable-zero-copy')
-  app.commandLine.appendSwitch('use-gl', 'angle')
-  app.commandLine.appendSwitch('use-angle', 'gl')
+  // Only Linux has to be told: Windows (Direct3D) and macOS (Metal) already draw through ANGLE's best
+  // backend, and this would swap it for plain OpenGL.
+  if (process.platform === 'linux') {
+    app.commandLine.appendSwitch('use-gl', 'angle')
+    app.commandLine.appendSwitch('use-angle', 'gl')
+  }
 } else {
   if (GHOST_GPU && !ozoneRelaunch) {
-    log.info(`[ghost] gpu: software rendering — hardware GL is only stable on ozone=x11 (running ${ozoneEffective()})`)
+    log.info(`[ghost] gpu: software rendering — hardware GL is only stable on ozone=x11 (running ${ozonePlatform()})`)
   }
   app.disableHardwareAcceleration()
   app.commandLine.appendSwitch('disable-gpu')
@@ -263,6 +240,22 @@ function createWindow() {
     wc.once('did-finish-load', () => {
       setTimeout(async () => {
         try {
+          // Panels and cards may still be fading in, and a machine that draws slowly would be caught
+          // half-way: jump to the end of whatever moves (what loops forever has none) until three
+          // looks in a row find nothing new.
+          await wc.executeJavaScript(`Promise.race([
+            new Promise((done) => setTimeout(done, 60000)),
+            document.fonts.ready.then(async () => {
+              for (let calm = 0; calm < 3; calm++) {
+                await new Promise((next) => setTimeout(() => requestAnimationFrame(next), 100))
+                for (const a of document.getAnimations()) {
+                  if (a.playState === 'finished' || !Number.isFinite(a.effect?.getComputedTiming().endTime)) continue
+                  a.finish()
+                  calm = -1
+                }
+              }
+            })
+          ]).then(() => {})`)
           const img = await wc.capturePage()
           writeFileSync(process.env.GHOST_CAPTURE, img.toPNG())
           log.info('[ghost] captured UI ->', process.env.GHOST_CAPTURE)
@@ -289,8 +282,8 @@ function createWindow() {
 const singleInstance = !ozoneRelaunch && !process.env.GHOST_CAPTURE && envBool('GHOST_SINGLE_INSTANCE', true)
 const gotLock = singleInstance ? app.requestSingleInstanceLock() : true
 if (ozoneRelaunch) {
-  // Exiting so the relaunched instance (with the Ozone hint exported) can take over — don't grab
-  // the single-instance lock or wire anything up on the way out.
+  // Exiting so the second start (on the other display server) can take over — don't grab the
+  // single-instance lock or wire anything up on the way out.
 } else if (!gotLock) {
   // Another Ghost-Prime already owns the Discord bot / bridge port / hotkey — hand off to it.
   log.info('[ghost] another instance is running — summoning it and exiting')

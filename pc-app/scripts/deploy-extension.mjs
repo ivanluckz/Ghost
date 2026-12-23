@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 import { writeBridgeConfigs } from '../src/main/tools/ext-config.js'
 
-dotenv.config() // so `npm run ext:deploy` picks up GHOST_EXT_DEPLOY straight from .env
+dotenv.config({ quiet: true }) // so `npm run ext:deploy` picks up GHOST_EXT_DEPLOY straight from .env
 const dest = process.env.GHOST_EXT_DEPLOY
 if (!dest) {
   console.error('Set GHOST_EXT_DEPLOY to the target folder, e.g.\n  /mnt/chromeos/MyFiles/Downloads/ghost-prime-extension')

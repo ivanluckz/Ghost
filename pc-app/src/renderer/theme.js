@@ -1,4 +1,4 @@
-// Look and feel, per device: the Night/Day theme and the accent hue.
+// Look and feel, per device: the Night/Day theme, the accent hue and how much glass is drawn.
 //
 // Theme: 'system' (follow the OS, the default), 'night' or 'day'. The kit's tokens live on `.gp`
 // (styles/kit/ghost-prime.css) and Day is `.gp.theme-day`, so this only toggles classes on <html>.
@@ -108,3 +108,30 @@ export function initTheme() {
   paint()
   darkQuery()?.addEventListener?.('change', () => getThemePref() === 'system' && paint())
 }
+
+// ---------- Liquid glass ----------
+// 'auto' (the default) draws what this computer can keep smooth; 'full', 'frosted' and 'solid' are his
+// choice. The drawing, and remembering what auto found out, is styles/kit/liquid-glass.js.
+const GLASS_KEY = 'ghost.glass'
+const GLASS = ['full', 'frosted', 'solid']
+
+export function getGlassPref() {
+  try {
+    const v = localStorage.getItem(GLASS_KEY)
+    return GLASS.includes(v) ? v : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+
+export function setGlassPref(pref) {
+  const p = GLASS.includes(pref) ? pref : 'auto'
+  try {
+    if (p === 'auto') localStorage.removeItem(GLASS_KEY)
+    else localStorage.setItem(GLASS_KEY, p)
+  } catch {}
+  window.GpGlass.setQuality(p)
+  return p
+}
+
+export const initGlass = () => window.GpGlass.start({ quality: getGlassPref() })

@@ -7,7 +7,7 @@
 #
 # Not included (they need something this script must not assume):
 #   - the database suites under Electron: npm run smoke:db / smoke:summary / smoke:persistence
-#     (or scripts/electron-db-smokes.sh on a machine where the Electron rebuild can't run)
+#     (or all three with scripts/electron-db-smokes.sh, which also works without a screen)
 #   - the live AI checks: smoke-claude-agent*, smoke-gemini-agent, smoke-gemini-browser-vision,
 #     smoke-gemini-agent (they spend a little Claude allowance / Gemini quota), and smoke-tools
 #     (opens example.com).
@@ -28,6 +28,7 @@ O="--import ./scripts/lib/register-offline-stubs.mjs"
 # name | node flags | script
 SUITES=(
   "markdown||smoke-markdown.mjs"
+  "window-ui||smoke-window-ui.mjs"
   "friendly-errors||smoke-friendly-errors.mjs"
   "run-cap||smoke-run-cap.mjs"
   "claude-prompt|$E|smoke-claude-prompt.mjs"
@@ -37,6 +38,7 @@ SUITES=(
   "claude-stop|$S|smoke-claude-stop.mjs"
   "gemini-loop|$O|smoke-gemini-loop.mjs"
   "brain-router|$E|smoke-brain-router.mjs"
+  "azure|$O|smoke-azure.mjs"
   "run-slot|$E|smoke-run-slot.mjs"
   "env-bool|$E|smoke-env-bool.mjs"
   "attachment-cap||smoke-attachment-cap.mjs"
@@ -47,12 +49,15 @@ SUITES=(
   "live-voice|$E|smoke-live-voice.mjs"
   "gemini-ladder|$O|smoke-gemini-ladder.mjs"
   "voice-gemini|$O|smoke-voice-gemini.mjs"
+  "voice-azure|$O|smoke-voice-azure.mjs"
   "provider-models|$O|smoke-provider-models.mjs"
   "browser-native-open|$O|smoke-browser-native-open.mjs"
   "web-search||smoke-web-search.mjs"
   "terminal|$E|smoke-terminal.mjs"
   "terminal-win|$E|smoke-terminal-win.mjs"
   "win32-paths|$O|smoke-win32-paths.mjs"
+  "ozone||smoke-ozone.mjs"
+  "clipboard|$O|smoke-clipboard.mjs"
   "shell-rc||smoke-shell-rc.mjs"
   "file-undo|$E|smoke-file-undo.mjs"
   "site-policy|$E|smoke-site-policy.mjs"
@@ -75,6 +80,7 @@ SUITES=(
   "bridge-e2e||bridge-smoke.mjs"
   "browser-link|$E|smoke-browser-link.mjs"
   "default-browser|$E|smoke-default-browser.mjs"
+  "claude-models|$S|smoke-claude-models.mjs"
 )
 
 suites=0

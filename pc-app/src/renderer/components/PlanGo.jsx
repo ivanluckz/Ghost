@@ -6,7 +6,7 @@ import { IconPlay } from './icons.jsx'
 // click, and AUTO's "Are you sure?" cards still apply once it does.
 export default function PlanGo({ onRun, onDismiss }) {
   return (
-    <div className="runbar gp-runbar" role="group" aria-label="Plan ready">
+    <div className="runbar gp-runbar" data-lg="bar" role="group" aria-label="Plan ready">
       <div className="gp-runbar-txt">
         <b>Plan ready</b>
         <span>Nothing has changed yet. Run it in AUTO, or keep chatting to adjust.</span>

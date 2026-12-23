@@ -4,12 +4,15 @@
   "description": "Local AI agent for Chrome OS / Crostini — sees, controls, and remembers.",
   "main": "./out/main/index.js",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
-    "dev": "ELECTRON_OZONE_PLATFORM_HINT=x11 electron-vite dev",
+    "dev": "electron-vite dev -- --ozone-platform=x11",
     "build": "electron-vite build",
     "postbuild": "node scripts/push-after-build.mjs",
     "start": "electron-vite preview",
-    "rebuild": "electron-rebuild -f -o better-sqlite3,node-pty",
+    "rebuild": "npm rebuild node-pty",
     "postinstall": "node scripts/postinstall.mjs",
     "ext:deploy": "node scripts/deploy-extension.mjs",
     "bridge:smoke": "node scripts/bridge-smoke.mjs",
@@ -20,35 +23,39 @@
     "smoke:persistence": "npm run -s db:bundle && electron scripts/smoke-persistence.cjs",
     "smoke:run-slot": "node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-run-slot.mjs",
     "smoke:attachment-cap": "node scripts/smoke-attachment-cap.mjs",
-    "design": "vite --config design.vite.config.mjs",
+    "design": "vite --config design.vite.config.mjs --bypass-lock",
     "design:capture": "node scripts/design-capture.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.335",
-    "@fontsource-variable/inter": "^5.3.0",
-    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.356",
     "@huggingface/transformers": "^4.3.2",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
-    "better-sqlite3": "^11.8.1",
+    "better-sqlite3": "^13.2.0",
     "discord.js": "^14.28.1",
-    "dotenv": "^16.4.7",
+    "dotenv": "^18.0.10",
     "node-pty": "^1.1.0",
-    "openai": "^4.77.0",
-    "playwright": "^1.65.2",
+    "openai": "^7.81.0",
+    "playwright": "^1.66.1",
     "qrcode": "^1.5.4",
-    "three": "^0.184.0",
-    "ws": "^8.21.0",
-    "zod": "^4.4.3"
+    "three": "^0.188.0",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@electron/rebuild": "^3.7.1",
-    "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^33.3.1",
-    "electron-vite": "^2.3.0",
-    "esbuild": "^0.21.5",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "vite": "^5.4.11"
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-vite": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.5"
+  },
+  "allowScripts": {
+    "better-sqlite3": false,
+    "esbuild": true,
+    "node-pty": true,
+    "onnxruntime-node": false,
+    "protobufjs": false
   }
 }
