@@ -16,6 +16,7 @@ import { confirmGate } from './confirm-gate.js'
 import { checkUrl } from '../tools/site-policy.js'
 import { withModelLadder, TEXT_MODELS } from '../gemini-ladder.js'
 import { azureChat } from './azure.js'
+import { azureStop, countAzure } from './azure-meter.js'
 import { azureReady, azureSettings } from './azure-settings.js'
 import { setActiveClaude, BUILTIN_SHELL_HOOK } from './claude-guard.js'
 import { readRunCap, capSignal, capMessage } from './run-cap.js'
@@ -350,6 +351,8 @@ async function createChat(provider, client, body, opts = {}) {
 async function askOnce(provider, client, body, { signal, quick, onEvent } = {}) {
   if (provider !== 'azure') return client.chat.completions.create(body, { signal })
   const failed = (kind, friendly) => Object.assign(new Error(friendly), { kind, friendly })
+  const stop = azureStop() // the user's own limit for the month
+  if (stop) throw failed('quota', stop)
   const onWait = (ms, why) => onEvent?.({ kind: 'status', text: `${why}. Trying again in ${Math.ceil(ms / 1000)} s…` })
   const res = await azureChat({ base: client.base, key: client.key, body, signal, quick, onWait })
   const answer = await res.json().catch((e) => {
@@ -358,8 +361,9 @@ async function askOnce(provider, client, body, { signal, quick, onEvent } = {}) 
     throw failed('network', 'The connection to Azure broke off halfway through the answer. Ask again.')
   })
   if (!Array.isArray(answer?.choices)) throw failed('address', "Something answered at that address, but not Azure's chat API. Check the Azure address.")
-  // Some models there (DeepSeek) write their thinking into the answer: it isn't for the user, nor to be sent back.
   const said = answer.choices[0]?.message
+  countAzure(answer.usage, body.messages, said)
+  // Some models there (DeepSeek) write their thinking into the answer: it isn't for the user, nor to be sent back.
   if (typeof said?.content === 'string') said.content = said.content.replace(/^\s*<think>[\s\S]*?(<\/think>\s*|$)/, '')
   return answer
 }

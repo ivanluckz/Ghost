@@ -243,7 +243,42 @@ const line = await generateShort('Write one line.', 'Go.')
 check(line === 'A short line.' && az.seen.length === 1 && !('temperature' in az.seen[0].body) && az.seen[0].body.reasoning_effort === 'low', 'GHOST_PROVIDER=azure: a small job asks for little thinking, and sends no temperature', JSON.stringify([line, az.seen.map((q) => Object.keys(q.body))]))
 delete process.env.GHOST_PROVIDER
 
-// ---- 6. Settings → Azure -------------------------------------------------------------------------------------------
+// ---- 6. How much it used, and the stop ----------------------------------------------------------------------------
+const { azureUsed, countAzure, setAzureLimit, forgetMeter } = await import('../src/main/agent/azure-meter.js')
+const USED = join(dir, 'azure-usage.json')
+rmSync(USED, { force: true }) // what the runs above used
+forgetMeter()
+r = await ask('luna')
+check(worked(r) && azureUsed().answers === r.asked.length && azureUsed().tokens === 18 * r.asked.length, 'every answer is counted, with the tokens Azure says it took', JSON.stringify(azureUsed()))
+r = await ask('astra')
+check(r.asked.some((q) => q.path.endsWith('/responses')) && azureUsed().answers === 4 && azureUsed().tokens === 72, '…on the Responses API as well; a request that was refused is not', JSON.stringify([azureUsed(), r.asked.map((q) => q.path)]))
+countAzure(undefined, 'x'.repeat(398), 'y'.repeat(38))
+check(azureUsed().answers === 5 && azureUsed().tokens === 72 + 110, "an answer that doesn't say what it took is estimated", JSON.stringify(azureUsed()))
+s = await setAzure({ limit: 210 })
+r = await ask('luna')
+check(!r.error && azureUsed().tokens === 218 && s.used.limit === 210 && s.used.tokens === 182, 'below the limit it answers', JSON.stringify([why(r), azureUsed()]))
+r = await ask('luna')
+check(r.asked.length === 0 && r.claude === 1 && /azure was unavailable \(Azure stops at 210 tokens a month, as you set it, and [A-Z]\w+ is there\)\. Using claude/.test(r.shown), 'at the limit nothing more goes to Azure: Claude answers, and the chat says why', why(r) + r.shown)
+await setAzure({ limit: 230 })
+r = await ask('luna')
+check(r.asked.length === 1 && oneTool(r) && r.claude === 0 && /^Azure stops at 230 tokens a month.*Raise it in Settings → Azure, or pick another brain/.test(r.says), 'reached in the middle of a task: it stops there and says so', why(r))
+forgetMeter() // a restart
+check(azureUsed().tokens === 236 && azureUsed().limit === 230, 'both are still known after a restart')
+check(azureUsed(new Date(2099, 0, 1)).tokens === 0 && azureUsed(new Date(2099, 0, 1)).limit === 230, 'a new month starts at nothing, with the same limit')
+await setAzure({ limit: 0 })
+r = await ask('luna')
+check(worked(r), 'no limit: it answers again', why(r))
+mkdirSync(`${USED}.new`) // a folder that can't be written to
+await setAzure({ limit: 100 })
+r = await ask('luna')
+check(r.asked.length === 0, "the stop holds even when it can't be saved", why(r))
+rmSync(`${USED}.new`, { recursive: true })
+await setAzure({ limit: 0 })
+writeFileSync(USED, 'not json')
+forgetMeter()
+check(azureUsed().tokens === 0 && azureUsed().limit === 0, 'a broken file counts as nothing used')
+
+// ---- 7. Settings → Azure -------------------------------------------------------------------------------------------
 fromEnv('', '', '')
 const save = async (chat) => {
   az.seen.length = 0
