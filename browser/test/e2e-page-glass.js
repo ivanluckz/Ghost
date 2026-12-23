@@ -197,6 +197,9 @@ try {
     return { said, side: !!document.querySelector('.gp-side a[href="ghost://history"]'), to: link?.getAttribute("href"), blue: link && /0, 0, 238|158, 158, 255/.test(getComputedStyle(link).color), wide: document.documentElement.scrollWidth - document.documentElement.clientWidth };
   });
   check("an address that leads nowhere still gets one of our pages", lost.said === "Not found." && lost.side && lost.to === "ghost://settings" && !lost.blue, lost);
+  await ui.fill("#address", "ghost://newtab");
+  await ui.press("#address", "Enter");
+  check("ghost://newtab in the address bar opens the new tab", await until(() => work.evaluate(() => location.href.includes("newtab.html") && !!document.querySelector("#nt-search"))), await work.evaluate(() => location.href).catch(() => ""));
   check("a title without a space breaks and never pushes the page wide", lost.wide <= 0, lost);
   check("no page had an error", !errors.length, errors);
 } catch (e) {

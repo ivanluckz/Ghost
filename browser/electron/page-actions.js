@@ -12,7 +12,8 @@ export function navigate(action, value) {
   const wc = S.tabs.active?.wc;
   if (!wc) return;
   if (action === "go") {
-    wc.loadURL(resolveInput(value).url);
+    // ghost://newtab itself only holds the page's data (newtab-data.js). Whoever types it means the page.
+    wc.loadURL(/^(ghost|chrome|about):(\/\/)?newtab\/?$/i.test(value.trim()) ? newTabUrl() : resolveInput(value).url);
     wc.focus();
   }
   if (action === "back") wc.navigationHistory.goBack();
