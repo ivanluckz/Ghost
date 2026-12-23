@@ -21,7 +21,7 @@ export async function getScreenMcpServer() {
     tools: [
       tool(
         'launch_app',
-        'Open an installed Linux app (Discord, a terminal, etc.). Pass { command } like "discord" or "gtk-launch discord".',
+        'Open an installed app (Discord, a terminal, etc.). Pass { command } like "discord" (on Linux also "gtk-launch discord").',
         { command: z.string() },
         async ({ command }) => {
           const r = await screen.launchApp({ command })

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 
 const dir = mkdtempSync(join(tmpdir(), 'ghost-voice-azure-'))
 process.env.GHOST_STUB_DATA_DIR = dir // read by the electron stub: Settings are kept here
+process.env.TMPDIR = dir // the app records into one fixed file in the temp folder, which another run of this suite would delete
 for (const name of ['AZURE_SPEECH_REGION', 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_VOICE', 'GEMINI_API_KEY', 'GEMINI_TTS_MODEL', 'GEMINI_TTS_VOICE', 'GEMINI_STT_MODEL', 'GHOST_VOICE_PROVIDER']) delete process.env[name]
 const LOG = join(dir, 'played.log')
 const onWindows = process.platform === 'win32'
@@ -22,7 +23,8 @@ const fake = (name, body) => {
 }
 fake('aplay', `n=$(wc -c); echo "aplay $* bytes=$n" >> "${LOG}"`)
 fake('espeak-ng', `shift 3; echo "espeak $*" >> "${LOG}"`) // args: -s 160 -- <text>
-fake('arecord', `for f; do :; done; cp "${join(dir, 'said.wav')}" "$f"; trap 'exit 1' INT; while :; do sleep 0.05; done`) // the last argument is the file
+const recording = join(dir, 'recording')
+fake('arecord', `for f; do :; done; trap 'exit 1' INT; cp "${join(dir, 'said.wav')}" "$f"; : > "${recording}"; while :; do sleep 0.05; done`) // the last argument is the file
 process.env.PATH = `${dir}${delimiter}${process.env.PATH}`
 
 let pass = 0
@@ -183,8 +185,9 @@ async function onLinux() {
   wav.writeUInt32LE(32000, 40)
   writeFileSync(join(dir, 'said.wav'), wav)
   const listen = async () => {
+    rmSync(recording, { force: true })
     linux.startRecording()
-    await wait(250)
+    await until(() => existsSync(recording), 10_000)
     return linux.stopRecordingAndTranscribe().catch((e) => `ERROR ${e.message}`)
   }
   reset('ok')

@@ -94,6 +94,21 @@ async function restore(backup, path) {
   }
 }
 
+// A write that fails half way (the disk is full) has cut the file off already. What was there before goes back into it; when
+// that fails as well, the saved copy stays, and the error says where it is.
+async function takeBack(path, backup, err) {
+  if (!backup) await fs.rm(path, { force: true }).catch(() => {})
+  else if ((await fingerprint(path)) !== (await fingerprint(backup))) {
+    try {
+      await fs.copyFile(backup, path)
+    } catch {
+      err.message += `. The version before it is saved as ${backup}`
+      return
+    }
+  }
+  await discardBackup(backup)
+}
+
 export async function writeFile(path, content = '') {
   const p = requirePath(path)
   const existed = existsSync(p)
@@ -103,7 +118,7 @@ export async function writeFile(path, content = '') {
     await fs.mkdir(dirname(p), { recursive: true })
     await fs.writeFile(p, String(content))
   } catch (err) {
-    await discardBackup(backup) // nothing to undo, don't orphan the snapshot
+    await takeBack(p, backup, err)
     throw err
   }
   const fp = await fingerprint(p)
@@ -118,7 +133,12 @@ export async function createFile(path, content = '') {
   const p = requirePath(path)
   if (existsSync(p)) throw new Error(`already exists: ${p} (use file_write to overwrite)`)
   await fs.mkdir(dirname(p), { recursive: true })
-  await fs.writeFile(p, String(content))
+  try {
+    await fs.writeFile(p, String(content))
+  } catch (err) {
+    await takeBack(p, null, err)
+    throw err
+  }
   const fp = await fingerprint(p)
   push(`create ${p}`, async () => fs.rm(p, { force: true }), null, () => changedSince(p, fp))
   return `Created ${p} (undo removes it)`
@@ -163,7 +183,7 @@ export async function moveFile(src, dst) {
     await fs.mkdir(dirname(d), { recursive: true })
     await moveAny(s, d)
   } catch (err) {
-    await discardBackup(overwrote)
+    if (existsSync(s)) await takeBack(d, overwrote, err)
     throw err
   }
   const fp = await fingerprint(d)

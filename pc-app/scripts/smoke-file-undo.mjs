@@ -3,7 +3,8 @@
 // $HOME, no LLM. Covers create/undo, delete/undo (content restored), move into a folder/undo,
 // overwrite/undo (previous content back), undo order (last in, first out), an empty stack, and the
 // refusals that keep undo honest (directories, blank paths, overwriting with create). And a restore that fails (the
-// file is open in Word, the disk is full): the step and its copy stay, and the next try works.
+// file is open in Word, the disk is full): the step and its copy stay, and the next try works. And a write or a move that
+// breaks off half way: what was there before is back.
 // Run: node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-file-undo.mjs
 import { mkdtempSync, existsSync, readFileSync, readdirSync, mkdirSync, writeFileSync, renameSync, rmSync, promises as fsp } from 'node:fs'
 import { join } from 'node:path'
@@ -12,6 +13,7 @@ import { tmpdir } from 'node:os'
 const HOME = mkdtempSync(join(tmpdir(), 'ghost-undo-home-'))
 process.env.HOME = HOME // os.homedir() reads $HOME on Linux; set before the module resolves paths
 const fu = await import('../src/main/tools/file-undo.js')
+const { app } = await import('electron')
 
 let pass = 0
 let fail = 0
@@ -170,6 +172,38 @@ try {
   check(/Not undone/.test(halfWay) && text('thesis.txt') === 'three months of work' && text('taken.txt') === '(missing)', 'a move over another file, undone half way: the file is back, the other one not yet', halfWay)
   const rest = await fu.undoLast().catch((e) => e.message)
   check(text('taken.txt') === 'what was there before' && text('thesis.txt') === 'three months of work', '…and the next try brings that one', rest)
+
+  // --- A write or a move that breaks off: the file is cut off by then, and its saved copy was thrown away.
+  const breaksOff = async (step, methods, code = 'ENOSPC') => {
+    const real = Object.fromEntries(methods.map((m) => [m, fsp[m]]))
+    if (real.writeFile) fsp.writeFile = async (to, content) => {
+      writeFileSync(to, content.slice(0, 3))
+      throw Object.assign(new Error(`${code}: made up`), { code })
+    }
+    if (real.rename) fsp.rename = async () => { throw Object.assign(new Error('EXDEV: made up'), { code: 'EXDEV' }) } // from one disk to another
+    if (real.cp) fsp.cp = async (from, to) => real.cp(from, to, { force: true }).then(() => fsp.writeFile(to, 'hal')).then(() => { throw Object.assign(new Error(`${code}: made up`), { code }) })
+    if (real.copyFile) fsp.copyFile = async (from, to) => (to.includes('undo-trash') ? real.copyFile(from, to) : Promise.reject(Object.assign(new Error(`${code}: made up`), { code })))
+    const said = await rejects(step())
+    Object.assign(fsp, real)
+    return said
+  }
+  const steps = fu.undoList()
+  const saved = () => readdirSync(join(app.getPath('userData'), 'undo-trash')).length
+  thesis()
+  const copies = saved()
+  const wrote = await breaksOff(() => fu.writeFile('~/thesis.txt', 'a new version'), ['writeFile'])
+  check(/ENOSPC/.test(wrote) && text('thesis.txt') === 'three months of work' && fu.undoList() === steps && saved() === copies, 'a write that breaks off leaves the old version, and nothing to undo', `${wrote} ${text('thesis.txt')}`)
+  const lost = await breaksOff(() => fu.writeFile('~/thesis.txt', 'a new version'), ['writeFile', 'copyFile'])
+  const kept = /The version before it is saved as (.*)$/.exec(lost)?.[1]
+  check(kept && readFileSync(kept, 'utf8') === 'three months of work', '…and when that can’t be put back either, the error says where it is', lost)
+  const fresh = await breaksOff(() => fu.writeFile('~/fresh.txt', 'something new'), ['writeFile'])
+  const made = await breaksOff(() => fu.createFile('~/made.txt', 'something new'), ['writeFile'])
+  check(/ENOSPC/.test(fresh) && /ENOSPC/.test(made) && !existsSync(at('fresh.txt')) && !existsSync(at('made.txt')), 'a new file that breaks off leaves no half one, which the next try would run into', `${text('fresh.txt')} ${text('made.txt')}`)
+  thesis()
+  writeFileSync(at('taken.txt'), 'what was there before')
+  const moved = await breaksOff(() => fu.moveFile('~/thesis.txt', '~/taken.txt'), ['rename', 'cp'])
+  const across = await breaksOff(() => fu.moveFile('~/thesis.txt', '~/free.txt'), ['rename', 'cp'])
+  check(/ENOSPC/.test(moved) && /ENOSPC/.test(across) && text('thesis.txt') === 'three months of work' && text('taken.txt') === 'what was there before' && !existsSync(at('free.txt')), 'a move to another disk that breaks off changes neither file', `${moved} ${text('taken.txt')} ${text('free.txt')}`)
 
   // Two calls in one answer of the AI ("undo the last two"): both took the last step, and the other was lost.
   await fu.createFile('~/one.txt', '1')
