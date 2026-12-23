@@ -1,5 +1,5 @@
 // Renders the video (or still frames to check) from compose.js and encodes it with Chromium's own
-// encoders (WebCodecs: H.264 High, Opus) into an MP4 with mp4-muxer. Called by render.cjs as run(opts).
+// encoders (WebCodecs: H.264 High, Opus) into an MP4 with Mediabunny. Called by render.cjs as run(opts).
 /* global require, composer, makeMusic */
 const fsE = require("fs");
 const pathE = require("path");
@@ -21,18 +21,23 @@ async function render(opts) {
     return `stills: ${opts.stills.length} in ${OUT} (video ${composer.DURATION.toFixed(1)} s; scenes ${composer.SCENES.map((s) => `${s.id}@${s.start.toFixed(1)}`).join(" ")})`;
   }
 
-  const { Muxer, ArrayBufferTarget } = require(pathE.join(OUT, "../node_modules/mp4-muxer/build/mp4-muxer.js"));
+  const { Output, Mp4OutputFormat, BufferTarget, EncodedVideoPacketSource, EncodedAudioPacketSource, EncodedPacket } =
+    require(pathE.join(OUT, "../node_modules/mediabunny/dist/bundles/mediabunny.cjs"));
   const fps = opts.fps ?? 30;
   const dur = opts.duration ?? composer.DURATION;
   const frames = Math.round(dur * fps);
-  const muxer = new Muxer({ target: new ArrayBufferTarget(), fastStart: "in-memory",
-    video: { codec: "avc", width: composer.W, height: composer.H, frameRate: fps },
-    audio: { codec: "opus", numberOfChannels: 2, sampleRate: 48000 } });
+  const mp4 = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
+  const video = new EncodedVideoPacketSource("avc"), audio = new EncodedAudioPacketSource("opus");
+  mp4.addVideoTrack(video, { frameRate: fps });
+  mp4.addAudioTrack(audio);
+  await mp4.start();
   let failed = null;
+  const writes = []; // writing a chunk is async and the encoders don't wait for it: all must be in before the file is closed
+  const write = (track, chunk, meta) => writes.push(track.add(EncodedPacket.fromEncodedChunk(chunk), meta).catch((e) => (failed ??= e)));
 
   // Sound first: render the music, encode it to Opus.
   const music = await makeMusic(dur, composer.CUES);
-  const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => (failed = e) });
+  const aenc = new AudioEncoder({ output: (c, m) => write(audio, c, m), error: (e) => (failed = e) });
   aenc.configure({ codec: "opus", sampleRate: 48000, numberOfChannels: 2, bitrate: 192000 });
   const CH = 4800, L = music.getChannelData(0), R = music.getChannelData(1);
   for (let i = 0; i < music.length; i += CH) {
@@ -43,7 +48,7 @@ async function render(opts) {
   await aenc.flush();
 
   // Then every frame, in order: draw it, hand it to the H.264 encoder.
-  const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => (failed = e) });
+  const venc = new VideoEncoder({ output: (c, m) => write(video, c, m), error: (e) => (failed = e) });
   venc.configure({ codec: "avc1.640028", width: composer.W, height: composer.H, bitrate: 10_000_000, framerate: fps, latencyMode: "quality", avc: { format: "avc" } });
   const started = Date.now();
   for (let i = 0; i < frames; i++) {
@@ -56,9 +61,10 @@ async function render(opts) {
     if (i % (fps * 5) === 0) console.log(`frame ${i}/${frames} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
   }
   await venc.flush();
+  await Promise.all(writes);
   if (failed) throw failed;
-  muxer.finalize();
+  await mp4.finalize();
   const file = pathE.join(OUT, opts.name ?? "ghost-prime-showcase.mp4");
-  fsE.writeFileSync(file, Buffer.from(muxer.target.buffer));
+  fsE.writeFileSync(file, Buffer.from(mp4.target.buffer));
   return `${file}: ${frames} frames, ${dur.toFixed(1)} s, ${(fsE.statSync(file).size / 1e6).toFixed(1)} MB, in ${((Date.now() - started) / 1000).toFixed(0)} s`;
 }
