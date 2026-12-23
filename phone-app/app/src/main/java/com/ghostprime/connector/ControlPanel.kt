@@ -1,14 +1,12 @@
 package com.ghostprime.connector
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.text.TextUtils
 import android.view.Gravity
@@ -383,9 +381,9 @@ class ControlPanel(private val act: AppCompatActivity, private val root: View) {
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Didn't catch that, try again"
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech needs the internet on this phone"
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is off"
-                    else -> "Speech stopped (code $error)"
+                    else -> Spoken.problem(act, error) ?: "Speech stopped (code $error)"
                 }
-                Toast.makeText(act, why, Toast.LENGTH_SHORT).show()
+                Toast.makeText(act, why, if (why.length > 60) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
             }
             override fun onResults(results: Bundle?) {
                 setListening(false)
@@ -402,11 +400,8 @@ class ControlPanel(private val act: AppCompatActivity, private val root: View) {
             }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         setListening(true)
-        r.startListening(intent)
+        r.startListening(Spoken.ask(act))
     }
 
     fun onMicPermission(granted: Boolean) {

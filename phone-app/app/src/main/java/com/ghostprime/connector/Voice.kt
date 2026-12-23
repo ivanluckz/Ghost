@@ -17,6 +17,26 @@ import java.util.Locale
 
 // The Assistant tab's voice, both ways, with what Android already has (free, no key).
 
+/** The language you speak to it. Google's recogniser, which most phones have, knows all of these. */
+object Spoken {
+    val TAGS = listOf("", "en-US", "fr-FR", "rw-RW", "sw-TZ", "de-DE")
+
+    fun name(tag: String): String = (if (tag.isEmpty()) Locale.getDefault() else Locale.forLanguageTag(tag)).getDisplayLanguage(Locale.ENGLISH).ifEmpty { "English" }
+    fun name(c: Context) = name(Prefs.spoken(c))
+
+    fun ask(c: Context): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        .apply { Prefs.spoken(c).takeIf { it.isNotEmpty() }?.let { putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) } }
+
+    /** What to say when the recogniser answers that it can't do this language, or null for its other errors. */
+    fun problem(c: Context, error: Int) = when (error) {
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "This phone's speech recogniser doesn't know ${name(c)}. Update the Google app, or pick another language in the Assistant settings."
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "This phone hasn't downloaded ${name(c)} for listening yet. Try again with the internet on."
+        else -> null
+    }
+}
+
 /** Keeps listening until switched off: every sentence is handed over as it ends, then it listens
  *  again, so you can say several tasks in a row. Silence switches it off. Main thread only. */
 class Ears(
@@ -92,9 +112,7 @@ class Ears(
             it.setRecognitionListener(listener)
             recognizer = it
         }
-        r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
+        r.startListening(Spoken.ask(ctx))
     }
 
     private fun words(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
@@ -129,7 +147,7 @@ class Ears(
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {} // just silence
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> onProblem("Speech needs the internet on this phone.")
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onProblem(if (ctx is Activity) "Microphone permission is off." else "This phone blocks the mic outside the app. Switch on “Hey Ghost” in Ghost-Prime's settings: that allows it.")
-                else -> onProblem("Listening stopped (code $error). Tap the mic to try again.")
+                else -> onProblem(Spoken.problem(ctx, error) ?: "Listening stopped (code $error). Tap the mic to try again.")
             }
         }
     }
@@ -160,8 +178,6 @@ class Mouth(private val ctx: Context) {
             return finished()
         }
         ready = true
-        // An engine without the phone's language would stay silent; English is what the replies mostly are.
-        if (t.setLanguage(Locale.getDefault()) < TextToSpeech.LANG_AVAILABLE) t.setLanguage(Locale.ENGLISH)
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {}
             override fun onDone(id: String?) { ui.post { finished() } }
@@ -172,7 +188,18 @@ class Mouth(private val ctx: Context) {
         waiting = null
     }
 
+    /** False when nobody could understand it: answers come in the language you speak, and this phone has no voice for that one. */
+    private fun voice(): Boolean {
+        val t = tts ?: return false
+        val picked = Prefs.spoken(ctx)
+        if (picked.isNotEmpty()) return t.setLanguage(Locale.forLanguageTag(picked)) >= TextToSpeech.LANG_AVAILABLE
+        // An engine without the phone's language would stay silent; English is what the replies mostly are.
+        if (t.setLanguage(Locale.getDefault()) < TextToSpeech.LANG_AVAILABLE) t.setLanguage(Locale.ENGLISH)
+        return true
+    }
+
     private fun speak(t: String) {
+        if (!voice()) return finished() // the text is on screen
         WakeService.hold(this) // or it would wake itself
         Overlay.show("mouth", Overlay.Mood.TALKING, t)
         if (tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "ghost") != TextToSpeech.SUCCESS) finished()

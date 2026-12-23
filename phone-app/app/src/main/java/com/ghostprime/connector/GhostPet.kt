@@ -473,7 +473,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
     private fun askAbout() {
         choices.removeAllViews()
         choices.visibility = View.VISIBLE
-        val mine = java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.ENGLISH).ifEmpty { "English" }
+        val mine = Spoken.name(c)
         val asks = listOf("What is it?" to "What is this?", "Translate" to "Translate this into $mine.",
             if (Laptop.paired(c)) "On laptop" to "Open or look up this on my laptop." else "Search" to "Search the web for this.")
         for ((name, ask) in asks) choices.addView(Button(c, null, 0, R.style.Ghost_Button).apply {

@@ -43,6 +43,10 @@ object Prefs {
     fun instant(c: Context): Boolean = sp(c).getString("ai_style", "talk") == "instant"
     fun saveInstant(c: Context, on: Boolean) = sp(c).edit().putString("ai_style", if (on) "instant" else "talk").apply()
 
+    // The language spoken to Ghost-Prime, such as "rw-RW". Empty: the phone's own.
+    fun spoken(c: Context): String = sp(c).getString("spoken", "") ?: ""
+    fun saveSpoken(c: Context, tag: String) = sp(c).edit().putString("spoken", tag).apply()
+
     // The floating ghost over other apps, and where it was left (x, y as shares of the screen).
     fun pet(c: Context): Boolean = sp(c).getBoolean("pet", true)
     fun savePet(c: Context, on: Boolean) = sp(c).edit().putBoolean("pet", on).apply()
