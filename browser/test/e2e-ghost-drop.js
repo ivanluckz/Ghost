@@ -136,7 +136,7 @@ try {
   // ---------- A link ----------
   await dropOn({ items: [{ mimeType: "text/uri-list", data: "https://example.com/article" }, { mimeType: "text/plain", data: "https://example.com/article" }] });
   const lm = await menuOf("link");
-  check("a dropped link offers link actions (summarise, peek, save, ask, open)", !!lm && ["summarise", "peek", "save", "ask", "open"].every((a) => lm.actions.includes(a)) && !lm.actions.includes("flashcards"), JSON.stringify(lm));
+  check("a dropped link offers link actions (summarise, peek, save, ask, open)", !!lm && ["summarise", "peek", "save", "ask", "open"].every((a) => lm.actions.includes(a)) && !lm.actions.includes("flashcards"), JSON.stringify(lm ?? await D()));
   check("…labelled with its site", /example\.com/.test(lm?.label ?? ""), lm?.label);
   await close();
   await dropOn({ items: [{ mimeType: "text/uri-list", data: "https://www.youtube.com/watch?v=abc123" }] });

@@ -11,7 +11,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-island-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false }));
+// (The island is in the title bar only with "Now playing: Title-bar island"; by default the player floats over the page.)
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, nowPlaying: "island" }));
 
 // A page that plays a quiet looping tone (a WAV made in the page), so the island has media.
 const server = http.createServer((_req, res) => {

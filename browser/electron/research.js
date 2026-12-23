@@ -82,6 +82,31 @@ const READ_JS = `(() => {
     text: text.replace(/[ \\t]+/g, " ").replace(/\\n\\s*\\n\\s*\\n+/g, "\\n\\n").trim().slice(0, 20000) };
 })()`;
 
+// Page-side: the chapter being read has its link marked in the report's contents bar (ui/research.css), and the
+// link stays in view when the row is wider than the window. (CSS can do this alone, with scroll-target-group and
+// :target-current, but with that Chromium 156 crashes when the window's size changes.)
+const TOC_JS = `(() => {
+  const bar = document.querySelector(".rs-toc"), row = bar.firstElementChild, links = [...row.children];
+  const parts = links.map((a) => document.querySelector(a.hash));
+  let at = -1, picked = -1; // (picked: a chapter somebody clicked. In a short report it can't come up to the line, so it counts until they scroll on.)
+  function mark() {
+    // The line somebody reads at: just under the bar. Where the page ends it sinks, or a short last chapter
+    // would never get there.
+    const top = bar.getBoundingClientRect().bottom + 90, rest = Math.max(0, innerHeight - top), end = document.documentElement.scrollHeight - innerHeight;
+    const from = Math.max(0, end - rest), line = top + rest * (end > from ? Math.max(0, scrollY - from) / (end - from) : 0);
+    const now = picked >= 0 ? picked : Math.max(0, parts.findLastIndex((p) => p.getBoundingClientRect().top < line));
+    if (now === at) return;
+    links[at]?.removeAttribute("aria-current");
+    links[at = now].setAttribute("aria-current", "true");
+    row.scrollTo({ left: links[at].offsetLeft - (row.clientWidth - links[at].offsetWidth) / 2, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+  addEventListener("scroll", mark, { passive: true });
+  addEventListener("resize", mark);
+  row.addEventListener("click", (e) => { picked = links.indexOf(e.target.closest("a")); mark(); });
+  for (const e of ["wheel", "touchmove", "keydown", "scrollend"]) addEventListener(e, () => { picked = -1; }, { passive: true });
+  mark();
+})()`;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hostOf = (url) => { try { return new URL(url).host.replace(/^www\./, ""); } catch { return ""; } };
 const squash = (s) => String(s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -547,6 +572,7 @@ export class Research {
     const hosts = [...new Set(r.sources.map((s) => hostOf(s.url)))];
     const sections = r.sections.map((s, i) => `<section class="rs-sec" id="s${i + 1}"><h2>${esc(s.heading)}</h2>${this.#body(s.body, r)}</section>`).join("");
     const toc = r.sections.length > 2 ? `<nav class="rs-toc" data-lg="bar" aria-label="In this report"><div>${r.sections.map((s, i) => `<a href="#s${i + 1}">${esc(s.heading)}</a>`).join("")}</div></nav>` : "";
+    const tocScript = toc ? `<script>${TOC_JS}</script>` : "";
     const disagree = r.disagreements.length ? `<section class="card rs-disagree"><h2>Things sources disagree on</h2><ul>${r.disagreements.map((d) => `<li>${d.topic ? `<b>${esc(d.topic)}</b> ` : ""}${this.#inline(d.detail, r)}</li>`).join("")}</ul></section>` : "";
     const sources = r.sources.map((s) => `<li id="src${s.n}"><span class="rs-n">${s.n}</span>${this.#favicon(s)}<div class="main"><a href="${esc(s.url)}" target="_blank">${esc(s.title || s.url)}</a>
         <small>${esc(s.site || hostOf(s.url))}${s.flagged ? ` · <span class="rs-flag" title="This page contains text aimed at AI. Ghost-Prime read it as data and ignored it.">tried to instruct the AI</span>` : ""}</small>
@@ -561,6 +587,6 @@ export class Research {
         <div class="rs-actions">${a("open-all", "Open all sources in a tab group")}${a("md", "Export Markdown")}${a("pdf", "Export PDF")}${a("delete", "Delete", "gp-btn-ghost")}</div></header>
       <div class="card rs-answer"><p class="day">Short answer</p><div class="rs-answer-text">${this.#body(r.answer, r)}</div></div>
       ${toc}<article class="rs-article">${sections}</article>${disagree}
-      <section class="card rs-sources"><h2>Sources</h2><ol>${sources}</ol></section>${follow}`;
+      <section class="card rs-sources"><h2>Sources</h2><ol>${sources}</ol></section>${follow}${tocScript}`;
   }
 }

@@ -47,6 +47,23 @@ export class LazyView {
 }
 
 /**
+ * A page takes the keyboard when it arrives (Electron's habit, even in a tab behind), also from a view that was opened
+ * over it while it was loading. Called as the view opens: a page that was on its way then gives the keyboard straight back.
+ * wc: the view's; pages: the tabs' webContents; open(): whether the view is still up.
+ * Returns () → whether one is still on its way: a view that closes when it loses the keyboard waits a moment then.
+ */
+export function keepKeys(win, wc, pages, open) {
+  const due = new Set([...pages].filter((p) => !p.isDestroyed() && p.isLoadingMainFrame()));
+  for (const p of due) {
+    const done = () => { due.delete(p); p.off("did-navigate", came); p.off("did-stop-loading", done); };
+    const came = () => { done(); if (open() && !win.isDestroyed() && win.isFocused() && p.isFocused() && !wc.isDestroyed()) wc.focus(); };
+    p.on("did-navigate", came); // (a few ms after it took the keyboard)
+    p.on("did-stop-loading", done);
+  }
+  return () => due.size > 0;
+}
+
+/**
  * A see-through view is larger than the piece of glass in it: the shadow needs room, and a closing
  * piece may still be on its way out. The empty part would swallow the mouse, so what happens there
  * is handed to whatever lies below: the next view under the pointer, or the window's own page.

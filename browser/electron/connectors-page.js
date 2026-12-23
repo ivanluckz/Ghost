@@ -250,7 +250,7 @@ const STYLE = `
   .cat small { color: var(--gp-text-2); font-size: 12.5px; line-height: 1.45; }
   .cat small.mono { color: var(--gp-text-3); word-break: break-all; }
   .cat .btns { margin-top: auto; padding-top: 8px; }
-  .cat .gp-btn-primary:not(:focus-visible) { color: var(--gp-accent-ink); text-shadow: none; background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }
+  .cat .gp-btn-primary:not(:focus-visible) { color: color-mix(in srgb, var(--gp-accent-ink) 60%, var(--gp-text-1)); text-shadow: none; background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }
   .cat:hover .gp-btn-primary { color: var(--gp-text-on-accent); background: linear-gradient(180deg, rgba(255, 255, 255, .30) 0%, rgba(255, 255, 255, .03) 44%, rgba(255, 255, 255, .10) 100%), linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 38%, var(--gp-accent-2)); }
   .oc b { display: flex; align-items: center; gap: 10px; }
   .oc .fav { width: 28px; height: 28px; border-radius: 10px; font-size: 12px; }

@@ -22,6 +22,19 @@
     GpGlass.flow(!!works);
   });
 
+  // The ghosts blink. The kit's endless animation would keep the window busy in every frame for one wink in six seconds
+  // (it is off in ui/fx-glass.css), so each wink is played by itself, for the ghosts that can be seen, and by all of
+  // them at once: it is one ghost, and the window draws a third of a second instead of one wink after the other.
+  // The working and the thinking ghost have eyes of their own.
+  const wink = { transform: ["scaleY(1)", "scaleY(.12)", "scaleY(1)"] };
+  const seen = (e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }); };
+  setInterval(() => {
+    if (document.hidden || window.__gpAsleep || gaming || window.gpMotion?.still()) return;
+    for (const eyes of document.querySelectorAll(".gp-mark:not(.is-working, .is-thinking, .is-paused) .gp-mark-eyes")) {
+      if (seen(eyes)) eyes.animate(wink, { duration: 320, easing: "ease-in-out" });
+    }
+  }, 6400);
+
   // More tabs than fit: a plain mouse wheel over the strip scrolls it. (Two fingers sideways still go to the next
   // space, ui/fx-spaces.js, when there are spaces.)
   const tabs = document.getElementById("tabs");

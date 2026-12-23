@@ -7,6 +7,8 @@ const { ipcRenderer } = require("electron");
 
 if (window.top === window && /^(https?|file):/.test(location.protocol)) {
   const shadowMode = (() => { try { return ipcRenderer.sendSync("pagetools:mode") === "open" ? "open" : "closed"; } catch { return "closed"; } })();
+  // The browser's look right now: { day, solid } (electron/page-tools.js).
+  const look = () => { try { return ipcRenderer.sendSync("pagetools:look") ?? {}; } catch { return {}; } };
   let host, root, bar;
 
   function ui() {
@@ -23,22 +25,28 @@ if (window.top === window && /^(https?|file):/.test(location.protocol)) {
       /* A piece of the browser's glass over the page: real frost, the rim and light of ui/liquid-glass.css written out,
          since a website can load nothing of the app's (and no lens: that needs a picture its policy may forbid). The glass
          is a plate of its own behind the words, so it can spring open out of the selection without squeezing them. */
-      .bar { position: fixed; pointer-events: auto; color: #f6f0f1; border-radius: 17px; isolation: isolate; display: flex; align-items: center; gap: 2px; padding: 5px; }
+      .bar { --ink: #f6f0f1; --hot: rgba(255,238,241,.15); --lip: rgba(255,238,241,.24); --ring: #ff7d90; --hi: rgba(255,238,241,.88); --mid: rgba(255,238,241,.3); --lo: rgba(255,238,241,.09); --far: rgba(255,238,241,.63);
+        --body: linear-gradient(180deg, rgba(255,238,241,.1), rgba(255,238,241,.025) 44%, rgba(255,238,241,.05)), rgba(23,11,14,.68); --frost: blur(14px) saturate(1.3) brightness(.86);
+        --edge: inset 0 1.5px 2px -.5px rgba(255,238,241,.3), inset 0 -2px 3px -1px rgba(255,238,241,.13), inset 0 0 16px rgba(255,238,241,.05), 0 0 0 .5px rgba(0,0,0,.42), 0 2px 6px rgba(0,0,0,.28), 0 14px 30px -12px rgba(0,0,0,.6);
+        position: fixed; pointer-events: auto; color: var(--ink); border-radius: 17px; isolation: isolate; display: flex; align-items: center; gap: 2px; padding: 5px; }
+      .bar.day { --ink: #1b0b0f; --hot: rgba(255,255,255,.72); --lip: #fff; --ring: #c40c2b; --hi: #fff; --mid: rgba(255,255,255,.82); --lo: rgba(90,10,30,.14); --far: rgba(255,255,255,.72);
+        --body: linear-gradient(180deg, rgba(255,255,255,.62), rgba(255,255,255,.3) 42%, rgba(255,255,255,.42)), rgba(251,248,248,.6); --frost: blur(14px) saturate(1.3) brightness(1.04);
+        --edge: inset 0 1.5px 2px -.5px #fff, inset 0 -2px 3px -1px rgba(255,255,255,.7), inset 0 0 16px rgba(255,255,255,.34), 0 0 0 .5px rgba(90,10,30,.2), 0 2px 6px rgba(90,10,30,.1), 0 14px 30px -12px rgba(90,10,30,.4); }
+      .bar.solid { --frost: none; --body: linear-gradient(180deg, rgba(255,238,241,.07), rgba(255,238,241,.02) 44%, rgba(255,238,241,.035)), #170b0e; }
+      .bar.day.solid { --body: linear-gradient(180deg, rgba(255,255,255,.8), rgba(255,255,255,.35)), #fbf8f8; }
       .glass { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; transform-origin: var(--from, 50% 100%);
-        background: linear-gradient(180deg, rgba(255,238,241,.1), rgba(255,238,241,.025) 44%, rgba(255,238,241,.05)), rgba(23,11,14,.68);
-        backdrop-filter: blur(14px) saturate(1.3) brightness(.86);
-        box-shadow: inset 0 1.5px 2px -.5px rgba(255,238,241,.3), inset 0 -2px 3px -1px rgba(255,238,241,.13), inset 0 0 16px rgba(255,238,241,.05), 0 0 0 .5px rgba(0,0,0,.42), 0 2px 6px rgba(0,0,0,.28), 0 14px 30px -12px rgba(0,0,0,.6);
+        background: var(--body); backdrop-filter: var(--frost); box-shadow: var(--edge);
         animation: open .42s linear(0, .037, .127, .245, .371, .494, .607, .706, .788, .855, .907, .946, .975, .995, 1.008, 1.015, 1.019, 1.02, 1.019, 1.017, 1.015, 1.013, 1.01, 1.008, 1) backwards; }
       .glass::before { content: ""; position: absolute; inset: 0; padding: 1.2px; border-radius: inherit;
-        background: linear-gradient(to bottom right, rgba(255,238,241,.88), rgba(255,238,241,.3) 16%, rgba(255,238,241,.09) 40%, rgba(255,238,241,.09) 62%, rgba(255,238,241,.3) 84%, rgba(255,238,241,.63));
+        background: linear-gradient(to bottom right, var(--hi), var(--mid) 16%, var(--lo) 40%, var(--lo) 62%, var(--mid) 84%, var(--far));
         mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
       .bar > button { animation: ink .2s ease-out .08s backwards; }
       @keyframes open { from { transform: scale(.34, .5); } }
       @keyframes ink { from { opacity: 0; } }
       .bar button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 12px; white-space: nowrap; transition: background .16s, scale .3s; }
-      .bar button:hover { background: rgba(255,238,241,.15); box-shadow: inset 0 1px 0 rgba(255,238,241,.24); }
+      .bar button:hover { background: var(--hot); box-shadow: inset 0 1px 0 var(--lip); }
       .bar button:active { scale: .95; transition-duration: .1s; }
-      .bar button:focus-visible { outline: 2px solid #ff7d90; }
+      .bar button:focus-visible { outline: 2px solid var(--ring); }
       .bar .ghost { width: 14px; height: 14px; }
       @media (prefers-reduced-motion: reduce) { .glass, .bar > button { animation: none; } .bar button:active { scale: none; } }
     `);
@@ -69,7 +77,8 @@ if (window.top === window && /^(https?|file):/.test(location.protocol)) {
     const rect = sel.getRangeAt(0).getBoundingClientRect();
     const btn = (label, onclick, ...pre) => el("button", { onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (e.isTrusted) onclick(); } }, ...pre, label);
     const act = (action) => { ipcRenderer.send("pagetools:act", { action, text: text.slice(0, 4000), title: document.title }); bar = close(bar); };
-    bar = el("div", { className: "bar" }, el("i", { className: "glass" }),
+    const { day, solid } = look();
+    bar = el("div", { className: `bar${day ? " day" : ""}${solid ? " solid" : ""}` }, el("i", { className: "glass" }),
       btn("Summarize", () => act("summarize"), ghost()),
       btn("Explain", () => act("explain")),
       PRICE.test(text) ? btn("Find cheaper", () => act("cheaper")) : null,

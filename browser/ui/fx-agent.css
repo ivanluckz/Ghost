@@ -3,27 +3,27 @@
    (desaturated) palette apply automatically. */
 
 /* ---------- Ghost mode: a breathing edge glow around the energy frame ---------- */
-.gp-energy .fx-edge, .gp-energy .fx-flash { position: absolute; display: block; pointer-events: none; border-radius: calc(var(--gp-page-r) + 6px); }
+.gp-energy .fx-breath, .gp-energy .fx-flare { position: absolute; display: block; pointer-events: none; border-radius: calc(var(--gp-page-r) + 6px); }
 /* Spills out of the 10px gutter a little; the page (a native layer) covers the inside. */
-.gp-energy .fx-edge {
+.gp-energy .fx-breath {
   inset: -7px;
   box-shadow: 0 0 18px 2px color-mix(in srgb, var(--gp-accent) 55%, transparent), 0 0 46px 6px color-mix(in srgb, var(--gp-accent-2) 40%, transparent);
   opacity: .35;
-  animation: fx-edge-breathe 2.4s var(--gp-ease-io) infinite alternate; /* in step with the kit's frame glow */
+  animation: fx-breathe 2.4s var(--gp-ease-io) infinite alternate; /* in step with the kit's frame glow */
 }
-.gp-energy .fx-flash {
+.gp-energy .fx-flare {
   inset: -4px; opacity: 0;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--gp-ember) 85%, transparent), 0 0 24px 6px color-mix(in srgb, var(--gp-accent) 80%, transparent), 0 0 70px 16px color-mix(in srgb, var(--gp-accent) 35%, transparent);
 }
-.gp-energy.fx-hit .fx-flash { animation: fx-flash 900ms var(--gp-ease-out) both; }
+.gp-energy.fx-hit .fx-flare { animation: fx-flare 900ms var(--gp-ease-out) both; }
 .gp-energy.fx-hit .gp-frame { animation: gp-angle 4.8s linear infinite, fx-frame-hit 900ms var(--gp-ease-out) both; }
-@keyframes fx-edge-breathe { from { opacity: .22; transform: scale(.996); } to { opacity: .7; transform: scale(1.002); } }
-@keyframes fx-flash { 0% { opacity: 0; } 14% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fx-breathe { from { opacity: .22; transform: scale(.996); } to { opacity: .7; transform: scale(1.002); } }
+@keyframes fx-flare { 0% { opacity: 0; } 14% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes fx-frame-hit { 0% { filter: none; } 14% { filter: brightness(1.7) saturate(1.2); } 100% { filter: none; } }
 
 /* Paused: the frame fades out (Motion board, 480 ms); it freezes where it is while it goes. */
-.gp.is-paused .gp-energy .gp-frame, .gp.is-paused .gp-energy .gp-frame-glow, .gp.is-paused .gp-energy .fx-edge { animation-play-state: paused; }
-.gp.is-paused .gp-energy .fx-edge { opacity: .2; }
+.gp.is-paused .gp-energy .gp-frame, .gp.is-paused .gp-energy .gp-frame-glow, .gp.is-paused .gp-energy .fx-breath { animation-play-state: paused; }
+.gp.is-paused .gp-energy .fx-breath { opacity: .2; }
 
 /* ---------- Typing: words fade in one after another ---------- */
 .fx-w { animation: fx-word 380ms var(--gp-ease-out) both; animation-delay: calc(var(--i, 0) * var(--fx-step, 30ms)); }
@@ -63,11 +63,11 @@
 .fx-voice-hint.is-listening { color: var(--gp-text-1); box-shadow: inset 0 0 0 1px var(--gp-line-accent); background: var(--gp-accent-tint); }
 
 @media (prefers-reduced-motion: reduce) {
-  .gp .gp-energy .fx-edge { animation: none !important; opacity: .45; }
+  .gp .gp-energy .fx-breath { animation: none !important; opacity: .45; }
   .gp .fx-mic .fx-orb::after { display: none; }
   .gp .fx-w { animation: none !important; }
 }
-.gp.gp-rm .gp-energy .fx-edge { animation: none !important; opacity: .45; }
+.gp.gp-rm .gp-energy .fx-breath { animation: none !important; opacity: .45; }
 .gp.gp-rm .fx-mic .fx-orb::after { display: none; }
 .gp.gp-rm .fx-w { animation: none !important; }
 

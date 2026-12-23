@@ -234,8 +234,8 @@ export function setupSidekick(ctx) {
   function putAsk() {
     const v = askView;
     if (!v || v.webContents.isDestroyed() || leaving) return;
-    if (look()?.reduced) return v.setVisible(false);
     v.webContents.send("sidekick:open", { gone: true });
+    if (look()?.reduced) return v.setVisible(false);
     leaving = setTimeout(() => { leaving = null; if (!v.webContents.isDestroyed()) v.setVisible(false); }, CLOSING);
   }
   function closeAsk(cancelled = false) {

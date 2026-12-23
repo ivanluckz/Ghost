@@ -122,11 +122,15 @@
   // Tell the main process how tall the card wants to be (up to MAX; past that it scrolls inside),
   // so the view covers only it. Also used by the section scripts when they change size.
   const MAX = 640;
-  window.ipSize = () => requestAnimationFrame(() => {
+  let told = 0;
+  const size = () => {
     // Live folds away when none of its groups (here, meeting notes) has anything.
     $("live").hidden = ![...$("live").querySelectorAll(":scope > [id]")].some((g) => !g.hidden);
-    ov.send("island:size", Math.ceil(Math.min(MAX, scroll.scrollHeight) + 30));
-  });
+    const h = Math.ceil(Math.min(MAX, scroll.scrollHeight) + 30);
+    if (h !== told) ov.send("island:size", told = h);
+  };
+  // At once, so the glass opens in its own size, and again with the next frame (a section may still have changed).
+  window.ipSize = () => { size(); requestAnimationFrame(size); };
   $("q-gaming").onclick = () => act("gaming-toggle");
 
   // ---------- Timer and focus sessions (electron/island-timer.js) ----------

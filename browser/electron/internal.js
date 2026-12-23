@@ -294,8 +294,9 @@ const PROVIDER_STYLE = `
   .prov-st.on { color: var(--gp-text-2); }
   .prov p { margin: 0 0 12px; }
   .prov .confirm p { margin: 0; }
-  .prov form { padding-bottom: 8px; }
-  .prov-trust { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--gp-text-2); }
+  .prov form { padding-bottom: 16px; }
+  .prov form .search:has([name="base"]) { flex-basis: 100%; } /* an address gets a line of its own: it says who will see the key */
+  .prov-trust { flex: 1 0 100%; display: flex; align-items: center; gap: 12px; min-height: 36px; font-size: 13.5px; color: var(--gp-text-1); cursor: pointer; }
   .prov-trust input { width: 16px; height: 16px; margin: 0; accent-color: var(--gp-accent); }
   .meter[role=meter] { margin: 0 0 12px; }
   .btns:has(.use-limit) { align-items: center; }
@@ -515,25 +516,33 @@ const PROFILE_STYLE = `
   .pf { position: relative; display: flex; align-items: center; gap: 15px; padding: 13px 14px; border-radius: 16px; transition: background var(--gp-d-2); }
   .pf:hover { background: var(--pg-hover); }
   .pf + .pf::before { content: ""; position: absolute; top: -.5px; left: 73px; right: 14px; height: 1px; background: var(--pg-hair); }
-  .pf .av { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font: 700 18px var(--gp-ui); color: #fff;
+  /* (The letter is a dark shade of the profile's own colour: white disappears on sage, mint, cyan and amber.) */
+  .pf .av { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font: 700 18px var(--gp-ui); color: color-mix(in srgb, var(--c) 20%, #0d0508);
     background: linear-gradient(180deg, rgba(255, 255, 255, .38), rgba(255, 255, 255, 0) 54%), var(--c); box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .75), inset 0 -2px 4px -1px rgba(255, 255, 255, .28), 0 4px 14px -4px color-mix(in srgb, var(--c) 70%, transparent); }
   a.av { text-decoration: none; cursor: pointer; transition: transform var(--lg-d-spring) var(--lg-spring); } a.av:hover { transform: scale(1.07); } a.av:active { transform: scale(.94); transition-duration: var(--lg-d-press); }
   .pf .av.has-img { background: var(--lg-tile-hot); box-shadow: 0 0 0 2px var(--gp-line-2), 0 2px 14px rgba(0,0,0,.25); overflow: hidden; }
   .pf .av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
   .pf .main { display: grid; gap: 2px; }
-  .pf .main b { font-size: 14px; font-weight: 500; }
+  .pf .main b { overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
   .pf .main small { color: var(--gp-text-3); }
   .pf .pic { font-size: 12px; color: var(--gp-text-3); } .pf .pic a { color: var(--gp-accent-ink, var(--gp-accent)); text-decoration: none; } .pf .pic a:hover { text-decoration: underline; }
   .pf form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  /* No room for one line: the name keeps its own, what changes it moves below. (The card's width counts, not the window's.) */
+  .card:has(> .pf) { container-type: inline-size; }
   .pf input[name=name], .add input[name=name] { height: 34px; width: 150px; box-sizing: border-box; padding: 0 13px; border: 0; border-radius: 12px; outline: 0; color: var(--gp-text-1); font: 400 13px var(--gp-ui);
     background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+  @container (max-width: 690px) {
+    .pf { flex-wrap: wrap; } .pf .main { flex: 1; } .pf form { flex: 0 0 100%; box-sizing: border-box; gap: 6px; padding-left: 59px; justify-content: flex-start; }
+    .pf input[name=name] { flex: 1 1 104px; width: 0; min-width: 104px; max-width: 220px; }
+  }
   .pf input[name=name]:focus, .add input[name=name]:focus { box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
   .add input[name=name] { height: 38px; width: 220px; border-radius: 13px; }
-  .swatches { display: inline-flex; gap: 7px; padding: 0 4px; }
+  .swatches { position: relative; display: inline-flex; gap: 7px; padding: 0 4px; }
   .swatches label { width: 20px; height: 20px; border-radius: 50%; cursor: pointer; background: linear-gradient(180deg, rgba(255, 255, 255, .38), rgba(255, 255, 255, 0) 54%), var(--c); box-shadow: inset 0 1px 1px -.5px rgba(255, 255, 255, .7), 0 1px 3px rgba(0, 0, 0, .3); transition: transform var(--lg-d-spring) var(--lg-spring), outline-color var(--gp-d-2); outline: 2px solid transparent; outline-offset: 2px; }
   .swatches label:hover { transform: scale(1.14); }
-  .swatches input { display: none; }
+  .swatches input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; } /* (out of sight, but the keyboard finds it) */
   .swatches input:checked + label { outline-color: var(--gp-text-1); }
+  .swatches input:focus-visible + label { outline-color: var(--gp-accent-ink); transform: scale(1.14); }
   .add form { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }`;
 
 function profilesPage(store, ctx, q) {
@@ -855,8 +864,11 @@ export function serveInternalPages(ses, ctx) {
         return owner.handle({ action, url, form, token: TOKEN, esc, back,
           render: (title, body, style) => html(page({ title, theme: store.theme, body, style })) });
       }
-      default:
-        return new Response("Not found", { status: 404 });
+      default: { // An address that leads nowhere is still one of our pages, not a white sheet.
+        const body = `<h1>Not found<span>.</span></h1><p class="lede">There is no page at this address.</p>
+          <div class="card">${emptyState("Not even a ghost here.", `Everything Ghost-Prime has is listed in <a href="ghost://settings" style="color:var(--gp-accent-ink)">Settings</a>.`)}</div>`;
+        return new Response(page({ title: "Not found", theme: store.theme, body }), { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
+      }
     }
   }
 }

@@ -10,6 +10,7 @@ html, body.sm-body { margin: 0; background: transparent !important; overflow: hi
 /* The answer is something to read, so its glass is the calmest: more smoke, less of the page. */
 .sm-group { --ov-smoke: 44%; }
 .sm-body.theme-day .sm-group > .lg-plate { --ov-smoke: 44%; }
+.sm-body.theme-day .sm-pill-txt { --glint: 42%; }
 
 /* ---------- The orb: Ghost-Prime listening / thinking ---------- */
 .sm-orb { position: relative; width: 22px; height: 22px; flex: none; border-radius: 50%;
@@ -28,12 +29,12 @@ html, body.sm-body { margin: 0; background: transparent !important; overflow: hi
 
 /* ---------- The pill ---------- */
 .sm-pill { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 14px 0 17px; border-radius: 24px; min-width: 200px; max-width: 460px; --ov-w: .24; --ov-h: 1; }
-.sm-pill { --ov-smoke: 38%; }
+.sm-pill, .sm-ask { --ov-smoke: 38%; }
 .sm-pill > .lg-plate { --lg-fog: 14px; } /* words on something this small need as calm a middle as on a sheet */
 .sm-pill-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
 .sm-pill-txt b { font-weight: 600; font-size: 13.5px; letter-spacing: .01em; white-space: nowrap; }
 .sm-pill-txt small { font-size: 11.5px; color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
-.is-thinking .sm-pill-txt b { background: linear-gradient(90deg, var(--gp-text-1) 0%, var(--gp-text-1) 35%, color-mix(in oklab, var(--gp-text-1) 42%, var(--gp-accent-ink)) 50%, var(--gp-text-1) 65%) 0 0 / 300% 100%;
+.is-thinking .sm-pill-txt b { background: linear-gradient(90deg, var(--gp-text-1) 0%, var(--gp-text-1) 35%, color-mix(in oklab, var(--gp-text-1) var(--glint, 60%), var(--gp-accent-ink)) 50%, var(--gp-text-1) 65%) 0 0 / 300% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent; animation: sm-shimmer 1.6s linear infinite; }
 .is-error .sm-pill-txt b { white-space: normal; font-weight: 500; font-size: 12.5px; }
 .is-error.sm-pill { height: auto; min-height: 48px; padding-top: 10px; padding-bottom: 10px; }

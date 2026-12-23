@@ -895,14 +895,18 @@
 
   // ---------- Parallax: the wallpaper and the clock drift a few pixels with the pointer ----------
 
-  let px = 0, py = 0, tx = 0, ty = 0, pRaf = 0, parallaxOn = false;
-  function parallaxFrame() {
+  // --px and --py are written on each thing that moves and are not inherited (newtab.css): inherited from the
+  // page, they made every element work out its style anew for every frame.
+  const movers = [root, ...root.querySelectorAll(":scope > .gp-wall, :scope > .lg-wall, .nt-hero")];
+  let px = 0, py = 0, tx = 0, ty = 0, pRaf = 0, pAt = 0, parallaxOn = false;
+  function parallaxFrame(t) {
     pRaf = 0;
-    px += (tx - px) * 0.08;
-    py += (ty - py) * 0.08;
-    root.style.setProperty("--px", px.toFixed(4));
-    root.style.setProperty("--py", py.toFixed(4));
-    if (Math.abs(tx - px) > 0.001 || Math.abs(ty - py) > 0.001) pRaf = requestAnimationFrame(parallaxFrame);
+    const part = 1 - 0.92 ** Math.min(3, (t - pAt) / 16.7); // the same pace on a 60 Hz and a 144 Hz screen
+    pAt = t;
+    px += (tx - px) * part;
+    py += (ty - py) * part;
+    for (const el of movers) { el.style.setProperty("--px", px.toFixed(4)); el.style.setProperty("--py", py.toFixed(4)); }
+    if (Math.abs(tx - px) > 0.004 || Math.abs(ty - py) > 0.004) pRaf = requestAnimationFrame(parallaxFrame); // (less is under a tenth of a pixel)
   }
   document.addEventListener("pointermove", (e) => {
     if (!parallaxOn || asleep()) return;
@@ -913,7 +917,7 @@
   function setParallax(on) {
     parallaxOn = on;
     root.classList.toggle("is-parallax", on);
-    if (!on) { tx = ty = px = py = 0; root.style.removeProperty("--px"); root.style.removeProperty("--py"); }
+    if (!on) { tx = ty = px = py = 0; for (const el of movers) { el.style.removeProperty("--px"); el.style.removeProperty("--py"); } }
   }
 
   // ---------- Ambient particles (off by default): a few slow motes in the accent colour ----------
@@ -963,43 +967,74 @@
   // Perceived lightness (0..1) instead of linear luminance, so mid greys land mid-way.
   const lightness = (L) => (L <= 0.008856 ? L * 9.033 : 1.16 * Math.cbrt(L) - 0.16);
   const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  let toneToken = 0;
-  function setTone(L, source, busy = 0) {
+  let toneToken = 0, liveTimer = 0; // a new token for every wallpaper: what is still being measured then no longer counts
+  let shownNeeds = [0, 0, 0, 0];
+  const needOf = (l) => (theme === "day" ? ease(0.72, 0.3, l) : ease(0.3, 0.78, l));
+  // parts: the same for the row of shortcuts and for the foot of the page, whose small words lie on the
+  // wallpaper itself. A landscape is bright above and dark below; one number can't speak for both.
+  function setTone(L, source, busy = 0, parts = {}) {
     if (!Number.isFinite(L)) return;
     const l = lightness(L);
     // (Detail alone asks for some help too, however well the brightness suits.)
-    const need = Math.max(theme === "day" ? ease(0.72, 0.3, l) : ease(0.38, 0.85, l), busy * 0.6);
-    root.style.setProperty("--nt-need", need.toFixed(3));
-    root.style.setProperty("--nt-busy", busy.toFixed(3));
+    const need = Math.max(needOf(l), busy * 0.6), needs = [need, ...["mid", "low"].map((at) => Math.max(need, needOf(lightness(parts[at] ?? L)))), busy];
+    // (What moves is read again and again: a hair more or less isn't worth drawing the page anew.)
+    if ((source === "live" || source === "video") && source === root.dataset.toneSource && needs.every((v, i) => Math.abs(v - shownNeeds[i]) < 0.04)) return;
+    shownNeeds = needs;
+    ["--nt-need", "--nt-need-mid", "--nt-need-low", "--nt-busy"].forEach((name, i) => root.style.setProperty(name, needs[i].toFixed(3)));
     root.classList.toggle("is-contrast", need > 0.45);
     root.classList.toggle("is-busy", busy > 0.05);
     root.dataset.tone = l > 0.6 ? "light" : l < 0.35 ? "dark" : "mid";
     root.dataset.toneSource = source;
     window.__gpNewTabTone = { lightness: +l.toFixed(3), need: +need.toFixed(3), source };
   }
+  // A picture in 48 x 27 spots: how bright it is where the words are, and how much detail it has there.
+  // Null while nothing is drawn yet.
+  async function readPicture(picture) {
+    const bmp = await createImageBitmap(picture, { resizeWidth: 48, resizeHeight: 27, resizeQuality: "low" });
+    const c = document.createElement("canvas"); c.width = 48; c.height = 27;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(bmp, 0, 0);
+    const part = (left, top, w, h) => {
+      const d = x.getImageData(left, top, w, h).data;
+      const all = Array.from({ length: w * h }, (_, i) => lumOf(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])), sorted = [...all].sort((a, b) => a - b);
+      // Lean towards the spots that hurt: one bright cloud behind a digit at Night, dark woods by Day.
+      const worst = sorted[Math.floor(all.length * (theme === "day" ? 0.08 : 0.92))];
+      return { all, drawn: d[3] > 0, L: (all.reduce((a, b) => a + b, 0) / all.length) * 0.65 + worst * 0.35 };
+    };
+    // Where the clock, greeting and search sit: the middle, upper two thirds.
+    const w = 28, h = 17, { all, drawn, L } = part(10, 2, w, h);
+    if (!drawn) return null;
+    // Detail: how much one spot differs from the next (0.03 is a sky or a beach, 0.15 a wall of posters).
+    let diff = 0, n = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (x + 1 < w) { diff += Math.abs(lightness(all[i]) - lightness(all[i + 1])); n++; }
+      if (y + 1 < h) { diff += Math.abs(lightness(all[i]) - lightness(all[i + w])); n++; }
+    }
+    return { L, detail: diff / n, parts: { mid: part(8, 15, 32, 5).L, low: part(15, 23, 18, 4).L } };
+  }
   function toneFromImage(url) {
-    const my = ++toneToken;
-    fetch(url).then((r) => r.blob()).then((b) => createImageBitmap(b, { resizeWidth: 48, resizeHeight: 27, resizeQuality: "low" })).then((bmp) => {
+    const my = toneToken;
+    fetch(url).then((r) => r.blob()).then(readPicture).then((p) => {
       if (my !== toneToken) return;
-      const c = document.createElement("canvas"); c.width = 48; c.height = 27;
-      const x = c.getContext("2d", { willReadFrequently: true });
-      x.drawImage(bmp, 0, 0);
-      // Where the clock, greeting and search sit: the middle, upper two thirds.
-      const w = 28, h = 17, d = x.getImageData(10, 2, w, h).data;
-      const L = Array.from({ length: w * h }, (_, i) => lumOf(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]));
-      const mean = L.reduce((a, b) => a + b, 0) / L.length, sorted = [...L].sort((a, b) => a - b);
-      // Lean towards the parts that hurt: one bright cloud behind a digit at Night, dark woods by Day.
-      const worst = sorted[Math.floor(L.length * (theme === "day" ? 0.08 : 0.92))];
-      // Detail: how much one spot differs from the next (0.03 is a sky or a beach, 0.15 a wall of posters).
-      let diff = 0, n = 0;
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const i = y * w + x;
-        if (x + 1 < w) { diff += Math.abs(lightness(L[i]) - lightness(L[i + 1])); n++; }
-        if (y + 1 < h) { diff += Math.abs(lightness(L[i]) - lightness(L[i + w])); n++; }
-      }
-      setTone(mean * 0.65 + worst * 0.35, "image", ease(0.05, 0.13, diff / n));
-      window.__gpNewTabTone.detail = +(diff / n).toFixed(3);
-    }).catch(() => setTone(theme === "day" ? 0.7 : 0.2, "image"));
+      if (!p) throw new Error("an empty picture");
+      setTone(p.L, "image", ease(0.05, 0.13, p.detail), p.parts);
+      window.__gpNewTabTone.detail = +p.detail.toFixed(3);
+    }).catch(() => { if (my === toneToken) setTone(theme === "day" ? 0.7 : 0.2, "image"); });
+  }
+  // A live wallpaper draws itself (ui/fx-live.js) in colours of its own: a starry sky is dark by Day too, and
+  // the hills are bright at noon in the Night theme. So its picture is read like a photo: as soon as it has
+  // one, and again every minute, because the hills follow the time of day. (Its detail moves about and is
+  // soft, so it asks for nothing: blurring a picture that never rests would cost too much.)
+  function toneFromLive() {
+    clearTimeout(liveTimer);
+    const my = toneToken, canvas = wall.querySelector("canvas.gp-live");
+    if (!canvas || document.hidden) return; // another wallpaper took its place, or nobody is looking (then it goes on when somebody does)
+    readPicture(canvas).then((p) => {
+      if (my !== toneToken) return;
+      if (p) setTone(p.L, "live", 0, p.parts);
+      liveTimer = setTimeout(toneFromLive, p ? 60000 : 60);
+    }).catch(() => {});
   }
   function toneFromGradient(g) {
     const ls = (g.colors ?? []).map(hexLum);
@@ -1007,12 +1042,11 @@
     // fx-gradient.js pulls Night towards black and Day towards white.
     setTone(theme === "day" ? 0.55 + avg * 0.45 : avg * (g.intensity ?? 0.85) * 0.55, "gradient");
   }
-  function toneFromColours(colors) {
-    if (!colors?.length) return;
-    const w = [0.55, 0.25, 0.12, 0.08];
-    let L = 0, tw = 0;
-    colors.slice(0, 4).forEach((c, i) => { L += hexLum(c) * w[i]; tw += w[i]; });
-    setTone(L / tw, "video");
+  // A video is read like a photo as well. That works only right after a frame was drawn (a WebGL canvas is
+  // empty again later), which is when the wall calls this.
+  function toneFromVideo() {
+    const my = toneToken, canvas = vwall?.canvas;
+    if (canvas) readPicture(canvas).then((p) => { if (p && my === toneToken) setTone(p.L, "video", ease(0.05, 0.13, p.detail), p.parts); }).catch(() => {});
   }
 
   // ---------- Wallpaper ----------
@@ -1033,26 +1067,32 @@
     applyWallpaper({ ...wallNow, accent: null }); // (the accent came with the address)
     if (!$("nt-panel").hidden) renderWalls();
   }
-  let vwall = null, currentVideo = null;
+  let vwall = null, currentVideo = null, videoTimer = 0;
   function showVideo(v) {
     currentVideo = v?.id ?? null;
     root.classList.toggle("gp-vw-live", !!v);
+    clearInterval(videoTimer);
     if (!v) { if (vwall) { vwall.destroy(); vwall = null; } return; }
     if (!window.gpVideoWall) return;
     window.gpLive?.unmount(wall);
+    toneToken++;
     wall.style.backgroundImage = "";
     delete wall.dataset.motion;
     wall.dataset.wp = "video";
-    // Its colours (sampled every few seconds) say how bright it is behind the clock.
-    vwall ??= window.gpVideoWall.create(wall, { maxWidth: v.maxWidth ?? 1280, fps: v.fps ?? 30, sampleMs: 4000, onColours: (c) => toneFromColours(c.colors) });
-    vwall.set(v);
+    // How bright it is behind the clock: told whenever its main colour changes, and asked for now and then,
+    // because a black-and-white film goes from a bright scene to a dark one without any change of colour.
+    // (v.pickup only says whether the accent follows the video; the words need to know either way.)
+    vwall ??= window.gpVideoWall.create(wall, { maxWidth: v.maxWidth ?? 1280, fps: v.fps ?? 30, sampleMs: 4000, onColours: toneFromVideo });
+    vwall.set({ ...v, pickup: true });
+    vwall.sampleNow(); // another effect or another theme: what helped before may not help now
+    videoTimer = setInterval(() => { if (!document.hidden) vwall?.sampleNow(); }, 10000);
     wall.classList.add("is-on");
     if (root.dataset.toneSource !== "video") setTone(theme === "day" ? 0.45 : 0.25, "video");
   }
   // Pushed by the app (electron/video-wallpaper.js): a new effect or pause state, or a colour from the video.
   window.__gpVW = (m) => {
     if (m?.accent) applyAccent(m.accent);
-    if (m && m.video !== undefined) { if (m.video) { showVideo(m.video); shownWall = `video|${m.video.src}`; } else if (vwall) { showVideo(null); shownWall = null; load(); } }
+    if (m && m.video !== undefined) { if (m.video) { showVideo(m.video); shownWall = `video|${m.video.src}`; wallNow = { ...wallNow, id: "video", video: m.video }; } else if (vwall) { showVideo(null); shownWall = null; load(); } }
   };
   window.gpNewTabVideo = () => ({ on: !!vwall, state: vwall?.state ?? null, canvas: !!wall.querySelector("canvas.gp-vw") });
   function applyWallpaper(w) {
@@ -1067,12 +1107,13 @@
     const sig = `${w?.id}|${w?.image ?? ""}|${JSON.stringify(w?.gradient ?? null)}`;
     if (sig === shownWall) return;
     shownWall = sig;
+    toneToken++;
     const id = w?.id ?? "ghost";
     wall.dataset.wp = id;
     delete wall.dataset.motion;
     window.gpLive?.unmount(wall);
     if (w?.gradient) { window.gpGradient?.apply(wall, w.gradient, { day: theme === "day" }); wall.classList.add("is-on"); toneFromGradient(w.gradient); return; }
-    if (id.startsWith("live-")) { wall.style.backgroundImage = ""; wall.classList.add("is-on"); window.gpLive?.mount(wall, id); setTone(theme === "day" ? 0.5 : 0.08, "live"); return; }
+    if (id.startsWith("live-")) { wall.style.backgroundImage = ""; wall.classList.add("is-on"); window.gpLive?.mount(wall, id); setTone(theme === "day" ? 0.5 : 0.08, "live"); toneFromLive(); return; }
     if (id === "ghost") { wall.classList.remove("is-on"); wall.style.backgroundImage = ""; setTone(theme === "day" ? 0.85 : 0.04, "ghost"); return; }
     if (id !== "image") { wall.style.backgroundImage = ""; wall.classList.add("is-on"); setTone(theme === "day" ? 0.82 : 0.06, "gradient"); return; }
     // Fade in only once the image has loaded, so there's no half-drawn flash.
@@ -1116,7 +1157,7 @@
   load();
   // Opened from the app menu's "Create gradient…": go straight to the editor.
   if (/\.gradient\b/.test(location.hash)) setTimeout(() => openEditor(null), 300);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { tick(true); load(); } });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { tick(true); load(); toneFromLive(); } });
 
   // ---------- Entrance ----------
   // The clock settles in, then the bar and the tiles one after another. It starts once the page is complete

@@ -6,6 +6,7 @@
   background: transparent; color: var(--gp-text-2); font: 400 13px/1 var(--gp-ui); cursor: pointer; opacity: .62;
   transition: opacity var(--gp-d-2) var(--gp-ease-out), background var(--gp-d-2), transform var(--lg-d-spring) var(--lg-spring); }
 .gp-space:hover { opacity: 1; background: var(--lg-tile); }
+.gp-space:focus-visible { opacity: 1; }
 .gp-space.is-on { opacity: 1; background: none; }
 .gp-space:active { transform: scale(.9); transition-duration: var(--gp-d-2), var(--gp-d-2), var(--lg-d-press); }
 .gp-space-add .gp-i { width: 14px; height: 14px; }

@@ -13,6 +13,8 @@ html[data-theme="day"] { background: #f3eef0; }
      when it fights it (a bright photo at Night, a dark video by Day). --nt-busy says how much detail a
      photo has behind the words: patterns and lettering are as hard to read over as the wrong brightness. */
   --nt-need: 0;
+  --nt-need-mid: var(--nt-need); /* the same behind the shortcuts, and at the foot of the page */
+  --nt-need-low: var(--nt-need);
   --nt-busy: 0;
   --nt-sh: 0 0 0;
   --nt-ts: 0 1px 2px rgb(var(--nt-sh) / calc(.12 + var(--nt-need) * .30)), 0 2px 22px rgb(var(--nt-sh) / calc(.10 + var(--nt-need) * .42));
@@ -20,8 +22,18 @@ html[data-theme="day"] { background: #f3eef0; }
   /* The glass answers to it too: the theme's own glass colour is laid into every piece, as strong as the
      wallpaper needs, and what shines through is turned down a little (the material already tames most of it). */
   --nt-body: color-mix(in srgb, var(--gp-glass-solid) calc(var(--nt-need) * 16%), transparent);
-  --nt-pad: color-mix(in srgb, var(--gp-glass-solid) calc(var(--nt-need) * 62%), transparent); /* behind small words that lie on the wallpaper itself */
+  /* Behind small words that lie on the wallpaper itself. */
+  --nt-pad: color-mix(in srgb, var(--gp-glass-solid) calc(var(--nt-need-mid) * 62%), transparent);
+  --nt-pad-low: color-mix(in srgb, var(--gp-glass-solid) calc(var(--nt-need-low) * 62%), transparent);
+  /* The quieter words turn strong as soon as the wallpaper needs anything at all: grey on grey is the hardest to read. */
+  --nt-text-2: color-mix(in srgb, color-mix(in srgb, var(--gp-text-1) 88%, transparent) calc(min(1, var(--nt-need) * 16) * 100%), var(--gp-text-2));
   --lg-lum: calc(1.08 - var(--nt-need) * .06); }
+/* Over a video the help comes and goes with its scenes, so there it fades: in a few steps, because the whole page
+   works out its style again for every one of them. */
+@property --nt-need { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --nt-need-mid { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --nt-need-low { syntax: "<number>"; inherits: true; initial-value: 0; }
+.nt[data-tone-source="video"] { transition: --nt-need 1.2s steps(8), --nt-need-mid 1.2s steps(8), --nt-need-low 1.2s steps(8); }
 .nt.theme-day { --nt-sh: 255 255 255; --nt-glow: color-mix(in srgb, var(--gp-accent) 16%, transparent); --lg-lum: calc(1.03 + var(--nt-need) * .10); }
 .nt [data-lg] { --lg-tint: linear-gradient(var(--nt-body), var(--nt-body)); }
 
@@ -36,6 +48,11 @@ html[data-theme="day"] { background: #f3eef0; }
 .nt > .lg-wall::after { opacity: .5; }
 .nt > .gp-wall { opacity: 0; transition: opacity 700ms var(--gp-ease-out); }
 .nt > .gp-wall.is-on { opacity: 1; }
+/* Under the silk it lies still. And a drifting gradient is moved as a whole layer, a quarter larger than the
+   page: painting it anew for every frame (as the window's small copy does) kept this page busy all day. */
+.nt.is-silk > .gp-wall { animation-play-state: paused; }
+.nt > .gp-wall:is([data-wp="ember"], [data-wp="midnight"], [data-wp="rose"], [data-wp="ocean"], [data-wp="dusk"], [data-wp="custom"][data-motion="on"]) { inset: -12.5%; background-size: 100% 100%; animation-name: nt-wall-drift; }
+@keyframes nt-wall-drift { from { transform: translate(10%, 10%); } to { transform: translate(-10%, -10%); } }
 /* The silk brings its own calm middle; other wallpapers get a light smoke, so their colours come through. */
 .nt > .gp-smoke { opacity: .45; transition: opacity 600ms; }
 .nt.is-silk > .gp-smoke { opacity: 0; }
@@ -57,6 +74,8 @@ html[data-theme="day"] { background: #f3eef0; }
 .nt-particles[hidden] { display: none; }
 
 /* Parallax: the wallpaper drifts against the pointer, the hero a little with it (newtab.js sets --px/--py, -1…1). */
+@property --px { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --py { syntax: "<number>"; inherits: false; initial-value: 0; }
 .nt.is-parallax > :is(.gp-wall, .lg-wall) { translate: calc(var(--px, 0) * -14px) calc(var(--py, 0) * -10px); scale: 1.04; }
 .nt.is-parallax .nt-hero { translate: calc(var(--px, 0) * 5px) calc(var(--py, 0) * 3px); }
 
@@ -125,8 +144,7 @@ html[data-theme="day"] { background: #f3eef0; }
 
 /* ---------- Date and greeting ---------- */
 .nt-date { margin-top: clamp(14px, 2.4vh, 26px); font: 500 clamp(12px, 1.6vh, 14.5px)/1.2 var(--gp-ui); letter-spacing: .16em; text-transform: uppercase;
-  color: var(--gp-text-2); text-shadow: var(--nt-ts); font-variant-numeric: tabular-nums; }
-.nt.is-contrast .nt-date { color: color-mix(in srgb, var(--gp-text-1) 86%, transparent); }
+  color: var(--nt-text-2); text-shadow: var(--nt-ts); font-variant-numeric: tabular-nums; }
 .nt-greet { position: relative; margin: clamp(6px, 1.2vh, 12px) 0 0; max-width: min(22em, 90vw); text-align: center; text-wrap: balance;
   font: italic 400 clamp(24px, 3.7vh, 40px)/1.18 var(--gp-display); letter-spacing: -.005em; color: var(--gp-text-1); text-shadow: var(--nt-ts); }
 .nt-greet[hidden], .nt-greet.is-off { display: none; }
@@ -153,8 +171,7 @@ html[data-theme="day"] { background: #f3eef0; }
 .nt .nt-search:focus-within { transform: scale(1.012);
   box-shadow: var(--lg-bevel), var(--lg-drop-far), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 5px var(--gp-accent-tint), 0 0 60px -6px color-mix(in srgb, var(--gp-accent) 34%, transparent); }
 .nt .nt-search input { font-size: 16.5px; letter-spacing: -.005em; }
-.nt .nt-search input::placeholder { color: color-mix(in srgb, var(--gp-text-1) 66%, transparent); }
-.nt.is-contrast .nt-search input::placeholder { color: color-mix(in srgb, var(--gp-text-1) 82%, transparent); }
+.nt .nt-search input::placeholder { color: color-mix(in srgb, var(--gp-text-1) calc(66% + min(1, var(--nt-need) * 16) * 16%), transparent); }
 .nt .nt-search > .gp-i { color: var(--gp-text-2); }
 .nt-slash { transition: opacity var(--gp-d-2); }
 .nt-search:focus-within .nt-slash, .nt-search.has-text .nt-slash { opacity: 0; }
@@ -190,9 +207,9 @@ html[data-theme="day"] { background: #f3eef0; }
 .theme-day .nt-tile .nt-icon[data-lg] { --lg-tint: linear-gradient(160deg, color-mix(in srgb, var(--glow) 16%, transparent), transparent 72%), linear-gradient(var(--nt-body), var(--nt-body)); }
 .nt-tile .nt-icon img { width: 28px; height: 28px; border-radius: 7px; }
 .nt-tile .nt-letter { width: 34px; height: 34px; border-radius: 11px; font-size: 15px; }
-.nt-label { max-width: 100%; margin: -3px 0; padding: 3px 8px; box-sizing: border-box; border-radius: 999px; background: var(--nt-pad); font: 500 12.5px/1.2 var(--gp-ui); color: color-mix(in srgb, var(--gp-text-1) 90%, transparent); text-shadow: var(--nt-ts);
+.nt-label { max-width: 100%; margin: -3px 0; padding: 3px 8px; box-sizing: border-box; border-radius: 999px; background: var(--nt-pad); font: 500 12.5px/1.2 var(--gp-ui); color: color-mix(in srgb, var(--gp-text-1) calc(90% + min(1, var(--nt-need-mid) * 8) * 10%), transparent); text-shadow: var(--nt-ts);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color var(--gp-d-2), opacity var(--gp-d-2); }
-.nt.is-contrast .nt-label, .nt-tile:hover .nt-label { color: var(--gp-text-1); }
+.nt-tile:hover .nt-label { color: var(--gp-text-1); }
 .nt-tile:hover, .nt-tile:focus-visible { transform: translateY(-4px) scale(1.03); outline: none; }
 .nt-tile:hover::before, .nt-tile:focus-visible::before { opacity: .68; transform: scale(1.15); }
 .nt-tile:focus-visible .nt-icon { outline: 2px solid var(--gp-focus); outline-offset: 3px; }
@@ -200,10 +217,10 @@ html[data-theme="day"] { background: #f3eef0; }
 .nt-tile.is-leaving { opacity: 0; transform: scale(.8); pointer-events: none; transition: transform 260ms var(--gp-ease-out), opacity 200ms; }
 /* An empty place, not glass: only the outline of a tile to be. */
 .nt-tile-add { --glow: transparent; }
-.nt-tile.nt-tile-add .nt-icon { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gp-text-1) 24%, transparent); color: var(--gp-text-2); transition: box-shadow var(--gp-d-3), color var(--gp-d-3), background var(--gp-d-3); }
+.nt-tile.nt-tile-add .nt-icon { background: var(--nt-pad); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gp-text-1) calc(24% + var(--nt-need-mid) * 14%), transparent); color: color-mix(in srgb, var(--gp-text-1) calc(min(1, var(--nt-need-mid) * 8) * 100%), var(--gp-text-2)); transition: box-shadow var(--gp-d-3), color var(--gp-d-3), background var(--gp-d-3); }
 .nt-tile-add .nt-icon .gp-i { width: 20px; height: 20px; }
 .nt-tile-add .nt-label { opacity: 0; }
-.nt-tile.nt-tile-add:hover .nt-icon { color: var(--gp-text-1); background: var(--lg-tile); box-shadow: inset 0 0 0 1.5px var(--gp-line-accent), 0 0 18px var(--nt-glow); }
+.nt-tile.nt-tile-add:hover .nt-icon { color: var(--gp-text-1); background: var(--lg-tile) var(--nt-pad); box-shadow: inset 0 0 0 1.5px var(--gp-line-accent), 0 0 18px var(--nt-glow); }
 .nt-tile-add:hover .nt-label, .nt-tile-add:focus-visible .nt-label { opacity: .85; }
 .nt-tile .nt-x { top: 2px; right: 6px; }
 
@@ -343,10 +360,9 @@ html[data-theme="day"] { background: #f3eef0; }
 .nt-note { display: block; width: 100%; min-height: 120px; padding: 11px 13px; resize: vertical; }
 
 /* ---------- Footer: the hint and Customize ---------- */
-.nt-main > .nt-hint { position: fixed; left: 50%; bottom: 14px; margin: 0; padding: 6px 14px; border-radius: 999px; background: var(--nt-pad); translate: -50% 0; gap: 7px; font: 500 12px/1 var(--gp-ui); color: color-mix(in srgb, var(--gp-text-2) 84%, transparent); text-shadow: var(--nt-ts); white-space: nowrap; }
+.nt-main > .nt-hint { position: fixed; left: 50%; bottom: 14px; margin: 0; padding: 6px 14px; border-radius: 999px; background: var(--nt-pad-low); translate: -50% 0; gap: 7px; font: 500 12px/1 var(--gp-ui); color: color-mix(in srgb, var(--gp-text-1) calc(min(1, var(--nt-need-low) * 16) * 92%), color-mix(in srgb, var(--gp-text-2) 88%, transparent)); text-shadow: var(--nt-ts); white-space: nowrap; }
 .nt-hint .nt-dot { width: 3px; height: 3px; margin: 0 4px; border-radius: 50%; background: currentColor; opacity: .5; }
 .nt.has-dash .nt-main > .nt-hint { display: none; }
-.nt.is-contrast .nt-main > .nt-hint { color: var(--gp-text-1); }
 .nt-gear { position: fixed; right: 18px; bottom: 16px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 17px 0 14px;
   border: 0; border-radius: 999px; cursor: pointer; font: 500 12.5px/1 var(--gp-ui); color: var(--gp-text-2); }
 .nt-gear .gp-i { width: 16px; height: 16px; transition: transform 700ms var(--lg-spring); }
@@ -410,7 +426,7 @@ html[data-theme="day"] { background: #f3eef0; }
 .nt-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 8px 10px 8px 14px; box-sizing: border-box; cursor: pointer; font: 500 13.5px/1.25 var(--gp-ui); color: var(--gp-text-1); transition: background var(--gp-d-2); }
 .nt-group > .nt-switch:hover { background: var(--lg-tile); }
 .nt-switch small { display: block; margin-top: 3px; font: 400 11.5px/1.3 var(--gp-ui); color: var(--gp-text-3); }
-.nt-switch input { flex: none; appearance: none; position: relative; width: 48px; height: 28px; margin: 0; border-radius: 999px; cursor: pointer; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); transition: background var(--gp-d-3), box-shadow var(--gp-d-3); }
+.nt-switch input { flex: none; appearance: none; position: relative; width: 48px; height: 28px; margin: 0; border-radius: 999px; cursor: pointer; background: var(--lg-track); box-shadow: var(--lg-dent), var(--lg-line); transition: background var(--gp-d-3), box-shadow var(--gp-d-3); }
 .nt-switch input::after { content: ""; position: absolute; inset: 3px 19px 3px 3px; border-radius: 999px; background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--lg-tone) 60%, #e6e2e3));
   box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 3px 8px -2px rgba(0, 0, 0, .4), inset 0 1px 1px #fff; transition: left 460ms var(--lg-spring-soft), right 340ms var(--lg-spring-soft); }
 .nt-switch input:checked { background: linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 40%, var(--gp-accent-2)); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 0 14px -2px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
@@ -530,7 +546,7 @@ html[data-theme="day"] { background: #f3eef0; }
 .nt-range[hidden] { display: none; }
 .nt-range input { appearance: none; width: 100%; height: 28px; margin: 0; background: none; cursor: pointer; border-radius: 999px; }
 .nt-range input::-webkit-slider-runnable-track { height: 8px; border-radius: 999px; box-shadow: var(--lg-dent), var(--lg-line);
-  background: linear-gradient(90deg, var(--gp-accent-2), var(--gp-accent)) 0 / calc(12px + (100% - 24px) * var(--v, .5)) 100% no-repeat, var(--lg-well); }
+  background: linear-gradient(90deg, var(--gp-accent-2), var(--gp-accent)) 0 / calc(12px + (100% - 24px) * var(--v, .5)) 100% no-repeat, var(--lg-track); }
 .nt-range input::-webkit-slider-thumb { appearance: none; width: 24px; height: 20px; margin-top: -6px; border-radius: 999px; background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--lg-tone) 60%, #e6e2e3));
   box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 3px 8px -2px rgba(0, 0, 0, .4), inset 0 1px 1px #fff; transition: transform 420ms var(--lg-spring); }
 .nt-range input:active::-webkit-slider-thumb { transform: scale(1.18, 1.1); transition-duration: var(--lg-d-press); }

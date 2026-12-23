@@ -28,7 +28,11 @@
   --pg-knob: linear-gradient(180deg, #fff, color-mix(in oklab, var(--gp-accent) 7%, #f3f0f1));
   --pg-knob-light: 0 1px 2px rgba(0, 0, 0, .3), 0 3px 8px -2px rgba(0, 0, 0, .4), inset 0 1px 1px #fff;
   --pg-pop: var(--lg-body-solid); --pg-pop-blur: none;
+  --pg-quiet: color-mix(in srgb, var(--gp-text-3) 86%, var(--gp-text-1));
 }
+/* The smallest words of a page (addresses, names, descriptions) lie on a tile that is lighter than the window's
+   surfaces, so they get a little more of the text's own colour. (Named above, because a token can't build on itself.) */
+.wrap { --gp-text-3: var(--pg-quiet); }
 /* What pops up over text (an open list, a quote) blurs, but has no lens: it is only there for a moment. */
 :root:is([data-glass="full"], [data-glass="frosted"]) .gp { --pg-pop: var(--lg-body-deep); --pg-pop-blur: blur(22px) saturate(var(--lg-sat)) brightness(var(--lg-lum)); }
 .gp.theme-day {
@@ -60,12 +64,18 @@ body.gp { background: var(--pg-floor); scrollbar-color: var(--gp-line-3) transpa
 /* A gradient of your own is the wall: the kit draws its wash, the silk takes its three colours. */
 .gp.gp-grad:not(.gaming) .lg-wall { --w-a: var(--gp-au-2); --w-b: var(--gp-au-1); --w-c: var(--gp-au-3); }
 .gp.gp-grad:not(.gaming) .lg-wall .w2 { background: linear-gradient(112deg, var(--gp-au-3) 0%, var(--gp-au-2) 34%, var(--gp-au-1) 66%, var(--gp-au-2) 100%); }
-/* A video wallpaper is a wall already. */
+/* A video wallpaper is a wall already. But a film can turn white (by Day: black) in the middle of a sentence,
+   so its veil is thicker here than behind the browser, and the quiet words that lie on it speak up. */
 body.gp-vw-on > .lg-wall { display: none; }
+body.gp-vw-on > .gp-vw-page::after { background: rgba(5, 5, 5, .7); }
+body.gp-vw-on.theme-day > .gp-vw-page::after { background: rgba(246, 241, 242, .78); }
+body.gp.gp-vw-on { --gp-text-2: color-mix(in srgb, var(--gp-text-1) 86%, transparent); --gp-text-3: color-mix(in srgb, var(--gp-text-1) 72%, transparent); }
 
 /* ---------- 3. The frame ---------- */
 .gp-shell { position: relative; z-index: 1; display: grid; grid-template-columns: calc(var(--pg-side) + var(--pg-gap) * 2) minmax(0, 1fr); min-height: 100vh; }
 .wrap { position: relative; width: 100%; max-width: 872px; box-sizing: border-box; margin: 0 auto; padding: 34px 36px 88px; }
+/* A title or an address without a single space breaks where the column ends, or the whole page scrolls sideways. */
+.wrap { overflow-wrap: break-word; }
 
 /* The sidebar: one pane of glass. It never scrolls itself (its rim would leave with the text), the
    list inside it does, and dissolves at both ends. */
@@ -125,6 +135,7 @@ body.gp-vw-on > .lg-wall { display: none; }
    under its bars, and only once something has scrolled. */
 .wrap:is(:has(> .pg-float, > .hs-group, > .rs-toc), .tu-take)::before {
   content: ""; position: fixed; z-index: 3; top: 0; right: 0; left: calc(var(--pg-side) + var(--pg-gap)); height: 96px; pointer-events: none;
+  opacity: 0; /* a page too short to scroll has no timeline, so nothing animates and this stays */
   background: linear-gradient(180deg, color-mix(in srgb, var(--pg-floor) 88%, transparent) 0, color-mix(in srgb, var(--pg-floor) 46%, transparent) 38%, transparent 100%);
   mask: linear-gradient(90deg, transparent 10px, #000 80px);
   animation: pg-edge linear both; animation-timeline: scroll(root); animation-range: 0 90px;
@@ -135,6 +146,8 @@ body.gp-vw-on > .lg-wall { display: none; }
 /* ---------- 4. The parts ---------- */
 h1 { margin: 0 0 8px; font: italic 600 42px/1.05 var(--gp-display); letter-spacing: -.012em; }
 h1 span { font-style: normal; color: var(--gp-accent-ink); }
+/* (Where no introduction keeps the title away from what follows: a failed research, the exams' history.) */
+h1 + :is(.card, .tu-integrity, .tu-err) { margin-top: 22px; }
 .lede { max-width: 640px; margin: 0 0 26px; color: var(--gp-text-2); font-size: 14px; line-height: 1.55; text-wrap: pretty; }
 .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 22px; flex-wrap: wrap; }
 
@@ -184,7 +197,7 @@ h1 span { font-style: normal; color: var(--gp-accent-ink); }
 .actions > .del { opacity: .5; } /* beside other buttons it is always there: an empty place at the end looks like a mistake */
 .row:hover .del, .del:focus-visible { opacity: 1; }
 .actions { display: flex; gap: 6px; flex: none; }
-.meter { height: 5px; border-radius: 5px; background: var(--lg-well); box-shadow: var(--lg-dent); overflow: hidden; margin-top: 5px; }
+.meter { height: 5px; border-radius: 5px; background: var(--lg-track); box-shadow: var(--lg-dent); overflow: hidden; margin-top: 5px; }
 .meter i { display: block; height: 100%; border-radius: inherit; background: var(--gp-ember-grad); }
 .empty { padding: 48px 20px; text-align: center; color: var(--gp-text-3); }
 .danger-zone, .card:has(> h2) { padding: 20px 22px; }
@@ -197,19 +210,19 @@ h1 span { font-style: normal; color: var(--gp-accent-ink); }
 .confirm { margin: 0 0 18px; padding: 14px 16px 14px 20px; border-radius: 22px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
   background: linear-gradient(var(--gp-danger-tint), var(--gp-danger-tint)), var(--pg-card); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 40%, transparent); }
 .confirm[role="status"] { background: linear-gradient(90deg, color-mix(in srgb, var(--gp-success) 13%, transparent), transparent 60%), var(--pg-card); box-shadow: var(--lg-lip), var(--lg-line); } /* it only tells you something */
-.confirm p { flex: 1; margin: 0; min-width: 200px; font-size: 13.5px; line-height: 1.5; }
+.confirm p, .card .confirm p { flex: 1; margin: 0; min-width: 200px; font-size: 13.5px; line-height: 1.5; color: var(--gp-text-1); }
 
 /* Buttons. On these pages they lie on tiles, not over pictures, so the plain ones are tiles too: a
    blur of their own would cost a great deal in a long list and show nothing. */
 .gp-btn { height: 36px; border-radius: 13px; text-decoration: none; transition: transform var(--lg-d-spring) var(--lg-spring), background var(--gp-d-2), box-shadow var(--gp-d-2), filter var(--gp-d-2), color var(--gp-d-2); }
 .gp-btn.sm { height: 32px; padding: 0 13px; border-radius: 12px; }
-.gp-btn-glass { background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line), 0 1px 2px rgba(0, 0, 0, .12); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.gp-btn-glass { background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line), 0 1px 2px rgba(0, 0, 0, .12); backdrop-filter: none; }
 .gp-btn-glass:hover:not(:disabled), .gp-btn-glass.is-hover { background: linear-gradient(var(--gp-hover), var(--gp-hover)), var(--lg-tile-hot); box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-2), 0 2px 6px -1px rgba(0, 0, 0, .2); }
 .gp-btn-primary { background: linear-gradient(180deg, rgba(255, 255, 255, .30) 0%, rgba(255, 255, 255, .03) 44%, rgba(255, 255, 255, .10) 100%), linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 38%, var(--gp-accent-2)); box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .7), inset 0 -2px 4px -1px rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .14), 0 5px 14px -6px color-mix(in srgb, var(--gp-accent) 75%, transparent); }
 .gp-btn-ghost { color: var(--gp-text-2); }
 .gp-btn:active:not(:disabled) { transform: scale(.955); transition-duration: var(--lg-d-press), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1); }
 .gp-ibtn { border-radius: 12px; }
-.gp-chip { padding: 0 14px; background: var(--pg-card); box-shadow: var(--lg-lip), var(--lg-line); -webkit-backdrop-filter: none; backdrop-filter: none; transition: transform var(--lg-d-spring) var(--lg-spring), box-shadow var(--gp-d-2), background var(--gp-d-2); }
+.gp-chip { padding: 0 14px; background: var(--pg-card); box-shadow: var(--lg-lip), var(--lg-line); backdrop-filter: none; transition: transform var(--lg-d-spring) var(--lg-spring), box-shadow var(--gp-d-2), background var(--gp-d-2); }
 .gp-chip:hover:not(:disabled) { transform: none; background: linear-gradient(var(--pg-hover), var(--pg-hover)), var(--pg-card); box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-3); }
 .gp-chip:active:not(:disabled) { transform: scale(.95); transition-duration: var(--lg-d-press), var(--gp-d-2), var(--gp-d-2); }
 .gp-chip.is-selected, .gp-chip.is-selected:hover:not(:disabled) { background: linear-gradient(var(--gp-accent-tint), var(--gp-accent-tint)), var(--pg-card); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 55%, transparent), 0 4px 12px -5px color-mix(in srgb, var(--gp-accent) 55%, transparent); }
@@ -218,7 +231,7 @@ h1 span { font-style: normal; color: var(--gp-accent-ink); }
    everywhere else; the word stays in the page for a screen reader. */
 :is(.gp-btn.toggle, .toggle > .gp-btn, .tool .gp-btn) { position: relative; flex: none; width: 48px; height: 28px; margin: 0 4px; padding: 0; border-radius: 14px; font-size: 0; color: transparent; }
 :is(.gp-btn.toggle, .toggle > .gp-btn, .tool .gp-btn)::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; right: 19px; border-radius: 11px; background: var(--pg-knob); box-shadow: var(--pg-knob-light); transition: left 340ms var(--lg-spring-soft), right 340ms var(--lg-spring-soft); }
-:is(.gp-btn.toggle, .toggle > .gp-btn, .tool .gp-btn):is(.gp-btn-glass, .gp-btn-glass:hover) { background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+:is(.gp-btn.toggle, .toggle > .gp-btn, .tool .gp-btn):is(.gp-btn-glass, .gp-btn-glass:hover) { background: var(--lg-track); box-shadow: var(--lg-dent), var(--lg-line); }
 :is(.gp-btn.toggle, .toggle > .gp-btn, .tool .gp-btn).gp-btn-primary { background: linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 40%, var(--gp-accent-2)); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 0 14px -2px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
 :is(.gp-btn.toggle, .toggle > .gp-btn, .tool .gp-btn).gp-btn-primary::before { left: 19px; right: 3px; }
 :is(.gp-btn.toggle, .toggle > .gp-btn, .tool .gp-btn):active:not(:disabled) { transform: none; }
@@ -272,18 +285,18 @@ h1 span { font-style: normal; color: var(--gp-accent-ink); }
 
 /* A tick is the same switch as everywhere else, a slider has the same knob, and its track fills up behind it
    (the knob's place in the track is read with a view timeline, so no script is needed). */
-:where(input[type="checkbox"]) { appearance: none; position: relative; flex: none; width: 48px; height: 28px; margin: 0; border-radius: 14px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); cursor: pointer; transition: background var(--gp-d-3), box-shadow var(--gp-d-3); }
+:where(input[type="checkbox"]) { appearance: none; position: relative; flex: none; width: 48px; height: 28px; margin: 0; border-radius: 14px; background: var(--lg-track); box-shadow: var(--lg-dent), var(--lg-line); cursor: pointer; transition: background var(--gp-d-3), box-shadow var(--gp-d-3); }
 :where(input[type="checkbox"])::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; right: 19px; border-radius: 11px; background: var(--pg-knob); box-shadow: var(--pg-knob-light); transition: left 460ms var(--lg-spring-soft), right 340ms var(--lg-spring-soft); }
 :where(input[type="checkbox"]):checked { background: linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 40%, var(--gp-accent-2)); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 0 14px -2px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
 :where(input[type="checkbox"]):checked::before { left: 19px; right: 3px; transition: left 340ms var(--lg-spring-soft), right 460ms var(--lg-spring-soft); }
 :where(input[type="checkbox"]):active::before { right: 14px; }
 :where(input[type="checkbox"]):checked:active::before { left: 14px; right: 3px; }
-:where(input[type="radio"]) { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: 50%; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); cursor: pointer; }
+:where(input[type="radio"]) { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: 50%; background: var(--lg-track); box-shadow: var(--lg-dent), var(--lg-line); cursor: pointer; }
 :where(input[type="radio"]):checked { background: radial-gradient(circle, #fff 0 3.5px, transparent 4px), linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 40%, var(--gp-accent-2)); }
 @property --pg-at { syntax: "<number>"; inherits: true; initial-value: 0; }
 @keyframes pg-at { to { --pg-at: 1; } }
 :where(input[type="range"]) { appearance: none; height: 28px; min-width: 0; margin: 0; padding: 0 1px; background: none; border-radius: 14px; overflow: hidden; cursor: pointer; timeline-scope: --pg-knob; animation: pg-at linear both reverse; animation-timeline: --pg-knob; animation-range: contain; }
-:where(input[type="range"])::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--gp-accent-2), var(--gp-accent)) 0 0 / calc(14px + (100% - 28px) * var(--pg-at)) 100% no-repeat, var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+:where(input[type="range"])::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--gp-accent-2), var(--gp-accent)) 0 0 / calc(14px + (100% - 28px) * var(--pg-at)) 100% no-repeat, var(--lg-track); box-shadow: var(--lg-dent), var(--lg-line); }
 :where(input[type="range"])::-webkit-slider-thumb { appearance: none; width: 28px; height: 20px; margin-top: -6px; border: 0; border-radius: 10px; background: var(--pg-knob); box-shadow: 0 1px 3px rgba(0, 0, 0, .45), inset 0 1px 1px #fff; view-timeline: --pg-knob inline; transition: scale 340ms var(--lg-spring); }
 :where(input[type="range"]):active::-webkit-slider-thumb { scale: 1.12 .92; }
 :where(input[type="color"]) { appearance: none; flex: none; width: 44px; height: 30px; padding: 0; border: 0; border-radius: 12px; background: none; cursor: pointer; }
@@ -342,10 +355,19 @@ details[open] > summary::after { rotate: 90deg; }
 @media (prefers-reduced-motion: reduce) { .gp-side.is-hub .gp-side-nav::before { transition: none !important; } }
 /* On paper there is only the page: no wall, no glass, no chrome, dark words. */
 @media print {
-  .gp.gp { color-scheme: light; --gp-text-1: #111; --gp-text-2: #333; --gp-text-3: #555; --gp-accent-ink: #111; --gp-line-1: #ddd; --gp-line-2: #ccc; color: #111; }
+  /* Paper is white in either theme: ink instead of light, hairlines instead of shadows, nothing that shines
+     through. (The scheme belongs on the root as well, or the sheet itself comes out dark by Night.) */
+  html:has(> .gp) { color-scheme: light; }
+  .gp.gp { color-scheme: light; color: #111; --gp-bg-1: #fff; --gp-text-1: #111; --gp-text-2: #333; --gp-text-3: #555; --gp-accent-ink: color-mix(in srgb, var(--gp-accent) 60%, #000); --gp-line-1: #ddd; --gp-line-2: #ccc; --gp-line-3: #bbb;
+    --gp-glass-1: #f6f4f4; --gp-glass-2: #f1eeef; --gp-glass-solid: #fff; --gp-accent-tint: color-mix(in srgb, var(--gp-accent) 9%, #fff);
+    --lg-tile: linear-gradient(#fff, #fff); --lg-tile-hot: linear-gradient(#f4f1f2, #f4f1f2); --lg-well: #f4f1f2; --lg-track: #ddd8da; --lg-line: inset 0 0 0 1px #ddd;
+    --lg-lip: 0 0 transparent; --lg-dent: 0 0 transparent; --lg-bevel: 0 0 transparent; --lg-drop: 0 0 transparent; --lg-drop-far: 0 0 transparent; --lg-glow: transparent;
+    --pg-card: #fff; --pg-hair: #ddd; --pg-hover: transparent; --pg-pop: #fff; }
   body.gp.gp, .gp .card { background: none; }
   .gp-side, .gp-crumb, .gp-aurora, .gp-smoke, .gp-vw-page, .lg-wall, .pg-float, .hs-saved, .wrap::before { display: none !important; }
   .gp-shell { display: block; }
-  .wrap { max-width: none; padding: 0; }
-  .card { box-shadow: none; border: 1px solid #ddd; break-inside: avoid-page; }
+  .wrap { max-width: none; padding: 0 1px; } /* (a card's outline would fall off the edge of the paper) */
+  .card { box-shadow: none; border: 1px solid #ddd; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .row, li, tr { break-inside: avoid; }
+  h1, h2, h3, .day { break-after: avoid; }
 }

@@ -128,6 +128,7 @@
     "test:liquid-glass": "node test/liquid-glass.js",
     "e2e:glass": "node test/e2e-glass.js",
     "e2e:shell-glass": "node test/e2e-shell-glass.js",
+    "e2e:overlay-glass": "node test/e2e-overlay-glass.js",
     "e2e:gradient": "node test/e2e-gradient.js"
   },
   "author": "",

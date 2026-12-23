@@ -220,9 +220,11 @@ body.is-maximized.gp-window::after { box-shadow: none; }
 .gp-setup-more { margin-top: -2px; }
 .gp-setup > .gp-field { width: 100%; box-sizing: border-box; }
 .gp-setup input:disabled { opacity: .55; }
-/* Tabs put to sleep by the resource limits, and renaming a tab (resource-limits.js, tab-names.js). */
-.gp-tab.is-asleep .gp-fav, .gp-tab.is-asleep .gp-tab-title { opacity: .5; }
-.gp-tab-rename { position: absolute; inset: 4px 30px 4px 32px; min-width: 0; padding: 0 9px; border: 0; border-radius: 11px; outline: 0; color: var(--gp-text-1); background: var(--gp-glass-2, #222); box-shadow: inset 0 0 0 1px var(--gp-line-accent); font: 500 12.5px/1 var(--gp-ui); z-index: 2; }
+/* Renaming a tab (tab-names.js) or a group: the field stands in the name's place, sunk in the glass like the volume slider,
+   with one ring round it. What it replaces is out of sight meanwhile: the old name showed through under the new one. */
+.gp-tab-rename { position: absolute; inset: 4px 30px 4px 32px; min-width: 0; padding: 0 9px; border: 0; border-radius: 11px; color: var(--gp-text-1); background: var(--lg-well); box-shadow: var(--lg-dent); font: 500 12.5px/1 var(--gp-ui); z-index: 2; }
+.gp-tab:has(> .gp-tab-rename) .gp-tab-title, .gp-tgroup:has(> .gp-tgroup-input) > :not(.gp-tgroup-input) { visibility: hidden; }
+.gp :is(.gp-tab-rename, .gp-tgroup-input):focus-visible { outline-offset: -2px; }
 /* A page tried to instruct the AI (src/untrusted.js): a warning, not an error. */
 .gp-note-inject { background: color-mix(in srgb, var(--gp-warn) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 32%, transparent); }
 .gp-note-inject > .gp-i { color: var(--gp-warn); }
@@ -311,14 +313,15 @@ html:has(body.gp-window), body.gp-window { overflow: clip; }
 .gp-tgroup-count:empty { display: none; }
 .gp-tgroup-count { min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; display: grid; place-items: center; border-radius: 8px; background: var(--tg); color: #111; font-size: 10px; }
 .gp-tgroup.is-collapsed { box-shadow: inset 0 0 0 1px var(--tg), 0 0 10px color-mix(in srgb, var(--tg) 30%, transparent); }
-.gp-tgroup-input { position: absolute; inset: 0; width: 100%; min-width: 120px; box-sizing: border-box; padding: 0 9px; border: 0; border-radius: 12px; outline: 0;
-  background: var(--gp-glass-3); color: var(--gp-text-1); font: 500 12px var(--gp-ui); box-shadow: inset 0 0 0 1px var(--tg), 0 0 0 3px color-mix(in srgb, var(--tg) 25%, transparent); }
+.gp-tgroup-input { position: absolute; inset: 0; width: 100%; box-sizing: border-box; padding: 0 11px; border: 0; border-radius: inherit; background: none; color: var(--gp-text-1); font: 500 12px var(--gp-ui); }
+.gp-tgroup-input::placeholder { color: var(--gp-text-2); }
+.gp-tgroup:has(> .gp-tgroup-input) { min-width: 140px; } /* room to type, instead of lying over the next tab */
 .gp .gp-tab.in-group::before { content: ""; position: absolute; left: 14px; right: 14px; bottom: 2px; height: 2px; border-radius: 2px; background: var(--tg); opacity: .85; }
 .gp .gp-tab.is-folded { display: none; }
 
 /* Asleep: the icon fades and greys; waking brings the tab back in. */
 .gp .gp-tab.is-asleep .gp-fav { opacity: .4; filter: grayscale(1); transition: opacity var(--gp-d-4), filter var(--gp-d-4); }
-.gp .gp-tab.is-asleep .gp-tab-title { opacity: .55; }
+.gp .gp-tab.is-asleep .gp-tab-title { opacity: .8; } /* fainter than the others, but it can still be read */
 .gp .gp-tab.is-asleep:not(.is-pinned) .gp-fav::after { content: "z"; position: absolute; margin: -9px 0 0 13px; font: italic 700 8px/1 var(--gp-ui); color: var(--gp-text-3); }
 .gp .gp-tab.is-waking .gp-fav { animation: gp-wake 640ms var(--gp-ease-out); }
 .gp .gp-tab.is-waking .gp-tab-title { animation: gp-fade-in 520ms var(--gp-ease-out); }

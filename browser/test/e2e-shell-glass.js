@@ -15,7 +15,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-shell-glass-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, glass: "full" }));
+// (nowPlaying: by default a player floats over the page, and the title bar has no island to look at.)
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, glass: "full", nowPlaying: "island" }));
 
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
@@ -104,11 +105,21 @@ try {
   // Glass over something that moves is drawn again for every frame: after the first seconds the ground must rest.
   const drifting = () => ui.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.target.closest(".lg-wall, .gp-aurora, .gp-wall")).map((a) => a.animationName));
   check("what lies behind the glass comes to rest", !!(await until(async () => !(await drifting()).length, 20000)), await drifting());
+  // And nothing else in sight moves for ever: one endless animation is enough to keep the whole window busy.
+  const endless = () => ui.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.getComputedTiming().endTime === Infinity && a.effect.target.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+    .map((a) => `${a.effect.target.id || a.effect.target.getAttribute("class")}: ${a.animationName}`));
+  check("and nothing in the window moves for ever", !!(await until(async () => !(await endless()).length)), await endless());
 
   // The active tab's glass must travel to the next tab, not jump there: its transition only runs if it was there before
   // the glass got its new anchor, which no picture of a finished state shows.
   await ui.keyboard.press("Control+KeyT");
-  await until(async () => (await ui.locator("#tabs .gp-tab:not(.is-entering, .is-leaving)").count()) === 2 && !(await ui.evaluate(() => document.querySelector("#tabs").hasAttribute("data-glide"))));
+  // The window hears of a new tab before it hears that this is the active one: wait until the glass lies still on it.
+  const onSecond = () => ui.evaluate(() => {
+    const tab = document.querySelectorAll("#tabs .gp-tab")[1], glass = document.querySelector(".gp-tab-glass");
+    return !!tab?.matches(".is-active:not(.is-entering)") && !document.querySelector("#tabs").hasAttribute("data-glide") && !glass.getAnimations().length
+      && Math.abs(glass.getBoundingClientRect().left - tab.getBoundingClientRect().left) < 2;
+  });
+  check("a new tab gets the glass", !!(await until(onSecond)));
   const glide = ui.evaluate(() => new Promise((done) => {
     const glass = document.querySelector(".gp-tab-glass"), from = glass.getBoundingClientRect().left;
     new MutationObserver((_, watch) => {
@@ -123,10 +134,19 @@ try {
   const glided = await glide;
   check("the active tab's glass glides to the next tab", glided.starts && glided.moves.includes("left") && glided.moves.includes("right"), glided);
 
+  // What rests is paused, and only what runs for ever may be: an effect that plays once and is stopped at its first
+  // frame stays on screen like that (a flash over the whole window, a ghost or a sleeping tab that is never drawn).
+  const held = () => ui.evaluate(() => document.getAnimations().filter((a) => a.playState === "paused" && a.effect.getComputedTiming().endTime !== Infinity).map((a) => `${a.effect.target.id || a.effect.target.getAttribute("class")}: ${a.animationName}`));
+  const sleeper = await ui.evaluate(() => { const t = document.querySelectorAll("#tabs .gp-tab")[1]; t.classList.add("is-asleep"); return new Promise((done) => requestAnimationFrame(() => setTimeout(() => done(+getComputedStyle(t.querySelector(".gp-tab-hit")).opacity), 300))); });
+  check("a tab that sleeps can still be seen", sleeper === 1 && !(await held()).length, { opacity: sleeper, held: await held() });
+  await ui.evaluate(() => document.querySelectorAll("#tabs .gp-tab")[1].classList.remove("is-asleep"));
+
   if (await has("sb-closed")) await ui.evaluate(() => setSidebar(true));
   await until(async () => (await ui.evaluate(() => document.querySelector(".gp-sbslot").getBoundingClientRect().right)) <= (await ui.evaluate(() => innerWidth)));
   const SIDE = [...TOP, ".gp-sbhost > plate", "#composer > plate"];
   await look("the sidebar", SIDE);
+  check("nor with the sidebar open", !!(await until(async () => !(await endless()).length, 20000)), await endless());
+  check("and no effect that plays once is held at its first frame", !!(await until(async () => !(await held()).length)), await held());
   await ui.click("#composer-opts");
   await look("its options", [...SIDE, "#composer-pop"]);
   await ui.keyboard.press("Escape");
@@ -168,6 +188,24 @@ try {
   check("and when the run bar appears", !!(await until(async () => (await gap()) >= 4)), await gap());
   await emit(lines(1, 14));
   check("and after one more line", !!(await until(async () => (await gap()) >= 4)), await gap());
+  // A finished group of steps folds up above the text that follows it. Chromium may take the lost height off the chat's
+  // position twice then, and what came in next (an approval, say) stayed behind the message box.
+  const steps = (n) => [0, 1, 2, 3].flatMap((i) => [{ type: "tool_start", id: `s${n}-${i}`, name: "click", input: { ref: `e${i}` } }, { type: "tool_end", id: `s${n}-${i}` }]);
+  const lost = [];
+  for (let n = 0; n < 4; n++) {
+    await emit(steps(n));
+    await until(async () => (await gap()) >= 4);
+    for (const line of lines(5, 20 + n * 5)) await emit([line]);
+    if (!(await until(async () => (await gap()) >= 4 && (await ui.evaluate(() => document.getElementById("log-end").hidden)), 15000))) lost.push(await ui.evaluate(() => ({ following, top: log.scrollTop, end: log.scrollHeight - log.clientHeight })));
+  }
+  check("and while a finished group of steps folds up above it", !lost.length, lost);
+  // A screen reader moves the chat without a wheel, a key or a finger: in a quiet chat that is somebody reading as well.
+  await until(() => ui.evaluate(() => !arriving.is), 40000); // (quiet: ui/app.js)
+  const moved = await ui.evaluate(() => (log.scrollTop -= 300));
+  const stays = await until(() => ui.evaluate(() => !document.getElementById("log-end").hidden));
+  check("a chat moved up by a screen reader stays there", stays && Math.abs((await ui.evaluate(() => log.scrollTop)) - moved) < 2, [moved, await ui.evaluate(() => log.scrollTop)]);
+  await ui.click("#log-end");
+  await until(async () => (await gap()) >= 4);
 
   const box = await ui.locator("#log").boundingBox();
   await ui.mouse.move(box.x + box.width / 2, box.y + 80);
@@ -183,6 +221,27 @@ try {
   check("which goes to the last line and disappears", !!(await until(async () => (await gap()) >= 4 && (await ui.evaluate(() => document.getElementById("log-end").hidden)))), await gap());
   await ui.evaluate(() => { document.getElementById("runbar").hidden = true; });
 
+  // A run starts, and at once it needs an approval. While the window waits for the answer, the frame round the page and
+  // the rings stand still, but what plays once at this moment plays.
+  await ui.evaluate(() => { running = true; document.body.classList.add("is-agent"); renderStatus(); });
+  await emit([{ type: "approval", id: "q1", action: "Place order: Desk lamp, $24.99", details: "Site: shop.example · Pay with: Visa" }]);
+  await until(() => ui.evaluate(() => document.querySelector("#sb").classList.contains("is-waiting")));
+  await look("an approval", [...SIDE, "#runbar"]);
+  check("which ends above the run bar", !!(await until(async () => (await gap()) >= 4)), await gap());
+  check("and nothing that plays once is held then", !!(await until(async () => !(await held()).length)), await held());
+  await ui.evaluate(() => { resolveCard(log.querySelector(".gp-approve"), false); });
+
+  // The same while another app has the focus. The window rests then, but it may still be in sight: what moves for ever
+  // holds still, and what arrives comes in all the same.
+  await ui.evaluate(() => { window.__gpAsleep = true; restEndless(); });
+  await emit([{ type: "approval", id: "q2", action: "Place order: Desk lamp, $24.99", details: "Site: shop.example · Pay with: Visa" }]);
+  const arrived = () => ui.evaluate(() => { let o = 1; for (let e = log.querySelector(".gp-approve"); e; e = e.parentElement) o *= getComputedStyle(e).opacity; return o; });
+  check("in the background an approval can be seen as well", !!(await until(async () => (await arrived()) === 1 && !(await held()).length)), { opacity: await arrived(), held: await held() });
+  check("while what moves for ever rests", !!(await until(async () => !(await endless()).length)), await endless());
+  await ui.evaluate(() => { window.__gpAsleep = false; restEndless(); });
+  check("until the window is in front again", await ui.evaluate(() => !document.querySelector("[data-still]")));
+  await ui.evaluate(() => { resolveCard(log.querySelector(".gp-approve"), false); running = false; document.body.classList.remove("is-agent"); renderStatus(); });
+
   // ---------- Other layouts ----------
   await ui.keyboard.press("Control+Shift+Comma");
   await until(() => has("tabs-vertical"));
@@ -193,6 +252,28 @@ try {
   await until(() => has("vt-collapsed"));
   await ui.mouse.move(700, 400); // off the rail, which would open over the page
   await look("their rail", VERTICAL);
+  // Resting on the rail opens it under the pointer. Whatever its width is on the way, a click there means the tab: its
+  // close or sound button must never come under a pointer that is still where the rail was.
+  const traps = await ui.evaluate(() => {
+    const rail = document.querySelector("#vtabs"), tabs = [...document.querySelectorAll("#tabs .gp-tab")], was = rail.getBoundingClientRect(), found = new Set();
+    const sounds = tabs.map((t) => t.querySelector(".gp-tab-audio")), hidden = sounds.map((n) => n.hidden);
+    for (const n of sounds) n.hidden = false; // as if every tab played something
+    rail.style.transition = "none";
+    document.body.classList.add("vt-peek");
+    for (let w = Math.round(was.width); w <= 236; w += 4) {
+      rail.style.width = `${w}px`;
+      for (const t of tabs) for (let x = was.left; x <= was.right; x += 4) {
+        const r = t.getBoundingClientRect(), hit = document.elementFromPoint(x, r.top + r.height / 2)?.closest(".gp-tab-x, .gp-tab-audio");
+        if (hit) found.add(`${hit.className} at ${x}, rail ${w} wide`);
+      }
+    }
+    const wide = tabs.every((t) => getComputedStyle(t.querySelector(".gp-tab-x")).display !== "none" && getComputedStyle(t.querySelector(".gp-tab-audio")).display !== "none");
+    document.body.classList.remove("vt-peek");
+    rail.style.removeProperty("width"); rail.style.removeProperty("transition");
+    sounds.forEach((n, i) => { n.hidden = hidden[i]; });
+    return { tabs: tabs.length, wide, found: [...found].slice(0, 6) };
+  });
+  check("no close or sound button under the pointer while the rail opens, both when it is open", traps.tabs > 1 && traps.wide && !traps.found.length, traps);
   await ui.click("#vt-collapse");
   await until(async () => !(await has("vt-collapsed")));
   await ui.keyboard.press("Control+Shift+Comma");

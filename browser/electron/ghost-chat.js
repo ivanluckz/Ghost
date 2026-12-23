@@ -28,7 +28,7 @@
 
 import { BrowserWindow, ipcMain, session as electronSession } from "electron";
 import { InAppLayer } from "./in-app-layer.js";
-import { passThrough } from "./lazy-view.js";
+import { keepKeys, passThrough } from "./lazy-view.js";
 import path from "node:path";
 import { GHOST_SIZES, ghostOptions } from "./ghost-buddy-settings.js";
 import { MODES } from "./voice-input.js"; // the conversation presets' hints, for spoken requests
@@ -130,6 +130,7 @@ export function setupGhostChat(ctx) {
       if (!open || w.isDestroyed()) return;
       if (focus) { w.show(); w.focus(); w.webContents.focus(); toPanel("gchat:focus"); } else w.showInactive();
     });
+    if (focus) keepKeys(win, w.webContents, [...tabs.tabs.values()].map((t) => t.wc), () => open && pw === w);
     return true;
   }
   function close(why = "") {
@@ -255,7 +256,7 @@ export function setupGhostChat(ctx) {
     try {
       if (inPage || !so) r = await showme.askFrom(q);
       else {
-        await new Promise((res) => setTimeout(res, 120)); // the panel is gone before the screen is captured
+        await new Promise((res) => setTimeout(res, CLOSING + 120)); // the panel is gone before the screen is captured
         if (!so.isOpen) await so.toggle();
         await so.ask(q);
         r = { speech: "" };

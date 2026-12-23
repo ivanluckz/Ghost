@@ -7,11 +7,12 @@
   if (mode === "ask") {
     const form = $("ask"), input = $("q");
     form.hidden = false;
+    const field = window.GpOverlay.field(input);
     sk.on("sidekick:open", ({ game, look, gone }) => {
-      if (gone) return window.GpOverlay.shut(form); // main hides this view once the glass is away
+      if (gone) return field.shut(), window.GpOverlay.shut(form); // main hides this view once the glass is away
       window.applyLook?.(look ?? {});
       $("ask-game").textContent = game ? `Ask about ${game}` : "Ask about your game";
-      input.value = "";
+      field.open();
       window.GpOverlay.open(form, { from: { x: innerWidth - 70, y: 0 } });
       setTimeout(() => input.focus(), 0);
     });

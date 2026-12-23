@@ -5,7 +5,8 @@
 .gp-split-div, .gp-split-ring { display: none; }
 .gp.is-split .gp-split-div, .gp.is-split .gp-split-ring { display: block; }
 
-.gp-split-div { position: fixed; z-index: 6; cursor: col-resize; touch-action: none; outline: none; }
+.gp-split-div { position: fixed; z-index: 6; cursor: col-resize; touch-action: none; }
+.gp-split-div:focus-visible { outline: none; } /* its grip lights up instead: a ring would lie under the two pages */
 /* The handle is a drop of glass in the gap; it grows and warms up under the hand. */
 .gp-split-grip { position: absolute; left: 50%; top: 50%; width: 8px; height: 52px; margin: -26px 0 0 -4px; border-radius: 4px;
   transition: height var(--lg-d-spring) var(--lg-spring), margin var(--lg-d-spring) var(--lg-spring); }

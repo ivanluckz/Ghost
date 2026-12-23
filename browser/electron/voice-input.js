@@ -572,7 +572,7 @@ export function setupVoiceInput(ctx) {
       .vgrid label.l { font-size: 13.5px; color: var(--gp-text-2); } .vgrid > span { font-size: 13.5px; }
       .vsel { min-width: 260px; justify-self: start; max-width: 100%; }
       .vrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } .vrow > .muted { flex: 1; min-width: 200px; }
-      .bar-out { height: 8px; border-radius: 4px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); overflow: hidden; width: 100%; max-width: 420px; }
+      .bar-out { height: 8px; border-radius: 4px; background: var(--lg-track); box-shadow: var(--lg-dent), var(--lg-line); overflow: hidden; width: 100%; max-width: 420px; }
       .bar-in { height: 100%; width: 0; border-radius: inherit; background: var(--gp-ember-grad); transition: width .3s; }
       .muted { margin: 0; color: var(--gp-text-2); font-size: 13px; line-height: 1.55; } .vnote { margin: 14px 0 0; } #prog[hidden], .vrow [hidden] { display: none; }
       kbd { font: 500 12px var(--gp-ui); padding: 3px 8px; border-radius: 8px; color: var(--gp-text-1); background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }`, body: `

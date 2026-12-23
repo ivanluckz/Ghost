@@ -94,13 +94,14 @@ const until = async (fn, ms = 20000, step = 200) => {
 };
 // Playwright's mouse is synthetic; the real X pointer stays put, and Chromium reports the real
 // one whenever native views change under it. Where possible (an X display with libX11), move
-// the real pointer too, so the tab peek sees what a person's pointer would do.
+// the real pointer too, so the tab peek sees what a person's pointer would do. (XSync, not XFlush: it waits until
+// the X server has moved it. A program that ends right after a flush now and then took the move with it.)
 const warp = (x, y) => {
   if (!process.env.DISPLAY) return;
   try {
     execFileSync("python3", ["-c", `import ctypes as c
 x = c.cdll.LoadLibrary("libX11.so.6"); x.XOpenDisplay.restype = c.c_void_p; x.XDefaultRootWindow.restype = c.c_ulong
-d = x.XOpenDisplay(None); x.XWarpPointer(c.c_void_p(d), c.c_ulong(0), c.c_ulong(x.XDefaultRootWindow(c.c_void_p(d))), 0, 0, 0, 0, ${Math.round(x)}, ${Math.round(y)}); x.XFlush(c.c_void_p(d))`], { stdio: "ignore" });
+d = x.XOpenDisplay(None); x.XWarpPointer(c.c_void_p(d), c.c_ulong(0), c.c_ulong(x.XDefaultRootWindow(c.c_void_p(d))), 0, 0, 0, 0, ${Math.round(x)}, ${Math.round(y)}); x.XSync(c.c_void_p(d), 0)`], { stdio: "ignore" });
   } catch {}
 };
 const moveTo = async (page, x, y) => {
@@ -334,22 +335,25 @@ try {
   await moveTo(ui, 400, 400);
   const rail = await ui.locator(".gp-vtabs").boundingBox();
   await moveTo(ui, rail.x + rail.width / 2, rail.y + 120);
-  check("resting on the rail opens it", await until(async () => ui.evaluate(() => document.body.classList.contains("vt-peek")), 5000));
+  check("resting on the rail opens it", await until(async () => ui.evaluate(() => document.body.classList.contains("vt-peek"))));
   await new Promise((r) => setTimeout(r, 1200)); // stays open while the pointer rests
   check("…to full width, with titles", await until(async () => (await railW()) > 200 && (await ui.locator(".gp-tab-title").first().isVisible())));
   check("…over a still of the page", (await ui.locator(".gp-peek-shots img").count()) >= 1);
   check("the page doesn't move or resize", (await ui.evaluate(() => document.getElementById("page").getBoundingClientRect().x)) === pageX);
   await shot(ui, "vertical-tabs-peek");
   await moveTo(ui, rail.x + 700, rail.y + 300);
-  check("moving away folds it back", await until(async () => !(await ui.evaluate(() => document.body.classList.contains("vt-peek"))) && (await railW()) < 70, 5000));
-  check("…and the stills are gone", await until(async () => (await ui.locator(".gp-peek-shots img").count()) === 0, 3000));
+  check("moving away folds it back", await until(async () => !(await ui.evaluate(() => document.body.classList.contains("vt-peek"))) && (await railW()) < 70));
+  check("…and the stills are gone", await until(async () => (await ui.locator(".gp-peek-shots img").count()) === 0));
   await moveTo(ui, rail.x + rail.width / 2, rail.y + 120);
-  await until(async () => (await railW()) > 200, 10000); // until it's wide, the middle of a tab is its close button
+  await until(async () => (await railW()) > 200, 10000); // (a click while it is still opening means the tab as well: e2e-shell-glass.js)
   await ui.locator(".gp-tab:not(.is-active)").first().click();
-  check("picking a tab in the open rail switches and folds it", await until(async () => !(await ui.evaluate(() => document.body.classList.contains("vt-peek"))), 5000));
+  check("picking a tab in the open rail switches and folds it", await until(async () => !(await ui.evaluate(() => document.body.classList.contains("vt-peek")))));
 
-  // ---------- Delight: each moment draws its effect (they only live for half a second) ----------
-  const fx = (sel) => until(async () => (await ui.locator(`.fx-delight ${sel}`).count()) > 0, 3000, 25);
+  // ---------- Delight: each moment draws its effect ----------
+  // They only live for half a second, so they are noted as they appear: on a busy machine, looking for them every now
+  // and then misses some. Each check starts with an empty list.
+  await ui.evaluate(() => { window.__fx = []; new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) window.__fx.push(...(n.classList ?? [])); }).observe(document.querySelector(".fx-delight"), { childList: true, subtree: true }); });
+  const fx = (sel) => until(() => ui.evaluate((name) => { if (!window.__fx.includes(name)) return false; window.__fx = []; return true; }, sel.slice(1)), 20000, 100);
   await moveTo(ui, 700, 500);
   await ui.click("#prompt");
   await ui.keyboard.press("Control+Tab");

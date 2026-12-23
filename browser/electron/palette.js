@@ -1,5 +1,5 @@
 import { ipcMain, webContents as allWebContents } from "electron";
-import { LazyView, passThrough } from "./lazy-view.js";
+import { LazyView, keepKeys, passThrough } from "./lazy-view.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -96,14 +96,16 @@ export function dedupeCommands(list) {
  * on: { tab(id), open(url), search(text), ask(text), shortcut(input) → handled? }
  * page: () → { x, y, width } of the web page in the window. The address bar lies above its middle, and
  *   that is where the palette's sheet comes from and goes back to.
+ * pages: () → the tabs' webContents (one that is still loading must not take the keyboard from the palette)
  */
 export class CommandPalette {
-  constructor(win, { preload, file, dataDir, sources, on, look, page = () => null }) {
+  constructor(win, { preload, file, dataDir, sources, on, look, page = () => null, pages = () => [] }) {
     this.win = win;
     this.sources = sources;
     this.on = on;
     this.look = look;
     this.page = page;
+    this.pages = pages;
     this.visible = false;
     this.items = [];
     this.recentFile = path.join(dataDir, "palette-recent.json");
@@ -150,6 +152,7 @@ export class CommandPalette {
     this.items = this.#build("");
     this.lazy.send("palette:open", { look: this.look(), items: this.#wire(this.items), from: this.#from() });
     this.lazy.ready().then(() => { if (this.visible) this.view.webContents.focus(); });
+    keepKeys(this.win, this.view.webContents, this.pages(), () => this.visible);
   }
 
   close({ refocus = true } = {}) {
@@ -157,11 +160,9 @@ export class CommandPalette {
     this.visible = false;
     // The view goes once the sheet is back in the address bar. Reduced motion (overlayLook) skips the wait.
     clearTimeout(this.hideTimer);
+    this.lazy.send("palette:hide");
     if (this.look().reduced) this.view.setVisible(false);
-    else {
-      this.lazy.send("palette:hide");
-      this.hideTimer = setTimeout(() => { if (!this.visible) this.view.setVisible(false); }, CLOSING);
-    }
+    else this.hideTimer = setTimeout(() => { if (!this.visible && !this.win.isDestroyed()) this.view.setVisible(false); }, CLOSING); // (a command may have closed the window)
     const back = this.returnFocus;
     this.returnFocus = null;
     if (refocus && back && !back.isDestroyed()) back.focus();

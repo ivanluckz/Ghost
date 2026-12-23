@@ -21,13 +21,13 @@
 
 /* What is in the report: a bar of glass that stays while you read, over the words that pass under it. The
    row inside it can be pushed along (glass itself never scrolls), and the part you are in is marked by a
-   tile that glides, which the browser keeps right by itself (scroll-target-group). */
+   tile that glides (TOC_JS in electron/research.js says which it is). */
 .rs-toc { position: sticky; top: var(--pg-top); z-index: 4; width: fit-content; max-width: 100%; box-sizing: border-box; margin: 4px 0 6px; padding: 5px; border-radius: 24px; }
-.rs-toc > div { position: relative; display: flex; gap: 2px; overflow: auto hidden; scrollbar-width: none; border-radius: 19px; anchor-scope: --rs-on; isolation: isolate; scroll-target-group: auto; }
+.rs-toc > div { position: relative; display: flex; gap: 2px; overflow: auto hidden; scrollbar-width: none; border-radius: 19px; anchor-scope: --rs-on; isolation: isolate; }
 .rs-toc a { flex: none; height: 38px; box-sizing: border-box; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 19px; font: 500 13px/1 var(--gp-ui); color: var(--gp-text-2); text-decoration: none; white-space: nowrap; transition: color var(--gp-d-2); }
 .rs-toc a:hover { color: var(--gp-text-1); }
-.rs-toc a:target-current { color: var(--gp-text-1); anchor-name: --rs-on; }
-.rs-toc > div:has(a:target-current)::before { content: ""; position: absolute; z-index: -1; position-anchor: --rs-on; top: anchor(top); bottom: anchor(bottom); left: anchor(left); right: anchor(right); border-radius: 19px; background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); transition: left 440ms var(--lg-spring-soft), right 340ms var(--lg-spring-soft); }
+.rs-toc a[aria-current] { color: var(--gp-text-1); anchor-name: --rs-on; }
+.rs-toc > div:has(a[aria-current])::before { content: ""; position: absolute; z-index: -1; position-anchor: --rs-on; top: anchor(top); bottom: anchor(bottom); left: anchor(left); right: anchor(right); border-radius: 19px; background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); transition: left 440ms var(--lg-spring-soft), right 340ms var(--lg-spring-soft); }
 html:has(.rs-toc) { scroll-behavior: smooth; }
 .rs-sec { scroll-margin-top: calc(var(--pg-top) + 58px); }
 
@@ -41,17 +41,20 @@ html:has(.rs-toc) { scroll-behavior: smooth; }
 .rs-sec ul, .rs-disagree ul { margin: 0 0 14px; padding-left: 20px; }
 
 /* [1]: a numbered chip that links to the source; hovering shows the quote. */
-.cite { position: relative; display: inline-grid; place-items: center; min-width: 19px; height: 19px; box-sizing: border-box; padding: 0 5px; margin: 0 1px; vertical-align: 2px;
-  border-radius: 7px; font: 600 11px/1 var(--gp-mono); color: var(--gp-accent-ink); text-decoration: none;
+.cite { position: relative; anchor-name: --cite; anchor-scope: --cite; display: inline-grid; place-items: center; min-width: 19px; height: 19px; box-sizing: border-box; padding: 0 5px; margin: 0 1px; vertical-align: 2px;
+  border-radius: 7px; font: 600 11px/1 var(--gp-mono); color: color-mix(in srgb, var(--gp-accent-ink) 80%, var(--gp-text-1)); text-decoration: none;
   background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 34%, transparent); transition: background .15s var(--gp-ease-out), color .15s; }
 .cite:hover, .cite:focus-visible { background: var(--gp-accent); color: var(--gp-text-on-accent); outline: none; }
-.cite .tip { position: absolute; z-index: 20; left: 50%; bottom: calc(100% + 9px); width: 310px; box-sizing: border-box; transform: translateX(-50%) translateY(6px) scale(.96); transform-origin: 50% 100%;
-  display: flex; flex-direction: column; gap: 7px; padding: 15px 17px; border-radius: 20px; text-align: left; white-space: normal;
+/* It hangs on its chip but belongs to the window: at the edge it moves inwards, at the top it opens below. It is
+   there only while it shows: hidden ones would make the page wider and be placed anew with every scroll. */
+.cite .tip { position: fixed; z-index: 20; position-anchor: --cite; position-area: top; position-try-fallbacks: flip-block; margin: 9px 8px; width: 310px; max-width: calc(100vw - 16px); box-sizing: border-box;
+  display: none; flex-direction: column; gap: 7px; padding: 15px 17px; border-radius: 20px; text-align: left; white-space: normal; transform-origin: 50% 100%;
   font: italic 400 13.5px/1.5 var(--gp-ui); color: var(--gp-text-1); background: var(--pg-pop); backdrop-filter: var(--pg-pop-blur); box-shadow: var(--lg-bevel), var(--lg-line), var(--lg-drop-far);
-  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .16s var(--gp-ease-out), transform 420ms var(--lg-spring), visibility .16s; }
+  opacity: 0; transform: translateY(6px) scale(.96); pointer-events: none; transition: opacity .16s var(--gp-ease-out), transform 420ms var(--lg-spring), display .16s allow-discrete; }
+.cite:hover .tip, .cite:focus-visible .tip { display: flex; opacity: 1; transform: none; }
+@starting-style { .cite:hover .tip, .cite:focus-visible .tip { opacity: 0; transform: translateY(6px) scale(.96); } }
 .cite .tip b { font: 600 13px/1.3 var(--gp-ui); font-style: normal; color: var(--gp-text-1); }
 .cite .tip small { font: 400 12px/1.2 var(--gp-ui); font-style: normal; color: var(--gp-text-2); }
-.cite:hover .tip, .cite:focus-visible .tip { opacity: 1; visibility: visible; transform: translateX(-50%); }
 
 .rs-disagree { padding: 4px 24px 12px; box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 38%, transparent); }
 .rs-disagree h2 { color: var(--gp-warn); font-size: 21px; margin-top: 18px; }
@@ -99,12 +102,12 @@ html:has(.rs-toc) { scroll-behavior: smooth; }
 /* On paper, and in the PDF: only the report (ghost-pages.css has taken the wall and the glass away). */
 @media print {
   nav.links, .rs-actions, .rs-follow, .rs-ask { display: none !important; }
-  .rs-toc { position: static; width: auto; padding: 0; margin: 0 0 10px; } .rs-toc > div { flex-wrap: wrap; gap: 4px 16px; } .rs-toc > div::before { display: none; } .rs-toc a { height: auto; padding: 0; color: #333 !important; }
+  .rs-toc { position: static; width: auto; padding: 0; margin: 0 0 10px; } .rs-toc > div { flex-wrap: wrap; gap: 4px 16px; overflow: visible; } .rs-toc > div::before { display: none; } .rs-toc a { height: auto; padding: 0; color: #333 !important; }
   body.gp { background: #fff !important; color: #111; }
   .card, .rs-answer, .rs-disagree { background: #fff; box-shadow: none; border: 1px solid #ddd; break-inside: avoid; }
   .rs-sec p, .rs-sec li { font-size: 14px; }
   .rs-sec p, .rs-sec li, .rs-answer-text p, .rs-disagree li, .rs-sources q { color: #222; }
   .rs-title, .rs-sec h2, .rs-sources h2, .rs-sec b, .rs-answer b { color: #111; }
-  .cite { background: none; box-shadow: none; color: #b0001a; }
+  .cite { min-width: 0; height: auto; margin: 0 0 0 4px; padding: 0; background: none; box-shadow: none; color: #b0001a; }
   .cite .tip { display: none; }
 }

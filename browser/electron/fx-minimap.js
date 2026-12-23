@@ -1,4 +1,5 @@
 import { LazyView } from "./lazy-view.js";
+import { overlayLook } from "./main.js";
 
 /**
  * Ghost mode's mini-map: a small card of the agent's last steps floating in the
@@ -39,7 +40,7 @@ export class MiniMap {
       this.raise();
       this.lazy.ready().then(() => { if (this.visible) this.view.setVisible(true); });
     }
-    this.lazy.send("fx:minimap-data", data);
+    this.lazy.send("fx:minimap-data", { ...data, look: overlayLook() }); // (the window sends its theme only: here come the accent and the browser's colours)
   }
 
   // Re-adding moves it above tabs created since.

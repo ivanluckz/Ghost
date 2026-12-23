@@ -32,7 +32,7 @@ let shownIds = "", up = false;
 
 function render(d) {
   if (d.visible) {
-    // d.look: the browser's accent and glass, when main sends them (electron/main.js); the theme comes from the window.
+    // d.look: the browser's accent, colours and glass (electron/fx-minimap.js); the theme comes from the window.
     window.applyLook({ glass: d.glass, ...d.look, theme: d.theme });
     document.body.classList.toggle("is-paused", d.state === "paused");
     document.body.classList.toggle("gp-rm", !!d.reduced);

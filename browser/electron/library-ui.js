@@ -370,7 +370,7 @@ const LIB_STYLE = `
   .lib-pin { position: relative; z-index: 1; width: 28px; height: 28px; margin: -4px -7px -4px 0; display: grid; place-items: center; color: var(--gp-text-3); text-decoration: none; font-size: 16px; line-height: 1; border-radius: 10px; transition: transform var(--lg-d-spring) var(--lg-spring), color var(--gp-d-2); }
   .lib-pin:hover { transform: scale(1.14); } .lib-pin:active { transform: scale(.86); transition-duration: var(--lg-d-press), var(--gp-d-2); }
   .lib-pin:hover, .is-pinned .lib-pin { color: var(--gp-accent-ink); }
-  .lib-kind { font: 550 12px/1 var(--gp-ui); padding: 6px 10px; border-radius: 999px; color: var(--gp-accent-ink); background: var(--gp-accent-tint); }
+  .lib-kind { font: 550 12px/1 var(--gp-ui); padding: 6px 10px; border-radius: 999px; color: color-mix(in srgb, var(--gp-accent-ink) 84%, var(--gp-text-1)); background: var(--gp-accent-tint); }
   .lib-item h3 { margin: 0; font: 600 14.5px/1.35 var(--gp-ui); color: var(--gp-text-1); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .lib-snip { flex: 1; min-height: 0; overflow: hidden; color: var(--gp-text-2); font-size: 13px; line-height: 1.5; }
   .lib-snip p, .lib-snip ul, .lib-snip pre { margin: 0; }

@@ -201,7 +201,8 @@
     $("isl-timer").textContent = txt;
     $("isl-timer").title = `${t.label}${t.paused ? " (paused)" : ""} · open the island to change it`;
     if (island.classList.contains("is-timer")) $("isl-title").textContent = txt;
-    $("isl-ring").style.strokeDashoffset = String(100 - (ms / t.total) * 100);
+    // In steps that can be seen: it glides from one to the next, and rests in between instead of gliding for ever.
+    $("isl-ring").style.strokeDashoffset = String(100 - Math.round((ms / t.total) * 200) / 2);
     if (!t.paused) timerTick = setTimeout(paintTimer, (ms % 1000) + 20);
   }
 

@@ -1,7 +1,8 @@
 // End-to-end test of the glass on the browser's own pages, in the real app with "glass": "full" (no model
 // calls): on the new tab, on Settings and in the history every piece has its lens, nothing around a piece
 // blinds it and no piece scrolls itself · the page about passwords has no glass script, and is frosted and
-// readable all the same · a page that reloads itself has no lens · on paper there is no wall and no glass.
+// readable all the same · a page that reloads itself has no lens · on paper there is no wall and no glass ·
+// an address that leads nowhere still gets a page, and a title without a space breaks.
 //   node test/e2e-page-glass.js
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -161,9 +162,12 @@ try {
       glass: [...document.querySelectorAll("*")].filter((e) => e.checkVisibility() && getComputedStyle(e).backdropFilter !== "none").map((e) => e.className),
       side: document.querySelector(".gp-side")?.checkVisibility() ?? false,
       dark: getComputedStyle(document.querySelector("h1")).color,
+      sheet: getComputedStyle(document.documentElement).colorScheme, night: !document.body.classList.contains("theme-day"),
     }));
     await work.emulateMedia({ media: null });
     check(`${name} on paper: no wall, no glass, no sidebar, dark words`, !left.wall && !left.glass.length && !left.side && /^rgb\((\d|[1-7]\d), (\d|[1-7]\d), (\d|[1-7]\d)\)$/.test(left.dark), left);
+    // The sheet takes its colour from the root's scheme: left dark, it prints dark words on black.
+    check(`${name} on paper: the sheet is light, by Night too`, left.night && left.sheet === "light", left);
   };
   await paper("history");
   await go("ghost://settings");
@@ -184,6 +188,16 @@ try {
   await go("ghost://performance");
   const own = await work.evaluate(() => ({ engine: !!window.GpGlass, lens: document.querySelectorAll('[style*="--lg-lens"]').length, tier: document.documentElement.dataset.glass, glass: getComputedStyle(document.querySelector(".gp-side")).backdropFilter }));
   check("a page that reloads itself has frosted glass and never a lens", !own.engine && !own.lens && own.tier === "frosted" && /blur\(/.test(own.glass), own);
+
+  // ---------- What no list of pages shows ----------
+  await go("ghost://nowhere");
+  const lost = await work.evaluate(() => {
+    const link = document.querySelector(".fx-empty-sub a"), h1 = document.querySelector("h1"), said = h1?.textContent;
+    if (h1) h1.textContent = "Rates".repeat(60); // a title without a single space
+    return { said, side: !!document.querySelector('.gp-side a[href="ghost://history"]'), to: link?.getAttribute("href"), blue: link && /0, 0, 238|158, 158, 255/.test(getComputedStyle(link).color), wide: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  check("an address that leads nowhere still gets one of our pages", lost.said === "Not found." && lost.side && lost.to === "ghost://settings" && !lost.blue, lost);
+  check("a title without a space breaks and never pushes the page wide", lost.wide <= 0, lost);
   check("no page had an error", !errors.length, errors);
 } catch (e) {
   check("the test ran to the end", false, e.message + appLog.join("").slice(-400));

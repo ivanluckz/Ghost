@@ -66,7 +66,7 @@ html, body { height: 100%; margin: 0; }
 .lk-links { grid-column: 1 / -1; display: flex; justify-content: center; gap: 8px; }
 .lk-reset p { margin: 0 6px 14px; font-size: 12.5px; line-height: 1.55; color: var(--gp-text-2); text-align: left; }
 /* (A raised tile, not glass on glass.) */
-.lk-reset > .gp-btn { height: 44px; padding: 0 20px; border-radius: 22px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.lk-reset > .gp-btn { height: 44px; padding: 0 20px; border-radius: 22px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); backdrop-filter: none; }
 .lk-reset > .gp-btn:hover:not(:disabled) { background: var(--lg-tile-hot); }
 .lk-reset .lk-file code { font-size: 11px; word-break: break-all; user-select: text; }
 .lk-status { min-height: 18px; margin: 4px 8px 0; font-size: 12.5px; line-height: 1.4; color: var(--gp-text-2); }
@@ -79,6 +79,12 @@ html, body { height: 100%; margin: 0; }
 @keyframes lk-shake { 18% { transform: translateX(-10px); } 38% { transform: translateX(9px); } 58% { transform: translateX(-6px); } 78% { transform: translateX(3px); } }
 
 .lk-foot { position: fixed; left: 0; right: 0; bottom: 16px; margin: 0; text-align: center; font-size: 11.5px; color: var(--gp-text-2); transition: opacity 400ms ease; padding: 0 16px; }
+/* Over a video the few words outside the glass bring some of the theme's own colour: a film can be as bright or
+   as dark as it likes behind them. */
+.lk-video { --lk-pad: color-mix(in srgb, var(--gp-glass-solid) 66%, transparent); }
+.lk-video .lk-bar::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -22px; background: linear-gradient(180deg, var(--lk-pad) 30%, transparent); pointer-events: none; }
+.lk-video :is(.lk-brand, .lk-wc button:not(:hover), .lk-foot) { color: var(--gp-text-1); }
+.lk-video .lk-foot { width: fit-content; max-width: calc(100% - 32px); box-sizing: border-box; bottom: 12px; margin: 0 auto; padding: 7px 14px; border-radius: 16px; background: var(--lk-pad); }
 @media (max-height: 560px) { .lk-foot { display: none; } .lk-main { gap: 16px; padding: 40px 16px 16px; } .lk-ghost { width: 84px; height: 84px; } }
 [hidden] { display: none !important; }
 

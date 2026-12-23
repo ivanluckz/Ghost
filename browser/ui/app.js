@@ -102,7 +102,8 @@ function setSidebar(open) {
 // anything that scrolls it (focus, scrollIntoView, find) is snapped straight back.
 addEventListener("scroll", () => { if (scrollX || scrollY) scrollTo(0, 0); }, { passive: true });
 $("#toggle-sidebar").onclick = () => setSidebar(body.classList.contains("sb-closed"));
-$("#close-sidebar").onclick = () => setSidebar(false);
+// (Pressed with the keyboard, the focus goes on to the button that brings it back: what is closed can't keep it.)
+$("#close-sidebar").onclick = (e) => { setSidebar(false); if (e.detail === 0) $("#toggle-sidebar").focus(); };
 ipc.on("ui:toggle-sidebar", () => setSidebar(body.classList.contains("sb-closed")));
 // The window opens with the sidebar closed; it slides in when asked (Ctrl+E, the ghost button) or
 // when Ghost-Prime needs an answer. Closing it never stops a task: the agent keeps working and the
@@ -385,28 +386,44 @@ function readyToGlide() {
   clearTimeout(glideEnd);
   glideEnd = setTimeout(() => list.removeAttribute("data-glide"), 900);
 }
-// With more tabs than fit, the strip (or the vertical list) scrolls to the active one, but only when that changes:
-// a new title never moves what you scrolled to yourself.
+// With more tabs than fit, the strip (or the vertical list) scrolls to the active one when that changes: a new title
+// never moves what you scrolled to yourself. Tabs that open or close and a narrower window keep the active tab in sight
+// if it was, but whoever scrolled away from it, to look at other tabs or to close them there one by one, stays there.
+let stripFollows = true;
 function showActiveTab() {
   const at = tabList.findIndex((t) => t.active);
   const now = { id: tabList[at]?.id ?? null, at, count: tabList.length, vertical: body.classList.contains("tabs-vertical") };
-  if (Object.keys(now).every((k) => now[k] === tabShown[k])) return;
+  const was = tabShown;
+  if (Object.keys(now).every((k) => now[k] === was[k])) return;
   tabShown = now;
+  if (now.id !== was.id || now.vertical !== was.vertical || now.count === was.count) stripFollows = true; // another one, or it was moved
   revealActiveTab();
   setTimeout(revealActiveTab, 320); // (for less motion, where a new tab has its width a moment later without growing)
 }
 // A tab that opens or closes changes everyone's place until it has its final size: look once more then.
 $("#tabs").addEventListener("transitionend", (e) => { if (/^max-(width|height)$/.test(e.propertyName)) revealActiveTab(); });
-function revealActiveTab() { // (scrollIntoView would scroll the window as well)
+for (const box of [$("#tabs"), $("#vtabs-slot")]) {
+  box.addEventListener("scrollend", (e) => { if (e.target === box) stripFollows = !activeTabIsOff(); });
+  new ResizeObserver(() => revealActiveTab(true)).observe(box);
+}
+function revealActiveTab(now) { // (scrollIntoView would scroll the window as well)
+  const by = stripFollows ? activeTabIsOff() : 0;
+  if (!by) return;
+  const { vertical } = tabShown;
+  (vertical ? $("#vtabs-slot") : $("#tabs")).scrollBy({ [vertical ? "top" : "left"]: by, behavior: now === true || window.gpMotion?.still() ? "instant" : "smooth" });
+}
+// How far to scroll until the active tab can be seen, with some of the next one beside it. 0: it can be seen.
+function activeTabIsOff() {
   const node = tabEls.get(tabShown.id);
-  if (!node?.isConnected) return;
+  if (!node?.isConnected) return 0;
   const { vertical } = tabShown;
   const box = vertical ? $("#vtabs-slot") : $("#tabs");
   // Where the tab belongs, not where it is seen: when tabs move over, each one starts from its old place (fx-theme.js).
-  const [at, size, from, room] = vertical ? [node.offsetTop, node.offsetHeight, box.scrollTop, box.clientHeight] : [node.offsetLeft, node.offsetWidth, box.scrollLeft, box.clientWidth];
-  const peek = vertical ? 12 : 48; // leave some of the next tab in sight
+  const [at, size, from, room, all] = vertical ? [node.offsetTop, node.offsetHeight, box.scrollTop, box.clientHeight, box.scrollHeight] : [node.offsetLeft, node.offsetWidth, box.scrollLeft, box.clientWidth, box.scrollWidth];
+  const peek = Math.min(vertical ? 12 : 48, Math.max(0, (room - size) / 2));
   const by = Math.min(0, at - from - peek) || Math.max(0, at + size - from - room + peek);
-  if (by) box.scrollBy({ [vertical ? "top" : "left"]: by, behavior: window.gpMotion?.still() ? "instant" : "smooth" });
+  const to = Math.max(0, Math.min(all - room, from + by)) - from; // (the first and the last one have nothing beside them)
+  return Math.abs(to) < 2 ? 0 : to;
 }
 
 // ---------- Toolbar ----------
@@ -568,19 +585,49 @@ function setFollowing(on) {
   if (on) logEnd.classList.remove("has-news");
   logEnd.hidden = on;
 }
+// The chat also moves up by itself: when a finished group of steps folds up while the chat glides to its end, Chromium
+// takes the lost height off twice. Then it goes back to the end in the same frame, or what comes in next (an approval,
+// say) would stay behind the message box. So while something is coming in, only a hand ends the following: the wheel, a
+// finger, a key, the scroll bar, or a selection that pulls the chat along. In a quiet chat everything that moves it up
+// does, also a screen reader, which uses none of these.
+function lately(ms, frames) { // for this long, and for this many frames: on a very slow computer one takes longer than that
+  let at = -Infinity, left = 0;
+  const count = () => { if (--left > 0) requestAnimationFrame(count); };
+  return {
+    note() { at = performance.now(); if (left <= 0) requestAnimationFrame(count); left = frames; },
+    get is() { return left > 0 || performance.now() - at < ms; },
+  };
+}
+const arriving = lately(1500, 5); // something came in
+const hand = lately(1000, 5); // a hand asked for "up"
+let held = false; // a mouse button is down in the chat
+const byHand = () => hand.note();
+log.addEventListener("wheel", (e) => { if (e.deltaY < 0) byHand(); }, { passive: true });
+log.addEventListener("touchmove", byHand, { passive: true });
+// (What is typed into a field outside the chat moves the text there, not the chat. Its spaces counted once, and then
+// whoever wrote the next message while the agent worked lost the end of the chat. Tab may lead to a button further up.)
+const elsewhere = (e) => !log.contains(e.target) && e.target.closest?.("input, textarea, [contenteditable]");
+addEventListener("keydown", (e) => { if (e.key === "Tab" || (["ArrowUp", "PageUp", "Home", " "].includes(e.key) && !elsewhere(e))) byHand(); }, true);
+log.addEventListener("pointerdown", () => { held = true; });
+for (const ev of ["pointerup", "pointermove"]) addEventListener(ev, (e) => { if (!e.buttons) held = false; }, { capture: true, passive: true });
 log.addEventListener("scroll", () => {
   const top = log.scrollTop;
   if (log.scrollHeight - log.clientHeight - top < 24) { if (!following) setFollowing(true); }
-  else if (top < lastTop - 1 && following) setFollowing(false);
-  lastTop = top;
+  else if (top < lastTop - 1 && following) {
+    if (held || hand.is || !arriving.is) setFollowing(false);
+    else log.scrollTop = log.scrollHeight;
+  }
+  lastTop = log.scrollTop;
 }, { passive: true });
 logEnd.onclick = () => scrollDown(true);
 
 function scrollDown(force = false) {
   if (force) setFollowing(true);
   if (!following) return;
-  // A chat that was just loaded is shown from its end at once; only what is new glides in.
-  requestAnimationFrame(() => log.scrollTo({ top: log.scrollHeight, behavior: log.classList.contains("replaying") || window.gpMotion?.still() ? "instant" : "smooth" }));
+  arriving.note();
+  // A chat that was just loaded is shown from its end at once; only what is new glides in. (Asked again in the frame: a
+  // hand that scrolls up right now is heard before it, and not pulled back.)
+  requestAnimationFrame(() => { if (following) log.scrollTo({ top: log.scrollHeight, behavior: log.classList.contains("replaying") || window.gpMotion?.still() ? "instant" : "smooth" }); });
 }
 
 // The dock (run bar, message box, footer) floats over the end of the chat. Its height is the chat's bottom margin
@@ -755,6 +802,7 @@ function onAgentEvent(e) {
     needByline = true;
     runSteps = 0;
     currentStep = "";
+    scrollDown(true); // your own words, like those you write: the chat goes to them
     return;
   }
   if (e.type === "text") {
@@ -1101,7 +1149,7 @@ function setupCard(prompt) {
   const trustIn = el("input", { type: "checkbox", style: "margin:0;accent-color:var(--gp-accent)" });
   const trust = el("label", { className: "gp-ask-help gp-setup-trust", hidden: true, style: "color:var(--gp-text-2)" }, trustIn, "Use this address anyway");
   const submit = el("button", { className: "gp-btn gp-btn-primary", type: "submit", style: "height:38px" }, "Save");
-  const err = el("p", { className: "gp-ask-help gp-setup-err", hidden: true, style: "color:var(--gp-danger)" });
+  const err = el("p", { className: "gp-ask-help gp-setup-err", hidden: true });
   const form = el("form", { className: "gp-ask-row" }, el("label", { className: "gp-sr", htmlFor: "setup-key", textContent: "Token or API key" }), input, submit);
   const text = el("p", { className: "gp-ask-q" });
   const help = el("p", { className: "gp-ask-help" });
@@ -1228,7 +1276,6 @@ async function showChats(show = chatsPanel.hidden) {
 }
 $("#chat-history").onclick = () => showChats();
 $("#chats-q").addEventListener("input", renderChatList);
-$("#chats-q").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); showChats(false); } });
 
 // Redraw a saved chat exactly, without entrance animations, then settle anything
 // that was still in progress when it was saved.
@@ -1483,8 +1530,12 @@ for (const chip of document.querySelectorAll(".gp-chip")) chip.onclick = () => s
 
 document.addEventListener("keydown", (e) => {
   // Escape stops a task only from inside the open sidebar (the composer); elsewhere it just closes
-  // things, so dismissing a popup or the sidebar never interrupts Ghost-Prime's work.
-  if (e.key === "Escape" && running && !body.classList.contains("sb-closed") && document.activeElement?.closest(".gp-sbslot")) { stopAsked = true; ipc.send("agent:stop"); }
+  // things, so dismissing a popup, a drawer or the sidebar never interrupts Ghost-Prime's work.
+  if (e.key === "Escape" && !body.classList.contains("sb-closed") && document.activeElement?.closest(".gp-sbslot")) {
+    const opener = !chatsPanel.hidden ? $("#chat-history") : !tasksPanel.hidden ? $("#tasks-btn") : null;
+    if (opener) { closeDrawers(); opener.focus({ preventScroll: true }); }
+    else if (running) { stopAsked = true; ipc.send("agent:stop"); }
+  }
   // Forward shortcut candidates to main, which owns the key table. Real keypresses
   // are normally caught in main before they reach the page; this covers the rest.
   if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key)) {
@@ -1679,8 +1730,25 @@ ipc.on("gaming:offer", ({ host }) => {
   setTimeout(() => b2.remove(), 15000);
 });
 
-// The window went to the background (or came back): ambient animations pause (ghost-prime.css).
-ipc.on("ui:asleep", (on) => { document.body.classList.toggle("is-asleep", !!on); window.__gpAsleep = !!on; });
+// The window went to the background (or came back): what moves for ever holds still, so the graphics chip can rest. Only
+// that. The window may still be in sight beside the other app, and an answer, a question or a bar that arrives now comes
+// in as always: an entrance that is stopped at its first frame would leave it invisible until you come back.
+// (So the window doesn't take the kit's .is-asleep, which stops everything; ui/fx-glass.css has the rule for data-still.)
+let restLook = 0;
+function restEndless() {
+  restLook = 0;
+  const still = new Map(); // element: does everything that is animated on it run for ever?
+  if (window.__gpAsleep) for (const a of document.getAnimations()) {
+    const e = a instanceof CSSAnimation && a.effect?.target;
+    if (e) still.set(e, (still.get(e) ?? true) && a.effect.getComputedTiming().endTime === Infinity);
+  }
+  for (const e of document.querySelectorAll("[data-still]")) if (!still.get(e)) e.removeAttribute("data-still");
+  for (const [e, endless] of still) if (endless) e.setAttribute("data-still", "");
+}
+ipc.on("ui:asleep", (on) => { window.__gpAsleep = !!on; restEndless(); });
+for (const ev of ["animationstart", "animationend", "animationcancel"]) {
+  document.addEventListener(ev, () => { if (window.__gpAsleep) restLook ||= requestAnimationFrame(restEndless); }, true);
+}
 
 // ---------- Tasks: background agents, schedules, page watchers ----------
 const tasksPanel = $("#tasks");
@@ -1797,8 +1865,16 @@ function showTasks(show = tasksPanel.hidden) {
   tasksPanel.hidden = !show;
   $("#tasks-btn").setAttribute("aria-expanded", String(show));
   if (show) { chatsPanel.hidden = true; $("#chat-history").setAttribute("aria-expanded", "false"); ipc.send("tasks:get"); renderTasks(); }
+  if (show && $("#dock").contains(document.activeElement)) tasksPanel.focus({ preventScroll: true }); // opened from elsewhere: not into a box under it
 }
 $("#tasks-btn").onclick = () => showTasks();
+// The chats and the tasks lie over the chat and the message box. They make room for whatever gets the focus under them:
+// Tab leads on from their last row, and a question or a menu elsewhere can put the cursor there.
+function closeDrawers() {
+  if (!chatsPanel.hidden) showChats(false);
+  if (!tasksPanel.hidden) showTasks(false);
+}
+for (const part of [log, $("#dock")]) part.addEventListener("focusin", closeDrawers);
 for (const b2 of tasksPanel.querySelectorAll("[data-prefill]")) {
   b2.onclick = () => { showTasks(false); prompt.value = b2.dataset.prefill; autosize(); prompt.focus(); prompt.setSelectionRange(prompt.value.length, prompt.value.length); };
 }

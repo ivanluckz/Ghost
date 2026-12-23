@@ -3,7 +3,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 const SEND = new Set(["panelAdd:pick", "panelAdd:close"]);
-const RECEIVE = new Set(["panelAdd:open", "panelAdd:icon", "panelAdd:error"]);
+const RECEIVE = new Set(["panelAdd:open", "panelAdd:hide", "panelAdd:icon", "panelAdd:error"]);
 
 contextBridge.exposeInMainWorld("panelAdd", {
   send(channel, data) {

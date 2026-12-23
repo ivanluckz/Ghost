@@ -123,13 +123,24 @@ try {
     return work;
   };
   const promoShown = () => work.evaluate(() => getComputedStyle(document.getElementById("promo")).display !== "none");
+  // The answer is in the chat of the tab that asked. When the agent opened a page in a tab of its own, the sidebar has
+  // followed it there (every tab has its own chat): go back for the answer, then return to that page.
+  const tabNow = () => ui.locator(".gp-tab:not(.is-leaving)").evaluateAll((all) => all.findIndex((t) => t.classList.contains("is-active")));
+  const goTab = async (i) => { await ui.locator(".gp-tab:not(.is-leaving) .gp-tab-hit").nth(i).click(); await until(async () => (await tabNow()) === i, 20000); };
+  const answer = async (asked, before) => {
+    const now = await tabNow();
+    if (now !== asked) { await goTab(asked); await until(async () => !(await ui.evaluate(() => document.body.classList.contains("is-running"))), 40000); }
+    const text = (await ui.locator(".gp-msg-agent").allTextContents()).slice(before).join("\n");
+    if (now !== asked) await goTab(now);
+    return text;
+  };
   const ask = async (text) => {
-    const before = await ui.locator(".gp-msg-agent").count();
+    const before = await ui.locator(".gp-msg-agent").count(), asked = await tabNow();
     await ui.fill("#prompt", text);
     await ui.press("#prompt", "Enter");
     await until(async () => ui.evaluate(() => document.body.classList.contains("is-running")), 10000);
     await until(async () => !(await ui.evaluate(() => document.body.classList.contains("is-running"))), 40000);
-    return (await ui.locator(".gp-msg-agent").allTextContents()).slice(before).join("\n");
+    return answer(asked, before);
   };
 
   // ---------- Boosts: "Make this page…" from the command palette ----------
