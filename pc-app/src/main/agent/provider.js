@@ -1192,11 +1192,14 @@ export function pickBrain(opts = {}) {
 function runBrain(opts, brain) {
   // Surface routing (surface/origin/notify) lives in the run context — the brains never see it.
   const { surface, origin, notify, ...brainOpts } = opts
-  if (brain === 'claude') return streamChatClaudeAgent(brainOpts)
+  const { geminiModel, ...claudeOpts } = brainOpts
+  if (brain === 'claude') return streamChatClaudeAgent(claudeOpts)
   // `model` is the Claude alias from /model (sonnet|opus|haiku), effort/thinking are Claude-only —
   // never send them to Gemini or Azure (they would 404 on model "opus").
-  const { model, effort, thinking, ...rest } = brainOpts
-  return streamChatGeminiAgent({ ...rest, provider: brain })
+  const { model, effort, thinking, ...rest } = claudeOpts
+  // Which Gemini has a name of its own (the model button); on Azure it is always the deployment.
+  const picked = brain === 'gemini' && /^gemini-[\w.-]+$/.test(geminiModel || '') ? geminiModel : undefined
+  return streamChatGeminiAgent({ ...rest, provider: brain, model: picked })
 }
 
 // --- Global run slot -------------------------------------------------------

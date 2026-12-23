@@ -97,7 +97,12 @@ is in front, a "Ghost-Prime needs you" notification takes you to the card (Andro
 you save the key). A yes counts only once its button has been in full view for a moment (`Yes.kt`), so a tap meant for something
 else can't give it. A password, a PIN or a code that a question asks for is typed in dots (`Secret.kt`). It needs only step 1
 (Accessibility) from the Connection tab. Code:
-`AiClient.kt` and `Azure.kt` (providers), `PhoneAgent.kt` (tools and loop), `AssistantPanel.kt` (the tab).
+`AiClient.kt` and `Azure.kt` (providers), `Models.kt` (which models there are), `PhoneAgent.kt` (tools and loop), `AssistantPanel.kt` (the tab).
+
+**The model** is picked from a list and counts at once; it starts a new conversation. With a key the list is what that key can
+use, asked from Google or Anthropic when Settings open or a key is pasted (free, and it goes to nobody else); without it, or
+without internet, it is the usual ones. *Another model…* takes any name. Azure doesn't tell a key which deployments there are, so
+its list has those you have saved on this phone.
 
 **Azure**: enter the resource's name or address, one of its two keys, and the name of a deployment
 (not of the model). Azure bills your own account. Saving sends one tiny test message, so a wrong

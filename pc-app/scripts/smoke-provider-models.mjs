@@ -103,5 +103,28 @@ answer = () => [200, completion({ content: 'Hi from Gemini.' })]
 out = await provider.generateShort('Be brief.', 'Hi')
 check(out === 'Hi from Gemini.' && seen[0]?.host === 'generativelanguage.googleapis.com', 'GHOST_PROVIDER=openrouter falls back to Gemini', `${JSON.stringify(out)} via ${seen[0]?.host}`)
 
+// ---- 7. The model button: which Gemini answers, and what the list offers -------------------------
+resetLadder()
+delete process.env.GEMINI_MODEL
+const by = async (opts) => {
+  seen = []
+  answer = () => [200, completion({ content: 'ok' })]
+  await provider.streamChat({ messages: [{ role: 'user', content: 'hi' }], mode: 'auto', brain: 'gemini', ...opts, onDelta() {}, onEvent() {} })
+  return seen[0]?.body.model
+}
+check((await by({ model: 'opus', geminiModel: 'gemini-3.8-flash' })) === 'gemini-3.8-flash', 'the picked Gemini model answers', seen[0]?.body.model)
+check((await by({ model: 'opus' })) === TEXT_MODELS[0], "nothing picked: the usual one, never Claude's name", seen[0]?.body.model)
+check((await by({ geminiModel: '../evil' })) === TEXT_MODELS[0], 'and only a Gemini name counts', seen[0]?.body.model)
+const { geminiModels, modelsLook } = await import('../src/main/agent/models.js')
+const can = (name, displayName, how = 'generateContent') => ({ name: `models/${name}`, displayName, supportedGenerationMethods: [how] })
+const google = { models: [can('gemini-3.8-flash', 'Gemini 3.8 Flash'), can('gemini-3.10-pro', 'Gemini 3.10 Pro'), can('gemini-3.10-pro-001', 'Gemini 3.10 Pro'), can('gemini-3.8-flash-tts', 'Speech'), can('gemini-embedding-2', 'E', 'embedContent'), can('gemma-4', 'Gemma')] }
+check(JSON.stringify(geminiModels(google).map((m) => m.name)) === '["gemini-3.10-pro-001","gemini-3.10-pro","Gemini 3.8 Flash"]', 'the newest first, only those that can work, no name twice', JSON.stringify(geminiModels(google)))
+answer = () => [403, { error: { message: 'no' } }]
+let look = await modelsLook()
+check(look.gemini.ready && look.gemini.models.length === TEXT_MODELS.length && look.gemini.error, 'without the list there are the usual ones, and the reason', JSON.stringify(look))
+answer = () => [200, google]
+look = await modelsLook()
+check(look.gemini.models.length === 3 && !look.gemini.error && !JSON.stringify(look).includes('test-key'), 'the list never holds the key', JSON.stringify(look))
+
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

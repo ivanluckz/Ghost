@@ -1,3 +1,4 @@
+import { pickedName } from './chat/ModelPicker.jsx'
 import { useEffect, useState } from 'react'
 import GhostMark from './GhostMark.jsx'
 import { IconClose, IconGlobe, IconTerminal, IconCpu, IconShield, IconCheck, IconX, IconStop } from './icons.jsx'
@@ -134,7 +135,7 @@ export default function ActivityPanel({
             <li>
               <IconCpu size={18} />
               <span className="act-sys-name">Model</span>
-              <span className="act-sys-val">{agent?.model || 'default'}</span>
+              <span className="act-sys-val">{pickedName(agent || {})}</span>
             </li>
             <li>
               <IconShield size={18} />
