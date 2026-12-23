@@ -40,7 +40,7 @@ class FakeAzure(private val behind: Map<String, String> = emptyMap(), private va
     private var busy = 0
 
     private val none = setOf("luna", "chatonly") // take tools on Chat Completions only without thinking
-    private val only = setOf("astra", "forgetful", "stuck") // take tools on the Responses API only
+    private val only = setOf("astra", "forgetful", "stuck") // take tools on the Responses API only (codex: anything at all)
     private val chatOnly = setOf("chatonly", "stuck", "old") // have no Responses API
 
     fun install() { AiClient.open = { Line(it) } }
@@ -73,7 +73,7 @@ class FakeAzure(private val behind: Map<String, String> = emptyMap(), private va
         if (m == "moved") return 307 to ""
         if (key != "good-key") return 401 to """{"error":{"code":"401","message":"Access denied due to invalid subscription key or wrong API endpoint."}}"""
         when (m) {
-            "plain", "luna", "chatonly", "astra", "forgetful", "stuck", "old", "notools", "blind" -> {}
+            "plain", "luna", "chatonly", "astra", "codex", "forgetful", "stuck", "old", "notools", "blind" -> {}
             "strict" -> return bad("The response was filtered due to the prompt triggering Azure OpenAI's content management policy.", "content_filter",
                 ""","innererror":{"code":"ResponsibleAIPolicyViolation","content_filter_result":{"hate":{"filtered":false},"self_harm":{"filtered":true}}}""")
             "embed" -> return bad("The chatCompletion operation does not work with the specified model, embed. Please choose different model and try again.", "OperationNotSupported")
@@ -93,6 +93,7 @@ class FakeAzure(private val behind: Map<String, String> = emptyMap(), private va
     private fun chat(m: String, b: JSONObject): Pair<Int, String> {
         val tools = b.optJSONArray("tools")
         val effort = b.optString("reasoning_effort")
+        if (m == "codex") return bad("The requested operation is unsupported.", "OperationNotSupported")
         if (tools != null && tools.length() == 0) return bad("[] is too short - 'tools'")
         for (f in b.keys()) if (f !in setOf("model", "messages", "tools", "reasoning_effort")) return bad("Unknown parameter: '$f'.")
         if (m == "old" && effort.isNotEmpty()) return bad("Unrecognized request argument supplied: reasoning_effort")
@@ -176,7 +177,7 @@ class AzureTest {
     @Test fun everyFamilyOfModels() {
         for ((model, first, path) in listOf(
             Triple("plain", 1, "/chat/completions"), Triple("old", 2, "/chat/completions"), Triple("chatonly", 3, "/chat/completions"),
-            Triple("luna", 2, "/responses"), Triple("astra", 2, "/responses"), Triple("forgetful", 3, "/responses"))) {
+            Triple("luna", 2, "/responses"), Triple("astra", 2, "/responses"), Triple("codex", 2, "/responses"), Triple("forgetful", 3, "/responses"))) {
             az.seen.clear()
             val ai = ai(model)
             ai.user("What's on the screen?")

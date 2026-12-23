@@ -33,7 +33,13 @@ class PhoneAgent(
         fun offline(on: Boolean) {}
     }
 
+    @Volatile private var worker: Thread? = null
+    /** Ends the request that is under way too: an answer can take a minute and a half. */
     @Volatile override var stopped = false
+        set(on) {
+            field = on
+            if (on) worker?.let { if (it !== Thread.currentThread()) AiClient.hangUp(it) }
+        }
     /** A locked run that can't go on without the owner. */
     @Volatile var needsUnlock = false; private set
     private var nodes = JSONArray() // the last read_screen, numbered from 1
@@ -139,7 +145,9 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
             if (provider is Azure) AzureMeter.stop(ctx)?.let { throw AzureError("quota", it) }
             try { return provider.call(system, tools, ::pause) } catch (e: AiClient.NoLine) {
                 if (stopped) throw Halted()
-                if (Internet.works(e.url)) { // so it is the AI, or the line broke for a moment: once more
+                val there = Internet.works(e.url) { stopped }
+                if (stopped) throw Halted()
+                if (there) { // so it is the AI, or the line broke for a moment: once more
                     if (again || e is AiClient.TooSlow) throw e
                     again = true
                     pause(1000, "")
@@ -169,6 +177,7 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
     /** Runs one request to completion and returns the answer. */
     fun run(prompt: String, sketch: Sketch? = null): String {
         asked = prompt
+        worker = Thread.currentThread()
         if (sketch == null) quick(prompt)?.let { return it }
         // The screen the user is looking at, so "this" means something and the first look costs no round trip.
         seen = if (locked) null else freshScreen()

@@ -6,6 +6,8 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 
 // The phone's own AI, for the Assistant tab: Gemini, Claude or the user's own Azure resource (Azure.kt),
 // called directly with the user's API key (no laptop). Same shapes as the browser extension's agent.js. Each provider keeps its
@@ -60,6 +62,23 @@ object AiClient {
     /** The line to the provider. The tests put their own here, so they send nothing. */
     internal var open: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection }
 
+    private val lines = ConcurrentHashMap<Thread, HttpURLConnection>() // what each thread is waiting for
+
+    /** Does [work], which waits for [c], so that [hangUp] can end it. */
+    internal fun <T> on(c: HttpURLConnection, work: () -> T): T {
+        lines[Thread.currentThread()] = c
+        try { return work() } finally { lines.remove(Thread.currentThread()) }
+    }
+
+    /** Ends what [who] is waiting for, and for one second also what it starts to wait for: Stop can come just before a
+     *  request. Not done by the caller itself, which may be the screen's thread: Android allows no network work there. */
+    internal fun hangUp(who: Thread) {
+        if (who.isAlive) thread(name = "hang up") {
+            var n = 0
+            while (who.isAlive && n++ < 20) { lines[who]?.let { runCatching { it.disconnect() } }; Thread.sleep(50) }
+        }
+    }
+
     class Reply(val code: Int, val body: JSONObject, val line: HttpURLConnection)
 
     // Copied from a field that shows dots, or with an invisible space from a web page. Android refuses to send
@@ -70,10 +89,11 @@ object AiClient {
     /** One request and its whole answer, good or bad; [NoLine] when there is none. [follow]: off for an address the user typed, or Java sends the key along to wherever it redirects. */
     internal fun once(url: String, headers: Map<String, String>, body: JSONObject, who: String, follow: Boolean = true): Reply {
         if (!headers.values.all(::canBeKey)) throw IOException(NOT_A_KEY)
-        fun lost(e: IOException) = NoLine(url, "I couldn't reach $who. Try again in a moment.", e)
+        var sent = false
+        fun lost(e: IOException) = NoLine(url, "I couldn't reach $who. Try again in a moment.", e, sent)
         val c = try { open(url) } catch (e: IOException) { throw lost(e) }
         var through = false
-        try {
+        try { return on(c) {
             c.requestMethod = "POST"
             c.instanceFollowRedirects = follow
             c.connectTimeout = 15000
@@ -82,12 +102,16 @@ object AiClient {
             c.setRequestProperty("content-type", "application/json")
             for ((k, v) in headers) c.setRequestProperty(k, v)
             c.outputStream.use { through = true; it.write(body.toString().toByteArray()) } // this is what connects
+            sent = true
             val code = c.responseCode
             // Read to the end and not disconnected: the next step then reuses this connection, which
             // saves a whole TLS handshake per step (most of a second on a slow line).
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-            return Reply(code, runCatching { JSONObject(text) }.getOrDefault(JSONObject()), c)
-        } catch (e: IOException) {
+            val j = runCatching { JSONObject(text) }.getOrNull()
+            // Half an answer isn't an empty one: the task would end here and look finished.
+            if (j == null && code in 200..299 && (text.isBlank() || text.trimStart().startsWith("{"))) throw IOException("The answer broke off.")
+            Reply(code, j ?: JSONObject(), c)
+        } } catch (e: IOException) {
             c.disconnect()
             throw if (through && e is java.net.SocketTimeoutException) TooSlow(url, "$who didn't answer within 90 seconds. It may be overloaded: try again, or pick another model.")
             else lost(e)
@@ -109,9 +133,9 @@ object AiClient {
     }
 
     class BadRequest(m: String) : IOException(m)
-    /** The request got lost on the way to [url], or its answer did. PhoneAgent finds out whether that is the internet. */
-    open class NoLine(val url: String, m: String, why: Throwable? = null) : IOException(m, why)
-    class TooSlow(url: String, m: String) : NoLine(url, m)
+    /** The request got lost on the way to [url], or its answer did ([sent]: then it is billed all the same). PhoneAgent finds out whether that is the internet. */
+    open class NoLine(val url: String, m: String, why: Throwable? = null, val sent: Boolean = false) : IOException(m, why)
+    class TooSlow(url: String, m: String) : NoLine(url, m, sent = true)
 
     fun mime(image: String) = if (image.startsWith("/9j/")) "image/jpeg" else "image/png"
 

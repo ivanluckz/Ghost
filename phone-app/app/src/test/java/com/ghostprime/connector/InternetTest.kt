@@ -20,10 +20,13 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 // The internet goes away in the middle of a task: it waits and goes on where it was, with each of the three AIs. The
 // line ends in this file, so this says nothing about how a real phone tells an app that its network is gone.
@@ -37,7 +40,7 @@ class InternetTest(private val who: String) {
 
     @get:Rule val phone = Phone()
 
-    private enum class Trouble { NONE, NO_INTERNET, SILENT, AI_GONE, AI_DEAF, AI_SLOW }
+    private enum class Trouble { NONE, NO_INTERNET, SILENT, AI_GONE, AI_DEAF, AI_SLOW, HALF, SLOW_LINE, HANGS, LOOK_HANGS }
     @Volatile private var trouble = Trouble.NONE
     private val sent = CopyOnWriteArrayList<JSONObject>() // what reached the AI
     private val looks = CopyOnWriteArrayList<String>() // who was asked whether there is internet
@@ -47,6 +50,8 @@ class InternetTest(private val who: String) {
     private inner class Line(to: String) : HttpURLConnection(URL(to)) {
         private val body = ByteArrayOutputStream()
         private val check get() = requestMethod == "HEAD"
+        private val cut = CountDownLatch(1)
+        private fun hang() { throw if (cut.await(15, TimeUnit.SECONDS)) SocketException("Socket closed") else SocketTimeoutException("timeout") }
         private fun through() {
             if (check) looks += url.host
             else if (trouble != Trouble.NONE) tries++
@@ -56,7 +61,9 @@ class InternetTest(private val who: String) {
                 Trouble.SILENT -> if (check) throw SocketTimeoutException("failed to connect to ${url.host} after 6000ms")
                 Trouble.AI_GONE -> if (url.host != "www.gstatic.com") throw java.net.ConnectException("Failed to connect to ${url.host}")
                 Trouble.AI_DEAF -> if (!check) throw SocketTimeoutException("failed to connect to ${url.host} after 15000ms")
-                Trouble.AI_SLOW -> {}
+                Trouble.AI_SLOW, Trouble.HALF, Trouble.HANGS -> {}
+                Trouble.SLOW_LINE -> if (if (check) connectTimeout < 12_000 else tries == 1) throw SocketTimeoutException("failed to connect to ${url.host} after ${connectTimeout}ms")
+                Trouble.LOOK_HANGS -> if (check) hang() else throw UnknownHostException("Unable to resolve host \"${url.host}\"")
             }
         }
         override fun setRequestProperty(k: String, v: String) { if (check) assertFalse("a look must not carry the key", v.contains("key")) }
@@ -64,14 +71,21 @@ class InternetTest(private val who: String) {
         override fun getResponseCode(): Int {
             if (check) { through(); return if (url.host == "www.gstatic.com") 204 else 404 }
             if (trouble == Trouble.SILENT || trouble == Trouble.AI_SLOW) throw SocketTimeoutException("timeout")
+            if (trouble == Trouble.HANGS) hang()
             sent += JSONObject(body.toString("UTF-8"))
             return 200
         }
-        override fun getInputStream() = answer(sent.size).also { onSent(sent.size) }.toString().byteInputStream()
+        override fun getInputStream(): java.io.InputStream {
+            val whole = answer(sent.size).toString()
+            if (trouble != Trouble.HALF) return whole.byteInputStream().also { onSent(sent.size) }
+            sent.removeAt(sent.size - 1) // it will be asked again
+            trouble = Trouble.NONE
+            return whole.take(whole.length / 2).byteInputStream()
+        }
         override fun getErrorStream() = "{}".byteInputStream()
         override fun getHeaderField(name: String?): String? = null
         override fun connect() {}
-        override fun disconnect() {}
+        override fun disconnect() { cut.countDown() }
         override fun usingProxy() = false
     }
 
@@ -179,6 +193,39 @@ class InternetTest(private val who: String) {
         assertFalse(Engine.offline)
     }
 
+    @Test fun stopDoesNotWaitForAnAnswer() {
+        for (t in listOf(Trouble.HANGS, Trouble.LOOK_HANGS)) {
+            said.clear(); steps.clear(); tries = 0
+            trouble = t
+            Engine.submit("Make it louder and tell me")
+            phone.until("the request") { tries == 1 }
+            if (t == Trouble.LOOK_HANGS) phone.until("the look") { looks.isNotEmpty() }
+            phone.rest()
+            assertTrue("$t: $said", said.isEmpty())
+            val from = System.nanoTime()
+            Engine.stopAll()
+            phone.until("the end") { said.isNotEmpty() }
+            assertEquals("$t", listOf("Stopped."), said)
+            assertTrue("$t: ${(System.nanoTime() - from) / 1_000_000} ms", System.nanoTime() - from < 5_000_000_000)
+            assertEquals("$t: $steps", 0, steps.size)
+        }
+        // What was asked is still known, and the next message gets through.
+        said.clear()
+        trouble = Trouble.NONE
+        Engine.submit("Go on after all")
+        phone.until("the end") { said.isNotEmpty() }
+        assertEquals(listOf("All done."), said)
+        assertTrue(last(), "Make it louder" in last() && "Go on after all" in last())
+    }
+
+    @Test fun aSlowLineIsNotNone() {
+        trouble = Trouble.SLOW_LINE
+        Engine.submit("Make it louder and tell me")
+        phone.until("the end") { said.isNotEmpty() }
+        assertEquals(listOf("All done."), said)
+        assertEquals("no waiting for the internet", listOf("✓ Volume up"), steps.values.toList())
+    }
+
     @Test fun aLineThatDiesWithoutAWordIsNoticed() {
         trouble = Trouble.SILENT // 90 seconds without an answer, and nobody else answers either
         Engine.submit("Make it louder and tell me")
@@ -206,6 +253,17 @@ class InternetTest(private val who: String) {
         phone.until("the end") { said.isNotEmpty() }
         assertTrue("$said", said[0].startsWith("FAILED: ") && "didn't answer within 90 seconds" in said[0])
         assertEquals("not made to wait another 90 seconds", 1, tries)
+        // It had arrived, so Azure bills it: about four characters a token.
+        assertEquals("$who ${AzureMeter.used(phone.app)}", who == "azure", AzureMeter.used(phone.app) > 1000)
+    }
+
+    @Test fun halfAnAnswerIsNotTheEnd() {
+        trouble = Trouble.HALF
+        Engine.submit("Make it louder and tell me")
+        phone.until("the end") { said.isNotEmpty() }
+        assertEquals(listOf("All done."), said)
+        assertEquals("asked again, and done once", listOf("✓ Volume up"), steps.values.toList())
+        assertEquals(1, tries)
     }
 
     @Test fun aBreakOfAMomentIsNotWorthAWord() {
@@ -251,12 +309,14 @@ class InternetTest(private val who: String) {
         t.join(5000)
         assertEquals(true, back)
         assertEquals("it stops listening", 0, shadowOf(cm).networkCallbacks.size)
-        assertEquals("www.gstatic.com", looks.last())
+        assertTrue("$looks", looks.size > before)
     }
 
     @Test fun aNetworkThatBlocksGoogleIsNoReasonToWait() {
         assertTrue(Internet.works("https://ai.example/v1/x"))
-        assertEquals(listOf("www.gstatic.com"), looks)
+        AiClient.open = { if ("gstatic" !in it) throw IOException("blocked") else Line(it) }
+        assertTrue("Google's address alone is enough", Internet.works("https://ai.example/v1/x"))
+        phone.rest()
         looks.clear()
         AiClient.open = { if ("gstatic" in it) throw IOException("blocked") else Line(it) }
         assertTrue(Internet.works("https://ai.example/v1/x?key=1"))
