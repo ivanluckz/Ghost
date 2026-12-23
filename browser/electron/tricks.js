@@ -34,6 +34,7 @@ export function setupTricks(ctx) {
   const drafts = new Map(); // draft id → { name, phrases, steps, dropped, source, at }
   let skipOnce = null; // an agent step's own request, so it isn't taken for a trick again
   let running = 0;
+  const asked = new WeakMap(); // a page a trick has just opened → its address: getURL() is empty until it has loaded
   const say = (text) => ctx.send?.("agent:event", { type: "text", text });
 
   // ---------- Running ----------
@@ -51,6 +52,7 @@ export function setupTricks(ctx) {
         let sid;
         if (step.space && sp) sid = sp.list.find((s) => s.name.toLowerCase() === step.space.toLowerCase())?.id ?? sp.create({ name: step.space }) ?? undefined;
         const ids = step.urls.map((u) => ctx.tabs.create(u, { activate: false, space: sid }));
+        ids.forEach((id, i) => asked.set(ctx.tabs.tabs.get(id).wc, step.urls[i]));
         if (ids[0]) ctx.tabs.activate(ids[0]);
         sp?.notify?.();
         return `opened ${step.urls.length} tab${step.urls.length === 1 ? "" : "s"}${sid ? ` in ${step.space}` : ""}`;
@@ -60,7 +62,7 @@ export function setupTricks(ctx) {
       case "mute": {
         let n = 0;
         for (const wc of allAudio()) {
-          if (step.target !== "all" && !siteMatch(step.target, wc.getURL())) continue;
+          if (step.target !== "all" && !siteMatch(step.target, wc.getURL() || asked.get(wc) || "")) continue;
           if (wc.audioMuted !== step.on) { wc.setAudioMuted(step.on); n++; }
           else n++;
         }

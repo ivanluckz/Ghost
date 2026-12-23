@@ -170,7 +170,7 @@ html[data-theme="day"] { background: #f3eef0; }
 /* It swells a touch when you go to type, like a drop that is touched. */
 .nt .nt-search:focus-within { transform: scale(1.012);
   box-shadow: var(--lg-bevel), var(--lg-drop-far), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 5px var(--gp-accent-tint), 0 0 60px -6px color-mix(in srgb, var(--gp-accent) 34%, transparent); }
-.nt .nt-search input { font-size: 16.5px; letter-spacing: -.005em; }
+.nt .nt-search input { font-size: 16.5px; letter-spacing: -.005em; text-overflow: ellipsis; }
 .nt .nt-search input::placeholder { color: color-mix(in srgb, var(--gp-text-1) calc(66% + min(1, var(--nt-need) * 16) * 16%), transparent); }
 .nt .nt-search > .gp-i { color: var(--gp-text-2); }
 .nt-slash { transition: opacity var(--gp-d-2); }

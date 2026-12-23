@@ -200,7 +200,7 @@ export class ResourceLimits extends EventEmitter {
         if (over <= 0) break;
         const wc = this.tabs.tabs.get(r.id)?.wc;
         if (!wc) continue;
-        await this.gaming.freeze(wc);
+        await this.gaming.freeze(wc, () => !this.#front(this.tabs.tabs.get(r.id) ?? {}));
         if (!this.gaming.isFrozen(wc)) continue;
         this.#held.add(wc);
         held.push(r);

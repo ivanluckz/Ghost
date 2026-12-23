@@ -32,13 +32,14 @@ const SOURCES = {
   "/broken": ["Oops", null], // too short to read
   "/slow": ["Slow page", "FACT: This page answers very slowly."],
 };
+for (const n of [2, 3, 4]) SOURCES[`/slow${n}`] = SOURCES["/slow"]; // each is given up after 20 s: long enough together to press Stop, on a busy machine too
 // Each source is a site of its own (its own port), since research reads at most two pages a site.
 const servers = [], srcAt = {};
 for (const p of Object.keys(SOURCES)) {
   const s = SOURCES[p];
   const srv = http.createServer(async (req, res) => {
     if (new URL(req.url, "http://x").pathname !== p) { res.writeHead(404); return res.end("not found"); }
-    if (p === "/slow") await new Promise((r) => setTimeout(r, 60000));
+    if (p.startsWith("/slow")) await new Promise((r) => setTimeout(r, 60000));
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end(`<!doctype html><title>${s[0]}</title><article><h1>${s[0]}</h1>${s[1] ? `<p>${filler}</p><p>${s[1]}</p><p>${filler}</p>` : "<p>Gone.</p>"}</article>`);
   });
@@ -60,7 +61,7 @@ const server = http.createServer(async (req, res) => {
   if (u.pathname === "/search") {
     const q = u.searchParams.get("q") ?? "";
     searches.push(q);
-    const links = /slow/i.test(q) ? ["/slow"] : /habanero/i.test(q) ? ["/habanero", "/scoville", "/ghost"] : ["/ghost", "/broken", "/offtopic", "/chili", "/inject"];
+    const links = /slow/i.test(q) ? ["/slow", "/slow2", "/slow3", "/slow4"] : /habanero/i.test(q) ? ["/habanero", "/scoville", "/ghost"] : ["/ghost", "/broken", "/offtopic", "/chili", "/inject"];
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     return res.end(`<!doctype html><title>${q} - Search</title><a href="/search?q=next">Next page of results</a>${links.map((l) => `<div class="result"><h2><a href="${srcAt[l]}">${SOURCES[l][0]} — read more about it</a></h2><p>A snippet about ${SOURCES[l][0]}.</p></div>`).join("")}`);
   }
@@ -292,7 +293,8 @@ try {
     await work.goto(`ghost://research/${slow.id}`).catch(() => {});
     return (await work.textContent(".rs-stages").catch(() => "")).includes("Reading slow topic") || (await work.textContent(".rs-now").catch(() => "")).includes("Reading");
   }, 20000, 1000)), await work.textContent("body").catch(() => ""));
-  await work.click(".rs-stages a:has-text('Stop')");
+  // (Pressed in the page: it loads itself again every 2 s, and Playwright's click first waits for it to lie still, longer than that on a busy machine.)
+  await until(() => work.evaluate(() => { const a = [...document.querySelectorAll(".rs-stages a")].find((x) => x.textContent.includes("Stop")); a?.click(); return !!a; }), 10000);
   check("Stop cancels the research", !!(await until(async () => {
     await work.goto(`ghost://research/${slow.id}`).catch(() => {});
     return (await work.textContent("body")).includes("Stopped before it finished");

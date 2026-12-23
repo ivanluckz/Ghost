@@ -183,6 +183,7 @@ window.overlay.on("palette:open", (data) => {
   window.applyLook(data.look);
   field.open();
   query = "";
+  early = false;
   lastPt = null;
   items = data.items;
   sel = 0;
@@ -209,9 +210,11 @@ window.overlay.on("palette:items", (data) => {
   sel = 0;
   render();
   window.GpOverlay.flow(pal, was, { list, foot: $("#foot") });
+  if (early) { early = false; pick(0); }
 });
 
-input.addEventListener("input", () => window.overlay.send("palette:query", input.value));
+let early = false; // Enter was pressed before the answer to what is typed had come: it means that answer, not the old list
+input.addEventListener("input", () => { early = false; window.overlay.send("palette:query", input.value); });
 input.addEventListener("keydown", (e) => {
   const n = items.length;
   if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) {
@@ -225,7 +228,7 @@ input.addEventListener("keydown", (e) => {
     if (n) choose(Math.max(0, Math.min(n - 1, sel + (e.key === "PageDown" ? 6 : -6))));
   } else if (e.key === "Enter") {
     e.preventDefault();
-    pick(sel);
+    if (query === input.value.trim()) pick(sel); else early = true;
   } else if (e.key === "Escape") {
     e.preventDefault();
     close();

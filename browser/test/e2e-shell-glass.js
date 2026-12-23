@@ -156,12 +156,18 @@ try {
   await look("the commands", [...SIDE, ".gp-slash"]);
   await ui.keyboard.press("Escape");
   await ui.fill("#prompt", "");
+  // The chats and the tasks cover the message box: it goes out under them (its red button shone through) and comes back.
+  const OVER = SIDE.filter((n) => !n.startsWith("#composer"));
+  const boxShown = () => ui.evaluate(() => document.querySelector("#composer").checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   await ui.evaluate(() => showChats(true));
-  await look("the chats", [...SIDE, "#chats"]);
+  await look("the chats", [...OVER, "#chats"]);
+  check("the message box is out of sight under them", !!(await until(async () => !(await boxShown()))));
   await ui.evaluate(() => showChats(false));
+  check("and back when they close", !!(await until(boxShown)));
   await ui.click("#tasks-btn");
-  await look("the tasks", [...SIDE, "#tasks"]);
+  await look("the tasks", [...OVER, "#tasks"]);
   await ui.click("#tasks-btn");
+  await look("the sidebar again", SIDE);
 
   // What needs music, a running task or a second space is shown by hand: here only its glass is looked at. (Again and
   // again: the window puts it away as soon as it hears that nothing plays.)

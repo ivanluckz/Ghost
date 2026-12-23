@@ -175,7 +175,7 @@ try {
   if (failures && run?.log) console.log(run.log.join("").split("\n").filter((l) => l.includes("[lock]") || l.includes("    at ")).slice(-40).join("\n"));
   await stop(run);
   server.close();
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch {}
   console.log(failures ? `\n${failures} check(s) failed` : "\nAll lock checks passed");
   process.exit(failures ? 1 : 0);
 }
