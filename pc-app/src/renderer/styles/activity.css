@@ -190,10 +190,10 @@
   color: var(--gp-success);
 }
 .st-run {
-  color: var(--gp-accent-ink);
+  color: var(--word-accent);
 }
 .st-fail {
-  color: var(--gp-danger);
+  color: var(--word-danger);
 }
 .st-idle {
   color: var(--gp-text-3);
@@ -317,7 +317,7 @@
   align-items: center;
   gap: 6px;
   letter-spacing: 0.06em;
-  color: var(--gp-accent-ink);
+  color: var(--word-accent);
 }
 .act-live::before {
   content: '';

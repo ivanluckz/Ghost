@@ -475,7 +475,7 @@ html.native-frame .topbar {
   color: var(--gp-accent-ink);
 }
 .mode-full {
-  color: var(--gp-warn);
+  color: var(--word-warn);
   --lg-tint: linear-gradient(color-mix(in srgb, var(--gp-warn) 13%, transparent), color-mix(in srgb, var(--gp-warn) 7%, transparent));
 }
 .mode-full .mode-sub {

@@ -113,6 +113,13 @@ html.theme-day .main.is-paused {
   --coral: var(--gp-danger);
   --error: var(--gp-danger);
 
+  /* The same colours for a small word that lies on a tint of its own colour: a step towards the text colour (lighter at
+     Night, darker by Day), or it stays under the 4.5 to 1 that small text needs. */
+  --word-ok: color-mix(in oklab, var(--gp-success) 86%, var(--gp-text-1));
+  --word-warn: color-mix(in oklab, var(--gp-warn) 86%, var(--gp-text-1));
+  --word-danger: color-mix(in oklab, var(--gp-danger) 68%, var(--gp-text-1));
+  --word-accent: color-mix(in oklab, var(--gp-accent-ink) 78%, var(--gp-text-1));
+
   --bg-0: var(--gp-void);
   --bg-1: var(--gp-bg-1);
 

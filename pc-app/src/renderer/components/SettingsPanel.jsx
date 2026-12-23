@@ -217,8 +217,9 @@ export default function SettingsPanel({ onClose, mirror, onMirrorChange, onChats
   useEffect(() => {
     const onDown = (e) => {
       if (!ref.current || ref.current.contains(e.target)) return
-      // The ⚙ gear is a toggle; let its click close us instead of close-here-then-reopen-there.
-      if (e.target.closest?.('button[aria-label="Settings"]')) return
+      // The ⚙ gear is a toggle; let its click close us instead of close-here-then-reopen-there. And an answer to an
+      // "Are you sure?" card is no click on the page behind: a key half typed in here would be gone.
+      if (e.target.closest?.('button[aria-label="Settings"], .confirm-scrim')) return
       onClose()
     }
     const onKey = (e) => e.key === 'Escape' && onClose()

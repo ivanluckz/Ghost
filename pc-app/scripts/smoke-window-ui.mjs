@@ -289,6 +289,24 @@ try {
   await until(async () => !(await p.locator('.confirm-card').count()))
   await p.keyboard.type(' go on')
   check((await input.inputValue()) === 'please go on', 'then you go on typing where you were', await input.inputValue())
+  // The clicks are made in the page itself: from here they would come too late on a busy machine.
+  const early = await p.evaluate(async () => {
+    window.__answers = []
+    const card = async (title) => { while (!document.querySelector('.confirm-title')?.textContent.includes(title)) await new Promise((r) => setTimeout(r)) }
+    const click = () => document.querySelector('.confirm-btn.ok').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    const said = []
+    for (const id of ['three', 'four']) window.__ghostEmit('confirm', { id, title: `Delete ${id}`, timeoutMs: 90000 })
+    await card('three'); click(); said.push(window.__answers.join())
+    await new Promise((r) => setTimeout(r, 600)); click(); said.push(window.__answers.join())
+    await card('four'); click(); said.push(window.__answers.join())
+    return said
+  })
+  check(JSON.stringify(early) === JSON.stringify(['', 'three true', 'three true']), 'a click under way, or the second half of a double click, does not say yes', early)
+  await p.keyboard.press('Escape')
+  await p.locator('button[aria-label="Settings"]').click()
+  await p.evaluate(() => window.__ghostEmit('confirm', { id: 'five', title: 'Delete five', timeoutMs: 90000 }))
+  await p.locator('.confirm-btn.cancel').click()
+  check(await until(async () => /five false/.test(await answers())) && (await p.locator('.set-sheet').count()) === 1, 'answering a card leaves Settings open', await answers())
   await p.context().close()
 
   // ---------- Settings: how much glass ----------

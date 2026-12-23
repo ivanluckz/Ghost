@@ -438,7 +438,7 @@ html.theme-day .set-pair-host {
   border: 0;
   background: var(--gp-danger-tint);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 40%, transparent);
-  color: var(--gp-danger);
+  color: var(--word-danger);
   cursor: pointer;
 }
 .settings-pop .set-danger-btn:hover {
