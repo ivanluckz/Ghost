@@ -14,6 +14,10 @@ Not promises, just a list so ideas don't live only in chat. Move items to `CHANG
   a small local model for the simple ones (the browser's Ollama support was removed on 24 Nov 2026).
 - **Data saver**, for a phone or laptop on mobile data. Count the megabytes of every task, send the screen's text instead
   of a picture where that is enough, and smaller pictures where it isn't. Fewer polls also save battery.
+- **Read any page in Kinyarwanda, French or Swahili.** One button in the browser that translates the open page where it
+  stands, and back again. With the AI you use, or with Azure Translator, which knows written Kinyarwanda and is free up to
+  2 million characters a month. The request to it is written and tested (`azureTranslate` in `shared/azure-speech.js`); what is
+  missing is the part that takes a page's words out and puts them back, and the button.
 - **Kinyarwanda by voice, the rest of it.** The phone listens for it now (Settings → Language you speak; Google's voice
   typing has understood it since October 2022), and the AIs read and write it. The laptop needs a model of its own for it:
   neither Whisper nor Azure Speech knows it. Speaking it back is the bigger gap, on both. There are open voices to try

@@ -43,6 +43,7 @@ const page1 = `<!doctype html><title>Link Test</title><h1>Hello link</h1>
 <p id="out"></p><button onclick="document.getElementById('ans').textContent='answer:'+confirm('Really?')">Ask</button><p id="ans"></p><a href="/two">Second page</a><div style="height:3000px"></div><p>bottom text</p>`
 const site = http.createServer((req, res) => {
   res.setHeader('Content-Type', 'text/html')
+  if (req.url === '/endless') return res.end('<title>Endless</title><body style="margin:0"><div style="height:20000px"></div>')
   if (req.url === '/two') return res.end('<title>Two</title><p>second page body</p><iframe src="/frame"></iframe>')
   if (req.url === '/frame') return res.end('<p>inside the iframe there is enough text to count as real frame content here</p><button>Frame button</button>')
   res.end(page1)
@@ -110,7 +111,8 @@ try {
   r = await cmd('scroll', { direction: 'down', amount: 500 })
   check('scroll', !!r)
   r = await cmd('screenshot', { fullPage: true })
-  check('screenshot full page', r.base64?.length > 1000)
+  const high = (b64) => Buffer.from(b64 || '', 'base64').readUInt32BE(20)
+  check('screenshot full page', high(r.base64) > 3000 && !r.note, JSON.stringify([high(r.base64), r.note]))
   // Dialog guard: confirm() during a click is answered and reported.
   await cmd('click', { selector: '#name' })
   await cmd('pressKey', { text: 'xyz', keys: ['Control+A'] }, 30000)
@@ -154,6 +156,9 @@ try {
   check("the link won't open the browser's own pages (ghost://)", /own pages or a local file/.test(r.err || ''), r.err)
   r = await cmd('readPages', { urls: ['file:///etc/hostname'], keepOpen: false }, 60000).catch((e) => ({ err: e.message }))
   check('…or read local files', /own pages or a local file/.test(r.err || r.pages?.[0]?.error || '') && !r.pages?.[0]?.text, JSON.stringify(r).slice(0, 200))
+  await cmd('navigate', { url: SITE + '/endless' }, 35000)
+  r = await cmd('screenshot', { fullPage: true })
+  check('of a page that is far too long the first 8,000 pixels, and it says so', high(r.base64) === 8000 && /^The page is 20000 pixels long, too much for one picture/.test(r.note || ''), JSON.stringify([high(r.base64), r.note]))
   r = await cmd('closeTab', {}, 15000)
   check('closeTab', r.ok)
   r = await cmd('nope', {}).catch((e) => ({ err: e.message }))

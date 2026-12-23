@@ -730,6 +730,9 @@ function removeMarksInPage() {
   if (el) el.remove()
 }
 
+// Claude takes no picture with a longer side, and that of a very long page can need more memory than there is.
+const LONGEST = 8000
+
 export async function browserScreenshot({ fullPage, annotate } = {}) {
   if ((await ensureBrowserBackend()) === 'extension') {
     // The extension snapshots the page, draws the [N] marks in-page before the capture (same overlay
@@ -760,17 +763,25 @@ export async function browserScreenshot({ fullPage, annotate } = {}) {
     await p.evaluate(drawMarksInPage, marks.map((m) => ({ ref: m.ref, ...m.rect }))).catch(() => {})
   }
   let buf
+  let note
   try {
     // scale:'css' → 1 CSS px = 1 image px even on HiDPI, so click_at fractions line up with what
     // the model sees (and screenshots stay a sane size for the free-tier token budget).
-    buf = await p.screenshot({ type: 'png', fullPage: !!fullPage && !annotate, scale: 'css' })
+    const opts = { type: 'png', scale: 'css' }
+    if (fullPage && !annotate) {
+      Object.assign(opts, { fullPage: true, clip: { x: 0, y: 0, width: LONGEST, height: LONGEST } })
+      const height = await p.evaluate(() => document.documentElement.scrollHeight)
+      if (height > LONGEST) note = `The page is ${height} pixels long, too much for one picture: this is the first ${LONGEST}. For the rest scroll down and take a picture of what is on the screen, or read the page's text.`
+    }
+    buf = await p.screenshot(opts)
   } finally {
     if (annotate) await p.evaluate(removeMarksInPage).catch(() => {})
   }
   return {
     base64: buf.toString('base64'),
     url: p.url(),
-    marks: marks ? marks.map((m) => ({ ref: m.ref, label: m.label || m.href || '' })) : null
+    marks: marks ? marks.map((m) => ({ ref: m.ref, label: m.label || m.href || '' })) : null,
+    note
   }
 }
 

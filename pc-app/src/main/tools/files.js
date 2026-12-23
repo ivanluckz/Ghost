@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 // Shared resolver: relative paths land in $HOME, same as file_create/move/delete and the shells.
 import { resolvePath } from './file-undo.js'
-import { findFiles, grepFiles } from './find-files.js'
+import { findFiles, grepFiles, shorten } from './find-files.js'
 
 const execFileAsync = promisify(execFile)
 const MAX_BUFFER = 8 * 1024 * 1024
@@ -99,7 +99,7 @@ export async function fileGrep({ pattern, directory = '.', path = null } = {}) {
     const target = path ? resolvePath(path) : resolvePath(directory)
     const args = path
       ? ['-n', '-C', '2', '-i', '--', pattern, target]
-      : ['-rn', '-C', '1', '-i',
+      : ['-rn', '--null', '-C', '1', '-i', // a zero byte behind each file's name, or nobody could tell where that ends
          '--exclude-dir=node_modules', '--exclude-dir=.git', '--exclude-dir=dist', '--exclude-dir=out',
          '--exclude-dir=.cache', '--exclude-dir=.npm', '--exclude-dir=.local',
          '--', pattern, target]
@@ -114,7 +114,8 @@ export async function fileGrep({ pattern, directory = '.', path = null } = {}) {
       else stdout = err.stdout || ''             // ENOBUFS / partial output — keep what we got
       if (!stdout && err.code !== 1) return { error: `Grep failed: ${err.message}` }
     }
-    const matches = firstLines(stdout).join('\n')
+    const lines = firstLines(stdout)
+    const matches = (process.platform === 'win32' ? lines : shorten(lines, pattern)).join('\n').toWellFormed()
     return { matches: matches || 'No matches found.' }
   } catch (err) {
     return { error: `Grep failed: ${err.message}` }

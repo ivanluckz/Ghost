@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { PAGE, cdpKeyEvents, clipboardIntent } from "./link-page.js";
+import { FIRST, pictureOf } from "../src/page-picture.js";
 
 /**
  * The link to the Ghost-Prime desktop app. The app runs a local bridge (127.0.0.1:8731) that its
@@ -335,8 +336,8 @@ export class GhostLink extends EventEmitter {
     return out;
   }
 
-  // PNG (base64). The visible tab is captured directly; a background tab or a full page goes
-  // over CDP; if that fails, the tab is brought forward and captured.
+  // PNG (base64), and what has to be said about it. The visible tab is captured directly; a background tab or a
+  // full page goes over CDP; if that fails, the tab is brought forward and captured.
   async #capture(tab, fullPage) {
     const wc = tab.wc;
     const direct = async () => {
@@ -345,25 +346,24 @@ export class GhostLink extends EventEmitter {
     };
     if (!fullPage && this.tabs.activeId === tab.id) {
       const shot = await direct();
-      if (shot) return shot;
+      if (shot) return { base64: shot };
     }
     try {
+      let whole;
       const shot = await withTimeout(withDebugger(wc, async (send) => {
-        const params = { format: "png", captureBeyondViewport: !!fullPage };
-        if (fullPage) {
-          const m = await send("Page.getLayoutMetrics").catch(() => null);
-          const c = m && (m.cssContentSize || m.contentSize);
-          if (c) params.clip = { x: 0, y: 0, width: Math.ceil(c.width), height: Math.ceil(c.height), scale: 1 };
-        }
-        return send("Page.captureScreenshot", params);
+        if (!fullPage) return send("Page.captureScreenshot", { format: "png" });
+        whole = pictureOf(await send("Page.getLayoutMetrics"));
+        const take = (clip) => send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip });
+        await take(FIRST);
+        return take(whole.clip);
       }), 6000, "capture timed out");
-      if (shot?.data) return shot.data;
+      if (shot?.data) return { base64: shot.data, note: whole?.note };
     } catch {}
     this.tabs.activate(tab.id);
     await sleep(250);
     const shot = await direct();
     if (!shot) throw new Error("Couldn't capture the tab.");
-    return shot;
+    return { base64: shot, note: fullPage ? "Only what is on the screen could be photographed, not the whole page." : undefined };
   }
 
   async #readOne(url, keepOpen) {
@@ -473,10 +473,10 @@ export class GhostLink extends EventEmitter {
           refs = SNAP_KINDS.flatMap((k) => (snap[k] || []).map((it) => ({ ref: it.ref, label: it.label || it.href || "", selector: it.refSelector || it.selector || "", kind: k })));
           await runIn(wc.mainFrame, "drawMarksInPage", marks).catch(() => {});
         }
-        let base64;
-        try { base64 = await this.#capture(tab, !!args.fullPage && !annotate); }
+        let shot;
+        try { shot = await this.#capture(tab, !!args.fullPage && !annotate); }
         finally { if (annotate) await runIn(wc.mainFrame, "removeMarksInPage").catch(() => {}); }
-        const out = { base64, url: wc.getURL() };
+        const out = { ...shot, url: wc.getURL() };
         if (annotate) {
           out.marks = marks.map((m) => ({ ref: m.ref, label: m.label }));
           out.refs = refs;

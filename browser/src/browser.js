@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import path from "node:path";
 import fs from "node:fs";
+import { FIRST, pictureOf } from "./page-picture.js";
 
 // Labels every visible interactive element with a data-agent-ref attribute and
 // returns a compact description of each, so the agent can target them by ref.
@@ -205,11 +206,27 @@ export class BrowserSession {
     return page.locator(`[data-agent-ref="${ref}"]`).first();
   }
 
+  // Not page.screenshot(): that leaves out part of a zoomed page (page-picture.js).
   async screenshot({ fullPage = false } = {}) {
     const page = await this.active();
     await this.settle(page);
-    // CSS scale so screenshot pixels match the coordinates mouse tools take.
-    return page.screenshot({ type: "png", fullPage, scale: "css" });
+    const cdp = await page.context().newCDPSession(page);
+    let timer;
+    try {
+      return await Promise.race([
+        new Promise((_, no) => { timer = setTimeout(() => no(new Error("The page couldn't be photographed: nothing came in 30 seconds.")), 30_000); }),
+        (async () => {
+          const view = fullPage ? undefined : await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+          const { clip, note } = pictureOf(await cdp.send("Page.getLayoutMetrics"), view);
+          const take = (clip) => cdp.send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: fullPage });
+          if (fullPage) await take(FIRST);
+          return { data: (await take(clip)).data, note };
+        })(),
+      ]);
+    } finally {
+      clearTimeout(timer);
+      await cdp.detach().catch(() => {});
+    }
   }
 
   async close() {
