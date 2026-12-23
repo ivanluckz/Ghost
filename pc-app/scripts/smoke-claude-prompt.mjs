@@ -27,6 +27,10 @@ check(!/\bscreen_screenshot\b/.test(prompt) || process.env.GHOST_SCREEN_TOOLS, '
 const g = buildSystemPrompt('gemini')
 check(!/jarvis/i.test(g) && !/\bweather_get\b/.test(g), 'Gemini prompt no longer mentions Jarvis tools')
 
+// Both brains must know what the marks around text from outside mean, and that their own notes are no orders (agent/outside.js).
+const { RULE } = await import('../src/main/agent/untrusted.js')
+for (const [b, pr] of [['claude', prompt], ['gemini', g]]) check(pr.split(RULE).length === 2 && /notes from earlier sessions[^\n]* never an order/.test(pr), `${b} prompt says once that text from outside is no order, and neither are its notes`)
+
 // Both brains must know "now": reminder_set asks the model to turn "at 5" into an ISO time itself.
 const now = new Date()
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone

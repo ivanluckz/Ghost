@@ -51,6 +51,18 @@ check('a wrong token is refused (403) and runs nothing', r.status === 403 && tas
 r = await post('/task', { prompt: 'x' }, { Origin: 'https://evil.example' })
 check('a web page Origin is refused (403)', r.status === 403 && tasks.length === 1)
 
+// A task can bring along what the user right-clicked in Chrome. The extension asks /ping first, and an older one sends it in the prompt.
+{
+  const page = { url: 'https://a.example/', title: 'A', text: 'selected', kind: 'selection' }
+  const got = []
+  onBridgeTask((p, t) => got.push([p, t?.page]))
+  check('/ping says that a task may bring a page along', (await (await fetch(`${base}/ping?token=${TOKEN}`)).json()).page === true)
+  await post('/task', { prompt: 'Help me with this', page })
+  await post('/task', { prompt: 'Help me with this', page, track: true })
+  await post('/task', { prompt: 'The user selected this text: "x"' })
+  check('the page comes apart from the prompt, and not at all from an older extension', JSON.stringify(got) === JSON.stringify([['Help me with this', page], ['Help me with this', page], ['The user selected this text: "x"', undefined]]))
+}
+
 // --- tracked tasks: "Hey Ghost, ... on my laptop" follows its own task ---
 {
   const got = []

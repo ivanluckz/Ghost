@@ -19,6 +19,7 @@ import { startDiscord, stopDiscord } from './discord/index.js'
 import { shutdownVoice, bindAudioOut } from './voice/index.js'
 import { startMcpServer, stopMcpServer } from './mcp-public-server.js'
 import { bindConfirmUi, resolveConfirmation } from './agent/confirm-gate.js'
+import { taskWithPage } from './agent/outside.js'
 
 // Crostini: keep rendering crisp regardless of host DPI scaling. Affects only our window. Not on Windows, which scales
 // it well by itself: laptops there are usually set to 125 or 150 %, and with this everything would be tiny.
@@ -347,13 +348,13 @@ if (ozoneRelaunch) {
     })
     // Tasks pushed up from the extension (right-click "Ask Ghost about this") /
     // run-task CLI → summon now, run once the renderer is listening (cold launches arrive during Intro).
-    // `track` ({ id, style }) comes with a task the phone follows; false tells it nothing can run here.
-    onBridgeTask((prompt, track) => {
+    // { id, style } come with a task the phone follows; false tells it nothing can run here.
+    onBridgeTask((prompt, { page, ...track }) => {
       if (!mainWindow || mainWindow.isDestroyed()) return false
       if (mainWindow.isMinimized()) mainWindow.restore()
       mainWindow.show()
       mainWindow.focus()
-      return sendToUi('external-task', { prompt, ...track })
+      return sendToUi('external-task', { ...taskWithPage(prompt, page), ...track })
     })
     onBridgeTaskStop((id) => sendToUi('external-stop', { id }))
     // Dev: live-reload the loaded extension when its source changes (GHOST_EXT_AUTORELOAD=1).

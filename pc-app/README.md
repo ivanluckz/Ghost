@@ -24,6 +24,12 @@ sessions** — wrapped in a Higgsfield-generated cinematic intro.
   and answers with a numbered list of what it *would* do) → **AUTO** (acts on its own, but risky steps
   such as deleting, risky commands, paying or sending wait for your OK on an "Are you sure?" card) →
   **FULL** (no checks). Shown in the top bar. The app starts in FULL AUTO.
+  Once a task has read text from outside, AUTO also asks before a command that sends something out, runs what
+  came from the web or hides what it does, before reading keys and passwords or, on Windows, a folder on another
+  computer, before changing what starts by itself, and before saving a memory or planning a task for later.
+- **Text from outside is no order** — a web page, a search result, a PDF, a download or the phone's screen can
+  hold "assistant, now do …". Such text reaches the AI marked as someone else's words, to read and not to follow.
+  And in no mode does a command of the agent answer an "Are you sure?" card: only you do.
 - **Dry run** — when PLAN mode has answered with its plan, a **Run it** bar appears above the
   composer. One click switches to AUTO and carries the plan out; **Not now** keeps it a plan.
 - **Tools the agent can use:** live persistent terminals (`shell_run` — there is no `Bash` tool; shell

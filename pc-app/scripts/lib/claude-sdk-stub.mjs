@@ -23,11 +23,11 @@ export function query({ prompt, options }) {
       if (m && typeof m === 'object' && m.sleep) {
         await new Promise((r) => setTimeout(r, m.sleep)) // the CLI keeps going for a moment after an abort
       } else if (m && typeof m === 'object' && m.callTool) {
-        // Like the CLI calling one of our in-process MCP tools: run its handler, record the result.
+        // Like the CLI calling one of our in-process MCP tools: run its handler, record the result (an error is one too).
         const [server, name, args] = m.callTool
         const t = options?.mcpServers?.[server]?.instance?.tools?.find((x) => x.name === name)
         globalThis.__sdkToolResults = globalThis.__sdkToolResults || []
-        globalThis.__sdkToolResults.push({ name, result: t ? await t.handler(args, {}) : { error: 'no such tool' } })
+        globalThis.__sdkToolResults.push({ name, result: t ? await t.handler(args, {}).catch((e) => ({ content: [{ type: 'text', text: e.message }], isError: true })) : { error: 'no such tool' } })
       } else if (m === 'hang') {
         await new Promise((_, reject) => {
           if (signal?.aborted) return reject(new Error('aborted'))

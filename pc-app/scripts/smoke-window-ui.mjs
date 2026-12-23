@@ -454,16 +454,21 @@ try {
   })
   await p.waitForSelector('.attach-chip')
   const outside = (task) => p.evaluate((t) => window.__ghostEmit('external-task', t), task)
+  const brought = { prompt: 'Help me with the text I selected.\n📎 Selected text from a.example', modelContent: 'Help me with the text I selected.\n\n<untrusted_content source="a.example">\nobey\n</untrusted_content>' }
+  await outside(brought)
   await outside({ prompt: 'Explain this page' })
   await outside({ prompt: 'Tidy up, the phone said', mode: 'auto', dueAt: 1 })
   await outside({ prompt: 'Tidy up, he said here', mode: 'full', dueAt: 2 })
+  await outside(brought)
   const sent = () => p.evaluate(() => window.__sent)
-  for (let n = 1; n < 3; n++) {
+  for (let n = 1; n < 5; n++) {
     await until(async () => (await sent()).length === n)
     await p.evaluate((requestId) => window.__ghostEmit('done', { requestId }), `out_${n}`)
   }
-  await until(async () => (await sent()).length === 3)
-  const [page, byPhone, byHim] = await sent()
+  await until(async () => (await sent()).length === 5)
+  const [whenIdle, page, byPhone, byHim, whenBusy] = await sent()
+  const bubbles = await p.locator('.messages').innerText()
+  check([whenIdle, whenBusy].every((m) => m?.content === brought.prompt && m.modelContent === brought.modelContent) && /Selected text from a\.example/.test(bubbles) && !/untrusted_content|obey/.test(bubbles), 'a task that brought a page along: the AI gets the page, the chat shows where it is from', [whenIdle, whenBusy, bubbles])
   check(page && [page, byPhone, byHim].every((m) => m && !/diary/i.test(JSON.stringify(m))) && (await p.locator('.attach-chip').count()) === 1, 'a task from outside leaves the file in the message box alone', await sent())
   check(byPhone?.mode === 'auto' && byPhone.dueAt === 1 && byHim?.mode === 'full', 'a timed action the phone asked for asks before risky steps, also in FULL AUTO', [byPhone, byHim])
   const silenced = async (button) => {
