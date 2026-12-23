@@ -1,10 +1,11 @@
 import { ipcMain, webContents as allWebContents } from "electron";
-import { LazyView } from "./lazy-view.js";
+import { LazyView, passThrough } from "./lazy-view.js";
 import fs from "node:fs";
 import path from "node:path";
 
 const WORD_START = /[\s\-_./:?#=&]/;
 const RECENT_MAX = 30;
+const CLOSING = 190; // ms: the sheet going back into the address bar (.ov-shut in ui/overlay-glass.css) and a frame
 
 /**
  * Fuzzy-ish match score of `query` in `text` (0 = no match). Every word of the query
@@ -93,13 +94,16 @@ export function dedupeCommands(list) {
  *            bookmarks() → [{url,title}], commands() → [{id,title,sub?,keys?,icon,group?,keywords?,run}] }
  *   (group: one of GROUPS; titles are verb-first sentence case, "…" only when it asks for more)
  * on: { tab(id), open(url), search(text), ask(text), shortcut(input) → handled? }
+ * page: () → { x, y, width } of the web page in the window. The address bar lies above its middle, and
+ *   that is where the palette's sheet comes from and goes back to.
  */
 export class CommandPalette {
-  constructor(win, { preload, file, dataDir, sources, on, look }) {
+  constructor(win, { preload, file, dataDir, sources, on, look, page = () => null }) {
     this.win = win;
     this.sources = sources;
     this.on = on;
     this.look = look;
+    this.page = page;
     this.visible = false;
     this.items = [];
     this.recentFile = path.join(dataDir, "palette-recent.json");
@@ -113,6 +117,7 @@ export class CommandPalette {
         if (input.type !== "keyDown" || !this.visible) return;
         if (on.shortcut?.(input)) event.preventDefault();
       });
+      passThrough(win, this.view, () => this.visible); // while the sheet leaves, the page has the pointer again
     } });
     win.on("resize", () => this.visible && this.#fit());
     const mine = (e) => this.lazy.owns(e.sender);
@@ -122,6 +127,12 @@ export class CommandPalette {
   }
 
   get view() { return this.lazy.view; }
+
+  // The middle of the address bar, roughly: 24 px above the page's top edge.
+  #from() {
+    const p = this.page(), [width] = this.win.getContentSize();
+    return p?.width ? { x: p.x + p.width / 2, y: Math.max(0, p.y - 24) } : { x: width / 2, y: 0 };
+  }
 
   #fit() {
     const [width, height] = this.win.getContentSize();
@@ -137,20 +148,19 @@ export class CommandPalette {
     this.view.setVisible(true);
     this.visible = true;
     this.items = this.#build("");
-    this.lazy.send("palette:open", { look: this.look(), items: this.#wire(this.items) });
+    this.lazy.send("palette:open", { look: this.look(), items: this.#wire(this.items), from: this.#from() });
     this.lazy.ready().then(() => { if (this.visible) this.view.webContents.focus(); });
   }
 
   close({ refocus = true } = {}) {
     if (!this.visible || !this.lazy.exists) return;
     this.visible = false;
-    // Motion board: menus close with a 120 ms fade, so the view goes after it has played.
-    // Reduced motion (overlayLook) skips the wait.
+    // The view goes once the sheet is back in the address bar. Reduced motion (overlayLook) skips the wait.
     clearTimeout(this.hideTimer);
     if (this.look().reduced) this.view.setVisible(false);
     else {
       this.lazy.send("palette:hide");
-      this.hideTimer = setTimeout(() => { if (!this.visible) this.view.setVisible(false); }, 130);
+      this.hideTimer = setTimeout(() => { if (!this.visible) this.view.setVisible(false); }, CLOSING);
     }
     const back = this.returnFocus;
     this.returnFocus = null;

@@ -9,6 +9,9 @@
        class="web" to <body> there: no transparent-window frame, it fills the floating window). -->
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="ghost-prime.css">
+  <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css">
+  <link rel="stylesheet" href="overlay-glass.css">
   <style>
     :root { --accent: #1db954; --accent-ink: #04130a; }
     :root.theme-day { --accent: #15803d; --accent-ink: #ffffff; } /* readable on the light glass (4.9:1) */
@@ -17,29 +20,34 @@
     button { font: inherit; color: inherit; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-    /* The pill. 8 px of transparent window around it holds its shadow. */
-    .dp { box-sizing: border-box; position: absolute; inset: 8px; display: flex; flex-direction: column; border-radius: 16px; overflow: hidden;
-      background-color: var(--gp-glass-solid); background-image: var(--gp-sheen); transition: background-color .6s ease;
-      box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), 0 3px 9px rgba(0,0,0,.3);
-      color: var(--gp-text-1); font: 500 12px/1.25 var(--gp-ui); -webkit-app-region: drag; animation: enter .28s cubic-bezier(.2,.8,.2,1) both; }
-    @keyframes enter { from { opacity: 0; transform: translateY(8px) scale(.98); } }
-    body.leaving .dp { transition: opacity .15s, transform .15s; opacity: 0; transform: translateY(6px) scale(.98); }
-    body.web .dp { inset: 0; border-radius: 0; box-shadow: none; animation: none; }
-    /* Album colours (electron/art-color.js): the pill takes the cover's hue; text and controls follow. */
-    body.tinted .dp { background-color: var(--tint-bg); --gp-text-1: var(--tint-fg); --gp-text-2: color-mix(in srgb, var(--tint-fg) 68%, transparent);
-      --gp-text-3: color-mix(in srgb, var(--tint-fg) 52%, transparent); --gp-hover: color-mix(in srgb, var(--tint-fg) 13%, transparent);
-      --gp-line-2: color-mix(in srgb, var(--tint-fg) 20%, transparent); --gp-bg-0: var(--tint-bg); }
+    /* The player. This window floats over other apps and can't see them, so there is nothing to bend or blur: its
+       glass (ui/liquid-glass.css, without the engine) is the solid body, with the same rim and light as everywhere.
+       8 px of transparent window around it hold its shadow. */
+    .dp { --ov-w: .6; --ov-h: .5; box-sizing: border-box; position: absolute; inset: 8px; display: flex; flex-direction: column; border-radius: 22px; isolation: isolate;
+      color: var(--gp-text-1); font: 500 12px/1.25 var(--gp-ui); -webkit-app-region: drag; }
+    .dp > .lg-plate { box-shadow: var(--lg-bevel), 0 0 0 .5px rgba(0,0,0,.4), 0 1px 3px rgba(0,0,0,.24), 0 4px 8px -3px rgba(0,0,0,.42); transition: background-color .6s ease; }
+    .theme-day .dp > .lg-plate { box-shadow: var(--lg-bevel), 0 0 0 .5px color-mix(in srgb, var(--lg-shade) 18%, transparent), 0 1px 3px color-mix(in srgb, var(--lg-shade) 12%, transparent), 0 4px 8px -3px color-mix(in srgb, var(--lg-shade) 26%, transparent); }
+    .dp { --soon: .53; --sung: .42; } /* lines to come and lines gone by: clearly not the one being sung, still 3 to 1 */
+    .theme-day .dp { --soon: .62; --sung: .5; }
+    body.web .dp { inset: 0; border-radius: 0; } /* (in Chrome it is all there is of the window: no edge, no rim) */
+    body.web .dp > .lg-plate { box-shadow: none; }
+    body.web .dp > .lg-plate::before { display: none; }
+    /* Album colours (electron/art-color.js): the glass takes the cover's hue; text and controls follow. */
+    body.tinted .dp { --gp-text-1: var(--tint-fg); --gp-text-2: color-mix(in srgb, var(--tint-fg) 72%, transparent);
+      --gp-text-3: color-mix(in srgb, var(--tint-fg) 60%, transparent); --lg-tile-hot: color-mix(in srgb, var(--tint-fg) 14%, transparent);
+      --lg-well: color-mix(in srgb, var(--tint-fg) 20%, transparent); --gp-bg-0: var(--tint-bg); }
+    body.tinted .dp > .lg-plate { --lg-body-solid: linear-gradient(180deg, color-mix(in srgb, var(--lg-tone) 11%, transparent), color-mix(in srgb, var(--lg-tone) 2%, transparent) 44%, color-mix(in srgb, var(--lg-tone) 5%, transparent)), var(--tint-bg); }
 
     /* Header: where the music is, the lyrics timing (open view), Float in Chrome and hide. */
-    .head { flex: none; height: 22px; display: flex; align-items: center; gap: 6px; padding: 2px 6px 0 12px; }
+    .head { flex: none; height: 22px; display: flex; align-items: center; gap: 4px; padding: 3px 9px 0 16px; }
     .src { flex: 1; min-width: 0; font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .src::before { content: "♪ "; color: var(--accent); }
     .sync { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
     .sync button { border: 0; background: transparent; color: var(--gp-text-2); font: 600 11px var(--gp-ui); height: 20px; min-width: 22px; padding: 0 6px; border-radius: 999px; cursor: pointer; }
-    .sync button:hover { background: var(--gp-hover); color: var(--gp-text-1); }
+    .sync button:hover { background: var(--lg-tile-hot); color: var(--gp-text-1); }
     #off { min-width: 58px; font-variant-numeric: tabular-nums; font-weight: 500; }
-    .hb { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--gp-text-2); cursor: pointer; padding: 0; opacity: .7; -webkit-app-region: no-drag; }
-    .hb:hover, .hb:focus-visible { opacity: 1; background: var(--gp-hover); color: var(--gp-text-1); }
+    .hb { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--gp-text-2); cursor: pointer; padding: 0; opacity: .8; -webkit-app-region: no-drag; }
+    .hb:hover, .hb:focus-visible { opacity: 1; background: var(--lg-tile-hot); color: var(--gp-text-1); }
     .hb svg { width: 13px; height: 13px; fill: currentColor; }
     .hb.lyr svg { width: 15px; height: 15px; }
     .hb.on { color: var(--accent); opacity: 1; }
@@ -49,23 +57,23 @@
       mask-image: linear-gradient(transparent, #000 12%, #000 84%, transparent); }
     .lyrics::-webkit-scrollbar { display: none; }
     body.open .lyrics { display: block; }
-    .lyrics p { margin: 0 0 11px; font-size: 16px; font-weight: 700; line-height: 1.32; letter-spacing: -.005em; opacity: .42; transition: opacity .3s, transform .3s; transform-origin: left center; overflow-wrap: anywhere; }
+    .lyrics p { margin: 0 0 11px; font-size: 16px; font-weight: 700; line-height: 1.32; letter-spacing: -.005em; opacity: var(--soon); transition: opacity .3s, transform .3s; transform-origin: left center; overflow-wrap: anywhere; }
     .lyrics p.rtl { transform-origin: right center; }
     .lyrics p.cur { opacity: 1; transform: scale(1.03); }
-    .lyrics p.past { opacity: .3; }
+    .lyrics p.past { opacity: var(--sung); }
     .lyrics.synced p[data-i] { cursor: pointer; }
-    .lyrics.synced p[data-i]:not(.cur):hover { opacity: .78; }
+    .lyrics.synced p[data-i]:not(.cur):hover { opacity: .85; }
     .lyrics.plain p { opacity: .88; font-size: 13.5px; font-weight: 500; }
     .lyrics p.msg { opacity: .8; font-size: 13px; font-weight: 500; text-align: center; margin-top: 40%; }
     .lyrics p.gap { height: 20px; opacity: 1; }
-    .back { position: absolute; left: 50%; transform: translateX(-50%); bottom: 106px; z-index: 2; border: 0; border-radius: 999px; padding: 5px 12px; font: 600 11px var(--gp-ui);
-      background: var(--gp-glass-solid); color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.25), inset 0 0 0 1px var(--gp-line-2); cursor: pointer; -webkit-app-region: no-drag; }
-    body.tinted .back { background: var(--tint-bg); }
+    .back { position: absolute; left: 50%; translate: -50%; bottom: 106px; z-index: 2; border: 0; border-radius: 999px; padding: 6px 13px; font: 600 11px var(--gp-ui);
+      background: var(--lg-tile), var(--gp-glass-solid); color: var(--gp-text-1); box-shadow: var(--lg-lip), var(--lg-line), 0 3px 9px -2px rgba(0,0,0,.4); cursor: pointer; -webkit-app-region: no-drag; }
+    body.tinted .back { background: var(--lg-tile), var(--tint-bg); }
 
     /* Karaoke: the sung part of the line is bright, the rest dim (--p 0…1, from the song's clock). The gradient is on
        the inline text, so it follows the words, and a wrapped line fills one row after the other. */
     .ln { color: var(--gp-text-1); }
-    .ln.sing { background-image: linear-gradient(var(--dir, 90deg), var(--gp-text-1) calc(var(--p, 0) * 100%), color-mix(in srgb, var(--gp-text-1) 42%, transparent) calc(var(--p, 0) * 100%));
+    .ln.sing { background-image: linear-gradient(var(--dir, 90deg), var(--gp-text-1) calc(var(--p, 0) * 100%), color-mix(in srgb, var(--gp-text-1) calc(var(--soon) * 100%), transparent) calc(var(--p, 0) * 100%));
       -webkit-background-clip: text; background-clip: text; color: transparent; }
     .ln.rtl { --dir: 270deg; }
     /* Instrumental breaks and intros: three dots that light up as the next line comes. */
@@ -76,8 +84,8 @@
     /* Controls */
     .main { flex: none; display: flex; flex-direction: column; padding: 4px 10px 10px; }
     .row { display: flex; align-items: center; gap: 8px; }
-    .go { flex: none; padding: 0; border: 0; background: none; border-radius: 10px; cursor: pointer; -webkit-app-region: no-drag; }
-    .art { display: block; width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: color-mix(in srgb, var(--accent) 70%, #000) ; transition: opacity .35s, filter .35s; }
+    .go { flex: none; padding: 0; border: 0; background: none; border-radius: 12px; cursor: pointer; -webkit-app-region: no-drag; }
+    .art { display: block; width: 48px; height: 48px; border-radius: 12px; object-fit: cover; background: color-mix(in srgb, var(--accent) 70%, #000) ; transition: opacity .35s, filter .35s; }
     .art.swap { opacity: .45; }
     .art.none { content: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><path fill='white' fill-opacity='.85' d='M30 12v17.2a5 5 0 1 1-2-4V16h-8v15.2a5 5 0 1 1-2-4V12z'/></svg>"); }
     body.paused .art { filter: saturate(.55) brightness(.82); }
@@ -85,22 +93,22 @@
     .t { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: fit-content; max-width: 100%; cursor: pointer; -webkit-app-region: no-drag; }
     .t span { white-space: nowrap; }
     .t.marquee { text-overflow: clip; mask-image: linear-gradient(90deg, #000 88%, transparent); }
-    .t.marquee span { display: inline-block; animation: marquee var(--dur, 10s) ease-in-out infinite alternate; }
+    .t.marquee span { display: inline-block; animation: marquee var(--dur, 10s) ease-in-out 4 alternate; } /* there and back twice, then it rests: this window is open all day */
     @keyframes marquee { 0%, 16% { transform: translateX(0); } 84%, 100% { transform: translateX(var(--shift, 0)); } }
     .a, .time { color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 15px; }
     .time { font-variant-numeric: tabular-nums; color: var(--gp-text-1); }
     /* Seek: a thin bar with a 14 px hit strip; it grows and shows a handle while you point at it. */
     .seek { height: 14px; display: flex; align-items: center; cursor: pointer; touch-action: none; -webkit-app-region: no-drag; outline-offset: -2px; border-radius: 4px; }
     .seek[aria-disabled="true"] { cursor: default; pointer-events: none; }
-    .bar { position: relative; flex: 1; height: 3px; border-radius: 2px; background: var(--gp-line-2); transition: height .12s; }
+    .bar { position: relative; flex: 1; height: 3px; border-radius: 3px; background: var(--lg-well); transition: height .12s; }
     .bar i { position: absolute; inset: 0; border-radius: inherit; background: var(--accent); transform-origin: left center; transform: scaleX(var(--f, 0)); }
     .bar b { position: absolute; top: 50%; left: calc(var(--f, 0) * 100%); width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--gp-text-1); box-shadow: 0 1px 3px rgba(0,0,0,.35); opacity: 0; transition: opacity .12s; }
     .seek:hover .bar, .seek:focus-visible .bar, .seek.drag .bar { height: 5px; }
     .seek:hover .bar b, .seek:focus-visible .bar b, .seek.drag .bar b { opacity: 1; }
     .btn { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--gp-text-1); cursor: pointer; padding: 0; -webkit-app-region: no-drag; }
-    .btn:hover { background: var(--gp-hover); }
+    .btn:hover { background: var(--lg-tile-hot); }
     .btn:disabled { opacity: .35; cursor: default; background: transparent; }
-    .btn.play { width: 34px; height: 34px; background: var(--gp-text-1); color: var(--gp-bg-0); }
+    .btn.play { width: 34px; height: 34px; background: var(--gp-text-1); color: var(--gp-bg-0); box-shadow: inset 0 -2px 3px -1px color-mix(in srgb, var(--gp-bg-0) 26%, transparent), 0 2px 6px -2px rgba(0,0,0,.45); }
     .btn.play:hover { filter: brightness(1.08); }
     .btn svg { width: 16px; height: 16px; fill: currentColor; }
     /* The line being sung (compact view), or what's happening with the lyrics. */
@@ -119,14 +127,14 @@
     body.down .back { bottom: 14px; }
 
     @media (prefers-reduced-motion: reduce) {
-      .dp, .t.marquee span { animation: none; }
+      .t.marquee span { animation: none; }
       .lyrics p, .art, .bar, .bar b, .dots i { transition: none; }
-      body.leaving .dp { transition: none; }
     }
   </style>
 </head>
 <body>
   <div class="dp" id="dp" role="group" aria-label="Now playing">
+    <i class="lg-plate" data-lg="bar" aria-hidden="true"></i>
     <div class="head">
       <span class="src" id="src"></span>
       <div class="sync" id="sync" role="group" aria-label="Lyrics timing" hidden>
@@ -151,14 +159,16 @@
             <div class="bar"><i id="pos"></i><b></b></div>
           </div>
         </div>
-        <button class="btn" id="prev" type="button" aria-label="Previous" title="Previous"><svg viewBox="0 0 24 24"><path d="M7 6h2v12H7zM10 12l8-6v12z"/></svg></button>
-        <button class="btn play" id="toggle" type="button" aria-label="Pause" title="Play / pause (Space)"><svg viewBox="0 0 24 24"><path id="ic" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
-        <button class="btn" id="next" type="button" aria-label="Next" title="Next"><svg viewBox="0 0 24 24"><path d="M15 6h2v12h-2zM14 12 6 18V6z"/></svg></button>
+        <button class="btn lg-press" id="prev" type="button" aria-label="Previous" title="Previous"><svg viewBox="0 0 24 24"><path d="M7 6h2v12H7zM10 12l8-6v12z"/></svg></button>
+        <button class="btn play lg-press" id="toggle" type="button" aria-label="Pause" title="Play / pause (Space)"><svg viewBox="0 0 24 24"><path id="ic" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+        <button class="btn lg-press" id="next" type="button" aria-label="Next" title="Next"><svg viewBox="0 0 24 24"><path d="M15 6h2v12h-2zM14 12 6 18V6z"/></svg></button>
       </div>
       <div class="line dim" id="line" title="Open the lyrics"><span class="ln" id="now"></span><button class="retry" id="retry" type="button" hidden>Retry</button></div>
       <div class="times" id="times"><span id="el">0:00</span><span id="rem">−0:00</span></div>
     </div>
   </div>
+  <script src="overlay-look.js"></script>
+  <script src="overlay-glass.js"></script>
   <script src="player-core.js"></script>
   <script src="desktop-player.js"></script>
 </body>

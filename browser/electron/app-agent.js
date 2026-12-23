@@ -385,13 +385,20 @@ export function setupAppAgent({ dir, apps, appUrl, tabsOn, llm, aiReady = () => 
   const wrapTask = (t) => String(t ?? "").slice(0, MAX_TASK);
 
   // ---------- ghost://apps: the consent card and each app's panel ----------
-  const STYLE = `.cap-list { margin: 8px 0 12px; padding-left: 20px; } .cap-list li { margin: 4px 0; font-size: 13.5px; }
-    .cap-status { font: 600 11px/1 var(--gp-mono); text-transform: uppercase; letter-spacing: .04em; padding: 3px 7px; border-radius: 6px; background: var(--gp-glass-2); }
-    .cap-status.granted { color: var(--gp-accent-ink); } .cap-status.denied, .cap-status.revoked { color: var(--gp-danger); }
-    .agentic { margin: 4px 8px 8px; padding: 10px 12px; border-radius: 12px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); font-size: 13px; }
-    .agentic summary { cursor: pointer; } .agentic .lim { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
-    .agentic .lim label { display: grid; gap: 4px; font-size: 12px; color: var(--gp-text-2); } .agentic .lim input { height: 30px; border-radius: 8px; border: 0; padding: 0 8px; background: var(--gp-glass-2); color: var(--gp-text-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-    .agentic .logrow { display: flex; gap: 10px; font-size: 12px; padding: 3px 0; } .agentic .logrow span:first-child { flex: none; width: 110px; color: var(--gp-text-3); }`;
+  const STYLE = `
+    .card.app { padding: 10px; } .card.app > .row { padding-top: 10px; } .card.app > .row:hover { background: none; }
+    .card.app .main .open { font-size: 15px; font-weight: 600; }
+    .versions summary { min-height: 26px; }
+    .cap-list { margin: 10px 0 14px; padding: 12px 18px 12px 34px; border-radius: 16px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); } .cap-list li { margin: 5px 0; font-size: 13.5px; line-height: 1.5; }
+    .cap-status { margin-left: auto; padding: 6px 11px; border-radius: 999px; font: 550 12px/1 var(--gp-ui); color: var(--gp-text-2); background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }
+    .cap-status.granted { color: var(--gp-text-1); } .cap-status.granted::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--gp-success); } .cap-status.denied, .cap-status.revoked { color: var(--gp-danger); }
+    .agentic { margin: 4px 6px 12px; padding: 4px 16px; border-radius: 17px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); font-size: 13px; line-height: 1.5; }
+    .agentic summary { min-height: 44px; font-weight: 500; } .agentic > p { color: var(--gp-text-2); }
+    .agentic .day { padding: 6px 0 2px; color: var(--gp-text-1); }
+    .agentic form { padding-bottom: 12px; }
+    .agentic .lim { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 10px 0 12px; }
+    .agentic .lim label { display: grid; gap: 6px; font-size: 12.5px; color: var(--gp-text-2); } .agentic .lim input { width: 100%; }
+    .agentic .logrow { display: flex; gap: 12px; font-size: 12.5px; padding: 4px 0; } .agentic .logrow:last-child { padding-bottom: 14px; } .agentic .logrow span:first-child { flex: none; width: 118px; color: var(--gp-text-3); }`;
   const when = (ts) => new Date(ts).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
   function consentCard(id) {

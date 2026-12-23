@@ -40,6 +40,7 @@
   shotsLayer.setAttribute("aria-hidden", "true");
   const topBg = document.createElement("div"); // glass behind the title bar and address bar
   topBg.className = "ah-topbg";
+  topBg.dataset.lg = "sheet";
   topBg.setAttribute("aria-hidden", "true");
   document.body.append(shotsLayer, topBg);
 

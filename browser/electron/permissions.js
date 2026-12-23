@@ -82,19 +82,22 @@ export class Permissions {
 // ---------- ghost://permissions ----------
 
 const STYLE = `
-  .perm { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 12px; }
-  .perm:hover { background: var(--gp-hover); }
-  .perm b { font-weight: 500; font-size: 13.5px; } .perm small { display: block; color: var(--gp-text-3); font-size: 12px; margin-top: 2px; }
-  .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .seg a { padding: 5px 10px; border-radius: 8px; font: 500 12px/1 var(--gp-ui); color: var(--gp-text-2); text-decoration: none; }
+  .perm { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; min-height: 54px; box-sizing: border-box; padding: 8px 10px 8px 14px; border-radius: 16px; transition: background var(--gp-d-2); }
+  .perm:hover { background: var(--pg-hover); }
+  .perm + .perm::before { content: ""; position: absolute; top: -.5px; left: 14px; right: 14px; height: 1px; background: var(--pg-hair); }
+  .perm b { font-weight: 500; font-size: 14px; } .perm small { display: block; color: var(--gp-text-2); font-size: 12.5px; line-height: 1.45; margin-top: 2px; }
+  .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+  .seg a { min-width: 52px; box-sizing: border-box; padding: 9px 13px; border-radius: 999px; font: 500 12.5px/1 var(--gp-ui); text-align: center; color: var(--gp-text-2); text-decoration: none; transition: color var(--gp-d-2), transform var(--lg-d-spring) var(--lg-spring); }
   .seg a:hover { color: var(--gp-text-1); }
-  .seg a.on { color: var(--gp-text-1); background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
-  .seg a.on.block { background: var(--gp-danger-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 45%, transparent); }
-  .gp-sel { height: 36px; padding: 0 10px; border-radius: 12px; border: 0; color: var(--gp-text-1); font: 400 13px var(--gp-ui);
-    background: var(--gp-glass-2); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .log .row { font-size: 12.5px; } .log .dec { flex: none; width: 76px; font: 600 11px/1 var(--gp-mono); text-transform: uppercase; letter-spacing: .04em; }
+  .seg a:active { transform: scale(.95); transition-duration: var(--gp-d-2), var(--lg-d-press); }
+  .seg a.on { color: var(--gp-text-1); background: var(--lg-tile-hot); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 34%, transparent), 0 3px 10px -3px color-mix(in srgb, var(--gp-accent) 42%, transparent); }
+  .seg a.on.block { background: linear-gradient(var(--gp-danger-tint), var(--gp-danger-tint)), var(--lg-tile-hot); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 50%, transparent); }
+  .card[data-site] { padding: 10px; }
+  .gp-sel { height: 44px; border-radius: 15px; }
+  .log .row { font-size: 13px; } .log .dec { flex: none; width: 76px; font: 600 12px/1 var(--gp-ui); }
+  .log .dec::first-letter { text-transform: uppercase; }
   .dec.block, .dec.declined { color: var(--gp-danger); } .dec.allow, .dec.approved { color: var(--gp-accent-ink); }
-  .toggle { display: flex; gap: 12px; align-items: center; padding: 14px 16px; } .toggle p { flex: 1; margin: 0; font-size: 13px; color: var(--gp-text-2); }`;
+  .toggle { display: flex; gap: 16px; align-items: center; padding: 16px 18px 16px 22px; } .toggle p { flex: 1; margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--gp-text-2); } .toggle b { color: var(--gp-text-1); font-weight: 600; }`;
 
 /** Serves ghost://permissions (main.js extraPage). Returns null for other hosts. */
 export function permissionsPage(perms, url, { action, form }, { theme }) {

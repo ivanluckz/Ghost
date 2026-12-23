@@ -27,6 +27,7 @@ export function setupOverlays(ctx) {
     file: path.join(root, "ui/palette.html"),
     dataDir: ctx.dataDir,
     look: ctx.look,
+    page: () => tabs.bounds,
     sources: {
       tabs: () => tabs.list().map((t) => ({ ...t, newTab: isNewTab(t.url), title: isNewTab(t.url) ? "New tab" : t.title })),
       history: () => store.history.slice(0, 3000),

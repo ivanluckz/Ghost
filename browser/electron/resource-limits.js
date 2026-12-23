@@ -265,10 +265,11 @@ export function performancePage(limits, { action, url, form, tabs }, h) {
   const warn = limits.lastWarning && Date.now() - limits.lastWarning.at < 10 * 60_000 ? `<p class="lede warn">${esc(limits.lastWarning.text)} (${new Date(limits.lastWarning.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})</p>` : "";
   return h.html(h.page({ title: "Performance", theme: h.theme, style: `
     .row.hot .meta { color: var(--gp-danger); } .row .meta { min-width: 130px; text-align: right; }
-    .warn { color: var(--gp-accent-ink); } .lim { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 10px 12px; }
-    .lim input[type=number] { width: 70px; height: 32px; border-radius: 10px; border: 0; padding: 0 10px; color: var(--gp-text-1); background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-2); font: 400 13px var(--gp-ui); }
-    .lim label { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--gp-text-2); }`, body: `
-    <h1>Hot <span>tabs</span></h1>
+    .warn { color: var(--gp-accent-ink); } .lim { display: flex; gap: 12px 22px; align-items: center; flex-wrap: wrap; padding: 8px 14px 14px; }
+    .lim input[type=number] { width: 78px; }
+    .lim label { display: flex; gap: 10px; align-items: center; font-size: 13.5px; color: var(--gp-text-2); }
+    .lim + .lede { max-width: none; font-size: 13px; }`, body: `
+    <h1>Hot tabs<span>.</span></h1>
     <p class="lede" id="totals">${u.totals.cpuPct}% CPU (of ${u.cores} cores) · ${fmtMb(u.totals.mb)} memory across ${u.totals.processes} processes</p>
     ${warn}${note ? `<p class="lede" id="note">${esc(note)}</p>` : ""}
     <div class="bar"><a class="gp-btn gp-btn-primary sm" id="kill" href="ghost://performance/kill?t=${t}" title="Puts the hungriest background tabs to sleep (up to 3)">Kill hot tabs</a>
@@ -280,7 +281,7 @@ export function performancePage(limits, { action, url, form, tabs }, h) {
         <label>RAM limit <input type="number" name="ramGb" min="0.25" step="0.25" value="${o.ramGb}"> GB</label>
         <label>CPU limit <input type="number" name="cpu" min="5" max="100" step="5" value="${o.cpu}"> %</label>
         <button class="gp-btn gp-btn-glass sm" type="submit">Save</button></form>
-      <p class="lede" style="padding:0 12px 6px;margin:0">Over the RAM limit, the least recently used background tabs go to sleep (they reload when you open them). Over the CPU limit, the busiest background tabs are paused until you switch to them. Tabs on screen or playing sound, Discord, and tabs Ghost-Prime is working in are left alone.</p></div>
+      <p class="lede" style="padding:0 14px 12px;margin:0">Over the RAM limit, the least recently used background tabs go to sleep (they reload when you open them). Over the CPU limit, the busiest background tabs are paused until you switch to them. Tabs on screen or playing sound, Discord, and tabs Ghost-Prime is working in are left alone.</p></div>
     <script>let dirty = false; document.addEventListener("input", () => { dirty = true; }); // never refresh over a half-edited form
       setInterval(() => { if (!dirty && !document.querySelector("form :focus") && !document.hidden) location.replace("ghost://performance"); }, 4000);</script>` }));
 }

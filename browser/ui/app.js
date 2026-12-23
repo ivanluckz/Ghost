@@ -34,6 +34,7 @@ const ICONS = {
   chev: '<path d="M9 6l6 6-6 6"></path>',
   up: '<path d="M6 15l6-6 6 6"></path>',
   down: '<path d="M6 9l6 6 6-6"></path>',
+  plus: '<path d="M12 5v14M5 12h14"></path>',
   download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"></path>',
   bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"></path><path d="M10 20.5a2 2 0 0 0 4 0"></path>',
 };
@@ -78,7 +79,7 @@ const follow = (ms = 1600) => {
   if (start) (function tick() { reportLayout(); if (performance.now() < followUntil) requestAnimationFrame(tick); else followUntil = 0; })();
 };
 new MutationObserver(() => follow()).observe(body, { attributes: true, attributeFilter: ["class", "style"] });
-const small = (t) => t instanceof Element && !!t.closest("button, a, svg, input, .gp-tab, .gp-island, .gp-chip"); // hover effects can't move #page
+const small = (t) => t instanceof Element && !!t.closest("button, a, svg, input, .gp-tab, .gp-island, .gp-chip, [data-lg]"); // hover effects and moving glass can't move #page
 for (const ev of ["transitionstart", "animationstart"]) document.addEventListener(ev, (e) => { if (!small(e.target)) follow(); }, true);
 for (const ev of ["transitionend", "transitioncancel", "animationend", "animationcancel"]) document.addEventListener(ev, reportLayout, true);
 setInterval(reportLayout, 500);
@@ -121,9 +122,10 @@ function setTabLayout({ vertical, collapsed }) {
   body.classList.toggle("tabs-vertical", vertical);
   body.classList.toggle("vt-collapsed", vertical && collapsed);
   if (vertical) $("#vtabs-slot").append(list, add);
-  else $("#app-menu").after(list, add);
+  else $("#tray").append(list, add);
   const btn = $("#vt-collapse");
   btn.title = btn.ariaLabel = collapsed ? "Expand tabs" : "Collapse tabs";
+  showActiveTab();
   reportLayout();
 }
 ipc.on("ui:tab-layout", setTabLayout);
@@ -291,6 +293,7 @@ ipc.on("group:rename", (id) => requestAnimationFrame(() => renameGroup(id)));
 
 function renderTabs() {
   const container = $("#tabs");
+  readyToGlide();
   const flipped = window.gpFx?.flip(); // fx-theme.js: moved tabs glide to their new place
   const ids = new Set(tabList.map((t) => t.id));
   for (const [id, node] of tabEls) {
@@ -305,7 +308,8 @@ function renderTabs() {
   let prev = null;
   let lastGroup = null;
   const place = (node) => {
-    const want = prev ? prev.nextSibling : container.firstChild;
+    let want = prev ? prev.nextSibling : container.firstChild;
+    while (want?.classList.contains("is-leaving")) want = want.nextSibling; // a closing tab shrinks where it was
     if (node !== want) container.insertBefore(node, want);
     prev = node;
   };
@@ -361,6 +365,48 @@ function renderTabs() {
     }
   }
   flipped?.();
+  showActiveTab();
+}
+
+// When another tab becomes active, or the active one is moved, its glass glides there (.gp-tab-glass, ui/fx-glass.css).
+// Only then: while tabs grow or close around it, it just stays on its tab, and when the active tab itself closes, its
+// neighbour slides over with the glass already on it. A transition that is switched on in the same moment as the glass
+// gets its new anchor does not run, so this comes first, and reads a style to make it count.
+let tabShown = { id: null, at: -1, count: 0, vertical: false };
+let glideEnd = 0;
+function readyToGlide() {
+  const at = tabList.findIndex((t) => t.active), id = tabList[at]?.id ?? null;
+  const list = $("#tabs");
+  const other = id !== tabShown.id && tabList.some((t) => t.id === tabShown.id);
+  const moved = id === tabShown.id && at !== tabShown.at && tabList.length === tabShown.count;
+  if (!other && !moved) { if (id !== tabShown.id) list.removeAttribute("data-glide"); return; }
+  list.toggleAttribute("data-glide", true);
+  void getComputedStyle(list.querySelector(".gp-tab-glass")).left;
+  clearTimeout(glideEnd);
+  glideEnd = setTimeout(() => list.removeAttribute("data-glide"), 900);
+}
+// With more tabs than fit, the strip (or the vertical list) scrolls to the active one, but only when that changes:
+// a new title never moves what you scrolled to yourself.
+function showActiveTab() {
+  const at = tabList.findIndex((t) => t.active);
+  const now = { id: tabList[at]?.id ?? null, at, count: tabList.length, vertical: body.classList.contains("tabs-vertical") };
+  if (Object.keys(now).every((k) => now[k] === tabShown[k])) return;
+  tabShown = now;
+  revealActiveTab();
+  setTimeout(revealActiveTab, 320); // (for less motion, where a new tab has its width a moment later without growing)
+}
+// A tab that opens or closes changes everyone's place until it has its final size: look once more then.
+$("#tabs").addEventListener("transitionend", (e) => { if (/^max-(width|height)$/.test(e.propertyName)) revealActiveTab(); });
+function revealActiveTab() { // (scrollIntoView would scroll the window as well)
+  const node = tabEls.get(tabShown.id);
+  if (!node?.isConnected) return;
+  const { vertical } = tabShown;
+  const box = vertical ? $("#vtabs-slot") : $("#tabs");
+  // Where the tab belongs, not where it is seen: when tabs move over, each one starts from its old place (fx-theme.js).
+  const [at, size, from, room] = vertical ? [node.offsetTop, node.offsetHeight, box.scrollTop, box.clientHeight] : [node.offsetLeft, node.offsetWidth, box.scrollLeft, box.clientWidth];
+  const peek = vertical ? 12 : 48; // leave some of the next tab in sight
+  const by = Math.min(0, at - from - peek) || Math.max(0, at + size - from - room + peek);
+  if (by) box.scrollBy({ [vertical ? "top" : "left"]: by, behavior: window.gpMotion?.still() ? "instant" : "smooth" });
 }
 
 // ---------- Toolbar ----------
@@ -512,9 +558,39 @@ const thinking = el("div", { className: "gp-thinking", role: "status" },
   el("span", { className: "gp-shimmer", textContent: "Thinking" }),
   el("span", { className: "gp-think-dots", ariaHidden: "true" }, el("i"), el("i"), el("i")));
 
-function scrollDown() {
-  requestAnimationFrame(() => log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }));
+// The chat follows what is new while you are at its end. Scroll up to read, and it stays where you are: a small
+// button above the message box leads back down (and lights up when something came in meanwhile).
+const logEnd = $("#log-end");
+let following = true;
+let lastTop = 0;
+function setFollowing(on) {
+  following = on;
+  if (on) logEnd.classList.remove("has-news");
+  logEnd.hidden = on;
 }
+log.addEventListener("scroll", () => {
+  const top = log.scrollTop;
+  if (log.scrollHeight - log.clientHeight - top < 24) { if (!following) setFollowing(true); }
+  else if (top < lastTop - 1 && following) setFollowing(false);
+  lastTop = top;
+}, { passive: true });
+logEnd.onclick = () => scrollDown(true);
+
+function scrollDown(force = false) {
+  if (force) setFollowing(true);
+  if (!following) return;
+  // A chat that was just loaded is shown from its end at once; only what is new glides in.
+  requestAnimationFrame(() => log.scrollTo({ top: log.scrollHeight, behavior: log.classList.contains("replaying") || window.gpMotion?.still() ? "instant" : "smooth" }));
+}
+
+// The dock (run bar, message box, footer) floats over the end of the chat. Its height is the chat's bottom margin
+// (--dock-h, ui/fx-glass.css); when it grows, whoever was reading the last line keeps reading it.
+new ResizeObserver(([entry]) => {
+  const boxes = [...document.querySelectorAll(".gp-sb-scroll")].filter((n) => n.clientHeight);
+  const ends = boxes.map((n) => (n === log ? following : n.scrollHeight - n.scrollTop - n.clientHeight < 24));
+  $("#sb").style.setProperty("--dock-h", `${Math.round(entry.borderBoxSize[0].blockSize)}px`);
+  boxes.forEach((n, i) => { if (ends[i]) n.scrollTop = n.scrollHeight; });
+}).observe($("#dock"));
 
 function updateThinking() {
   const show = running && !paused && runningSteps === 0 && pendingCards === 0;
@@ -527,6 +603,7 @@ function updateThinking() {
 function add(node) {
   $("#empty")?.remove();
   log.insertBefore(node, thinking.parentNode === log ? thinking : null);
+  if (!following) logEnd.classList.add("has-news");
   scrollDown();
   return node;
 }
@@ -701,6 +778,7 @@ function onAgentEvent(e) {
     closeStepGroup();
     pendingCards++;
     add(e.type === "ask" ? askCard(e) : approvalCard(e));
+    scrollDown(true); // it waits for an answer: it must be seen, also by someone reading further up
   } else if (e.type === "timer") {
     closeStepGroup();
     add(timerCard(e));
@@ -1136,6 +1214,7 @@ function showEmpty() {
 }
 ipc.on("chat:load", ({ id, events, resumable, live = false, running: isRunning = false, pending: open = [] }) => {
   currentChatId = id;
+  setFollowing(true);
   log.replaceChildren();
   steps = null;
   stepRows.clear();
@@ -1254,6 +1333,7 @@ function sendPrompt(text) {
   if (running || !text.trim()) return;
   closeStepGroup();
   add(el("div", { className: "gp-msg-user", textContent: text.trim() }));
+  scrollDown(true);
   needByline = true;
   runSteps = 0;
   currentStep = "";
@@ -1438,7 +1518,9 @@ new ResizeObserver(() => {
 }).observe(bars);
 
 function addBar(cls, ...children) {
-  return bars.appendChild(el("div", { className: `gp-bar ${cls}` }, ...children));
+  const bar = el("div", { className: `gp-bar ${cls}` }, ...children);
+  bar.dataset.lg = "bar"; // a piece of glass (ui/liquid-glass.css)
+  return bars.appendChild(bar);
 }
 const barBtn = (label, cls, onclick, extra = {}) => el("button", { className: `gp-btn ${cls} sm`, type: "button", textContent: label, onclick, ...extra });
 const barIcon = (name, label, onclick) => el("button", { className: "gp-ibtn sm", type: "button", ariaLabel: label, title: label, onclick }, icon(name));

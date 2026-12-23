@@ -6,7 +6,7 @@
   const strip = document.getElementById("tabs");
   if (!ipc || !strip || typeof tabEls === "undefined") return;
   const style = document.createElement("style");
-  style.textContent = ".gp-tab[draggable=true] { -webkit-app-region: no-drag; } .gp-tab.is-ghost-drag { opacity: .55; }";
+  style.textContent = ".gp-tab[draggable=true] { -webkit-app-region: no-drag; } .gp-tab.is-ghost-drag { opacity: .55; background: var(--lg-tile-hot); }";
   document.head.append(style);
   const idOf = (node) => { for (const [id, n] of tabEls) if (n === node) return id; return null; };
   const arm = () => { for (const n of strip.querySelectorAll(".gp-tab:not([draggable])")) n.draggable = true; };

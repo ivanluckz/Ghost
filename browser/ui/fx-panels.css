@@ -22,15 +22,13 @@
 .gp.wp-strip .gp-wpstrip {
   position: absolute; z-index: 4; top: calc(var(--gp-tabs-h) + var(--gp-toolbar-h)); bottom: var(--gp-gutter);
   right: calc(var(--gp-sb-w) + var(--gp-gutter) * 2); width: var(--wp-strip);
-  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; box-sizing: border-box; border-radius: var(--gp-r-pill);
-  background: var(--gp-sheen), var(--gp-glass-2); -webkit-backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat)); backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat));
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-inner-glow), var(--gp-shadow-1);
-  transition: right var(--gp-d-4) var(--gp-ease-out), opacity var(--gp-d-3) var(--gp-ease-out);
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 5px 0; box-sizing: border-box; border-radius: 20px;
+  transition: right var(--gp-d-4) var(--gp-ease-out);
 }
 .gp.wp-strip.sb-closed .gp-wpstrip { right: var(--gp-gutter); }
 /* Closing the sidebar: its pane slides out first and the page widens in one step after it
    (ui/fx-motion.js), so the strip and panel wait (.wp-sb-hold, same timer) and jump with it. */
-.gp.sb-closed .gp-wpstrip { transition: opacity var(--gp-d-3) var(--gp-ease-out); }
+.gp.sb-closed .gp-wpstrip { transition: none; }
 .gp.wp-strip.sb-closed.wp-sb-hold .gp-wpstrip { right: calc(var(--gp-sb-w) + var(--gp-gutter) * 2); }
 .gp.focus-mode .gp-wpstrip, .gp.focus-mode .gp-wppanel { display: none; }
 
@@ -38,15 +36,15 @@
 .gp-wp-flex { flex: 1; }
 .gp-wp-item, .gp-wp-add {
   position: relative; flex: none; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer;
-  background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-1); color: var(--gp-text-2);
-  transition: transform var(--gp-d-2) var(--gp-ease-out), box-shadow var(--gp-d-2), background var(--gp-d-2), color var(--gp-d-2);
+  background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); color: var(--gp-text-2);
+  transition: transform var(--lg-d-spring) var(--lg-spring), box-shadow var(--gp-d-2), background var(--gp-d-2), color var(--gp-d-2);
 }
 .gp-wp-ic { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; overflow: hidden; }
 .gp-wp-ic img { width: 18px; height: 18px; object-fit: contain; }
 .gp-wp-ic .fav-letter { width: 18px; height: 18px; border-radius: 50%; font-size: 10px; }
-.gp-wp-item:hover { background: var(--gp-press); transform: scale(1.06); }
-.gp-wp-item:active { transform: scale(.94); }
-.gp-wp-item.is-open { background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1.5px var(--gp-line-accent), var(--gp-glow-1); }
+.gp-wp-item:hover { background: var(--lg-tile-hot); transform: scale(1.06); }
+.gp-wp-item:active { transform: scale(.9); transition-duration: var(--lg-d-press), var(--gp-d-2), var(--gp-d-2), var(--gp-d-2); }
+.gp-wp-item.is-open { background: var(--lg-tile-hot), var(--gp-accent-tint); box-shadow: inset 0 1.5px 1.5px -.5px color-mix(in srgb, var(--lg-hi) 60%, transparent), inset 0 0 0 1px var(--gp-line-accent), 0 3px 10px -3px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
 /* A dot on the left: the panel is running in the background (or open). */
 .gp-wp-dot { position: absolute; left: -6px; top: 50%; width: 3px; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--gp-text-3); opacity: 0;
   transition: opacity var(--gp-d-2), height var(--gp-d-3) var(--gp-ease-out), margin var(--gp-d-3) var(--gp-ease-out), background var(--gp-d-2); }
@@ -55,9 +53,10 @@
 .gp-wp-item.is-audible::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%;
   background: var(--gp-accent); box-shadow: 0 0 0 2px var(--gp-glass-solid), 0 0 8px var(--gp-accent); animation: wp-pulse 1.6s var(--gp-ease-io) infinite alternate; }
 @keyframes wp-pulse { to { transform: scale(.7); opacity: .7; } }
-.gp-wp-add { background: transparent; box-shadow: inset 0 0 0 1px var(--gp-line-2); }
+.gp-wp-add { background: transparent; box-shadow: none; }
 .gp-wp-add .gp-i { width: 15px; height: 15px; }
-.gp-wp-add:hover { color: var(--gp-text-1); background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1); }
+.gp-wp-add:hover { color: var(--gp-text-1); background: var(--lg-tile-hot); }
+.gp-wp-add:active { transform: scale(.9); transition-duration: var(--lg-d-press), var(--gp-d-2), var(--gp-d-2), var(--gp-d-2); }
 
 /* ---------- The open panel ---------- */
 .gp-wppanel {
@@ -83,20 +82,18 @@
 
 .gp-wp-inner { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .gp-wp-head {
-  flex: none; height: 32px; display: flex; align-items: center; gap: 2px; padding: 0 4px 0 9px; border-radius: 11px; min-width: 0;
-  background: var(--gp-sheen), var(--gp-glass-3); -webkit-backdrop-filter: blur(var(--gp-blur-1)) saturate(var(--gp-sat)); backdrop-filter: blur(var(--gp-blur-1)) saturate(var(--gp-sat));
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-1);
+  flex: none; height: 32px; display: flex; align-items: center; gap: 2px; padding: 0 3px 0 11px; border-radius: 16px; min-width: 0;
 }
 .gp-wp-hfav { flex: none; width: 16px; height: 16px; display: grid; place-items: center; margin-right: 6px; }
 .gp-wp-hfav img { width: 16px; height: 16px; border-radius: 4px; object-fit: contain; }
 .gp-wp-hfav .fav-letter { width: 16px; height: 16px; border-radius: 50%; font-size: 9px; }
 .gp-wp-htitle { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 12px/1 var(--gp-ui); color: var(--gp-text-1);
   -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
-.gp-wp-hbtn { flex: none; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--gp-text-3); cursor: pointer;
+.gp-wp-hbtn { flex: none; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--gp-text-3); cursor: pointer;
   transition: background var(--gp-d-2), color var(--gp-d-2), transform var(--gp-d-1); }
 .gp-wp-hbtn .gp-i { width: 15px; height: 15px; }
-.gp-wp-hbtn:hover { background: var(--gp-hover); color: var(--gp-text-1); }
-.gp-wp-hbtn:active { transform: scale(.92); }
+.gp-wp-hbtn:hover { background: var(--lg-tile-hot); color: var(--gp-text-1); }
+.gp-wp-hbtn:active { transform: scale(.9); }
 .gp-wp-hbtn[aria-pressed="true"] { color: var(--gp-accent-ink); }
 
 /* The page's spot; the native view covers it. The load line shows in the 6px above it. */
@@ -107,50 +104,53 @@
 @keyframes wp-load { to { background-position: 140% 0; } }
 
 /* ---------- "Add web panel" dialog (its own view above the page) ---------- */
+/* A sheet of glass like the command palette's, with the same way in (ui/overlay-glass.css). */
 .wpa-body { margin: 0; height: 100vh; background: transparent; overflow: hidden; user-select: none; font-family: var(--gp-ui); }
-.wpa-body kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px; box-sizing: border-box;
-  font: 500 10.5px/1 var(--gp-mono); color: var(--gp-text-3); background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-.wpa-dim { position: fixed; inset: 0; background: color-mix(in srgb, var(--gp-void) 50%, transparent); animation: wpa-fade var(--gp-d-2) var(--gp-ease-out) both; }
-.gp.theme-day .wpa-dim { background: color-mix(in srgb, var(--gp-text-1) 20%, transparent); }
-.wpa { position: fixed; left: 50%; top: max(56px, 12vh); width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 80px); box-sizing: border-box; margin: 0;
-  transform: translateX(-50%); display: flex; flex-direction: column; gap: 12px; padding: 18px; overflow: auto; border-radius: 20px;
-  background: var(--gp-sheen), color-mix(in srgb, var(--gp-glass-solid) 96%, transparent);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-inner-glow), var(--gp-shadow-3), 0 0 60px -18px color-mix(in srgb, var(--gp-accent) 45%, transparent); }
-.wpa.in { animation: wpa-in var(--gp-d-3) var(--gp-ease-out) both; }
-@keyframes wpa-in { from { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(.98); } }
-@keyframes wpa-fade { from { opacity: 0; } }
-.wpa-head { display: flex; align-items: center; gap: 12px; }
-.wpa-mark { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 11px; color: var(--gp-accent-ink);
-  background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1); }
-.wpa-mark .gp-i { width: 19px; height: 19px; }
+.wpa-body kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 6px; box-sizing: border-box;
+  font: 500 10.5px/1 var(--gp-mono); color: color-mix(in oklab, var(--gp-text-1) 45%, var(--gp-text-2)); background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+.wpa-dim { position: fixed; inset: 0; background-color: color-mix(in srgb, var(--gp-void) 34%, transparent); animation: wpa-dim 320ms var(--gp-ease-out) backwards; }
+.gp.theme-day .wpa-dim { background-color: color-mix(in srgb, var(--gp-text-1) 14%, transparent); }
+@keyframes wpa-dim { from { background-color: transparent; } }
+.wpa { --ov-w: .4; --ov-h: .1; position: fixed; left: 0; right: 0; top: max(56px, 12vh); margin: 0 auto; width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - max(56px, 12vh) - 28px); box-sizing: border-box; display: flex; flex-direction: column; border-radius: 28px; isolation: isolate; }
+/* What scrolls (in a low window) is inside, so the rim stays put. */
+.wpa-scroll { flex: 0 1 auto; min-height: 0; overflow: hidden auto; padding: 18px 14px 14px; border-radius: inherit; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; scrollbar-color: var(--gp-line-3) transparent; }
+.wpa-scroll > * { flex: none; }
+.wpa-head { display: flex; align-items: center; gap: 12px; padding: 0 8px; }
+.wpa-mark { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 13px; color: color-mix(in oklab, var(--gp-text-1) 30%, var(--gp-accent-ink));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 26%, transparent), color-mix(in srgb, var(--gp-accent) 13%, transparent)); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 34%, transparent); }
+.wpa-mark .gp-i { width: 20px; height: 20px; }
 .wpa-title { margin: 0; font: italic 600 19px/1.2 var(--gp-display); color: var(--gp-text-1); }
-.wpa-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--gp-text-3); }
-.wpa-field { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 6px 0 14px; border-radius: 14px;
-  background: var(--gp-glass-1); box-shadow: inset 0 1px 2px rgba(0,0,0,.2), inset 0 0 0 1px var(--gp-line-2); }
-.wpa-field:focus-within { box-shadow: inset 0 0 0 1px var(--gp-accent), 0 0 0 4px var(--gp-accent-tint); }
-.wpa-field > .gp-i { flex: none; width: 17px; height: 17px; color: var(--gp-accent-ink); }
+.wpa-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--gp-text-2); }
+/* The field is a well sunk into the sheet; its button fits it (24 = 6 + 18). */
+.wpa-field { display: flex; align-items: center; gap: 10px; height: 48px; box-sizing: border-box; padding: 0 6px 0 16px; border-radius: 24px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); transition: box-shadow var(--gp-d-2); }
+.wpa-field:focus-within { box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
+.wpa-field > .gp-i { flex: none; width: 17px; height: 17px; color: var(--gp-text-2); }
 .wpa-field input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--gp-text-1); font: 400 14.5px/1 var(--gp-ui); user-select: text; caret-color: var(--gp-accent); }
-.wpa-field input::placeholder { color: var(--gp-text-3); }
+.wpa-field input::placeholder { color: var(--gp-text-2); }
 .gp .wpa-field input:focus-visible { outline: none; } /* the field itself shows the focus ring */
-.wpa-err { margin: -4px 0 0 4px; font-size: 12px; color: var(--gp-danger); }
-.wpa-label { font: 600 10.5px/1 var(--gp-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--gp-text-3); margin: 2px 0 -2px 4px; }
-.wpa-ic { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-1); overflow: hidden; }
+.wpa-field #go { height: 36px; padding: 0 18px; border: 0; border-radius: 18px; font: 600 12.5px/1 var(--gp-ui); cursor: pointer; }
+.wpa-err { margin: -4px 0 0 16px; font-size: 12px; color: color-mix(in oklab, var(--gp-text-1) 40%, var(--gp-danger)); }
+.wpa-label { font: 600 10.5px/1 var(--gp-ui); letter-spacing: .09em; text-transform: uppercase; color: var(--gp-text-2); margin: 4px 0 -4px 10px; }
+.wpa-ic { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); overflow: hidden; }
 .wpa-ic img { width: 18px; height: 18px; object-fit: contain; }
-.wpa-ic .fav-letter { width: 28px; height: 28px; border-radius: 50%; font-size: 12px; }
-.wpa-cur, .wpa-sug { border: 0; cursor: pointer; color: var(--gp-text-1); font: inherit; background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-1);
-  transition: background var(--gp-d-2), box-shadow var(--gp-d-2), transform var(--gp-d-1); }
-.wpa-cur:hover, .wpa-sug:hover, .wpa-cur:focus-visible, .wpa-sug:focus-visible { outline: none; background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1); }
-.wpa-cur:active, .wpa-sug:active { transform: scale(.98); }
-.wpa-cur { width: 100%; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 14px 0 10px; border-radius: 14px; text-align: left; }
+.wpa-ic .fav-letter { width: 30px; height: 30px; border-radius: 10px; font-size: 12px; }
+.gp.theme-day .wpa-ic .fav-letter { filter: brightness(.88); }
+/* Quiet tiles (28 = 14 + 14). */
+.wpa-cur, .wpa-sug { border: 0; cursor: pointer; color: var(--gp-text-1); font: inherit; border-radius: 14px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line);
+  transition: transform var(--lg-d-spring) var(--lg-spring), background-color var(--gp-d-2), box-shadow var(--gp-d-2); }
+.wpa-cur:hover, .wpa-sug:hover { background: var(--lg-tile-hot); }
+.wpa-cur:focus-visible, .wpa-sug:focus-visible { outline: none; background: var(--lg-tile-hot); box-shadow: var(--lg-lip), inset 0 0 0 1.5px var(--gp-focus); }
+.wpa-cur:active, .wpa-sug:active { transform: scale(.97); transition-duration: var(--lg-d-press), var(--gp-d-1), var(--gp-d-1); }
+.wpa-cur { width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 16px 0 12px; text-align: left; }
 .wpa-cur-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.wpa-cur-txt b { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--gp-accent-ink); }
+.wpa-cur-txt b { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--gp-text-2); }
 .wpa-cur-txt span { font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.wpa-cur-host { flex: none; font: 400 11.5px/1 var(--gp-mono); color: var(--gp-text-3); }
-.wpa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
-.wpa-sug { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px 10px; border-radius: 14px; }
+.wpa-cur-host { flex: none; font: 400 11.5px/1 var(--gp-mono); color: var(--gp-text-2); }
+.wpa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+.wpa-sug { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 13px 6px 11px; }
 .wpa-sug-t { font-size: 12px; text-align: center; }
-.wpa-sug.is-pinned::after { content: "Added"; font: 500 9.5px/1 var(--gp-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--gp-accent-ink); }
-.wpa-foot { display: flex; align-items: center; gap: 14px; margin-top: 2px; font-size: 11.5px; color: var(--gp-text-3); }
+.wpa-sug.is-pinned::after { content: "Added"; font: 500 9.5px/1 var(--gp-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--gp-text-2); }
+.wpa-foot { display: flex; align-items: center; gap: 14px; margin: 2px 10px 0; font-size: 11.5px; color: var(--gp-text-2); }
 .wpa-foot span { display: inline-flex; align-items: center; gap: 4px; }
 .wpa-flex { flex: 1; }
 .wpa-brand { font: 500 10.5px/1 var(--gp-mono); letter-spacing: .04em; }
@@ -159,5 +159,6 @@
   .gp-wpstrip, .gp-wppanel, .gp-wp-item, .gp-wp-dot, .gp-wp-grip i { transition: none; }
   .gp:not(.focus-mode) .gp-pagewrap, .gp:not(.focus-mode) .gp-bars { transition: none; }
   .gp-wp-item.is-audible::after, .gp-wppanel.is-loading .gp-wp-loadline { animation: none; }
-  .wpa.in, .wpa-dim { animation: none; }
+  .wpa-dim { animation: none; }
+  .wpa-cur:active, .wpa-sug:active { transform: none; }
 }

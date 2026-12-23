@@ -7,18 +7,21 @@
   <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css">
+  <link rel="stylesheet" href="overlay-glass.css">
   <link rel="stylesheet" href="island-panel.css">
   <link rel="stylesheet" href="meetings-island.css">
 </head>
 <body class="gp ip-body">
   <!-- The expanded media island (electron/island-panel.js). Sections, top to bottom: Now playing,
        Live (Ghost-Prime, tasks, downloads, meeting notes), Timer,
-       Gaming (only while it's on) and Quick actions. Empty sections fold away; the card scrolls
-       inside once it reaches its maximum height. -->
-  <div id="panel" class="ip" role="dialog" aria-label="Now playing and activity">
+       Gaming (only while it's on) and Quick actions. Empty sections fold away; what is on the card
+       scrolls once it reaches its maximum height, the glass under it stays put. -->
+  <div id="panel" class="ip ov-away" role="dialog" aria-label="Now playing and activity">
+    <i class="lg-plate ov-near" data-lg="sheet" aria-hidden="true"></i>
+    <div id="scroll" class="ip-scroll ov-list ov-scroll">
     <p id="quiet" class="ip-quiet" hidden>Nothing playing, and Ghost-Prime is resting.</p>
     <section id="media" class="ip-media" hidden>
-      <div id="glow" class="ip-glow" aria-hidden="true"></div>
       <div class="ip-top">
         <button id="art" class="ip-art" type="button" title="Go to the tab"><img id="art-img" alt=""><span class="ip-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
         <div class="ip-meta">
@@ -50,7 +53,8 @@
     <section id="live" class="ip-sec ip-live" aria-label="Live">
       <div class="ip-sec-head"><p class="ip-head">Live</p></div>
       <div id="acts" class="ip-acts" hidden><div id="act-list"></div></div>
-      <div id="meet" class="ip-meet" hidden></div>    </section>
+      <div id="meet" class="ip-meet" hidden></div>
+    </section>
     <section id="timer" class="ip-sec ip-timer">
       <div id="timer-run" class="ip-timer-run" hidden>
         <div class="ip-timer-dial"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="trk" cx="32" cy="32" r="28"></circle><circle id="t-ring" class="val" cx="32" cy="32" r="28" pathLength="100"></circle></svg>
@@ -93,8 +97,11 @@
         <button id="q-gaming" class="ip-q" type="button" aria-pressed="false" title="Gaming mode: frees up the computer for a game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 8.5h9a4.5 4.5 0 0 1 4.3 5.8l-1 3.4a2.2 2.2 0 0 1-3.8.8L14 16.5h-4l-2 2a2.2 2.2 0 0 1-3.8-.8l-1-3.4A4.5 4.5 0 0 1 7.5 8.5z"></path><path d="M8 11.5v3M6.5 13h3"></path></svg><span>Gaming</span></button>
       </div>
     </section>
+    </div>
   </div>
+  <script src="liquid-glass.js"></script>
   <script src="overlay-look.js"></script>
+  <script src="overlay-glass.js"></script>
   <script src="island-panel.js"></script>
   <script src="meetings-island.js"></script>
   <script src="showme-island.js"></script>

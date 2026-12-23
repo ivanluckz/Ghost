@@ -8,17 +8,20 @@
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
   <link rel="stylesheet" href="fx-motion.css">
+  <link rel="stylesheet" href="liquid-glass.css">
+  <link rel="stylesheet" href="overlay-glass.css">
   <link rel="stylesheet" href="peek.css">
 </head>
 <body class="gp">
   <div id="backdrop" class="pk-backdrop"></div>
   <div id="card" class="pk-card" hidden>
+    <i class="lg-plate" data-lg="sheet" aria-hidden="true"></i>
     <div id="top" class="pk-top">
       <div class="pk-head">
         <span class="pk-txt"><span id="title" class="pk-title"></span><span id="host" class="pk-host"></span></span>
-        <button id="tab" class="pk-btn pk-main" title="Open as tab (Ctrl+Enter)">Open as tab</button>
-        <button id="split" class="pk-btn" title="Open beside this tab in split view">Split view</button>
-        <button id="x" class="pk-btn pk-x" title="Close (Esc)" aria-label="Close">&#x2715;</button>
+        <button id="tab" class="pk-btn pk-main lg-tinted ov-main lg-press" title="Open as tab (Ctrl+Enter)">Open as tab</button>
+        <button id="split" class="pk-btn lg-press" title="Open beside this tab in split view">Split view</button>
+        <button id="x" class="pk-btn pk-x lg-press" title="Close (Esc)" aria-label="Close">&#x2715;</button>
       </div>
       <div id="sum" class="pk-sum" hidden>
         <button id="sum-toggle" class="pk-sum-head" aria-expanded="true"><span class="pk-spark">&#x2726;</span> Summary <span id="sum-caret" class="pk-caret">&#x25BE;</span></button>
@@ -26,7 +29,9 @@
       </div>
     </div>
   </div>
+  <script src="liquid-glass.js"></script>
   <script src="overlay-look.js"></script>
+  <script src="overlay-glass.js"></script>
   <script src="peek.js"></script>
 </body>
 </html>

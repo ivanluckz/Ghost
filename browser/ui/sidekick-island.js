@@ -10,12 +10,12 @@
   const chip = (text, onclick, extra = {}) => el("button", { className: "ip-chip sm", type: "button", textContent: text, onclick, ...extra });
   const style = el("style", { textContent: `.ip-sk { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
     .ip-sk-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-    .ip-sk-time { flex: 1; font-size: 12px; color: var(--gp-text-2); }
-    .ip-sk-intel { border-radius: 12px; padding: 8px 10px; background: color-mix(in srgb, var(--gp-text-1) 5%, transparent); }
-    .ip-sk-intel p { margin: 0 0 4px; font: 600 10.5px/1 var(--gp-ui, inherit); letter-spacing: .08em; text-transform: uppercase; color: var(--gp-text-3); display: flex; justify-content: space-between; align-items: center; }
+    .ip-sk-time { flex: 1; margin-left: 10px; font-size: 12px; color: var(--gp-text-2); }
+    .ip-sk-intel { border-radius: 16px; padding: 10px 12px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+    .ip-sk-intel p { margin: 0 0 4px; font: 600 10.5px/1 var(--gp-ui, inherit); letter-spacing: .08em; text-transform: uppercase; color: var(--gp-text-2); display: flex; justify-content: space-between; align-items: center; }
     .ip-sk-intel a { display: block; font-size: 12px; line-height: 1.35; color: var(--gp-text-1); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; padding: 2px 0; }
     .ip-sk-intel a:hover { color: var(--gp-accent-ink); }
-    .ip-sk-intel a small { color: var(--gp-text-3); margin-left: 6px; }` });
+    .ip-sk-intel a small { color: var(--gp-text-2); margin-left: 6px; }` });
   document.head.append(style);
   const box = el("div", { id: "sidekick", className: "ip-sk", hidden: true });
   game.append(box);

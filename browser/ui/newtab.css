@@ -1,39 +1,63 @@
 /* New-tab page (newtab.html): a calm hero (the clock, the date, a greeting), one glass bar for
    search and Ask, shortcut tiles, an optional glance row, then optional dashboard cards.
-   Tokens and the aurora come from ghost-prime.css; the clock's styles are drawn by newtab-clock.js. */
+   Tokens come from ghost-prime.css; the glass (data-lg in the markup) and the silk wallpaper (.lg-wall)
+   from liquid-glass.css; the clock's styles are drawn by newtab-clock.js.
+   Glass looks through to the wallpaper, so nothing around a piece may fade, blur or mask as a whole:
+   fade the piece itself, or its words, and move the things around it. */
 
 html, body { height: 100%; margin: 0; overflow: hidden; }
+html { background: #050505; }
+html[data-theme="day"] { background: #f3eef0; }
 .nt { position: fixed; inset: 0; display: block; overflow: hidden;
   /* Readability (newtab.js setTone): 0 when the wallpaper already suits the theme's text, up to 1
-     when it fights it (a bright photo at Night, a dark video by Day). */
+     when it fights it (a bright photo at Night, a dark video by Day). --nt-busy says how much detail a
+     photo has behind the words: patterns and lettering are as hard to read over as the wrong brightness. */
   --nt-need: 0;
+  --nt-busy: 0;
   --nt-sh: 0 0 0;
   --nt-ts: 0 1px 2px rgb(var(--nt-sh) / calc(.12 + var(--nt-need) * .30)), 0 2px 22px rgb(var(--nt-sh) / calc(.10 + var(--nt-need) * .42));
-  --nt-glow: color-mix(in srgb, var(--gp-accent) 30%, transparent); }
-.nt.theme-day { --nt-sh: 255 255 255; --nt-glow: color-mix(in srgb, var(--gp-accent) 16%, transparent); }
+  --nt-glow: color-mix(in srgb, var(--gp-accent) 30%, transparent);
+  /* The glass answers to it too: the theme's own glass colour is laid into every piece, as strong as the
+     wallpaper needs, and what shines through is turned down a little (the material already tames most of it). */
+  --nt-body: color-mix(in srgb, var(--gp-glass-solid) calc(var(--nt-need) * 16%), transparent);
+  --nt-pad: color-mix(in srgb, var(--gp-glass-solid) calc(var(--nt-need) * 62%), transparent); /* behind small words that lie on the wallpaper itself */
+  --lg-lum: calc(1.08 - var(--nt-need) * .06); }
+.nt.theme-day { --nt-sh: 255 255 255; --nt-glow: color-mix(in srgb, var(--gp-accent) 16%, transparent); --lg-lum: calc(1.03 + var(--nt-need) * .10); }
+.nt [data-lg] { --lg-tint: linear-gradient(var(--nt-body), var(--nt-body)); }
 
-/* The kit's aurora drifts over ~a minute; a little quicker here so the page feels alive. */
-.nt .gp-aurora .b1 { animation-duration: 26s; }
-.nt .gp-aurora .b2 { animation-duration: 34s; }
-.nt .gp-aurora .b3 { animation-duration: 22s; }
-.nt .gp-aurora .b4 { animation-duration: 38s; }
+/* ---------- Wallpaper ---------- */
+/* "ghost" is the silk; every other wallpaper is drawn over it in .gp-wall. The silk stays until the
+   other one has faded in, so changing them never dips to black. */
+.nt > .lg-wall { visibility: hidden; transition: visibility 0s linear 800ms; }
+.nt.is-silk > .lg-wall { visibility: visible; transition-delay: 0s; }
+/* Here the silk hangs closer than in a window's shell: its bright fold runs behind the bar and the
+   shortcuts, so there is always something for the glass to bend. */
+.nt > .lg-wall .w2 { mask-size: max(175%, 190vh) auto; mask-position: 0 48%; }
+.nt > .lg-wall::after { opacity: .5; }
 .nt > .gp-wall { opacity: 0; transition: opacity 700ms var(--gp-ease-out); }
 .nt > .gp-wall.is-on { opacity: 1; }
-/* A wallpaper brings its own darkness: lighter smoke so its colours come through. */
-.nt > .gp-wall.is-on + .gp-smoke { opacity: .45; transition: opacity 600ms; }
+/* The silk brings its own calm middle; other wallpapers get a light smoke, so their colours come through. */
+.nt > .gp-smoke { opacity: .45; transition: opacity 600ms; }
+.nt.is-silk > .gp-smoke { opacity: 0; }
+/* A gradient of your own colours the silk with its own shades (elsewhere they colour the aurora). */
+.gp.gp-grad.nt .lg-wall { --w-a: var(--gp-au-2); --w-b: var(--gp-au-1); --w-c: var(--gp-au-3); }
+.gp.gp-grad.nt .lg-wall .w2 { background: linear-gradient(112deg, var(--gp-au-3) 0%, var(--gp-au-2) 34%, var(--gp-au-1) 66%, var(--gp-au-2) 100%); }
 
-/* The scrim: a soft pool of the theme's own colour behind the hero, plus a vignette top and bottom,
-   both as strong as the wallpaper needs. Day uses a pale scrim, Night a dark one. */
-.nt-scrim { --sc: 6 5 10; position: absolute; inset: -6%; pointer-events: none; transition: opacity 800ms var(--gp-ease-out);
+/* The scrim: a soft pool of the theme's own colour behind the hero, a thin veil of it over the rest and a
+   little more at the bottom, all as strong as the wallpaper needs. Day uses a pale one, Night a dark one. */
+.nt-scrim { --sc: 6 5 10; position: absolute; inset: 0; pointer-events: none; transition: opacity 800ms var(--gp-ease-out);
   background:
-    radial-gradient(52% 44% at 50% 40%, rgb(var(--sc) / calc(var(--nt-need) * .56)) 0%, rgb(var(--sc) / calc(var(--nt-need) * .30)) 50%, rgb(var(--sc) / 0) 85%),
-    linear-gradient(180deg, rgb(var(--sc) / calc(.08 + var(--nt-need) * .16)) 0%, rgb(var(--sc) / 0) 30%, rgb(var(--sc) / 0) 64%, rgb(var(--sc) / calc(.18 + var(--nt-need) * .26)) 100%); }
+    radial-gradient(52% 46% at 50% 36%, rgb(var(--sc) / calc(var(--nt-need) * .54)) 0%, rgb(var(--sc) / calc(var(--nt-need) * .50)) 46%, rgb(var(--sc) / calc(var(--nt-need) * .22)) 76%, rgb(var(--sc) / 0) 100%),
+    linear-gradient(180deg, rgb(var(--sc) / calc(.08 + var(--nt-need) * .08)) 0%, rgb(var(--sc) / calc(var(--nt-need) * .14)) 30%, rgb(var(--sc) / calc(var(--nt-need) * .14)) 70%, rgb(var(--sc) / calc(.18 + var(--nt-need) * .16)) 100%); }
 .nt.theme-day .nt-scrim { --sc: 250 247 248; }
+/* A photo full of detail goes out of focus behind the words, as it would behind a finger's width of glass. */
+.nt.is-busy .nt-scrim::before { content: ""; position: absolute; inset: 0; backdrop-filter: blur(calc(var(--nt-busy) * 12px)); mask: radial-gradient(54% 50% at 50% 42%, #000 46%, transparent 100%); }
+:root:not([data-glass="full"], [data-glass="frosted"]) .nt.is-busy .nt-scrim::before { backdrop-filter: none; background: rgb(var(--sc) / calc(var(--nt-busy) * .4)); }
 .nt-particles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .nt-particles[hidden] { display: none; }
 
 /* Parallax: the wallpaper drifts against the pointer, the hero a little with it (newtab.js sets --px/--py, -1…1). */
-.nt.is-parallax > .gp-wall, .nt.is-parallax > .gp-aurora { translate: calc(var(--px, 0) * -14px) calc(var(--py, 0) * -10px); scale: 1.04; }
+.nt.is-parallax > :is(.gp-wall, .lg-wall) { translate: calc(var(--px, 0) * -14px) calc(var(--py, 0) * -10px); scale: 1.04; }
 .nt.is-parallax .nt-hero { translate: calc(var(--px, 0) * 5px) calc(var(--py, 0) * 3px); }
 
 .nt-main { position: relative; z-index: 1; height: 100%; overflow-y: auto; overflow-x: hidden; box-sizing: border-box;
@@ -42,53 +66,6 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 .nt-stage { flex: none; width: 100%; min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center;
   padding: clamp(36px, 8vh, 110px) 0 clamp(72px, 13vh, 150px); }
 .nt.has-dash .nt-stage { min-height: 0; padding: clamp(36px, 7vh, 90px) 0 clamp(20px, 3vh, 34px); }
-
-/* ---------- Liquid glass ----------
-   A frosted, colour-boosted backdrop, a bright rim that catches light from the top-left and the
-   accent from the bottom-right, and a specular highlight that follows the pointer (--mx/--my). */
-.nt-glass {
-  --glass-tint: rgba(255, 255, 255, .055);
-  --glass-rim: rgba(255, 255, 255, .5);
-  position: relative; isolation: isolate; border-radius: 24px;
-  background:
-    linear-gradient(155deg, rgba(255, 255, 255, .13) 0%, rgba(255, 255, 255, .03) 38%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .04) 100%),
-    var(--glass-tint);
-  -webkit-backdrop-filter: blur(22px) saturate(1.8) brightness(1.03);
-  backdrop-filter: blur(22px) saturate(1.8) brightness(1.03);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .30),
-    inset 0 -1px 1px rgba(255, 255, 255, .05),
-    inset 0 0 22px rgba(255, 255, 255, .035),
-    0 1px 2px rgba(0, 0, 0, .22),
-    0 24px 60px -26px rgba(0, 0, 0, .7);
-}
-.nt-glass::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; padding: 1px; pointer-events: none;
-  background: linear-gradient(140deg, var(--glass-rim) 0%, rgba(255, 255, 255, .08) 28%, rgba(255, 255, 255, 0) 55%,
-    color-mix(in srgb, var(--gp-accent) 45%, transparent) 100%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-.nt-glass::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
-  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, .15), rgba(255, 255, 255, .04) 35%, transparent 60%);
-  transition: opacity 320ms var(--gp-ease-out); }
-.nt-glass.is-lit::after { opacity: 1; }
-/* Over a wallpaper that fights the text, the glass gets more body. */
-.nt.is-contrast .nt-glass { --glass-tint: rgba(12, 10, 16, .34); }
-.nt.is-contrast .nt-search.nt-glass { --glass-tint: rgba(12, 10, 16, .58); }
-.nt.is-contrast .nt-search input::placeholder { color: var(--gp-text-2); }
-/* Below the contrast threshold the bar still darkens (or, by Day, lightens) with the wallpaper,
-   so its text never washes out on a moderately bright photo. */
-.nt:not(.is-contrast) .nt-search.nt-glass { --glass-tint: rgba(12, 10, 16, calc(.16 + var(--nt-need) * .9)); }
-.nt.theme-day:not(.is-contrast) .nt-search.nt-glass { --glass-tint: rgba(255, 255, 255, calc(.3 + var(--nt-need) * .9)); }
-.nt .nt-search input::placeholder { color: color-mix(in srgb, var(--gp-text-1) 62%, transparent); text-shadow: var(--nt-ts); }
-.nt.theme-day.is-contrast .nt-search.nt-glass { --glass-tint: rgba(255, 255, 255, .72); }
-/* The bar stays calm over vivid videos and photos. */
-.nt .nt-search.nt-glass { -webkit-backdrop-filter: blur(24px) saturate(1.3) brightness(.98); backdrop-filter: blur(24px) saturate(1.3) brightness(.98); }
-.gp.theme-day .nt-glass, .theme-day .nt-glass {
-  --glass-tint: rgba(255, 255, 255, .44);
-  --glass-rim: rgba(255, 255, 255, .95);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 0 0 1px rgba(255, 255, 255, .35), 0 1px 2px rgba(60, 20, 30, .07), 0 22px 50px -26px rgba(60, 20, 30, .32);
-}
-.nt.theme-day.is-contrast .nt-glass { --glass-tint: rgba(255, 255, 255, .66); }
 
 /* ---------- The clock ---------- */
 .nt-hero { display: flex; flex-direction: column; align-items: center; width: 100%; }
@@ -117,13 +94,14 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
   background: var(--gp-text-1); box-shadow: 0 0 .12em var(--nt-glow), 0 1px 3px rgb(var(--nt-sh) / calc(.15 + var(--nt-need) * .3)); }
 .nt-time[data-style="minimal"] .nt-colon::before { top: .3em; }
 .nt-time[data-style="minimal"] .nt-colon::after { top: .62em; }
-/* Analog: a glass face; the hands are turned by newtab-clock.js (the second hand sweeps). */
-.nt-time[data-style="analog"] { width: calc(var(--cs) * 1.5); height: calc(var(--cs) * 1.5); border-radius: 50%; text-shadow: none;
-  -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, .06), 0 30px 70px -30px rgba(0, 0, 0, .7), 0 0 80px -20px var(--nt-glow); }
+/* Analog: a round lens of clear glass with the dial engraved in it (data-lg="lens", put on by newtab.js);
+   the hands are turned by newtab-clock.js (the second hand sweeps). */
+.nt-time[data-style="analog"] { width: calc(var(--cs) * 1.5); height: calc(var(--cs) * 1.5); border-radius: 50%; text-shadow: none; }
+.nt-time[data-style="analog"][data-lg] { --lg-fog: 3px; box-shadow: var(--lg-bevel), var(--lg-drop-far), 0 0 90px -20px var(--nt-glow); }
 .nt-analog { width: 100%; height: 100%; overflow: visible; }
-.nt-an-face { fill: rgba(14, 12, 18, calc(.18 + var(--nt-need) * .3)); }
-.nt-an-rim { fill: none; stroke: rgba(255, 255, 255, .16); stroke-width: 1; }
+/* The middle of the dial is a shade calmer than its rim, so the hands read on any wallpaper. */
+.nt-an-face { fill: color-mix(in srgb, var(--gp-glass-solid) calc(10% + var(--nt-need) * 6%), transparent); }
+.nt-an-rim { display: none; }
 .nt-an-ticks line { stroke: var(--gp-text-2); stroke-linecap: round; }
 .nt-an-ticks .is-min { stroke-width: .8; opacity: .45; }
 .nt-an-ticks .is-hour { stroke-width: 1.6; }
@@ -133,9 +111,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 .nt-an-s { stroke: var(--gp-accent); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--gp-accent) 70%, transparent)); }
 .nt-an-pin { fill: var(--gp-accent); }
 .nt-an-pin-in { fill: var(--gp-text-1); }
-.theme-day .nt-an-face { fill: rgba(255, 255, 255, calc(.38 + var(--nt-need) * .3)); }
-.theme-day .nt-an-rim { stroke: rgba(255, 255, 255, .9); }
-.theme-day .nt-time[data-style="analog"] { box-shadow: 0 1px 0 rgba(255, 255, 255, .7), 0 30px 70px -34px rgba(70, 10, 24, .35), 0 0 80px -20px var(--nt-glow); }
+.theme-day .nt-an-face { fill: rgba(255, 255, 255, calc(.06 + var(--nt-need) * .3)); }
+.nt.theme-day .nt-time[data-style="analog"] { --lg-body: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .10) 50%, rgba(255, 255, 255, .26)); }
 
 /* Seconds: a hairline that fills over the minute. */
 .nt-sec { position: relative; display: block; width: min(calc(var(--cs, 120px) * 2), 60vw); height: 2px; margin-top: clamp(10px, 1.6vh, 16px); border-radius: 2px; overflow: hidden;
@@ -154,115 +131,126 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
   font: italic 400 clamp(24px, 3.7vh, 40px)/1.18 var(--gp-display); letter-spacing: -.005em; color: var(--gp-text-1); text-shadow: var(--nt-ts); }
 .nt-greet[hidden], .nt-greet.is-off { display: none; }
 #nt-name { color: var(--gp-accent-ink); }
-.nt-name-edit { position: absolute; left: 100%; top: 50%; margin: -14px 0 0 6px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px;
+.nt-name-edit { position: absolute; left: 100%; top: 50%; margin: -14px 0 0 6px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px;
   background: transparent; color: var(--gp-text-3); cursor: pointer; opacity: 0; transition: opacity var(--gp-d-2), background var(--gp-d-2), color var(--gp-d-2); }
 .nt-name-edit .gp-i { width: 15px; height: 15px; }
 .nt-greet:hover .nt-name-edit, .nt-name-edit:focus-visible { opacity: 1; }
-.nt-name-edit:hover { background: var(--gp-hover); color: var(--gp-text-1); }
+.nt-name-edit:hover { background: var(--lg-tile-hot); color: var(--gp-text-1); }
 .nt-name-form { margin: clamp(6px, 1.2vh, 12px) 0 0; }
 .nt-name-form[hidden] { display: none; }
-.nt-name-form input { width: 240px; height: 42px; padding: 0 14px; border: 0; border-radius: 12px; text-align: center;
-  font: italic 500 24px/1 var(--gp-display); color: var(--gp-text-1); background: var(--gp-sheen), var(--gp-glass-2);
-  backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat)); box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 0 4px var(--gp-accent-tint); outline: none; }
+.nt-name-form input { width: 260px; height: 46px; padding: 0 16px; border: 0; border-radius: 16px; text-align: center;
+  font: italic 500 24px/1 var(--gp-display); color: var(--gp-text-1); background: var(--lg-body-solid);
+  box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 4px var(--gp-accent-tint); outline: none; }
 
 /* ---------- One bar: search or ask ---------- */
-.nt .nt-search.nt-glass { width: min(620px, 100%); height: 58px; flex: none; margin-top: clamp(28px, 5.2vh, 56px); border-radius: 999px; padding: 0 7px 0 22px; gap: 12px; background-color: transparent;
-  transition: box-shadow var(--gp-d-3) var(--gp-ease-out), transform var(--gp-d-3) var(--gp-ease-out); }
-.nt .nt-search.nt-glass:focus-within { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 0 4px var(--gp-accent-tint), 0 0 40px color-mix(in srgb, var(--gp-accent) 26%, transparent), 0 24px 60px -24px rgba(0,0,0,.75); }
-.theme-day .nt .nt-search.nt-glass:focus-within, .nt.theme-day .nt-search.nt-glass:focus-within { box-shadow: inset 0 1px 0 #fff, 0 0 0 4px var(--gp-accent-tint), 0 0 40px color-mix(in srgb, var(--gp-accent) 14%, transparent), 0 22px 50px -26px rgba(60,20,30,.32); }
+/* The kit's older bar (ghost-prime.css) blurs for itself; when nothing may blur, that has to go as well. */
+:root:not([data-glass="full"], [data-glass="frosted"]) .nt-search { backdrop-filter: none; }
+.nt .nt-search { width: min(640px, 100%); height: 60px; flex: none; margin-top: clamp(28px, 5.2vh, 56px); border-radius: 999px; padding: 0 7px 0 23px; gap: 13px; box-sizing: border-box;
+  /* One line of glass across the page's middle: calmer than a small piece, so what you type reads over anything. */
+  --lg-fog: 14px; box-shadow: var(--lg-bevel), var(--lg-drop-far);
+  transition: box-shadow var(--gp-d-3) var(--gp-ease-out), transform 620ms var(--lg-spring-soft); }
+/* It swells a touch when you go to type, like a drop that is touched. */
+.nt .nt-search:focus-within { transform: scale(1.012);
+  box-shadow: var(--lg-bevel), var(--lg-drop-far), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 5px var(--gp-accent-tint), 0 0 60px -6px color-mix(in srgb, var(--gp-accent) 34%, transparent); }
 .nt .nt-search input { font-size: 16.5px; letter-spacing: -.005em; }
+.nt .nt-search input::placeholder { color: color-mix(in srgb, var(--gp-text-1) 66%, transparent); }
+.nt.is-contrast .nt-search input::placeholder { color: color-mix(in srgb, var(--gp-text-1) 82%, transparent); }
 .nt .nt-search > .gp-i { color: var(--gp-text-2); }
 .nt-slash { transition: opacity var(--gp-d-2); }
 .nt-search:focus-within .nt-slash, .nt-search.has-text .nt-slash { opacity: 0; }
-.nt-q-ask { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 17px 0 14px; border: 0; border-radius: 999px; cursor: pointer;
-  font: 600 13.5px/1 var(--gp-ui); color: var(--gp-text-1); background: rgba(255, 255, 255, .1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(255, 255, 255, .1);
-  transition: background var(--gp-d-2), color var(--gp-d-2), box-shadow var(--gp-d-2), transform var(--gp-d-2) var(--gp-ease-out); }
+/* Ask: a raised drop on the bar. With something typed it fills with the accent. */
+.nt-q-ask { flex: none; position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 7px; height: 46px; padding: 0 18px 0 15px; border: 0; border-radius: 999px; cursor: pointer;
+  font: 600 13.5px/1 var(--gp-ui); color: var(--gp-text-1); background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line), 0 3px 10px -4px rgba(0, 0, 0, .35); }
+.nt-q-ask::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; opacity: 0; transition: opacity var(--gp-d-3);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .04) 42%, rgba(255, 255, 255, .12) 100%), linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 38%, var(--gp-accent-2));
+  box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .75), inset 0 -2px 4px -1px rgba(255, 210, 200, .45), inset 0 0 0 1px rgba(255, 255, 255, .14), 0 6px 18px -6px color-mix(in srgb, var(--gp-accent) 75%, transparent); }
 .nt-q-ask .gp-i { width: 17px; height: 17px; stroke-width: 1.6; color: var(--gp-accent-ink); transition: color var(--gp-d-2); }
-.theme-day .nt-q-ask { background: rgba(255, 255, 255, .7); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(60, 0, 14, .08), 0 2px 6px -2px rgba(70, 10, 24, .15); }
+.nt-q-ask:hover, .nt-search.has-text .nt-q-ask { color: var(--gp-text-on-accent); }
 .nt-q-ask:hover .gp-i, .nt-search.has-text .nt-q-ask .gp-i { color: currentColor; }
-.nt-q-ask:hover, .nt-search.has-text .nt-q-ask { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); box-shadow: var(--gp-glow-1); }
-.nt-q-ask:active { transform: scale(.96); }
+.nt-q-ask:hover::before, .nt-search.has-text .nt-q-ask::before { opacity: 1; }
 .nt-search.is-asked .nt-q-ask { animation: nt-sent 520ms var(--gp-ease-out); }
 .nt-search-hint { height: 16px; margin: 12px 0 0; font: 500 11.5px/16px var(--gp-ui); color: var(--gp-text-2); text-shadow: var(--nt-ts); opacity: 0; transition: opacity var(--gp-d-3); }
 .nt-search-hint kbd { font: 500 10.5px/1 var(--gp-mono); padding: 2px 5px; border-radius: 5px; background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-.nt-search:focus-within + .nt-search-hint { opacity: .85; }
+.nt-search:focus-within + .nt-search-hint { opacity: .9; }
 
-/* ---------- Shortcuts: frosted squircles with a glow in the site's own colour ---------- */
-.nt-shortcuts { position: relative; width: min(920px, 100%); margin-top: clamp(14px, 2.6vh, 30px); }
+/* ---------- Shortcuts: small squares of glass, each with a glow in the site's own colour ---------- */
+.nt-shortcuts { position: relative; width: min(940px, 100%); margin-top: clamp(14px, 2.6vh, 30px); }
 .nt-shortcuts[hidden] { display: none; }
 .nt-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px clamp(4px, 1vw, 14px); }
 .nt-tiles:empty { display: none; }
-.nt-tile { --glow: var(--gp-accent); position: relative; width: 84px; min-width: 0; padding: 10px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 10px;
-  border: 0; border-radius: 20px; background: none; text-decoration: none; color: var(--gp-text-1); cursor: pointer; font: inherit;
-  transition: transform 380ms var(--gp-ease-out), opacity var(--gp-d-3); }
-/* The glow: the icon's colour, blurred behind it. */
-.nt-tile::before { content: ""; position: absolute; top: 14px; left: 50%; width: 50px; height: 50px; margin-left: -25px; border-radius: 18px; pointer-events: none;
-  background: var(--glow); filter: blur(20px); opacity: .26; transition: opacity 380ms var(--gp-ease-out), transform 380ms var(--gp-ease-out); }
-.theme-day .nt-tile::before { opacity: .2; }
-.nt-tile .nt-icon { position: relative; width: 58px; height: 58px; border-radius: 19px; overflow: visible;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--glow) 20%, rgba(255, 255, 255, .13)), rgba(255, 255, 255, .045) 70%);
-  -webkit-backdrop-filter: blur(18px) saturate(1.7); backdrop-filter: blur(18px) saturate(1.7);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 0 0 1px rgba(255, 255, 255, .08), 0 10px 26px -12px rgba(0, 0, 0, .55);
-  transition: box-shadow 380ms var(--gp-ease-out), background 380ms; }
-.nt.is-contrast .nt-tile .nt-icon { background: linear-gradient(160deg, color-mix(in srgb, var(--glow) 22%, rgba(16, 14, 20, .42)), rgba(16, 14, 20, .32) 70%); }
-.theme-day .nt-tile .nt-icon { background: linear-gradient(160deg, color-mix(in srgb, var(--glow) 12%, rgba(255, 255, 255, .78)), rgba(255, 255, 255, .5) 70%);
-  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255, 255, 255, .5), 0 10px 24px -14px rgba(70, 10, 24, .35); }
+.nt-tile { --glow: var(--gp-accent); position: relative; width: 86px; min-width: 0; padding: 10px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 11px;
+  border: 0; border-radius: 22px; background: none; text-decoration: none; color: var(--gp-text-1); cursor: pointer; font: inherit;
+  transition: transform var(--lg-d-spring) var(--lg-spring); }
+/* The glow: the icon's colour, blurred behind it. The glass in front picks it up. */
+.nt-tile::before { content: ""; position: absolute; top: 15px; left: 50%; width: 50px; height: 50px; margin-left: -25px; border-radius: 18px; pointer-events: none;
+  background: var(--glow); filter: blur(18px); opacity: .34; transition: opacity 380ms var(--gp-ease-out), transform 380ms var(--gp-ease-out); }
+.theme-day .nt-tile::before { opacity: .24; }
+.nt-tile .nt-icon { position: relative; width: 60px; height: 60px; border-radius: 21px; overflow: visible; }
+.nt-tile .nt-icon[data-lg] { --lg-tint: linear-gradient(160deg, color-mix(in srgb, var(--glow) 26%, transparent), color-mix(in srgb, var(--glow) 6%, transparent) 72%), linear-gradient(var(--nt-body), var(--nt-body)); }
+.theme-day .nt-tile .nt-icon[data-lg] { --lg-tint: linear-gradient(160deg, color-mix(in srgb, var(--glow) 16%, transparent), transparent 72%), linear-gradient(var(--nt-body), var(--nt-body)); }
 .nt-tile .nt-icon img { width: 28px; height: 28px; border-radius: 7px; }
-.nt-tile .nt-letter { width: 32px; height: 32px; border-radius: 10px; font-size: 15px; }
-.nt-label { max-width: 100%; padding: 0 4px; box-sizing: border-box; font: 500 12.5px/1.2 var(--gp-ui); color: var(--gp-text-1); opacity: .86; text-shadow: var(--nt-ts);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--gp-d-2); }
-.nt-tile:hover, .nt-tile:focus-visible { transform: translateY(-4px); outline: none; }
-.nt-tile:hover::before, .nt-tile:focus-visible::before { opacity: .62; transform: scale(1.15); }
-.nt-tile:hover .nt-icon, .nt-tile:focus-visible .nt-icon { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 1px color-mix(in srgb, var(--glow) 50%, transparent), 0 16px 34px -14px rgba(0, 0, 0, .6); }
+.nt-tile .nt-letter { width: 34px; height: 34px; border-radius: 11px; font-size: 15px; }
+.nt-label { max-width: 100%; margin: -3px 0; padding: 3px 8px; box-sizing: border-box; border-radius: 999px; background: var(--nt-pad); font: 500 12.5px/1.2 var(--gp-ui); color: color-mix(in srgb, var(--gp-text-1) 90%, transparent); text-shadow: var(--nt-ts);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color var(--gp-d-2), opacity var(--gp-d-2); }
+.nt.is-contrast .nt-label, .nt-tile:hover .nt-label { color: var(--gp-text-1); }
+.nt-tile:hover, .nt-tile:focus-visible { transform: translateY(-4px) scale(1.03); outline: none; }
+.nt-tile:hover::before, .nt-tile:focus-visible::before { opacity: .68; transform: scale(1.15); }
 .nt-tile:focus-visible .nt-icon { outline: 2px solid var(--gp-focus); outline-offset: 3px; }
-.nt-tile:hover .nt-label { opacity: 1; }
-.nt-tile:active { transform: translateY(-1px) scale(.97); }
-.nt-tile.is-leaving { opacity: 0; transform: scale(.88); pointer-events: none; }
+.nt-tile:active { transform: scale(.93); transition: transform var(--lg-d-press) var(--gp-ease-out); }
+.nt-tile.is-leaving { opacity: 0; transform: scale(.8); pointer-events: none; transition: transform 260ms var(--gp-ease-out), opacity 200ms; }
+/* An empty place, not glass: only the outline of a tile to be. */
 .nt-tile-add { --glow: transparent; }
-.nt-tile-add .nt-icon { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gp-text-1) 22%, transparent); color: var(--gp-text-2); }
-.theme-day .nt-tile-add .nt-icon { background: none; box-shadow: inset 0 0 0 1.5px rgba(60, 0, 14, .18); }
+.nt-tile.nt-tile-add .nt-icon { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gp-text-1) 24%, transparent); color: var(--gp-text-2); transition: box-shadow var(--gp-d-3), color var(--gp-d-3), background var(--gp-d-3); }
 .nt-tile-add .nt-icon .gp-i { width: 20px; height: 20px; }
 .nt-tile-add .nt-label { opacity: 0; }
-.nt-tile-add:hover .nt-icon { color: var(--gp-text-1); box-shadow: inset 0 0 0 1.5px var(--gp-line-accent), 0 0 18px var(--nt-glow); }
-.nt-tile-add:hover .nt-label { opacity: .8; }
+.nt-tile.nt-tile-add:hover .nt-icon { color: var(--gp-text-1); background: var(--lg-tile); box-shadow: inset 0 0 0 1.5px var(--gp-line-accent), 0 0 18px var(--nt-glow); }
+.nt-tile-add:hover .nt-label, .nt-tile-add:focus-visible .nt-label { opacity: .85; }
 .nt-tile .nt-x { top: 2px; right: 6px; }
 
-.nt-icon { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-2); overflow: hidden; }
+.nt-icon { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 11px; overflow: hidden; }
+.nt-icon:not([data-lg]) { background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
 .nt-icon img { width: 22px; height: 22px; border-radius: 4px; }
 .nt-letter { width: 100%; height: 100%; display: grid; place-items: center; border-radius: inherit; font: 600 16px/1 var(--gp-ui); color: #fff;
   background: linear-gradient(150deg, hsl(var(--h) 85% 55%), hsl(calc(var(--h) + 12) 80% 32%)); box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
-.nt-x { position: absolute; top: 5px; right: 5px; z-index: 1; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
-  background: var(--gp-glass-4); color: var(--gp-text-2); cursor: pointer; opacity: 0; transform: scale(.8); box-shadow: inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
-  transition: opacity var(--gp-d-2), transform var(--gp-d-2) var(--gp-ease-out), color var(--gp-d-2), background var(--gp-d-2); }
+.nt-x { position: absolute; top: 5px; right: 5px; z-index: 4; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: var(--lg-body-solid); color: var(--gp-text-2); cursor: pointer; opacity: 0; transform: scale(.6); box-shadow: var(--lg-lip), var(--lg-line), var(--gp-shadow-1);
+  transition: opacity var(--gp-d-2), transform var(--gp-d-5, 420ms) var(--lg-spring), color var(--gp-d-2), background var(--gp-d-2); }
 .nt-x .gp-i { width: 11px; height: 11px; }
 .nt-tile:hover .nt-x, .nt-chip:hover .nt-x, .nt-x:focus-visible { opacity: 1; transform: none; }
 .nt-x:hover { color: var(--gp-text-on-accent); background: var(--gp-accent); }
 
 .nt-shortcuts > .nt-empty { text-align: center; color: var(--gp-text-2); text-shadow: var(--nt-ts); }
-.nt-add-form { position: absolute; z-index: 4; left: 50%; top: calc(100% + 8px); width: 300px; margin-left: -150px; padding: 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px;
-  animation: gp-menu-in var(--gp-d-2) var(--gp-ease-out); }
+.nt-add-form { position: absolute; z-index: 4; left: 50%; top: calc(100% + 10px); width: 316px; margin-left: -158px; padding: 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px;
+  transform-origin: 50% 0; animation: lg-pop 420ms var(--lg-spring-soft) backwards, lg-pop-in 160ms var(--gp-ease-out) backwards; }
+.nt-add-form.is-above { top: auto; bottom: calc(100% + 10px); transform-origin: 50% 100%; }
 .nt-add-form[hidden] { display: none; }
-.nt-add-form.nt-glass { --glass-tint: rgba(12, 10, 16, .7); }
-.theme-day .nt-add-form.nt-glass { --glass-tint: rgba(255, 255, 255, .84); }
-.nt-add-form input { height: 38px; box-sizing: border-box; border: 0; border-radius: 11px; padding: 0 12px; outline: none; font: 400 13.5px var(--gp-ui); color: var(--gp-text-1);
-  background: rgba(0, 0, 0, .2); box-shadow: inset 0 0 0 1px var(--gp-line-1); }
-.theme-day .nt-add-form input { background: rgba(255, 255, 255, .7); }
-.nt-add-form input:focus { box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
-.nt-add-form .nt-card-title { margin: 2px 0 4px; }
+.nt-add-form .nt-card-title { margin: 3px 4px 5px; }
 
-/* ---------- Glance: small glass cards, only when there's something to show ---------- */
+/* ---------- Fields: a well in the glass; the one you type in gets a ring in the accent ---------- */
+:is(.nt-add-form, .nt-inline) input, .nt-ask-form textarea, .nt-note, .nt-grad-name { box-sizing: border-box; border: 0; outline: none; border-radius: 12px; font: 400 14px/1.45 var(--gp-ui); color: var(--gp-text-1);
+  background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); transition: box-shadow var(--gp-d-2), background var(--gp-d-2); }
+.theme-day :is(.nt-add-form, .nt-inline) input, .theme-day .nt-ask-form textarea, .theme-day .nt-note, .theme-day .nt-grad-name { background: rgba(255, 255, 255, .62); }
+:is(.nt-add-form, .nt-inline) input:focus, .nt-ask-form textarea:focus, .nt-note:focus, .nt-grad-name:focus { box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 4px var(--gp-accent-tint); }
+/* (The ring is theirs: the kit's square focus outline would be a second one.) */
+.gp.nt :is(.nt-add-form input, .nt-inline input, .nt-ask-form textarea, .nt-note, .nt-grad-name, .nt-name-form input):focus-visible { outline: none; }
+:is(.nt-add-form, .nt-inline) input::placeholder, .nt-ask-form textarea::placeholder, .nt-note::placeholder, .nt-grad-name::placeholder { color: var(--gp-text-3); }
+.nt-add-form input { height: 40px; padding: 0 13px; }
+.nt-inline input { flex: 1; min-width: 0; padding: 10px 13px; }
+
+/* ---------- Glance: drops of glass, only when there's something to show ---------- */
 .nt-glance { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: clamp(16px, 3vh, 30px); max-width: 100%; }
 .nt-glance[hidden] { display: none; }
-.nt-gl { display: flex; align-items: center; gap: 11px; height: 56px; padding: 0 18px 0 12px; border-radius: 18px; max-width: 320px; min-width: 0; box-sizing: border-box; }
-.nt-gl-icon { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; color: var(--gp-accent-ink); background: var(--gp-accent-tint); }
+.nt-gl { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 22px 0 10px; border-radius: 999px; max-width: 330px; min-width: 0; box-sizing: border-box; }
+.nt-gl-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--gp-accent-ink); background: var(--gp-accent-tint); }
 .nt-gl-icon .gp-i { width: 17px; height: 17px; }
-.nt-gl-icon svg:not(.gp-i) { width: 34px; height: 34px; transform: rotate(-90deg); }
+.nt-gl-icon svg:not(.gp-i) { width: 36px; height: 36px; transform: rotate(-90deg); }
 .nt-gl-timer .nt-gl-icon { background: none; }
 .nt-gl-icon .trk { fill: none; stroke: color-mix(in srgb, var(--gp-text-1) 14%, transparent); stroke-width: 3; }
 .nt-gl-icon .arc { fill: none; stroke: var(--gp-accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0 100; transition: stroke-dasharray 1s linear;
   filter: drop-shadow(0 0 3px color-mix(in srgb, var(--gp-accent) 60%, transparent)); }
-.nt-gl-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.nt-gl-label { font: 600 10px/1 var(--gp-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--gp-text-3); white-space: nowrap; }
+.nt-gl-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nt-gl-label { font: 600 10px/1 var(--gp-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--gp-text-2); white-space: nowrap; }
+.nt.is-contrast .nt-gl-label { color: color-mix(in srgb, var(--gp-text-1) 88%, transparent); }
 .nt-gl-value { font: 500 13.5px/1.2 var(--gp-ui); color: var(--gp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .nt-eq { display: flex; align-items: flex-end; gap: 2.5px; height: 14px; }
 .nt-eq i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: bottom; animation: nt-eq 1.1s ease-in-out infinite; }
@@ -272,41 +260,44 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 .nt-gl.is-paused .nt-eq i { animation: none; transform: scaleY(.35); }
 
 /* ---------- Dashboard cards (each optional, in Customize) ---------- */
+/* A pane of glass each, with tiles and wells inside: 26 px corners outside, 26 - 14 = 12 px inside. */
 .nt-dash { width: min(1080px, 100%); margin: 0 0 clamp(60px, 9vh, 96px); display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
 .nt-dash:empty, .nt-dash.is-empty { display: none; }
-.nt-card { padding: 16px 18px 18px; min-width: 0; box-sizing: border-box; transform-style: preserve-3d;
+.nt-card { padding: 14px; min-width: 0; box-sizing: border-box;
   transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 420ms var(--gp-ease-out), box-shadow 320ms var(--gp-ease-out); }
+  transition: transform 700ms var(--lg-spring-soft); }
 .nt-card[hidden] { display: none; }
-.nt-card.is-tilting { transition: transform 90ms linear, box-shadow 320ms var(--gp-ease-out); }
+.nt-card.is-tilting { transition: transform 90ms linear; }
 
-.nt-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; min-height: 24px; }
+.nt-card-head { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 0 4px; min-height: 26px; }
 .nt-card-title { font: 600 10.5px/1 var(--gp-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gp-text-2); }
 .nt-card-meta { margin-left: auto; font: 500 11px/1 var(--gp-mono); color: var(--gp-text-3); }
-.nt-card-link { margin-left: auto; font: 500 12px/1 var(--gp-ui); color: var(--gp-accent-ink); text-decoration: none; padding: 5px 8px; border-radius: 8px; }
+.nt-card-link { margin-left: auto; font: 500 12px/1 var(--gp-ui); color: var(--gp-accent-ink); text-decoration: none; padding: 7px 10px; border-radius: 999px; transition: background var(--gp-d-2); }
 .nt-card-link:hover { background: var(--gp-accent-tint); }
-.nt-card-btn { margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--gp-text-3); cursor: pointer; }
+.nt-card-btn { margin-left: auto; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--gp-text-2); cursor: pointer;
+  transition: background var(--gp-d-2), color var(--gp-d-2), transform var(--lg-d-spring) var(--lg-spring); }
 .nt-card-btn .gp-i { width: 14px; height: 14px; }
-.nt-card-btn:hover { background: var(--gp-hover); color: var(--gp-text-1); }
-.nt-empty { margin: 4px 0 2px; font: 400 13px/1.5 var(--gp-ui); color: var(--gp-text-3); }
+.nt-card-btn:hover { background: var(--lg-tile-hot); color: var(--gp-text-1); }
+.nt-card-btn:active { transform: scale(.88); transition-duration: var(--gp-d-1), var(--gp-d-1), var(--lg-d-press); }
+.nt-empty { margin: 4px 4px 4px; font: 400 13px/1.5 var(--gp-ui); color: var(--gp-text-3); }
 .nt-empty[hidden] { display: none; }
 
-/* Bookmarks: glass chips */
+/* Bookmarks: tiles on the glass */
 .nt-chips { display: flex; flex-wrap: wrap; gap: 8px; max-height: 196px; overflow-y: auto; scrollbar-width: thin; }
-.nt-chip { position: relative; display: inline-flex; align-items: center; gap: 8px; max-width: 220px; height: 38px; padding: 0 30px 0 6px; border-radius: 12px;
-  text-decoration: none; color: var(--gp-text-1); font: 500 13px/1 var(--gp-ui); background: rgba(255, 255, 255, .05);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), inset 0 0 0 1px rgba(255, 255, 255, .06); transition: background var(--gp-d-2), box-shadow var(--gp-d-2), transform var(--gp-d-2) var(--gp-ease-out); }
-.theme-day .nt-chip { background: rgba(255, 255, 255, .5); }
-.nt-chip:hover, .nt-chip:focus-visible { background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1); transform: translateY(-1px); outline: none; }
+.nt-chip { position: relative; display: inline-flex; align-items: center; gap: 8px; max-width: 220px; height: 38px; padding: 0 30px 0 6px; border-radius: 13px;
+  text-decoration: none; color: var(--gp-text-1); font: 500 13px/1 var(--gp-ui); background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line);
+  transition: background var(--gp-d-2), box-shadow var(--gp-d-2), transform var(--lg-d-spring) var(--lg-spring), opacity var(--gp-d-2); }
+.nt-chip:hover, .nt-chip:focus-visible { background: var(--lg-tile-hot); box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1); transform: translateY(-1px); outline: none; }
+.nt-chip:active { transform: scale(.96); transition-duration: var(--gp-d-1), var(--gp-d-1), var(--lg-d-press), var(--gp-d-1); }
 .nt-chip .nt-icon { width: 26px; height: 26px; border-radius: 8px; }
 .nt-chip .nt-icon img { width: 16px; height: 16px; }
 .nt-chip .nt-letter { font-size: 12px; }
 .nt-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-chip .nt-x { top: 8px; right: 5px; }
-.nt-chip.is-leaving { opacity: 0; transform: scale(.92); }
+.nt-chip.is-leaving { opacity: 0; transform: scale(.9); }
 
 /* Weather */
-.nt-weather { display: flex; align-items: center; gap: 14px; min-height: 92px; }
+.nt-weather { display: flex; align-items: center; gap: 14px; min-height: 92px; padding: 0 4px; }
 .nt-wx-icon { width: 64px; height: 64px; flex: none; color: var(--gp-accent-ink); filter: drop-shadow(0 0 14px color-mix(in srgb, var(--gp-accent) 40%, transparent)); }
 .nt-wx-icon .sun { fill: color-mix(in srgb, var(--gp-warn) 85%, var(--gp-accent)); stroke: none; }
 .nt-wx-icon .cloud { fill: rgba(255, 255, 255, .78); stroke: none; }
@@ -318,218 +309,240 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 .nt-wx-meta { font: 500 11px/1.5 var(--gp-mono); color: var(--gp-text-3); letter-spacing: .02em; }
 .nt-inline { display: flex; gap: 8px; margin-top: 10px; }
 .nt-inline[hidden] { display: none; }
-.nt-inline input, .nt-ask-form textarea, .nt-note { flex: 1; min-width: 0; box-sizing: border-box; border: 0; border-radius: 12px; padding: 10px 12px; outline: none;
-  font: 400 14px/1.45 var(--gp-ui); color: var(--gp-text-1); background: rgba(0, 0, 0, .18); box-shadow: inset 0 0 0 1px var(--gp-line-1); }
-.theme-day .nt-inline input, .theme-day .nt-ask-form textarea, .theme-day .nt-note { background: rgba(255, 255, 255, .55); }
-.nt-inline input:focus, .nt-ask-form textarea:focus, .nt-note:focus { box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
-.nt-inline button { border: 0; border-radius: 12px; padding: 0 14px; font: 600 13px var(--gp-ui); cursor: pointer; color: var(--gp-text-on-accent); background: var(--gp-accent-fill); }
+.nt-inline button { border: 0; border-radius: 12px; padding: 0 16px; font: 600 13px var(--gp-ui); cursor: pointer; color: var(--gp-text-on-accent); background: var(--gp-accent-fill); }
 
 /* Ask Ghost-Prime (the card) */
 .nt-ask-form { position: relative; display: flex; }
-.nt-ask-form textarea { resize: none; padding-right: 48px; min-height: 84px; }
-.nt-ask-go { position: absolute; right: 8px; bottom: 8px; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
-  color: var(--gp-text-on-accent); background: var(--gp-accent-fill); box-shadow: var(--gp-glow-1); transition: transform var(--gp-d-2) var(--gp-ease-out), filter var(--gp-d-2); }
+.nt-ask-form textarea { flex: 1; min-width: 0; padding: 11px 50px 11px 13px; resize: none; min-height: 84px; }
+.nt-ask-go { position: absolute; right: 7px; bottom: 7px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  color: var(--gp-text-on-accent); background: var(--gp-accent-fill); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .5), var(--gp-glow-1); transition: transform var(--lg-d-spring) var(--lg-spring), filter var(--gp-d-2); }
 .nt-ask-go .gp-i { width: 17px; height: 17px; stroke-width: 2.1; }
 .nt-ask-go:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.nt-ask-go:active { transform: scale(.9); transition-duration: var(--lg-d-press), var(--gp-d-1); }
 .nt-ask-ideas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.nt-idea { border: 0; border-radius: 999px; padding: 6px 11px; font: 500 12px/1 var(--gp-ui); cursor: pointer; color: var(--gp-text-2); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px var(--gp-line-1); }
-.nt-idea:hover { color: var(--gp-text-1); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+.nt-idea { border: 0; border-radius: 999px; padding: 8px 12px; font: 500 12px/1 var(--gp-ui); cursor: pointer; color: var(--gp-text-2); background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line);
+  transition: color var(--gp-d-2), background var(--gp-d-2), transform var(--lg-d-spring) var(--lg-spring); }
+.nt-idea:hover { color: var(--gp-text-1); background: var(--lg-tile-hot); }
+.nt-idea:active { transform: scale(.95); transition-duration: var(--gp-d-1), var(--gp-d-1), var(--lg-d-press); }
 .nt-ask.is-sent .nt-ask-go { animation: nt-sent 520ms var(--gp-ease-out); }
 @keyframes nt-sent { 40% { transform: translateY(-4px) scale(1.06); } }
 
 /* Jump back in */
 .nt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.nt-list a { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 11px; text-decoration: none; color: var(--gp-text-1); font: 500 13px/1.25 var(--gp-ui); transition: background var(--gp-d-2); }
-.nt-list a:hover, .nt-list a:focus-visible { background: rgba(255, 255, 255, .07); outline: none; }
-.nt-list .nt-icon { width: 26px; height: 26px; border-radius: 8px; }
+.nt-list a { display: flex; align-items: center; gap: 11px; padding: 8px 9px; border-radius: 12px; text-decoration: none; color: var(--gp-text-1); font: 500 13px/1.25 var(--gp-ui); transition: background var(--gp-d-2); }
+.nt-list a:hover, .nt-list a:focus-visible { background: var(--lg-tile-hot); outline: none; }
+.nt-list .nt-icon { width: 28px; height: 28px; border-radius: 9px; }
 .nt-list .nt-icon img { width: 16px; height: 16px; }
 .nt-list .nt-letter { font-size: 12px; }
-.nt-list-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nt-list-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .nt-list-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-list-host { font: 400 11px/1 var(--gp-mono); color: var(--gp-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nt-tag { flex: none; font: 600 9.5px/1 var(--gp-mono); letter-spacing: .1em; text-transform: uppercase; padding: 4px 6px; border-radius: 6px; color: var(--gp-accent-ink); background: var(--gp-accent-tint); }
+.nt-tag { flex: none; font: 600 9.5px/1 var(--gp-mono); letter-spacing: .1em; text-transform: uppercase; padding: 5px 7px; border-radius: 7px; color: var(--gp-accent-ink); background: var(--gp-accent-tint); }
 
 /* Quick note */
-.nt-note { display: block; width: 100%; min-height: 120px; resize: vertical; }
+.nt-note { display: block; width: 100%; min-height: 120px; padding: 11px 13px; resize: vertical; }
 
 /* ---------- Footer: the hint and Customize ---------- */
-.nt-main > .nt-hint { position: fixed; left: 50%; bottom: 20px; margin: 0; translate: -50% 0; gap: 7px; font: 500 12px/1 var(--gp-ui); color: var(--gp-text-2); text-shadow: var(--nt-ts); white-space: nowrap; opacity: .78; }
+.nt-main > .nt-hint { position: fixed; left: 50%; bottom: 14px; margin: 0; padding: 6px 14px; border-radius: 999px; background: var(--nt-pad); translate: -50% 0; gap: 7px; font: 500 12px/1 var(--gp-ui); color: color-mix(in srgb, var(--gp-text-2) 84%, transparent); text-shadow: var(--nt-ts); white-space: nowrap; }
 .nt-hint .nt-dot { width: 3px; height: 3px; margin: 0 4px; border-radius: 50%; background: currentColor; opacity: .5; }
 .nt.has-dash .nt-main > .nt-hint { display: none; }
 .nt.is-contrast .nt-main > .nt-hint { color: var(--gp-text-1); }
-.nt-gear { position: fixed; right: 18px; bottom: 16px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 15px 0 12px;
-  border: 0; border-radius: 999px; cursor: pointer; font: 500 12.5px/1 var(--gp-ui); color: var(--gp-text-2); opacity: .82; transition: opacity var(--gp-d-2), color var(--gp-d-2); }
-.nt-gear .gp-i { width: 16px; height: 16px; }
-.nt-gear:hover, .nt-gear[aria-expanded="true"] { color: var(--gp-text-1); opacity: 1; }
+.nt-gear { position: fixed; right: 18px; bottom: 16px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 17px 0 14px;
+  border: 0; border-radius: 999px; cursor: pointer; font: 500 12.5px/1 var(--gp-ui); color: var(--gp-text-2); }
+.nt-gear .gp-i { width: 16px; height: 16px; transition: transform 700ms var(--lg-spring); }
+.nt-gear:hover, .nt-gear[aria-expanded="true"], .nt.is-contrast .nt-gear { color: var(--gp-text-1); }
+.nt-gear:hover .gp-i { transform: rotate(28deg); }
+/* The sheet that it opens lies over it: gone meanwhile, or its shape would bend in the sheet's edge. */
+.nt-gear { transition: transform var(--lg-d-spring) var(--lg-spring), opacity var(--gp-d-3), color var(--gp-d-2); }
+.nt.is-customizing > .nt-gear { opacity: 0; pointer-events: none; }
 
-/* ---------- Customize: a glass sheet on the right ---------- */
-.nt-panel { position: fixed; right: 18px; bottom: 66px; z-index: 5; width: 300px; max-height: calc(100vh - 90px); padding: 14px; box-sizing: border-box; overflow-y: auto; scrollbar-width: thin;
-  animation: gp-menu-in var(--gp-d-2) var(--gp-ease-out); transform-origin: bottom right; }
+/* ---------- Customize: a sheet of glass on the right ---------- */
+/* It lies over everything, so it is a shade deeper than the pieces on the page. The sheet itself never
+   scrolls (its rim would slide away): its body does, and fades out where it meets the edges. */
+.nt-panel { position: fixed; right: 18px; bottom: 66px; z-index: 5; width: 300px; max-height: calc(100vh - 90px); box-sizing: border-box; }
 .nt-panel[hidden] { display: none; }
-.nt-sheet { top: 14px; right: 14px; bottom: 14px; width: min(380px, calc(100vw - 28px)); max-height: none; padding: 6px 20px 20px; border-radius: 26px;
-  animation: nt-sheet-in 360ms var(--gp-ease-out); transform-origin: right center; scrollbar-width: none; }
-@keyframes nt-sheet-in { from { opacity: 0; translate: 18px 0; filter: blur(4px); } }
-.nt-sheet-head { display: flex; align-items: center; padding: 14px 0 6px; }
+.nt :is(.nt-panel, .nt-add-form)[data-lg] { --nt-body: color-mix(in srgb, var(--gp-glass-solid) calc(18% + var(--nt-need) * 34%), transparent); }
+.nt-sheet { top: 14px; right: 14px; bottom: 14px; width: min(388px, calc(100vw - 28px)); max-height: none; border-radius: 30px; display: flex; flex-direction: column;
+  transform-origin: 100% 50%; animation: nt-sheet-in 520ms var(--lg-spring-soft) backwards, lg-pop-in 160ms var(--gp-ease-out) backwards; }
+@keyframes nt-sheet-in { from { transform: translateX(34px) scale(.97); } }
+.nt-sheet-head { flex: none; display: flex; align-items: center; padding: 18px 16px 8px 24px; }
 .nt-sheet-title { font: italic 400 27px/1.1 var(--gp-display); color: var(--gp-text-1); letter-spacing: -.01em; }
-.nt-sheet-sec { display: flex; flex-direction: column; gap: 10px; padding: 16px 0 14px; border-top: 1px solid var(--gp-line-1); }
-.nt-sheet-sec:first-of-type { border-top: 0; }
+.nt-sheet-body, .nt-grad-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  mask: linear-gradient(180deg, transparent 0, #000 14px, #000 calc(100% - 18px), transparent 100%); }
+.nt-sheet-body { padding: 6px 16px 20px; }
+.nt-sheet-sec { display: flex; flex-direction: column; gap: 10px; padding: 10px 0 16px; }
+.nt-sheet-sec > .nt-card-title { padding: 0 8px; }
 .nt-sheet-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.nt-sheet-note { margin: 0; font: 400 12px/1.4 var(--gp-ui); color: var(--gp-text-3); }
+.nt-sheet-note { margin: 0 8px; font: 400 12px/1.4 var(--gp-ui); color: var(--gp-text-3); }
 .nt-sheet-note[hidden] { display: none; }
-/* Clock style cards with live previews */
-.nt-styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.nt-style { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px 6px 8px; border: 0; border-radius: 16px; cursor: pointer;
-  color: var(--gp-text-2); background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--gp-line-1); font: inherit;
-  transition: box-shadow var(--gp-d-2), background var(--gp-d-2), transform var(--gp-d-2) var(--gp-ease-out); }
-.theme-day .nt-style { background: rgba(255, 255, 255, .5); }
-.nt-style:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--gp-line-3); }
-.nt-style[aria-checked="true"] { color: var(--gp-text-1); background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1.5px var(--gp-accent), 0 0 18px -4px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
-.nt-style-face { height: 66px; display: grid; place-items: center; overflow: hidden; border-radius: 11px; color: var(--gp-text-1);
-  background: radial-gradient(120% 90% at 30% 10%, color-mix(in srgb, var(--gp-accent) 22%, transparent), transparent 70%), rgba(0, 0, 0, .22); }
-.theme-day .nt-style-face { background: radial-gradient(120% 90% at 30% 10%, color-mix(in srgb, var(--gp-accent) 14%, transparent), transparent 70%), rgba(255, 255, 255, .55); }
-.nt-style-name { font: 500 12px/1 var(--gp-ui); text-align: center; }
-.nt-time.nt-mini { --cs: 27px; pointer-events: none; }
-.nt-time.nt-mini[data-style="analog"] { --cs: 36px; box-shadow: none; }
+/* Rows that belong together lie on one tile, a hairline between them. */
+.nt-group { border-radius: 18px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); overflow: hidden; }
+.nt-group > * + * { border-top: 1px solid var(--gp-line-1); }
+
+/* Clock styles with live previews. One ring glides to the chosen one (as it does for the wallpapers below). */
+.nt-styles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.nt-styles, .nt-swatches { position: relative; isolation: isolate; anchor-scope: --nt-on; }
+.nt-styles > [aria-checked="true"], .nt-swatches > .is-on { anchor-name: --nt-on; }
+.nt-styles:has(> [aria-checked="true"])::after, .nt-swatches:has(> .is-on)::after { content: ""; position: absolute; z-index: 1; position-anchor: --nt-on; pointer-events: none;
+  left: calc(anchor(left) - 2px); right: calc(anchor(right) - 2px); top: calc(anchor(top) - 2px); bottom: calc(anchor(bottom) - 2px); border-radius: 20px;
+  box-shadow: inset 0 0 0 2px var(--gp-accent), 0 0 16px -4px color-mix(in srgb, var(--gp-accent) 60%, transparent);
+  transition: left 480ms var(--lg-spring-soft), right 400ms var(--lg-spring-soft), top 480ms var(--lg-spring-soft), bottom 400ms var(--lg-spring-soft); }
+.nt-style { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 6px 6px 10px; border: 0; border-radius: 18px; cursor: pointer;
+  color: var(--gp-text-2); background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); font: inherit; transition: background var(--gp-d-2), color var(--gp-d-2), transform var(--lg-d-spring) var(--lg-spring); }
+.nt-style:hover { background: var(--lg-tile-hot); }
+.nt-style:active { transform: scale(.97); transition-duration: var(--gp-d-1), var(--gp-d-1), var(--lg-d-press); }
+.nt-style[aria-checked="true"] { color: var(--gp-text-1); background: var(--lg-tile-hot); }
+.nt-style-face { height: 78px; display: grid; place-items: center; overflow: hidden; border-radius: 13px; color: var(--gp-text-1);
+  background: radial-gradient(120% 90% at 20% 0%, color-mix(in srgb, var(--gp-accent) 34%, transparent), transparent 70%), radial-gradient(100% 100% at 100% 110%, color-mix(in srgb, var(--gp-accent-2) 40%, transparent), transparent 70%), var(--lg-well); }
+.theme-day .nt-style-face { background: radial-gradient(120% 90% at 20% 0%, color-mix(in srgb, var(--gp-accent) 18%, transparent), transparent 70%), rgba(255, 255, 255, .55); }
+.nt-style-name { font: 500 12.5px/1 var(--gp-ui); text-align: center; }
+.nt-time.nt-mini { --cs: 34px; pointer-events: none; }
+.nt-time.nt-mini[data-style="analog"] { --cs: 42px; box-shadow: inset 0 1px 1px color-mix(in srgb, var(--lg-hi) 60%, transparent), inset 0 0 0 1px var(--lg-mid), 0 4px 12px -4px rgba(0, 0, 0, .5); }
 .nt-time.nt-mini .nt-colon { animation: none; }
 .nt-time.nt-mini .nt-ampm { margin-top: .4em; font-size: 8px; letter-spacing: .08em; }
-.nt-seg-3 { grid-template-columns: repeat(3, 1fr) !important; }
-.nt-switch small { display: block; margin-top: 3px; font: 400 11.5px/1.3 var(--gp-ui); color: var(--gp-text-3); }
 
-.nt-panel-list { display: flex; flex-direction: column; gap: 2px; }
-.nt-switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 6px; border-radius: 10px; cursor: pointer; font: 500 13px/1.2 var(--gp-ui); color: var(--gp-text-1); }
-.nt-switch:hover { background: rgba(255, 255, 255, .06); }
-.theme-day .nt-switch:hover { background: rgba(60, 0, 14, .04); }
-.nt-switch input { flex: none; appearance: none; width: 34px; height: 20px; margin: 0; border-radius: 999px; position: relative; cursor: pointer; background: rgba(255, 255, 255, .14); transition: background var(--gp-d-2); }
-.theme-day .nt-switch input { background: rgba(60, 0, 14, .14); }
-.nt-switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform var(--gp-d-2) var(--gp-ease-out); }
-.nt-switch input:checked { background: var(--gp-accent); }
-.nt-switch input:checked::after { transform: translateX(14px); }
+/* Rows of choices (.lg-seg draws the well and the gliding lens) */
+.nt-seg button { height: 34px; padding: 0 6px; font: 500 12.5px/1 var(--gp-ui); white-space: nowrap; }
+
+/* Switches: a native checkbox in the shape of the glass one (.lg-switch). The knob stretches while it is
+   held and on its way across, like a drop being pushed. */
+.nt-panel-list { display: flex; flex-direction: column; }
+.nt-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 8px 10px 8px 14px; box-sizing: border-box; cursor: pointer; font: 500 13.5px/1.25 var(--gp-ui); color: var(--gp-text-1); transition: background var(--gp-d-2); }
+.nt-group > .nt-switch:hover { background: var(--lg-tile); }
+.nt-switch small { display: block; margin-top: 3px; font: 400 11.5px/1.3 var(--gp-ui); color: var(--gp-text-3); }
+.nt-switch input { flex: none; appearance: none; position: relative; width: 48px; height: 28px; margin: 0; border-radius: 999px; cursor: pointer; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); transition: background var(--gp-d-3), box-shadow var(--gp-d-3); }
+.nt-switch input::after { content: ""; position: absolute; inset: 3px 19px 3px 3px; border-radius: 999px; background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--lg-tone) 60%, #e6e2e3));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 3px 8px -2px rgba(0, 0, 0, .4), inset 0 1px 1px #fff; transition: left 460ms var(--lg-spring-soft), right 340ms var(--lg-spring-soft); }
+.nt-switch input:checked { background: linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 40%, var(--gp-accent-2)); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 0 14px -2px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
+.nt-switch input:checked::after { left: 19px; right: 3px; transition: left 340ms var(--lg-spring-soft), right 460ms var(--lg-spring-soft); }
+.nt-switch:active input::after { right: 14px; }
+.nt-switch:active input:checked::after { left: 14px; right: 3px; }
 
 /* Toast */
-.nt-toast { position: fixed; left: 50%; bottom: 22px; z-index: 6; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
-  padding: 8px 8px 8px 16px; border-radius: 14px; font-size: 13px; color: var(--gp-text-1);
-  background: var(--gp-sheen), var(--gp-glass-4); backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat));
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-2); animation: gp-menu-in var(--gp-d-3) var(--gp-ease-out); }
+.nt-toast { position: fixed; left: 50%; bottom: 22px; z-index: 6; translate: -50% 0; display: flex; align-items: center; gap: 12px; min-height: 46px; box-sizing: border-box;
+  padding: 7px 8px 7px 20px; border-radius: 999px; font: 500 13px/1.2 var(--gp-ui); color: var(--gp-text-1); white-space: nowrap; transform-origin: 50% 100%;
+  animation: lg-pop 420ms var(--lg-spring-soft) backwards, lg-pop-in 160ms var(--gp-ease-out) backwards; }
 .nt-toast[hidden] { display: none; }
-.nt-toast button { height: 28px; padding: 0 12px; border: 0; border-radius: 9px; font: 600 12.5px var(--gp-ui); cursor: pointer;
-  color: var(--gp-accent-ink); background: var(--gp-accent-tint); }
+.nt-toast button { height: 32px; padding: 0 15px; border: 0; border-radius: 999px; font: 600 12.5px var(--gp-ui); cursor: pointer; color: var(--gp-text-1); background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); transition: transform var(--lg-d-spring) var(--lg-spring); }
 .nt-toast button[hidden] { display: none; }
-.nt-toast button:hover { background: color-mix(in srgb, var(--gp-accent) 25%, transparent); }
-
-/* ---------- Entrance: the clock settles in, then the rest rises one after another ---------- */
-.nt-enter, .nt-card, .nt-main > .nt-hint { opacity: 0; }
-.nt.is-in .nt-enter, .nt.is-in .nt-card, .nt.is-in .nt-main > .nt-hint { animation: nt-rise 760ms var(--gp-ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 80ms); }
-.nt.is-in .nt-clock { animation: nt-hero-in 1100ms cubic-bezier(.16, 1, .3, 1) both; animation-delay: 40ms; }
-.nt.is-in .nt-main > .nt-hint { animation-name: nt-hint-in; }
-@keyframes nt-rise { from { opacity: 0; translate: 0 12px; filter: blur(4px); } to { opacity: 1; translate: 0 0; filter: none; } }
-@keyframes nt-hero-in { from { opacity: 0; scale: .96; filter: blur(14px); } to { opacity: 1; scale: 1; filter: none; } }
-@keyframes nt-hint-in { from { opacity: 0; } to { opacity: .78; } }
-/* Tiles come in one by one after the bar (only on the first draw; later redraws just appear). */
-.nt.is-in .nt-tiles > .nt-tile { animation: nt-rise 620ms var(--gp-ease-out) both; animation-delay: calc(380ms + var(--i, 0) * 40ms); }
-.nt.is-in .nt-tiles.is-settled > .nt-tile { animation: none; }
-/* A window that goes to the background mid-entrance still finishes it (ghost-prime.css pauses the rest). */
-.is-asleep .nt.is-in :is(.nt-enter, .nt-clock, .nt-tile, .nt-card) { animation-play-state: running !important; }
+.nt-toast:has(button[hidden]) { padding-right: 20px; }
+.nt-toast button:active { transform: scale(.94); transition-duration: var(--lg-d-press); }
 .nt-toast.is-leaving { pointer-events: none; animation: gp-fade-out var(--gp-d-exit, 160ms) var(--gp-ease-in) both; }
 
+/* ---------- Entrance: the clock settles in, then the rest rises one after another ---------- */
+/* Every keyframe fills backwards only: a finished fade that is held (fill: both) keeps its box apart from
+   the page for good, and glass inside it sees nothing. For the same reason a shortcut only moves as a
+   whole, while its glass and its label fade by themselves. */
+.nt:not(.is-in) :is(.nt-enter, .nt-card, .nt-gl, .nt-tile > *, .nt-tile::before), .nt:not(.is-in) .nt-main > .nt-hint, .nt:not(.is-in) > .nt-gear { opacity: 0; }
+.nt.is-in :is(.nt-enter, .nt-card, .nt-gl) { animation: nt-rise 820ms var(--lg-spring-soft) backwards, nt-fade 420ms var(--gp-ease-out) backwards; animation-delay: calc(var(--i, 0) * 60ms + 60ms); }
+.nt.is-in .nt-gl { animation-delay: calc(560ms + var(--i, 0) * 70ms); }
+.nt.is-in .nt-clock > .nt-enter { animation: nt-hero-in 1100ms cubic-bezier(.16, 1, .3, 1) backwards; animation-delay: 20ms; }
+.nt.is-in .nt-main > .nt-hint, .nt.is-in > .nt-gear { animation: nt-fade 700ms var(--gp-ease-out) backwards; animation-delay: 560ms; }
+@keyframes nt-rise { from { translate: 0 16px; scale: .985; } }
+@keyframes nt-fade { from { opacity: 0; } }
+@keyframes nt-hero-in { from { opacity: 0; scale: .96; filter: blur(14px); } }
+/* The analog clock is glass itself: it swells in like the other pieces, without the blur. */
+.nt.is-in .nt-clock > .nt-time[data-lg] { animation: nt-dial-in 900ms var(--lg-spring-soft) backwards, nt-fade 420ms var(--gp-ease-out) backwards; }
+@keyframes nt-dial-in { from { scale: .9; } }
+/* Tiles come in one by one after the bar (only on the first draw; later redraws just appear). */
+.nt.is-in .nt-tiles > .nt-tile { animation: nt-tile-in 760ms var(--lg-spring-soft) backwards; animation-delay: calc(300ms + var(--i, 0) * 38ms); }
+.nt.is-in .nt-tiles > .nt-tile > :is(.nt-icon, .nt-label), .nt.is-in .nt-tiles > .nt-tile::before { animation: nt-fade 380ms var(--gp-ease-out) backwards; animation-delay: calc(300ms + var(--i, 0) * 38ms); }
+.nt.is-in .nt-tiles.is-settled > .nt-tile, .nt.is-in .nt-tiles.is-settled > .nt-tile > *, .nt.is-in .nt-tiles.is-settled > .nt-tile::before { animation: none; }
+@keyframes nt-tile-in { from { translate: 0 18px; scale: .9; } }
+/* A window that goes to the background mid-entrance still finishes it (ghost-prime.css pauses the rest). */
+.is-asleep .nt.is-in :is(.nt-enter, .nt-tile, .nt-tile > *, .nt-card, .nt-gl) { animation-play-state: running !important; }
+
 @media (max-height: 640px) { .nt .nt-main > .nt-hint { display: none; } }
-@media (max-width: 560px) { .nt-q-ask span { display: none; } .nt-q-ask { padding: 0 13px; } }
+@media (max-width: 760px) { .nt .nt-main > .nt-hint { display: none; } }
+@media (max-width: 560px) { .nt-q-ask span { display: none; } .nt-q-ask { width: 46px; padding: 0; justify-content: center; } .nt-gear span { display: none; } .nt-gear { width: 42px; padding: 0; justify-content: center; } }
 /* Reduced motion (the system's, or the app's setting: .gp-rm): no parallax, particles, breathing colon or rolling digits; a plain fade in. */
 @media (prefers-reduced-motion: reduce) {
-  .nt-enter, .nt-card, .nt-main > .nt-hint, .nt.is-in .nt-enter, .nt.is-in .nt-card, .nt.is-in .nt-clock, .nt.is-in .nt-tiles > .nt-tile { opacity: 1; animation: none !important; }
-  .nt-card { transform: none !important; }
-  .nt-tile:hover, .nt-tile:focus-visible, .nt-chip:hover { transform: none; }
+  .nt.is-in :is(.nt-enter, .nt-card, .nt-gl, .nt-tile, .nt-tile > *, .nt-tile::before), .nt.is-in .nt-main > .nt-hint, .nt.is-in > .nt-gear, .nt.is-in .nt-clock > .nt-enter { animation: none !important; }
+  .nt-card, .nt .nt-search:focus-within { transform: none !important; }
+  .nt-tile:hover, .nt-tile:focus-visible, .nt-tile:active, .nt-chip:hover, .nt-gear:hover .gp-i { transform: none; }
   .nt-colon, .nt-eq i { animation: none !important; }
-  .nt .gp-wall, .nt .gp-aurora, .nt .nt-hero { translate: none !important; scale: none !important; }
+  .nt > :is(.gp-wall, .lg-wall), .nt .nt-hero { translate: none !important; scale: none !important; }
 }
-.gp.gp-rm.nt.is-in :is(.nt-enter, .nt-clock, .nt-tiles > .nt-tile) { opacity: 1; animation: gp-fade-in var(--gp-d-rm, 120ms) linear both !important; }
-.gp.gp-rm.nt.is-in .nt-main > .nt-hint { opacity: .78; animation: none !important; }
+/* (fx-motion.css fades the hero's parts and holds that fade; on the clock's wrapper it would blind the dial.) */
+.gp.gp-rm.nt.is-in .nt-stage .nt-hero > .nt-clock { animation: none !important; }
+.gp.gp-rm.nt.is-in :is(.nt-enter, .nt-gl, .nt-tiles > .nt-tile > *) { opacity: 1; animation: gp-fade-in var(--gp-d-rm, 120ms) linear backwards !important; }
+.gp.gp-rm.nt.is-in .nt-tiles > .nt-tile, .gp.gp-rm.nt.is-in > .nt-gear, .gp.gp-rm.nt.is-in .nt-main > .nt-hint { animation: none !important; }
 .gp.gp-rm .nt-colon, .gp.gp-rm .nt-eq i, .gp.gp-rm .nt-g { animation: none !important; }
-.gp.gp-rm > .gp-wall, .gp.gp-rm > .gp-aurora, .gp.gp-rm .nt-hero { translate: none !important; scale: none !important; }
+.gp.gp-rm > :is(.gp-wall, .lg-wall), .gp.gp-rm .nt-hero { translate: none !important; scale: none !important; }
 .gp.gp-rm .nt-sec i { transition: none !important; }
+.gp.gp-rm.nt :is(.nt-styles, .nt-swatches)::after { transition: none !important; }
 
 /* ---------- Wallpaper switcher and gradient editor (Customize) ---------- */
 .nt-sep { border: 0; height: 1px; margin: 14px 0 12px; background: var(--gp-line-1); }
-.nt-swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-.nt-sw { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 12px; overflow: hidden; cursor: pointer; isolation: isolate;
-  background: var(--gp-au-base); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); transition: transform var(--gp-d-2) var(--gp-ease-out), box-shadow var(--gp-d-2); }
+.nt-swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; }
+.nt-swatches::after { border-radius: 17px !important; }
+.nt-sw { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 15px; overflow: hidden; cursor: pointer; isolation: isolate;
+  background: var(--gp-au-base); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); transition: transform var(--lg-d-spring) var(--lg-spring), box-shadow var(--gp-d-2); }
+.nt-sw::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 1px 1px rgba(255, 255, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .14), inset 0 -1px 2px rgba(255, 255, 255, .14); }
 .nt-sw > .gp-wall { position: absolute; inset: 0; animation: none; background-size: 100% 100%; z-index: -1; }
-.nt-sw:hover { transform: translateY(-2px) scale(1.04); }
-.nt-sw.is-on { box-shadow: inset 0 0 0 2px var(--gp-accent), 0 0 12px color-mix(in srgb, var(--gp-accent) 50%, transparent); }
-.nt-sw-tag { position: absolute; left: 4px; bottom: 4px; font: 700 8px/1 var(--gp-mono); letter-spacing: .06em; text-transform: uppercase; color: #fff;
-  padding: 2px 4px; border-radius: 4px; background: rgba(0, 0, 0, .45); }
-.nt-sw-edit { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px;
-  background: rgba(0, 0, 0, .5); color: #fff; cursor: pointer; opacity: 0; transition: opacity var(--gp-d-2); }
+.nt-sw > .lg-wall { z-index: -1; }
+.nt-sw > .lg-wall::after { display: none; }
+.nt-sw > .lg-wall .w2 { inset: -60% -20%; animation: none; }
+.nt-sw:hover { transform: scale(1.06); }
+.nt-sw:active { transform: scale(.94); transition-duration: var(--lg-d-press), var(--gp-d-1); }
+.nt-sw-tag { position: absolute; left: 5px; bottom: 5px; font: 700 8px/1 var(--gp-mono); letter-spacing: .06em; text-transform: uppercase; color: #fff;
+  padding: 3px 5px; border-radius: 6px; background: rgba(0, 0, 0, .5); }
+.nt-sw-edit { position: absolute; top: 4px; right: 4px; z-index: 1; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, .55); color: #fff; cursor: pointer; opacity: 0; transition: opacity var(--gp-d-2); }
 .nt-sw-edit .gp-i { width: 11px; height: 11px; }
 .nt-sw:hover .nt-sw-edit, .nt-sw-edit:focus-visible { opacity: 1; }
 /* Previews for the built-ins that aren't plain CSS gradients */
-.nt-sw[data-id="ghost"] { background: radial-gradient(70% 70% at 25% 20%, var(--gp-au-2), transparent 70%), radial-gradient(70% 70% at 80% 90%, var(--gp-au-3), transparent 70%), var(--gp-au-base); }
 .nt-sw[data-id="image"] { background: linear-gradient(135deg, #3a3a48, #12121a); }
 .nt-sw[data-id="live-drift"] { background: repeating-radial-gradient(ellipse 140% 60% at 30% 120%, transparent 0 7px, rgba(134, 197, 164, .45) 7px 8px), linear-gradient(135deg, #131a18, #22332c); }
 .nt-sw[data-id="live-hills"] { background: linear-gradient(#3c1f5a, #ff7a4a 55%, #2a1420 56%, #0c0710); }
 .nt-sw[data-id="live-stars"] { background: radial-gradient(1px 1px at 30% 30%, #fff, transparent), radial-gradient(1px 1px at 70% 60%, #fff, transparent), radial-gradient(60% 60% at 30% 40%, var(--gp-au-2), transparent 70%), #03030a; }
 .nt-sw[data-id="live-embers"] { background: radial-gradient(3px 3px at 30% 70%, #ffb070, transparent), radial-gradient(3px 3px at 65% 40%, #ff6040, transparent), linear-gradient(#050303, #3a0808); }
 .nt-sw[data-id="live-rain"] { background: radial-gradient(30% 30% at 30% 70%, rgba(255, 60, 90, .5), transparent), radial-gradient(25% 25% at 70% 60%, rgba(255, 190, 110, .45), transparent), #0a0a10; }
-.nt-panel-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border: 0; border-radius: 12px; cursor: pointer;
-  font: 600 12.5px var(--gp-ui); color: var(--gp-accent-ink); background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
-.nt-panel-btn .gp-i { width: 14px; height: 14px; }
-.nt-panel-btn:hover { background: color-mix(in srgb, var(--gp-accent) 24%, transparent); }
+.nt-panel-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; height: 40px; border: 0; border-radius: 14px; cursor: pointer;
+  font: 600 12.5px var(--gp-ui); color: var(--gp-text-1); background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+.nt-panel-btn .gp-i { width: 14px; height: 14px; color: var(--gp-accent-ink); }
+.nt-panel-btn:hover { background: var(--lg-tile-hot); }
 
-.nt-grad { width: 320px; display: flex; flex-direction: column; gap: 6px; }
+.nt-grad { width: 336px; display: flex; flex-direction: column; border-radius: 28px;
+  transform-origin: 100% 100%; animation: lg-pop 460ms var(--lg-spring-soft) backwards, lg-pop-in 160ms var(--gp-ease-out) backwards; }
 .nt-grad[hidden] { display: none; }
-.nt-grad-head { display: flex; align-items: center; margin-bottom: 4px; }
-.nt-sub { margin-top: 8px; font: 500 11.5px/1 var(--gp-ui); color: var(--gp-text-3); }
-.nt-palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.nt-pal { height: 30px; padding: 0; border: 0; border-radius: 9px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); transition: transform var(--gp-d-2) var(--gp-ease-out); }
-.nt-pal:hover { transform: translateY(-2px); }
-.nt-colors { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.nt-color { position: relative; width: 38px; height: 38px; }
-.nt-color input { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; background: none; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25), 0 2px 8px rgba(0, 0, 0, .35); }
+.nt-grad-head { flex: none; display: flex; align-items: center; padding: 14px 12px 6px 22px; }
+.nt-grad-body { flex: 0 1 auto; display: flex; flex-direction: column; gap: 7px; padding: 6px 16px 14px; }
+.nt-sub { margin: 9px 6px 1px; font: 500 11.5px/1 var(--gp-ui); color: var(--gp-text-2); }
+.nt-palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.nt-pal { height: 34px; padding: 0; border: 0; border-radius: 12px; cursor: pointer; box-shadow: inset 0 1px 1px rgba(255, 255, 255, .4), inset 0 0 0 1px rgba(255, 255, 255, .14); transition: transform var(--lg-d-spring) var(--lg-spring); }
+.nt-pal:hover { transform: scale(1.05); }
+.nt-pal:active { transform: scale(.94); transition-duration: var(--lg-d-press); }
+.nt-colors { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px; }
+.nt-color { position: relative; width: 40px; height: 40px; }
+.nt-color input { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; background: none; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25), 0 2px 8px rgba(0, 0, 0, .35); }
 .nt-color input::-webkit-color-swatch-wrapper { padding: 0; }
-.nt-color input::-webkit-color-swatch { border: 0; border-radius: 50%; }
-.nt-color button { position: absolute; top: -4px; right: -4px; width: 17px; height: 17px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+.nt-color input::-webkit-color-swatch { border: 0; border-radius: 50%; box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, .55), inset 0 0 0 1.5px rgba(255, 255, 255, .28); }
+.nt-color button { position: absolute; top: -4px; right: -4px; width: 18px; height: 18px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
   cursor: pointer; color: #fff; background: rgba(0, 0, 0, .7); opacity: 0; transition: opacity var(--gp-d-2); }
 .nt-color button .gp-i { width: 10px; height: 10px; }
-.nt-color:hover button { opacity: 1; }
-.nt-color-add { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1.5px dashed var(--gp-line-3); border-radius: 50%; cursor: pointer; background: none; color: var(--gp-text-2); }
+.nt-color:hover button, .nt-color button:focus-visible { opacity: 1; }
+.nt-color-add { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 1.5px dashed var(--gp-line-3); border-radius: 50%; cursor: pointer; background: none; color: var(--gp-text-2); }
 .nt-color-add .gp-i { width: 15px; height: 15px; }
 .nt-color-add:hover { color: var(--gp-text-1); border-color: var(--gp-line-accent); }
-.nt-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px; border-radius: 12px; background: rgba(0, 0, 0, .2); }
-.theme-day .nt-seg { background: rgba(60, 0, 14, .06); }
-.nt-seg button { height: 30px; border: 0; border-radius: 9px; cursor: pointer; font: 500 12px var(--gp-ui); color: var(--gp-text-2); background: none; transition: color var(--gp-d-2), background var(--gp-d-2); }
-.nt-seg button:hover { color: var(--gp-text-1); }
-.nt-seg button[aria-checked="true"] { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); box-shadow: var(--gp-glow-1); }
-.nt-range { display: grid; grid-template-columns: 70px 1fr 38px; align-items: center; gap: 8px; margin-top: 6px; font: 500 12.5px/1 var(--gp-ui); color: var(--gp-text-1); }
+/* Sliders: a well with the accent run into it, and a drop to drag. --v (0…1) comes from newtab.js. */
+.nt-range { display: grid; grid-template-columns: 64px 1fr 38px; align-items: center; gap: 10px; min-height: 32px; padding: 0 6px; font: 500 12.5px/1 var(--gp-ui); color: var(--gp-text-1); }
 .nt-range[hidden] { display: none; }
-.nt-range input { accent-color: var(--gp-accent); width: 100%; }
-.nt-range output { font: 500 11px var(--gp-mono); color: var(--gp-text-3); text-align: right; }
-.nt-grad .nt-switch { margin-top: 2px; padding: 8px 0; }
-.nt-grad .nt-switch:hover { background: none; }
-.nt-grad-name { margin-top: 6px; box-sizing: border-box; width: 100%; border: 0; border-radius: 11px; padding: 10px 12px; outline: none;
-  font: 500 13.5px var(--gp-ui); color: var(--gp-text-1); background: rgba(0, 0, 0, .18); box-shadow: inset 0 0 0 1px var(--gp-line-1); }
-.theme-day .nt-grad-name { background: rgba(255, 255, 255, .55); }
-.nt-grad-name:focus { box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
-.nt-grad-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.nt-range input { appearance: none; width: 100%; height: 28px; margin: 0; background: none; cursor: pointer; border-radius: 999px; }
+.nt-range input::-webkit-slider-runnable-track { height: 8px; border-radius: 999px; box-shadow: var(--lg-dent), var(--lg-line);
+  background: linear-gradient(90deg, var(--gp-accent-2), var(--gp-accent)) 0 / calc(12px + (100% - 24px) * var(--v, .5)) 100% no-repeat, var(--lg-well); }
+.nt-range input::-webkit-slider-thumb { appearance: none; width: 24px; height: 20px; margin-top: -6px; border-radius: 999px; background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--lg-tone) 60%, #e6e2e3));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 3px 8px -2px rgba(0, 0, 0, .4), inset 0 1px 1px #fff; transition: transform 420ms var(--lg-spring); }
+.nt-range input:active::-webkit-slider-thumb { transform: scale(1.18, 1.1); transition-duration: var(--lg-d-press); }
+.nt-range output { font: 500 11px var(--gp-mono); color: var(--gp-text-2); text-align: right; }
+.nt-grad .nt-switch { padding: 6px; min-height: 40px; }
+.nt-grad-name { flex: none; width: 100%; padding: 10px 13px; margin-top: 2px; }
+.nt-grad-actions { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 16px 16px; }
 .nt-flex { flex: 1; }
-.nt-btn { height: 34px; padding: 0 14px; border: 0; border-radius: 11px; cursor: pointer; font: 600 13px var(--gp-ui); }
+.nt-btn { height: 36px; padding: 0 16px; border: 0; border-radius: 12px; cursor: pointer; font: 600 13px var(--gp-ui); }
 .nt-btn[hidden] { display: none; }
-.nt-btn-quiet { color: var(--gp-text-2); background: rgba(255, 255, 255, .06); }
-.theme-day .nt-btn-quiet { background: rgba(60, 0, 14, .05); }
-.nt-btn-quiet:hover { color: var(--gp-text-1); background: rgba(255, 255, 255, .1); }
+.nt-btn-quiet { color: var(--gp-text-1); background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+.nt-btn-quiet:hover { background: var(--lg-tile-hot); }
 #nt-grad-delete:hover { color: var(--gp-danger); }
-.nt-btn-primary { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); box-shadow: var(--gp-glow-1); }
-.nt-btn-primary:hover { filter: brightness(1.1); }
-/* Floating panels sit over everything: more solid glass, so what's behind doesn't show through. */
-.nt-panel.nt-glass, .nt.is-contrast .nt-panel.nt-glass { --glass-tint: rgba(14, 12, 18, .66); }
-.theme-day .nt-panel.nt-glass, .nt.theme-day.is-contrast .nt-panel.nt-glass { --glass-tint: rgba(255, 255, 255, .8); }
-
-/* Browser colours (.gp-grad: Graphite, the other presets, your own): the Day neutrals above carry the
-   default kit's crimson tint (60,0,14 / 70,10,24); with a gradient they take its own shade instead.
-   Without a gradient nothing here applies, so the default look is unchanged. */
-.gp-grad.theme-day .nt-time[data-style="analog"] { box-shadow: 0 1px 0 rgba(255, 255, 255, .7), 0 30px 70px -34px color-mix(in srgb, var(--gp-shade) 35%, transparent), 0 0 80px -20px var(--nt-glow); }
-.gp-grad.theme-day .nt-q-ask { box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px var(--gp-line-1), 0 2px 6px -2px color-mix(in srgb, var(--gp-shade) 15%, transparent); }
-.gp-grad.theme-day .nt-tile .nt-icon { box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255, 255, 255, .5), 0 10px 24px -14px color-mix(in srgb, var(--gp-shade) 35%, transparent); }
-.gp-grad.theme-day .nt-tile-add .nt-icon { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gp-shade) 18%, transparent); }
-.gp-grad.theme-day .nt-switch:hover { background: color-mix(in srgb, var(--gp-shade) 4%, transparent); }
-.gp-grad.theme-day .nt-switch input { background: color-mix(in srgb, var(--gp-shade) 14%, transparent); }
-.gp-grad.theme-day .nt-seg { background: color-mix(in srgb, var(--gp-shade) 6%, transparent); }
-.gp-grad.theme-day .nt-btn-quiet { background: color-mix(in srgb, var(--gp-shade) 5%, transparent); }
+.nt-btn-primary { color: var(--gp-text-on-accent); background: linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, .08)), linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 38%, var(--gp-accent-2)); box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .7), inset 0 0 0 1px rgba(255, 255, 255, .14), var(--gp-glow-1); }
+.nt-btn-primary:hover { filter: brightness(1.08); }

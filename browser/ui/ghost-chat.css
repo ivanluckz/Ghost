@@ -1,70 +1,78 @@
-/* The ghost chat panel (ui/ghost-chat.html). A transparent window: only #panel is drawn. */
+/* The ghost chat (ui/ghost-chat.html): a small sheet of glass beside the ghost buddy, poured out of it, with one drop
+   left between the two. The layer leaves room around it for its shadow (EDGE in electron/ghost-chat.js). */
 html, body { margin: 0; background: transparent !important; overflow: hidden; }
-body { display: flex; align-items: flex-end; min-height: 100vh; padding: 0; box-sizing: border-box; }
-#panel { --r: 18px; position: relative; display: flex; flex-direction: column; width: 100%; box-sizing: border-box; margin: 6px; max-height: calc(100vh - 12px);
-  border-radius: var(--r); color: var(--gp-text-1); font: 13px/1.45 var(--gp-ui);
-  background: var(--gp-sheen), var(--gp-glass-4); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), 0 10px 28px rgba(0,0,0,.38);
-  animation: gc-in .18s cubic-bezier(.2,.9,.3,1.2); }
-#panel.side-right { transform-origin: 0% 100%; }
-#panel.side-left { transform-origin: 100% 100%; }
-/* A little tail towards the ghost. */
-#panel::after { content: ""; position: absolute; bottom: 22px; width: 12px; height: 12px; background: var(--gp-glass-4); transform: rotate(45deg); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-#panel.side-right::after { left: -5px; clip-path: polygon(0 0, 0 100%, 100% 100%); }
-#panel.side-left::after { right: -5px; clip-path: polygon(0 0, 100% 0, 100% 100%); }
-@keyframes gc-in { from { opacity: 0; transform: scale(.94) translateY(6px); } }
-body.gp-rm #panel { animation: none; }
+#panel { --ov-w: .1; --ov-h: .12; --ov-smoke: 32%; --gp-text-3: var(--gp-text-2); position: absolute; left: 16px; right: 16px; bottom: 20px; display: flex; flex-direction: column; max-height: calc(100vh - 26px); isolation: isolate;
+  border-radius: 24px; color: var(--gp-text-1); font: 13px/1.45 var(--gp-ui); } /* (--gp-text-3: the faintest text is too faint on glass; what is mounted in here uses it too) */
+/* The drop. */
+.bead { position: absolute; bottom: 24px; width: 13px; height: 13px; border-radius: 50%; }
+.bead[data-lg] { box-shadow: var(--lg-bevel), 0 0 0 .5px rgba(0, 0, 0, .3), 0 2px 4px rgba(0, 0, 0, .25); }
+.side-right .bead { left: -15px; }
+.side-left .bead { right: -15px; }
 
-header { display: flex; align-items: center; gap: 6px; padding: 8px 8px 6px 12px; border-bottom: 1px solid var(--gp-line-1, rgba(255,255,255,.07)); }
-header b { font-weight: 650; }
+header { --i: 13; } #log { --i: 9; } #composer { --i: 4; } /* (it is poured from below, so the words come from there too) */
+header { display: flex; align-items: center; gap: 2px; padding: 11px 10px 7px 20px; }
+header .dot { flex: none; margin-right: 5px; }
+header b { font-weight: 650; margin-right: 4px; }
 header .sp { flex: 1; }
-#status { color: var(--gp-text-3); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 120px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gp-accent); box-shadow: 0 0 8px var(--gp-accent); }
+#status { color: var(--gp-text-2); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 120px; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gp-accent); box-shadow: 0 0 8px var(--gp-accent); }
 body.running .dot { animation: gc-pulse 1s ease-in-out infinite; }
 @keyframes gc-pulse { 50% { opacity: .35; } }
 button { font: inherit; color: inherit; cursor: pointer; }
-.ic { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--gp-text-2); font-size: 16px; line-height: 1; }
-.ic:hover { background: var(--gp-hover); color: var(--gp-text-1); }
+.ic { display: grid; place-items: center; width: 27px; height: 27px; padding: 0; border: 0; border-radius: 50%; background: none; color: color-mix(in oklab, var(--gp-text-1) 40%, var(--gp-text-2)); font-size: 16px; line-height: 1; }
+.ic:hover { background: var(--lg-tile-hot); box-shadow: var(--lg-lip); color: var(--gp-text-1); }
 .ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #voice svg path:first-child { fill: currentColor; stroke: none; }
 #voice[aria-pressed="false"] .w { opacity: 0; }
-#voice[aria-pressed="false"] { color: var(--gp-text-3); }
-.tx { padding: 3px 8px; border: 0; border-radius: 8px; background: var(--gp-hover); color: var(--gp-text-2); font-size: 11.5px; white-space: nowrap; }
-.tx:hover { color: var(--gp-text-1); }
+.tx { margin: 0 3px; padding: 5px 9px; border: 0; border-radius: 999px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); color: color-mix(in oklab, var(--gp-text-1) 45%, var(--gp-text-2)); font-size: 11.5px; line-height: 1.4; white-space: nowrap; }
+.tx:hover { background: var(--lg-tile-hot); color: var(--gp-text-1); }
+:is(.ic, .tx, .card button):focus-visible { outline: 2px solid var(--gp-focus); outline-offset: 1px; }
 
-#log { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 6px; overflow-y: auto; min-height: 36px; max-height: 360px; scrollbar-width: thin; }
+#log { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px 10px; overflow: hidden auto; min-height: 36px; max-height: 360px; scrollbar-width: thin; scrollbar-color: var(--gp-line-3) transparent; }
 #composer.slash-open ~ #log, #panel:has(#composer.slash-open) #log { min-height: 250px; }
-.empty { color: var(--gp-text-3); text-align: center; padding: 6px 0 2px; font-size: 12.5px; }
-.b { max-width: 86%; padding: 7px 11px; border-radius: 14px; overflow-wrap: anywhere; white-space: pre-wrap; animation: gc-pop .16s ease-out; }
-@keyframes gc-pop { from { opacity: 0; transform: translateY(4px); } }
-body.gp-rm .b { animation: none; }
-.b.user { align-self: flex-end; background: color-mix(in srgb, var(--gp-accent) 30%, transparent); border-bottom-right-radius: 5px; }
-.b.ghost { align-self: flex-start; background: var(--gp-glass-3); box-shadow: inset 0 0 0 1px var(--gp-line-2); border-bottom-left-radius: 5px; }
+.empty { color: var(--gp-text-2); text-align: center; padding: 6px 0 2px; font-size: 12.5px; }
+.b { max-width: 86%; padding: 7px 12px; border-radius: 16px; box-sizing: border-box; overflow-wrap: anywhere; white-space: pre-wrap; }
+.b.is-new { animation: gc-pop .2s var(--gp-ease-out) backwards; }
+@keyframes gc-pop { from { opacity: 0; transform: translateY(5px); } }
+.b.user { align-self: flex-end; border-bottom-right-radius: 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 38%, transparent), color-mix(in srgb, var(--gp-accent-2) 34%, transparent)); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 34%, transparent); }
+.gp.theme-day .b.user { background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 13%, #fff9), color-mix(in srgb, var(--gp-accent) 19%, #fff6)); }
+.b.ghost { align-self: flex-start; border-bottom-left-radius: 6px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
 .b.ghost.typing::after { content: "▍"; opacity: .6; animation: gc-pulse .8s infinite; }
-.b.note { align-self: center; max-width: 94%; background: none; color: var(--gp-text-3); font-size: 12px; text-align: center; padding: 2px 6px; }
-.b.note.err { color: var(--gp-danger, #ff7a8a); }
-.dots { align-self: flex-start; display: flex; gap: 4px; padding: 9px 12px; border-radius: 14px; background: var(--gp-glass-3); }
+.b.note { align-self: center; max-width: 94%; background: none; color: var(--gp-text-2); font-size: 12px; text-align: center; padding: 2px 6px; }
+.b.note.err { color: color-mix(in oklab, var(--gp-text-1) 45%, var(--gp-danger)); }
+.dots { align-self: flex-start; display: flex; gap: 4px; padding: 10px 13px; border-radius: 16px 16px 16px 6px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--gp-text-2); animation: gc-dot 1s infinite; }
 .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes gc-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
-.step { align-self: flex-start; color: var(--gp-text-3); font-size: 11.5px; margin: -2px 0 0 4px; }
+.step { align-self: flex-start; color: var(--gp-text-2); font-size: 11.5px; margin: -2px 0 0 8px; }
 
-.card { align-self: stretch; padding: 10px 11px; border-radius: 14px; background: var(--gp-glass-3); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 55%, transparent); }
-.card .k { color: var(--gp-accent); font: 600 10.5px var(--gp-ui); letter-spacing: .06em; text-transform: uppercase; }
+.card, #log .gp-build { align-self: stretch; padding: 11px 12px; border-radius: 14px; background: var(--lg-tile); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 50%, transparent); }
+.card .k { color: color-mix(in oklab, var(--gp-text-1) 45%, var(--gp-accent-ink)); font: 600 10.5px var(--gp-ui); letter-spacing: .06em; text-transform: uppercase; }
 .card .what { margin: 3px 0 2px; font-weight: 600; }
 .card .det { color: var(--gp-text-2); font-size: 12px; }
-.card .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
-.card .row button, .card form button { padding: 5px 12px; border: 0; border-radius: 9px; background: var(--gp-hover); font-weight: 600; font-size: 12.5px; }
-.card .row .yes, .card form button { background: var(--gp-accent); color: var(--gp-on-accent, #fff); }
-.card.done { opacity: .62; box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-.card .res { margin-top: 6px; color: var(--gp-text-3); font-size: 12px; }
-.card form { display: flex; gap: 6px; margin-top: 8px; }
+.card .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 9px; }
+.card button { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; font-weight: 600; font-size: 12.5px; }
+.card .no { background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+.card .no:hover { background: var(--lg-tile-hot); }
+.card.done { background: none; box-shadow: var(--lg-line); }
+.card.done > :not(.res) { opacity: .72; }
+.card .res { margin-top: 6px; color: var(--gp-text-2); font-size: 12px; }
+.card form { display: flex; gap: 6px; margin-top: 9px; }
 .card form input { flex: 1; min-width: 0; }
 
-#composer { position: relative; display: flex; align-items: center; gap: 4px; padding: 6px 6px 7px 8px; border-top: 1px solid var(--gp-line-1, rgba(255,255,255,.07)); }
-input[type="text"] { height: 32px; padding: 0 10px; border: 0; border-radius: 10px; outline: none; color: var(--gp-text-1); font: 13px var(--gp-ui);
-  background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-#input { flex: 1; min-width: 0; }
-input[type="text"]:focus { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gp-accent) 70%, transparent); }
-#send.go { background: var(--gp-accent); color: var(--gp-on-accent, #fff); width: 30px; height: 30px; border-radius: 10px; }
-#mic.on { color: var(--gp-accent); background: color-mix(in srgb, var(--gp-accent) 18%, transparent); }
+input[type="text"] { height: 30px; padding: 0 13px; border: 0; border-radius: 999px; outline: none; color: var(--gp-text-1); font: 13px var(--gp-ui); background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+input[type="text"]::placeholder { color: var(--gp-text-2); }
+input[type="text"]:focus, #composer:focus-within { box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
+/* One well for the words and the two buttons that go with them; 18 is 24 less the 6 px around it. */
+#composer { position: relative; display: flex; align-items: center; gap: 2px; margin: 0 6px 6px; padding: 3px; border-radius: 18px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+#input { flex: 1; min-width: 0; background: none; box-shadow: none; }
+.gp #input:focus-visible { outline: none; }
+#send.go { width: 30px; height: 30px; }
+#mic.on { color: color-mix(in oklab, var(--gp-text-1) 45%, var(--gp-accent-ink)); background: color-mix(in srgb, var(--gp-accent) 22%, transparent); }
 #mic[hidden] { display: none; }
+/* The "/" list (ui/gp-slash.js) lies over the conversation, so it covers it instead of letting it through. */
+#composer .gp-slash { left: 6px; right: 6px; padding: 5px; border-radius: 16px; background: var(--lg-body-solid); box-shadow: var(--lg-bevel), var(--lg-line), 0 10px 26px -10px rgba(0, 0, 0, .6); }
+#composer .gp-slash button { border-radius: 11px; }
+#composer .gp-slash button.is-on { background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 34%, transparent), color-mix(in srgb, var(--gp-accent-2) 26%, transparent)); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 38%, transparent); }
+.gp.theme-day #composer .gp-slash button.is-on { background: color-mix(in srgb, var(--gp-accent) 13%, #fff9); }
+.gp-rm :is(.b, .dot, .dots i) { animation: none; }

@@ -8,17 +8,17 @@
   const style = document.createElement("style");
   style.textContent = `
     .gp-build { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; margin: 6px 0;
-      background: var(--gp-sheen, none), var(--gp-glass-2, rgba(30,30,36,.7)); box-shadow: inset 0 0 0 1px var(--gp-line-2, rgba(255,255,255,.12)); color: var(--gp-text-1, #eee); font: 400 13px/1.45 var(--gp-ui, system-ui); }
+      background: var(--lg-tile-hot, var(--gp-sheen, none)), var(--gp-glass-2, rgba(30,30,36,.7)); box-shadow: var(--lg-lip, 0 0 0 0 transparent), inset 0 0 0 1px var(--gp-line-2, rgba(255,255,255,.12)); color: var(--gp-text-1, #eee); font: 400 13px/1.45 var(--gp-ui, system-ui); }
     .gp-build .bk { font: 600 10.5px/1 var(--gp-ui, system-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--gp-text-3, #999); }
     .gp-build .bh { display: flex; gap: 12px; align-items: center; }
     .gp-build .bh b { font-size: 15px; font-weight: 600; } .gp-build .bh small { display: block; color: var(--gp-text-2, #bbb); font-size: 12.5px; }
     .gp-build dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 12.5px; }
     .gp-build dt { color: var(--gp-text-3, #999); } .gp-build dd { margin: 0; word-break: break-word; }
-    .gp-build code { display: block; padding: 7px 9px; border-radius: 10px; white-space: pre-wrap; word-break: break-all; font: 400 11.5px/1.5 var(--gp-mono, monospace); background: var(--gp-glass-1, rgba(0,0,0,.3)); }
+    .gp-build code { display: block; padding: 8px 11px; border-radius: 12px; white-space: pre-wrap; word-break: break-all; font: 400 11.5px/1.5 var(--gp-mono, monospace); background: var(--lg-well, var(--gp-glass-1, rgba(0,0,0,.3))); }
     .gp-build .warn { margin: 0; color: var(--gp-warn, #f5b74e); font-size: 12px; } .gp-build .ok { margin: 0; color: var(--gp-text-3, #999); font-size: 12px; }
     .gp-build .acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 2px; }
-    .gp-build .acts button { height: 30px; padding: 0 12px; border: 0; border-radius: 10px; cursor: pointer; font: 500 12.5px var(--gp-ui, system-ui); color: var(--gp-text-1, #eee); background: var(--gp-hover, rgba(255,255,255,.08)); }
-    .gp-build .acts button.pri { background: var(--gp-accent, #e5484d); color: var(--gp-on-accent, #fff); }
+    .gp-build .acts button { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; cursor: pointer; font: 500 12.5px var(--gp-ui, system-ui); color: var(--gp-text-1, #eee); background: var(--lg-tile-hot, var(--gp-hover, rgba(255,255,255,.08))); box-shadow: var(--lg-lip, 0 0 0 0 transparent), var(--lg-line, 0 0 0 0 transparent); }
+    .gp-build .acts button.pri { background: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,.04) 44%, rgba(255,255,255,.1)), var(--gp-accent, #e5484d); color: var(--gp-text-on-accent, #fff); }
     .gp-build .acts button:focus-visible { outline: 2px solid var(--gp-accent, #e5484d); outline-offset: 2px; }`;
   document.head.append(style);
 

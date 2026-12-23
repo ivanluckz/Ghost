@@ -3,6 +3,7 @@
 //   ghost://hub is an alias · a sub-page keeps the chrome · a sub-page's token action still works.
 //   node test/e2e-settings.js          (GP_SHOTS=<dir> keeps screenshots of the hub there)
 import { chromium } from "playwright";
+import { PAGES } from "../electron/settings-hub.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -81,7 +82,7 @@ try {
   await work.fill("#gp-side-q", "zzqqxx");
   check("no match says so", await work.locator(".hs-none").isVisible());
   await work.fill("#gp-side-q", "");
-  check("clearing the search shows everything again", (await work.locator(".hs-group:not([hidden])").count()) === 7);
+  check("clearing the search shows everything again", (await work.locator(".hs-group:not([hidden])").count()) === groups.length);
 
   // ---------- Switches persist ----------
   const sw = (id) => work.locator(`.hs-sw[data-id="${id}"]`).first();
@@ -93,7 +94,7 @@ try {
   check("plan preview choice saves settings.planMode", await until(async () => saved().planMode === "never"));
   await work.reload();
   check("switches show the saved state after a reload", (await sw("miniWindows").getAttribute("aria-checked")) === "false" && (await work.inputValue('.hs-sel[data-id="planMode"]')) === "never");
-  const forged = await work.evaluate(() => fetch("ghost://settings/set?json=1&id=miniWindows&v=1&t=nope").then((r) => r.url));
+  const forged = await work.evaluate(() => fetch("ghost://settings/set?json=1&id=miniWindows&v=1&t=nope").then((r) => r.url, () => "refused"));
   check("a switch without the token does nothing", saved().miniWindows === false && !forged.includes("json"), forged);
 
   // ---------- ghost://hub, and sub-pages in the same chrome ----------
@@ -127,7 +128,7 @@ try {
     const ok = await until(async () => (await work.locator(".gp-side").count()) === 1 && !/not found/i.test(await work.locator("h1").first().innerText()), 6000);
     if (!ok) broken.push(h);
   }
-  check(`every sidebar page opens (${listed.length})`, listed.length >= 30 && broken.length === 0, `broken: ${broken.join(", ")}`);
+  check(`every sidebar page opens (${listed.length})`, listed.length === Object.keys(PAGES).length && broken.length === 0, `broken: ${broken.join(", ")}`);
   // Sidebar search on a sub-page filters its links; the breadcrumb goes back to the hub.
   await work.fill("#gp-side-q", "vault");
   const left = await until(async () => { const l = await work.locator(".gp-side a.it:visible").allInnerTexts(); return l.length < 5 && l; });

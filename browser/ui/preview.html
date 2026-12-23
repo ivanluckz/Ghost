@@ -7,18 +7,23 @@
   <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css">
+  <link rel="stylesheet" href="overlay-glass.css">
   <link rel="stylesheet" href="palette.css">
   <link rel="stylesheet" href="fx-motion.css">
 </head>
 <body class="gp">
   <div id="card" class="pv" hidden>
+    <i class="lg-plate ov-near" data-lg="sheet" aria-hidden="true"></i>
     <div class="pv-head">
       <span id="fav" class="pv-fav"></span>
       <span class="pv-txt"><span id="title" class="pv-title"></span><span id="host" class="pv-host"></span></span>
     </div>
     <div id="shot" class="pv-shot"></div>
   </div>
+  <script src="liquid-glass.js"></script>
   <script src="overlay-look.js"></script>
+  <script src="overlay-glass.js"></script>
   <script src="preview.js"></script>
 </body>
 </html>

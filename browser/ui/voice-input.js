@@ -11,13 +11,31 @@
   const body = document.body;
   window.__vi = { spoken: [], cancelled: 0, ended: 0, mic: 0 };
 
+  // The pill wells up beside the pointer, the card out of the corner of the screen. Going, a piece draws back before
+  // it is gone; main hides the window after that.
+  const from = { pill: () => ({ x: 24, y: 0 }), card: () => ({ x: innerWidth - 60, y: innerHeight }) };
+  let up = "hidden", goneTimer = null;
+  function turnTo(view) {
+    if (view === up) return;
+    clearTimeout(goneTimer);
+    const was = $(up);
+    up = view;
+    if (view === "hidden") {
+      window.GpOverlay.shut(was);
+      goneTimer = setTimeout(() => { was.hidden = true; }, 185);
+      return;
+    }
+    for (const id of ["pill", "card"]) $(id).hidden = id !== view;
+    window.GpOverlay.open($(view), { from: from[view]() });
+  }
+  window.GpOverlay.light($("card"));
+
   // ---------- State ----------
   vi.on("vi:state", (s = {}) => {
     if (s.look) window.applyLook?.(s.look);
     body.dataset.phase = s.phase ?? "";
     body.dataset.mic = s.mic ? "1" : "0";
-    $("pill").hidden = s.view !== "pill";
-    $("card").hidden = s.view !== "card";
+    turnTo(s.view === "pill" || s.view === "card" ? s.view : "hidden");
     if (s.view === "pill") {
       $("pill-text").textContent = s.text ?? "";
       $("pill-sub").textContent = s.sub ?? "";

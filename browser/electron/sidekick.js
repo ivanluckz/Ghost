@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { parseJson } from "../src/llm.js";
 import { internalKit as K } from "./internal.js";
 import { GamingMode } from "./gaming.js";
+import { passThrough } from "./lazy-view.js";
 
 // Game sidekick: help while playing, without getting in the way (only while gaming mode is on).
 //   Ask       Ctrl+Alt+H in the game → a small question box (top right). The frame you were looking
@@ -29,7 +30,9 @@ import { GamingMode } from "./gaming.js";
 
 export const SIDEKICK_DEFAULTS = { clips: false, clipSeconds: 30, clipMaxMB: 64, clipKbps: 2500, breakMinutes: 0, search: true };
 const ASK_KEY = "KeyH", CLIP_KEY = "KeyC";
-const CARD_W = 360, ASK_W = 400, ASK_H = 78, MARGIN = 16;
+const EDGE = { top: 6, side: 12, bottom: 20 }; // around the box and the card in their view and window, for their shadow (ui/sidekick.css)
+const CARD_W = 350 + EDGE.side * 2, ASK_W = 390 + EDGE.side * 2, ASK_H = 64 + EDGE.top + EDGE.bottom, MARGIN = 10; // MARGIN: from there to the game's edges
+const CLOSING = 190; // ms the box needs to go (ui/overlay-glass.css)
 const PARTITION = "gp-sidekick", CLIP_PARTITION = "gp-sidekick-clip", SEARCH_PARTITION = "gp-sidekick-search";
 const WORLD = 1094;
 const ENGINES = ["https://html.duckduckgo.com/html/?q=%s", "https://www.bing.com/search?q=%s"];
@@ -124,6 +127,7 @@ export function setupSidekick(ctx) {
     wc.loadFile(path.join(root, "ui/sidekick.html"), { query: { mode: "ask" } });
     wc.on("before-input-event", (e, input) => { if (input.type === "keyDown" && input.key === "Escape") { e.preventDefault(); closeAsk(true); } });
     win.contentView.addChildView(askView);
+    passThrough(win, askView, (x, y) => !leaving && x >= EDGE.side && x < ASK_W - EDGE.side && y >= EDGE.top && y < ASK_H - EDGE.bottom); // around the box the game keeps the mouse
     return askView;
   }
   function ensureCard() {
@@ -154,7 +158,7 @@ export function setupSidekick(ctx) {
     ensureCard();
     await cardReady;
     if (!card || card.isDestroyed()) return;
-    card.webContents.send("sidekick:card", { ...data, look: look() });
+    card.webContents.send("sidekick:card", { ...data, look: look(), fresh: !card.isVisible() });
     placeCard();
     if (!card.isVisible()) card.showInactive();
     if (process.env.GP_TEST_SIDEKICK === "1") setTimeout(() => { // tests: what really has focus (test/e2e-sidekick.js)
@@ -219,14 +223,23 @@ export function setupSidekick(ctx) {
     await askReady;
     const tb = tabBounds(t.id);
     askView.setBounds({ x: tb.x + Math.max(0, tb.width - ASK_W - MARGIN), y: tb.y + MARGIN, width: ASK_W, height: ASK_H });
+    clearTimeout(leaving); leaving = null;
     win.contentView.addChildView(askView); // on top
     askView.setVisible(true);
     askView.webContents.send("sidekick:open", { game: Q.game, look: look() });
     askView.webContents.focus();
     return true;
   }
+  let leaving = null; // the box is going: its view hides once the glass is away
+  function putAsk() {
+    const v = askView;
+    if (!v || v.webContents.isDestroyed() || leaving) return;
+    if (look()?.reduced) return v.setVisible(false);
+    v.webContents.send("sidekick:open", { gone: true });
+    leaving = setTimeout(() => { leaving = null; if (!v.webContents.isDestroyed()) v.setVisible(false); }, CLOSING);
+  }
   function closeAsk(cancelled = false) {
-    if (askView && !askView.webContents.isDestroyed()) askView.setVisible(false);
+    putAsk();
     const wc = Q?.wc;
     if (cancelled) Q = null;
     if (wc && !wc.isDestroyed()) wc.focus(); // the keyboard goes back to the game
@@ -482,8 +495,9 @@ export function setupSidekick(ctx) {
       <button class="gp-btn gp-btn-glass sm trim" type="button">Save trimmed</button>
       <a class="gp-btn gp-btn-glass sm" href="ghost://clips/delete?t=${token}&name=${encodeURIComponent(c.name)}">Delete</a></span></div></div>`).join("");
     const note = { trimmed: "Saved the trimmed copy.", bad: "Couldn't save that." }[url.searchParams.get("n")] ?? "";
-    return K.html(K.page({ title: "Clips", theme: ctx.store?.theme, style: `.clip video{width:100%;border-radius:12px;background:#000;max-height:360px}.clip .actions{gap:8px;align-items:center;font-size:12px}.clip input{width:60px}.trim[disabled]{opacity:.5}`,
-      body: `<h1>Game <span>clips</span></h1><p class="lede">“Clip that” (Ctrl+Alt+C in gaming mode) saves the last ${opts().clipSeconds} seconds of the game to Downloads/Ghost-Prime clips. Trimming plays the part you pick and saves it as a new file.${note ? ` <b>${esc(note)}</b>` : ""}</p>
+    return K.html(K.page({ title: "Clips", theme: ctx.store?.theme, style: `.clip { padding: 10px; } .clip video { display: block; width: 100%; border-radius: 16px; background: #000; max-height: 380px; } .clip .row:hover { background: none; } .clip .row { margin-top: 6px; }
+        .clip .actions { gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--gp-text-2); } .clip .actions label { display: inline-flex; align-items: center; gap: 7px; } .clip input { width: 72px; height: 34px; } .trim[disabled] { opacity: .5; }`,
+      body: `<h1>Game clips<span>.</span></h1><p class="lede">“Clip that” (Ctrl+Alt+C in gaming mode) saves the last ${opts().clipSeconds} seconds of the game to Downloads/Ghost-Prime clips. Trimming plays the part you pick and saves it as a new file.${note ? ` <b>${esc(note)}</b>` : ""}</p>
       <div class="bar"><a class="gp-btn gp-btn-glass sm" href="ghost://clips/folder?t=${token}">Open the folder</a></div>
       ${rows || `<div class="card">${K.emptyState("No clips yet.", "Turn on gaming mode and press Ctrl+Alt+C during a game.")}</div>`}
       <script>

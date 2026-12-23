@@ -52,10 +52,8 @@
     err.hidden = true;
     input.value = "";
     render(data);
-    const card = $("#card");
-    card.classList.remove("in");
-    void card.offsetWidth; // restart the entrance animation
-    card.classList.add("in");
+    $("#scroll").scrollTop = 0;
+    window.GpOverlay.open($("#card"), { from: { x: innerWidth / 2, y: 68 }, list: $("#scroll") }); // out of the address bar
     input.focus();
   });
   bridge.on("panelAdd:icon", ({ url, icon }) => { const box = icons.get(url); if (box) setIcon(box, icon); });

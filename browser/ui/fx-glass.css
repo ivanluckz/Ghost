@@ -1,0 +1,434 @@
+/* =====================================================================
+   THE MAIN WINDOW IN LIQUID GLASS (loads last, after ui/liquid-glass.css)
+
+   liquid-glass.css is the material; this file says how the window uses it, and is the only place where
+   the window's surfaces get their look (layout stays in app.css and the other fx-*.css files).
+
+   What floats        the ghost button, the tab tray, the profile and window buttons, two capsules and the
+                      address bar, info bars, the tab panel, the sidebar, its composer, run bar, drawers and menus.
+   What is a tile     everything inside those: chat bubbles, steps, cards, rows, buttons. Glass inside glass is blind.
+   Plates             A pane whose own pieces must be glass too (tabs, tab panel, sidebar, composer) is not glass
+                      itself: it holds <i class="lg-plate" data-lg="…"> as its first child, and the pieces lie on
+                      top of that as brothers, not children.
+   Never above glass  opacity below 1, filter, mask, clip-path or a finished fade that keeps its last frame: any
+                      of these on a parent blinds the glass inside. Things move with transform and switch off after.
+   The page           is a native view over #page. No glass may lie on it, and nothing here moves its box.
+   ===================================================================== */
+
+/* Where the tier is "solid" (software drawing, reduced transparency, gaming) nothing blurs, not even by the
+   kit's own rules for the same element. */
+:where(:root:not([data-glass="full"], [data-glass="frosted"])) [data-lg] { backdrop-filter: none; }
+
+.lg-plate { position: absolute; inset: 0; z-index: -1; border-radius: inherit; corner-shape: inherit; pointer-events: none; }
+
+/* One recipe for "this is on / chosen", used by every button on glass. */
+.gp {
+  --glass-on: var(--lg-tile-hot), linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 34%, transparent), color-mix(in srgb, var(--gp-accent) 18%, transparent));
+  --glass-on-edge: inset 0 1.5px 1.5px -.5px color-mix(in srgb, var(--lg-hi) 60%, transparent), inset 0 0 0 1px var(--gp-line-accent), 0 3px 10px -3px color-mix(in srgb, var(--gp-accent) 60%, transparent);
+  --glass-press: transform var(--lg-d-spring) var(--lg-spring), background var(--gp-d-2) var(--gp-ease-out), box-shadow var(--gp-d-2), color var(--gp-d-2), opacity var(--gp-d-2);
+}
+
+/* ---------- 1. Behind everything: the silk ---------- */
+/* It takes the aurora's place, so the glass has something to bend. A wallpaper, a video, the user's own colours
+   and gaming mode bring their own ground: the silk steps aside there, as the aurora's blobs do under the silk. */
+.gp-window:is(.gp-grad, .gaming) > .lg-wall, .gp-window:has(> .gp-wall:not([hidden])) > .lg-wall { display: none; }
+.gp-window:not(.gp-grad, .gaming):not(:has(> .gp-wall:not([hidden]))) > .gp-aurora i { display: none; }
+/* Nothing drifts for its own sake behind glass: the glass would be redrawn for ever. The ground moves while the
+   agent works (ui/fx-glass.js sets data-lg-flow) and rests in between. */
+:root:not([data-lg-flow]) .gp-window > .gp-wall, :root:not([data-lg-flow]) .gp-window > .gp-aurora i { animation-play-state: paused; }
+/* The page hides the middle of the window, so the light goes where it is seen. The silk is mirrored: its brightest
+   fold comes in from the right, behind the sidebar. A second, finer length of it runs along the strip at the top and
+   dissolves below it; the two drift against each other, which gives the wall depth. */
+.gp-window > .lg-wall .w2 { scale: -1 1; }
+.gp-window > .lg-wall .top { inset: -110px -4% auto; height: 420px; scale: none; opacity: .86; animation-duration: 38s; animation-direction: alternate-reverse;
+  mask: linear-gradient(#000 48%, transparent), var(--lg-silk) 0 0 / 100% 100% no-repeat; mask-mode: alpha, luminance; mask-composite: intersect; }
+.gp-window > .lg-wall::after { background: linear-gradient(180deg, rgba(5, 3, 4, .14), rgba(5, 3, 4, .3) 90px); }
+.gp-window.theme-day > .lg-wall::after { background: linear-gradient(180deg, rgba(250, 246, 247, .06), rgba(250, 246, 247, .2) 90px); }
+/* Incognito is violet, whatever the accent. */
+html.is-incognito .gp-window > .lg-wall { --w-a: #6d5fd3; --w-b: #332a78; --w-c: #a99cf2; }
+html.is-incognito .gp-window > .lg-wall .w2 { background: linear-gradient(112deg, #a99cf2 0%, #6d5fd3 34%, #3a2f86 66%, #6d5fd3 100%); }
+html.is-incognito .gp-window.theme-day > .lg-wall { --w-a: #b3a8f3; --w-b: #cfc8fa; --w-c: #d9d2ff; }
+html.is-incognito .gp-window.theme-day > .lg-wall .w2 { background: linear-gradient(112deg, #c3b9f8 0%, #a99cf2 40%, #d2cbfb 100%); }
+
+/* ---------- 2. The strip: ghost, tabs, window ---------- */
+.gp-tabs { gap: 8px; padding-left: var(--gp-gutter); }
+.gp-drag { min-width: 24px; } /* however many tabs: something is left to hold the window by */
+.gp-appbtn { position: relative; isolation: isolate; width: 36px; height: 36px; border-radius: 18px; transition: var(--glass-press); }
+.gp-appbtn:hover, .gp-appbtn.is-hover, .gp-appbtn[aria-expanded="true"] { background: var(--lg-tile-hot); }
+.gp-appbtn:active, .gp-appbtn.is-press { background: var(--lg-tile-hot); transform: scale(.9); transition-duration: var(--lg-d-press); }
+
+/* The tray: one bar of glass that holds the tabs and "new tab", 3 px around 30 px pills. */
+.gp-tray { position: relative; isolation: isolate; flex: 0 1 auto; min-width: 0; height: 36px; display: flex; align-items: center; padding-right: 3px; border-radius: 18px; }
+.gp-tablist { position: relative; isolation: isolate; height: 36px; padding: 3px; gap: 2px; border-radius: 18px; overflow: auto hidden; overscroll-behavior: contain; scrollbar-width: none; }
+.gp-tab { flex: 0 1 auto; width: 216px; min-width: 96px; height: 30px; border-radius: 15px; }
+.gp.is-compact:not(.tabs-vertical) .gp-tab { width: 168px; }
+.gp.is-compact:not(.tabs-vertical) .gp-tab:not(.is-pinned, .is-entering, .is-leaving) { min-width: 76px; } /* a tab that comes or goes starts and ends at nothing */
+.gp-tab:hover, .gp-tab.is-hover { background: var(--lg-tile); }
+.gp-tab-hit { position: relative; padding: 0 4px 0 11px; }
+.gp-tab-x { border-radius: 50%; margin-right: 4px; transition: opacity var(--gp-d-2), background var(--gp-d-2), color var(--gp-d-2), transform var(--lg-d-spring) var(--lg-spring); }
+.gp-tab-x:hover, .gp-tab-x.is-hover { background: var(--lg-tile-hot); }
+.gp-tab-x:active { transform: scale(.84); transition-duration: var(--gp-d-2), var(--gp-d-2), var(--gp-d-2), var(--lg-d-press); }
+.gp-newtab.sm { width: 30px; height: 30px; }
+.gp.theme-day .gp-tgroup { color: color-mix(in oklab, var(--tg) 56%, var(--gp-text-1)); } /* the bright colour can't be read as words on white */
+
+/* The active tab is a brighter piece of glass. There is only one: it lies under the tabs, last in their list, and
+   glides to whichever is active (data-glide, ui/app.js readyToGlide); its far edge leaves first, so it stretches
+   on the way like a drop. A glow of the accent (or of the space's colour) sits in its lower edge, where the old
+   underline was. */
+.gp-tab.is-active, .gp-tab.is-active:hover { color: var(--gp-text-1); background: none; box-shadow: none; backdrop-filter: none; transform: none; }
+.gp-tab.is-active::after { content: none; }
+.gp-tablist { anchor-scope: --gp-tab-on; }
+.gp-tab.is-active:not(.is-leaving) { anchor-name: --gp-tab-on; }
+.gp-tab-glass {
+  position: absolute; z-index: -1; position-anchor: --gp-tab-on; border-radius: 15px; pointer-events: none;
+  left: anchor(left); right: anchor(right); top: anchor(top); bottom: anchor(bottom);
+  --lg-tint: radial-gradient(64% 86% at 50% 122%, color-mix(in srgb, var(--gp-tab-glow, var(--gp-accent)) 62%, transparent), transparent), var(--lg-tile-hot), linear-gradient(color-mix(in srgb, var(--lg-tone) 7%, transparent), color-mix(in srgb, var(--lg-tone) 7%, transparent));
+  box-shadow: var(--lg-bevel), 0 0 0 .5px rgba(0, 0, 0, .3), 0 2px 6px rgba(0, 0, 0, .28), 0 6px 14px -8px color-mix(in srgb, var(--gp-tab-glow, var(--gp-accent)) 60%, transparent);
+}
+.gp-tablist[data-glide] > .gp-tab-glass { transition: left 460ms var(--lg-spring-soft), right 380ms var(--lg-spring-soft), top 460ms var(--lg-spring-soft), bottom 380ms var(--lg-spring-soft); }
+.gp.theme-day .gp-tab-glass { --lg-tint: radial-gradient(64% 86% at 50% 122%, color-mix(in srgb, var(--gp-tab-glow, var(--gp-accent)) 34%, transparent), transparent), var(--lg-tile-hot);
+  box-shadow: var(--lg-bevel), 0 0 0 .5px color-mix(in srgb, var(--lg-shade) 12%, transparent), 0 2px 6px color-mix(in srgb, var(--lg-shade) 14%, transparent), 0 6px 14px -8px color-mix(in srgb, var(--gp-tab-glow, var(--gp-accent)) 40%, transparent); }
+.gp-tablist:not(:has(> .gp-tab.is-active:not(.is-leaving))) > .gp-tab-glass { display: none; }
+
+/* A hairline between two resting tabs. */
+.gp:not(.tabs-vertical) .gp-tab + .gp-tab .gp-tab-hit::before { content: ""; position: absolute; left: -1.5px; top: 9px; bottom: 9px; width: 1px; background: var(--gp-line-3); transition: opacity var(--gp-d-2); }
+.gp:not(.tabs-vertical) :is(.gp-tab.is-active, .gp-tab:hover) .gp-tab-hit::before,
+.gp:not(.tabs-vertical) :is(.gp-tab.is-active, .gp-tab:hover) + .gp-tab .gp-tab-hit::before { opacity: 0; }
+
+/* More tabs than fit: the strip scrolls (wheel, or by itself to the active tab, ui/fx-glass.js), and a tab that is
+   half out of it fades by as much as it is cut. The tab fades, not the list: a mask there would blind the glass. */
+@supports (animation-timeline: view()) {
+  .gp:not(.tabs-vertical) .gp-tablist > :is(.gp-tab, .gp-tgroup) { view-timeline: --gp-tab-seen inline; }
+  .gp:not(.tabs-vertical) .gp-tablist :is(.gp-tab-hit, .gp-tgroup > *) { animation: glass-edge linear both; animation-timeline: --gp-tab-seen; }
+}
+@keyframes glass-edge { entry 0% { opacity: 0; } entry 100% { opacity: 1; } exit 0% { opacity: 1; } exit 100% { opacity: 0; } }
+
+/* The close button lies over the end of the title and takes its room only while it shows, so forty narrow tabs still
+   have a few letters each. Beside a sound button it keeps its place (that one must not move under the pointer), and a
+   narrow tab that plays gives the room to its name: it can be closed once it is the active one. */
+.gp-tab { container: gp-tab / inline-size; }
+@container gp-tab (max-width: 132px) { .gp:not(.tabs-vertical) .gp-tab:not(.is-active) > .gp-tab-audio:not([hidden]) + .gp-tab-x { display: none; } }
+.gp:not(.tabs-vertical) .gp-tab:not(:has(> .gp-tab-audio:not([hidden]))) > .gp-tab-x { position: absolute; right: 4px; top: 4px; margin: 0; }
+.gp:not(.tabs-vertical) .gp-tab:not(.is-pinned, :has(> .gp-tab-audio:not([hidden]))) > .gp-tab-hit { padding-right: 9px; }
+.gp:not(.tabs-vertical) .gp-tab:not(.is-pinned, :has(> .gp-tab-audio:not([hidden]))):is(:hover, .is-active, :focus-within) > .gp-tab-hit { padding-right: 28px; }
+
+/* Profile and window buttons: the plate is their capsule. Each button is as tall as the strip and the last one
+   reaches the corner of the window; what lights up is a smaller pill inside it. */
+.gp-wincap { position: relative; isolation: isolate; flex: none; align-self: stretch; display: flex; }
+.gp-wincap > .lg-plate { inset: 4px 5px 4px 0; border-radius: 18px; }
+.gp-winbtn, .gp-winbtn.close { position: relative; isolation: isolate; width: 38px; }
+.gp-winbtn.close { width: 45px; padding-right: 7px; }
+.gp-winbtn::before { content: ""; position: absolute; z-index: -1; inset: 7px 2px; border-radius: 15px; transition: background var(--gp-d-2), box-shadow var(--gp-d-2), transform var(--lg-d-spring) var(--lg-spring); }
+.gp-winbtn.close::before { right: 9px; }
+.gp-window .gp-winbtn:hover, .gp-window .gp-winbtn.is-hover, .gp-window .gp-winbtn.close:hover, .gp-window .gp-winbtn.close.is-hover { background: none; }
+.gp-winbtn:is(:hover, .is-hover)::before { background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }
+.gp-winbtn.close:is(:hover, .is-hover)::before { background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .02) 48%), var(--gp-danger); }
+.gp-winbtn:active::before { transform: scale(.9); transition-duration: var(--gp-d-2), var(--gp-d-2), var(--lg-d-press); }
+
+/* Vertical tabs leave a thin bar: the same pieces, 26 px. */
+.gp.tabs-vertical .gp-tray { display: none; }
+.gp.tabs-vertical .gp-appbtn { border-radius: 13px; transition: var(--glass-press), margin 420ms var(--lg-spring-soft); }
+.gp.vt-collapsed .gp-appbtn { margin-left: 15px; } /* centred over the rail */
+.gp.tabs-vertical .gp-wincap > .lg-plate { inset: 2px 5px 2px 0; border-radius: 13px; }
+.gp.tabs-vertical .gp-winbtn::before { inset: 4px 2px; border-radius: 11px; }
+.gp.tabs-vertical .gp-winbtn.close::before { right: 7px; }
+.gp.tabs-vertical .gp-winbtn.close { padding-right: 5px; }
+
+/* Spaces: the same capsule, and one light that slides to the space you are in. */
+.gp-spaces { isolation: isolate; border-radius: 18px; anchor-scope: --gp-space-on; }
+.gp-space.is-on { anchor-name: --gp-space-on; }
+.gp-space-glass { position: absolute; z-index: 0; position-anchor: --gp-space-on; left: anchor(left); right: anchor(right); top: anchor(top); bottom: anchor(bottom); border-radius: 15px; pointer-events: none;
+  background: radial-gradient(70% 80% at 50% 118%, color-mix(in srgb, var(--gp-space, var(--gp-accent)) 70%, transparent), transparent), var(--lg-tile-hot);
+  box-shadow: inset 0 1.5px 1.5px -.5px color-mix(in srgb, var(--lg-hi) 60%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--gp-space, var(--gp-accent)) 46%, transparent);
+  transition: left 460ms var(--lg-spring-soft), right 380ms var(--lg-spring-soft), top 460ms var(--lg-spring-soft), bottom 380ms var(--lg-spring-soft); }
+.gp-spaces:not(:has(> .gp-space.is-on)) > .gp-space-glass { display: none; }
+.gp-space { z-index: 1; }
+.gp.tabs-vertical .gp-spaces { border-radius: 16px; padding: 3px; }
+
+/* ---------- 3. The toolbar: two capsules and the address bar ---------- */
+.gp-toolbar { gap: 8px; }
+.gp-cap { flex: none; display: flex; align-items: center; gap: 2px; height: 38px; padding: 2px; border-radius: 19px; }
+.gp-cap:not(:has(> :not([hidden]))) { display: none; }
+.gp.is-compact .gp-toolbar { gap: 6px; }
+
+/* Round buttons on glass: a tile lights up under the pointer, and they give under the finger. */
+.gp-ibtn, .gp-ibtn.sm { border-radius: 50%; transition: var(--glass-press); }
+.gp-ibtn:hover:not(:disabled), .gp-ibtn.is-hover { background: var(--lg-tile-hot); }
+.gp-ibtn:active:not(:disabled), .gp-ibtn.is-press { background: var(--lg-tile-hot); transform: scale(.9); transition-duration: var(--lg-d-press), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1); }
+.gp-ibtn.is-on:not(.gp-star), .gp-ibtn.is-on:not(.gp-star):hover:not(:disabled), .gp-ibtn:is([aria-expanded="true"], #teach[aria-pressed="true"]) { color: var(--gp-text-1); background: var(--glass-on); box-shadow: var(--glass-on-edge); }
+.gp-star.is-on, .gp-star.is-on:hover:not(:disabled) { box-shadow: none; background: none; }
+.gp-star.is-on:hover:not(:disabled) { background: var(--lg-tile-hot); }
+
+/* The address bar. Focus wakes it by light alone: the accent rises in it, its rim takes the colour and a halo
+   opens around it (--omni-wake runs from 0 to 1); one small breath of the whole bar goes with it. */
+@property --omni-wake { syntax: "<number>"; inherits: true; initial-value: 0; }
+.gp-omni { height: 38px; margin: 0; padding: 0 4px 0 14px; border-radius: 19px;
+  --lg-tint: radial-gradient(60% 150% at 50% 128%, color-mix(in srgb, var(--gp-accent) calc(var(--omni-wake) * 46%), transparent), transparent), linear-gradient(180deg, color-mix(in srgb, var(--lg-tone) calc(var(--omni-wake) * 13%), transparent), color-mix(in srgb, var(--lg-tone) calc(var(--omni-wake) * 5%), transparent));
+  transition: --omni-wake 420ms var(--gp-ease-out); }
+.gp-omni, .gp-omni:hover, .gp-omni.is-hover, .gp .gp-omni.is-focus, .gp .gp-omni:focus-within {
+  box-shadow: var(--lg-bevel), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) calc(var(--omni-wake) * 52%), transparent), var(--lg-drop), 0 0 0 calc(var(--omni-wake) * 4px) color-mix(in srgb, var(--gp-accent) calc(var(--omni-wake) * 16%), transparent), 0 6px 26px -6px color-mix(in srgb, var(--gp-accent) calc(var(--omni-wake) * 55%), transparent); }
+.gp-omni:hover { --omni-wake: .18; }
+.gp-omni:focus-within, .gp-omni.is-focus { --omni-wake: 1; animation: glass-wake 560ms var(--lg-spring-soft); }
+@keyframes glass-wake { 0% { transform: none; } 34% { transform: scale(1.006, 1.05); } 100% { transform: none; } }
+.gp-omni-chip { height: 26px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); transition: var(--glass-press); }
+.gp-omni-chip:hover { background: var(--lg-tile-hot); }
+.gp-omni-chip:active { transform: scale(.93); transition-duration: var(--lg-d-press); }
+.gp-omni-badge { height: 30px; padding: 0 13px 0 6px; background: var(--glass-on); box-shadow: var(--glass-on-edge); animation: gp-badge-in var(--gp-d-4) var(--gp-ease-spring) backwards; }
+.gp-omni-badge.is-paused { background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }
+/* A narrow window: the address keeps its room. The badge shrinks to its ghost first, then the star goes. */
+.gp-omni { container: gp-omni / inline-size; }
+@container gp-omni (max-width: 290px) { .gp-omni-badge { width: 30px; padding: 0 6px; gap: 20px; overflow: hidden; } }
+@container gp-omni (max-width: 180px) { .gp-star { display: none; } }
+.gp.tabs-vertical .gp-cap { border-radius: 16px; }
+.gp.tabs-vertical .gp-omni { border-radius: 16px; padding-right: 3px; }
+.gp.tabs-vertical .gp-omni .gp-star { width: 26px; height: 26px; }
+.gp.tabs-vertical .gp-omni-badge { height: 26px; }
+.gp.tabs-vertical .gp-toolbar { gap: 6px; }
+
+/* Focus mode: only the address bar, a pill that drops in from above. */
+.gp.focus-mode #omni { border-radius: 19px; padding-right: 4px; }
+
+/* ---------- 4. The island ---------- */
+/* A drop of glass in the title bar. Whatever it says comes in as light: the album's colours, amber when something
+   waits for you, blue for a message, warm for a timer that ran out. */
+.gp-island { --isl-a: var(--isl-c1); --isl-b: var(--isl-c2); --isl-ring: transparent; --isl-halo: var(--isl-c1); border-radius: 18px;
+  --lg-tint: radial-gradient(70% 170% at 0% 50%, color-mix(in srgb, var(--isl-a) 42%, transparent), transparent 78%), radial-gradient(60% 170% at 100% 60%, color-mix(in srgb, var(--isl-b) 34%, transparent), transparent 80%);
+  box-shadow: var(--lg-bevel), inset 0 0 0 1px var(--isl-ring), var(--lg-drop), 0 0 22px -6px color-mix(in srgb, var(--isl-halo) 62%, transparent); }
+.gp-island:is(:hover, :focus-within, .is-open) { --isl-ring: color-mix(in srgb, var(--isl-a) 40%, transparent); --isl-halo: color-mix(in srgb, var(--isl-c1), #fff 12%); }
+.gp-island.is-notes { --isl-ring: color-mix(in srgb, #ff3b4e 55%, transparent); --isl-halo: #ff3b4e; }
+.gp-island.needs-you { --isl-a: #ffb020; --isl-b: #ff7a1a; --isl-ring: color-mix(in srgb, #ffb020 70%, transparent); --isl-halo: #ffb020; }
+.gp-island.is-message { --isl-a: #7aa7ff; --isl-b: #b48cff; --isl-ring: color-mix(in srgb, #7aa7ff 50%, transparent); --isl-halo: #7aa7ff; }
+.gp-island.is-message.is-done { --isl-a: #ff7a59; --isl-b: #ff3d7f; --isl-ring: color-mix(in srgb, #ff7a59 55%, transparent); --isl-halo: #ff7a59; }
+.gp-island.is-timer { --isl-a: #ff7a59; --isl-b: #ff3d7f; --isl-halo: #ff5a6e; }
+.gp-island.is-timer.timer-break { --isl-a: #34d399; --isl-b: #22b8cf; --isl-halo: #2dd4bf; }
+.gp-island.is-gaming { --isl-a: #19f5a0; --isl-b: #18c8ff; --isl-ring: rgba(25, 245, 160, .5); --isl-halo: #19f5a0; }
+.gp-isl-btn { transition: background var(--gp-d-2), transform var(--lg-d-spring) var(--lg-spring), opacity 260ms, width 420ms var(--lg-spring-soft); }
+.gp-isl-btn:hover { background: var(--lg-tile-hot); }
+.gp-isl-play, .gp-isl-play:hover { background: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .04) 46%), var(--gp-accent-fill); box-shadow: inset 0 1px 1px -.5px rgba(255, 255, 255, .7), 0 3px 10px -3px color-mix(in srgb, var(--gp-accent) 70%, transparent); }
+
+/* With vertical tabs the title bar is thin (and "Now playing: island" may be chosen there too), so the drop keeps to one
+   line. Music opens downwards over the toolbar when you point at it; whatever else the island says has its second line
+   (a note's words, what Ghost-Prime is doing) beside the first. */
+.gp.tabs-vertical .gp-island { top: 2px; translate: -50% 0; height: 38px; border-radius: 19px;
+  transition: width 560ms var(--lg-spring-soft), height 560ms var(--lg-spring-soft), border-radius 300ms var(--gp-ease-out), box-shadow 300ms var(--gp-ease-out), opacity 260ms, transform 560ms var(--lg-spring), --isl-c1 900ms var(--gp-ease-out), --isl-c2 900ms var(--gp-ease-out), --isl-c3 900ms var(--gp-ease-out); }
+.gp.tabs-vertical .gp-island :is(.gp-isl-art, .gp-isl-play) { transition: scale 460ms var(--lg-spring-soft), margin 460ms var(--lg-spring-soft); }
+.gp.tabs-vertical .gp-island:is(.is-activity, .is-message, .is-gaming, .is-timer, :not(:hover, :focus-within, .is-open)) {
+  height: 26px; border-radius: 13px;
+  .gp-isl-art { scale: .72; margin: 0 -4px; }
+  .gp-isl-play { scale: .77; margin: 0 -3px; }
+  .gp-isl-lyr-next { display: none; }
+  .gp-isl-vol { top: 3px; bottom: 3px; left: 28px; right: 3px; border-radius: 10px; }
+}
+.gp.tabs-vertical .gp-island:is(.is-activity, .is-message, .is-gaming, .is-timer) {
+  .gp-isl-text { flex-direction: row; justify-content: flex-start; align-items: baseline; gap: 8px; }
+  .gp-isl-title { flex: none; max-width: 60%; }
+  .gp-isl-artist { flex: 1; min-width: 0; }
+}
+.gp.tabs-vertical .gp-island:not(:hover, :focus-within, .is-open, .is-activity, .is-message, .is-gaming, .is-timer) .gp-isl-artist { max-height: 0; opacity: 0; }
+
+/* ---------- 5. Bars between toolbar and page ---------- */
+.gp-bar { border-radius: 21px; }
+.gp-bar:not(.is-leaving) { animation: glass-drop 460ms var(--lg-spring-soft) backwards; transform-origin: 50% 0; }
+@keyframes glass-drop { from { transform: translateY(-14px) scale(.97, .8); } }
+.gp-bar.is-alert { --lg-tint: linear-gradient(180deg, color-mix(in srgb, var(--gp-warn) 15%, transparent), color-mix(in srgb, var(--gp-warn) 7%, transparent)); }
+.gp-bar.is-alert > .gp-i { color: var(--gp-warn); }
+.gp-find { align-self: flex-end; } /* a pill on the right, where the hand already is; the silk shows beside it */
+.gp-bar .gp-btn, .gp-bar .gp-ibtn { flex: none; }
+.gp-find-input { border-radius: 15px; }
+
+/* ---------- 6. Buttons, fields and chips on glass ---------- */
+.gp-btn, .gp-btn.sm, .gp-btn.lg { border-radius: 999px; transition: var(--glass-press), filter var(--gp-d-2); }
+.gp-btn:active:not(:disabled), .gp-btn.is-press { transform: scale(.95); transition-duration: var(--lg-d-press), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1); }
+.gp-btn-primary { text-shadow: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .32) 0%, rgba(255, 255, 255, .04) 44%, rgba(255, 255, 255, .11) 100%), linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 38%, var(--gp-accent-2)); }
+.gp-btn-primary, .gp-btn-primary:hover:not(:disabled), .gp-btn-primary.is-hover, .gp-btn-primary:active:not(:disabled), .gp-btn-primary.is-press {
+  box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .72), inset 0 -2px 4px -1px rgba(255, 214, 204, .4), inset 0 0 0 1px rgba(255, 255, 255, .13), 0 6px 18px -7px color-mix(in srgb, var(--gp-accent) 78%, transparent); }
+.gp-btn-primary:active:not(:disabled), .gp-btn-primary.is-press { filter: brightness(1.06); }
+.gp-btn-primary:disabled { background: var(--lg-tile); box-shadow: var(--lg-line); }
+.gp-btn-glass, .gp-btn-glass:hover:not(:disabled), .gp-btn-glass.is-hover, .gp-btn-glass:active:not(:disabled), .gp-btn-glass.is-press { backdrop-filter: none; background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }
+.gp-btn-glass:hover:not(:disabled), .gp-btn-glass.is-hover { background: var(--lg-tile-hot), var(--lg-tile-hot); }
+.gp-btn-glass:disabled { background: var(--lg-tile); box-shadow: var(--lg-line); }
+.gp-btn-ghost:hover:not(:disabled), .gp-btn-ghost.is-hover, .gp-btn-ghost:active:not(:disabled), .gp-btn-ghost.is-press { background: var(--lg-tile); }
+.gp-kbd { border-radius: 6px; background: var(--lg-tile); box-shadow: var(--lg-line); }
+
+.gp-chip { backdrop-filter: none; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); transition: var(--glass-press); }
+.gp-chip:hover:not(:disabled), .gp-chip.is-hover { transform: translateY(-1px); background: var(--lg-tile-hot); box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-accent), 0 6px 16px -8px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
+.gp-chip:active:not(:disabled), .gp-chip.is-press { transform: scale(.95); background: var(--lg-tile-hot); transition-duration: var(--lg-d-press); }
+.gp-chip.is-selected, .gp-setup-modes .gp-chip.is-open { background: var(--glass-on); box-shadow: var(--glass-on-edge); }
+.gp-ctx { height: 28px; padding: 0 11px 0 8px; border-radius: 14px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+.gp-ctx:hover, .gp-ctx.is-hover { background: var(--lg-tile-hot); }
+.gp-tip { border-radius: 14px; backdrop-filter: none; background: var(--lg-body-solid); box-shadow: var(--lg-bevel), var(--lg-drop); }
+
+/* Fields are sunk into the glass. */
+.gp.gp-window .gp-field { border-radius: 15px; padding: 0 13px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+.gp.gp-window .gp-field:hover { box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-3); }
+.gp.gp-window .gp-field:focus { background: var(--lg-well); box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
+
+/* ---------- 7. Vertical tabs ---------- */
+.gp.tabs-vertical .gp-vtabs { isolation: isolate; border-radius: 22px; corner-shape: superellipse(1.3); }
+.gp.tabs-vertical .gp-vtabs:not(.gp-rm *) { animation: glass-from-left 420ms var(--lg-spring-soft) backwards; }
+@keyframes glass-from-left { from { transform: translateX(-26px); } }
+.gp-vtabs-slot { padding: 2px 8px 8px; border-radius: 0 0 22px 22px; }
+.gp.tabs-vertical #tabs { height: auto; padding: 0; overflow: visible; border-radius: 0; }
+.gp.tabs-vertical .gp-tab, .gp.tabs-vertical .gp-tab-glass { border-radius: 14px; }
+.gp.tabs-vertical .gp-tab-glass { --lg-tint: radial-gradient(46% 130% at 0% 50%, color-mix(in srgb, var(--gp-tab-glow, var(--gp-accent)) 46%, transparent), transparent), var(--lg-tile-hot), linear-gradient(color-mix(in srgb, var(--lg-tone) 5%, transparent), color-mix(in srgb, var(--lg-tone) 5%, transparent)); }
+.gp.tabs-vertical.theme-day .gp-tab-glass { --lg-tint: radial-gradient(46% 130% at 0% 50%, color-mix(in srgb, var(--gp-tab-glow, var(--gp-accent)) 24%, transparent), transparent), var(--lg-tile-hot); }
+.gp.tabs-vertical .gp-tab.is-pinned { border-radius: 14px; background: var(--lg-tile); }
+.gp.tabs-vertical .gp-tab.is-pinned.is-active { background: none; }
+.gp.tabs-vertical #new-tab { border-radius: 14px; }
+.gp.tabs-vertical .gp-tgroup { border-radius: 14px; }
+/* The rail opened over the page: it lies on a still of it, so the body gets deeper to keep the titles calm. */
+.gp.vt-collapsed.vt-peek .gp-vtabs > .lg-plate, .gp.ah.tabs-vertical .gp-vtabs > .lg-plate { --lg-tint: linear-gradient(color-mix(in srgb, var(--gp-glass-solid) 34%, transparent), color-mix(in srgb, var(--gp-glass-solid) 34%, transparent)); }
+
+/* ---------- 8. The sidebar ---------- */
+/* The slot slides, and switches off only when it is out. It never fades: that would blind every piece in it. */
+.gp-sbslot { transition: transform 460ms var(--lg-spring-soft), opacity 0s; }
+.gp.sb-closed .gp-sbslot { transition: transform var(--gp-d-sb-out) var(--gp-ease-in), opacity 0s linear var(--gp-d-sb-out); }
+.gp-sbhost { isolation: isolate; border-radius: 22px; corner-shape: superellipse(1.3); }
+.gp-sb { border-radius: inherit; corner-shape: inherit; background: none; backdrop-filter: none; box-shadow: none; }
+.gp-sb-head { height: 50px; padding: 0 8px 0 14px; border-bottom: 0; gap: 9px; }
+.gp-sb-head .gp-ibtn.sm + .gp-ibtn.sm { margin-left: -7px; }
+
+/* The chat runs on under the dock and dissolves there; what is said last always ends above it. */
+.gp-sb-scroll { padding: 16px 16px calc(var(--dock-h, 124px) + 14px);
+  mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - var(--dock-h, 124px) - 6px), rgba(0, 0, 0, .34) calc(100% - var(--dock-h, 124px) + 22px), rgba(0, 0, 0, .08) calc(100% - 34px), transparent 100%); }
+.gp-dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; pointer-events: none; }
+.gp-dock > * { pointer-events: auto; }
+.gp-dock > .gp-sb-foot { pointer-events: none; }
+.gp-runbar { margin: 0 8px 8px; min-height: 48px; padding: 6px 9px 6px 17px; border-radius: 24px; animation: glass-rise 460ms var(--lg-spring-soft) backwards; transform-origin: 50% 100%; }
+@keyframes glass-rise { from { transform: translateY(18px) scale(.96, .84); } }
+.gp-logend { position: absolute; right: 16px; bottom: calc(100% + 4px); width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 17px; color: var(--gp-text-1); cursor: pointer;
+  animation: glass-rise 420ms var(--lg-spring) backwards; transition: transform var(--lg-d-spring) var(--lg-spring); }
+.gp.is-appchat .gp-logend { display: none; } /* that chat minds its own scrolling (ui/fx-appchat.js) */
+.gp-logend.has-news { --lg-tint: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 60%, transparent), color-mix(in srgb, var(--gp-accent) 34%, transparent)); }
+.gp-logend:active { transform: scale(.9); transition-duration: var(--lg-d-press); }
+
+.gp-composer { isolation: isolate; z-index: 1; margin: 0 8px; padding: 11px 7px 7px 16px; border-radius: 24px; background: none; backdrop-filter: none; box-shadow: none; }
+.gp .gp-composer:focus-within, .gp .gp-composer.is-focus { box-shadow: none; }
+.gp-composer > .lg-plate { transition: box-shadow var(--gp-d-2); }
+.gp-composer:focus-within > .lg-plate { box-shadow: var(--lg-bevel), inset 0 0 0 1px var(--gp-line-accent), var(--lg-drop), 0 0 0 4px var(--gp-accent-tint); }
+.gp-composer .gp-input { padding-right: 9px; }
+.gp-send { background: linear-gradient(180deg, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .04) 42%, rgba(255, 255, 255, .12) 100%), linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 38%, var(--gp-accent-2));
+  transition: border-radius 220ms var(--gp-ease-io), background var(--gp-d-3), box-shadow var(--gp-d-3), color var(--gp-d-3), transform var(--lg-d-spring) var(--lg-spring), filter var(--gp-d-2); }
+.gp-send, .gp-send:hover:not(:disabled), .gp-send.is-hover { box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .75), inset 0 -2px 4px -1px rgba(255, 210, 200, .45), inset 0 0 0 1px rgba(255, 255, 255, .14), 0 5px 16px -5px color-mix(in srgb, var(--gp-accent) 75%, transparent); }
+.gp-send:active:not(:disabled) { transition-duration: 220ms, var(--gp-d-3), var(--gp-d-3), var(--gp-d-3), var(--lg-d-press), var(--gp-d-2); }
+.gp-send:disabled { background: var(--lg-tile); box-shadow: var(--lg-line); }
+.gp-send.is-stop, .gp-send.is-stop:hover:not(:disabled) { border-radius: 12px; background: var(--glass-on); box-shadow: var(--glass-on-edge); }
+.gp-opts-btn[aria-expanded="true"] { background: var(--glass-on); }
+
+/* What opens over the chat: sheets that swell out of the button that opened them. */
+.gp-opts { border-radius: 20px; --lg-from: 24px 100%; }
+.gp-composer .gp-opt, .gp-composer .gp-opt:hover, .gp-composer .gp-opt:focus-visible { box-shadow: none; }
+.gp-composer .gp-opt:hover, .gp-composer .gp-opt:focus-visible { background: var(--lg-tile-hot); }
+.gp-composer .gp-opt:focus-visible { box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+.gp-opt-k { border-radius: 6px; background: var(--lg-tile); box-shadow: var(--lg-line); }
+/* A small liquid switch: the knob is pushed across, its far side first. */
+.gp-opt-sw { position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); transition: background var(--gp-d-3), box-shadow var(--gp-d-3); }
+.gp-opt-sw::after { content: ""; position: absolute; top: 2px; bottom: 2px; left: 2px; right: 16px; border-radius: 8px; background: linear-gradient(180deg, #fff, #f1e6e9); box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 5px -1px rgba(0, 0, 0, .4); transition: left 460ms var(--lg-spring-soft), right 340ms var(--lg-spring-soft); }
+.gp-opt:active .gp-opt-sw::after { right: 12px; }
+.gp-opt[aria-pressed="true"] .gp-opt-sw { background: linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 40%, var(--gp-accent-2)); box-shadow: inset 0 1px 3px rgba(60, 0, 8, .45), inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.gp-opt[aria-pressed="true"] .gp-opt-sw::after { left: 16px; right: 2px; transition: left 340ms var(--lg-spring-soft), right 460ms var(--lg-spring-soft); }
+.gp-opt[aria-pressed="true"]:active .gp-opt-sw::after { left: 12px; }
+.gp-composer > .gp-slash { left: 0; right: 0; bottom: calc(100% + 8px); --lg-from: 24px 100%; }
+.gp-slash-hint { background: var(--lg-body-solid); box-shadow: var(--lg-bevel), var(--lg-drop); }
+
+/* Chats and tasks: a sheet over the conversation, with the pane's edge still around it. */
+.gp-chats { border-radius: 18px; --lg-from: 76% 0; overflow: hidden; }
+.gp-chats-head { padding: 15px 14px 9px 16px; }
+.gp-chat-row:hover { background: var(--lg-tile); }
+.gp-chat-row.is-current { background: var(--glass-on); box-shadow: var(--glass-on-edge); }
+.gp-chat-row.is-open-tab:not(.is-current) { background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+.gp-chat-fav { border-radius: 5px; }
+
+/* ---------- 9. The conversation ---------- */
+.gp-msg-user, .gp.theme-day .gp-msg-user { padding: 10px 15px 11px; border-radius: 20px 20px 7px 20px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 36%, transparent), color-mix(in srgb, var(--gp-accent-2) 28%, transparent)), var(--gp-glass-3);
+  box-shadow: inset 0 1.5px 1.5px -.5px color-mix(in srgb, var(--lg-hi) 42%, transparent), inset 0 -1.5px 2px -1px color-mix(in srgb, var(--lg-hi) 20%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 34%, transparent);
+  animation-name: glass-say; animation-duration: 460ms; animation-timing-function: var(--lg-spring-soft); animation-fill-mode: backwards; transform-origin: 100% 100%; }
+@keyframes glass-say { from { transform: translateY(10px) scale(.9); opacity: 0; } 40% { opacity: 1; } }
+.gp.theme-day .gp-msg-user { background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 15%, #fff), color-mix(in srgb, var(--gp-accent) 9%, #fff)); }
+.gp-code, .gp-msg-agent code, .gp-k { border-radius: 6px; background: var(--lg-tile); box-shadow: var(--lg-line); }
+
+/* Quiet tiles: steps, answers, forms, notes. */
+.gp-steps, .gp-steps-sum, .gp-resolved, .gp-sb .gp-ask, .gp-timer, .gp-task, .gp-skill-form, .gp-note-fallback {
+  border-radius: 18px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); backdrop-filter: none; }
+.gp-steps { padding: 4px; }
+.gp-step { border-radius: 14px; padding: 6px 11px; }
+.gp-step.is-run { background: var(--lg-tile-hot); }
+.gp-steps-head { padding: 0 11px; }
+.gp-shimmer :is(.gp-k, .gp-kbd) { color: var(--gp-text-1); } /* the light that runs through the words can't be seen through a key's own tile */
+.gp-steps > .gp-steps-sum { border-radius: 14px; background: none; box-shadow: none; }
+.gp-steps-sum:hover, .gp-steps-sum.is-hover, .gp-steps > .gp-steps-sum:hover { background: var(--lg-tile-hot); }
+.gp-sb .gp-ask, .gp-skill-form, .gp-task.is-waiting { background: var(--lg-tile-hot); box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-accent), 0 12px 30px -18px color-mix(in srgb, var(--gp-accent) 70%, transparent); }
+.gp-sb .gp-ask { animation: gp-approve-in var(--gp-d-5) var(--gp-ease-spring) backwards; }
+.gp-sb .gp-setup, .gp-sb .gp-plan { box-shadow: var(--lg-lip), var(--lg-line); }
+.gp-sb .gp-build { box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-accent), 0 12px 30px -18px color-mix(in srgb, var(--gp-accent) 70%, transparent); }
+.gp-sb .gp-note-err { border-radius: 18px; }
+.gp-setup > .gp-note-line { margin-top: 12px; }
+.gp-note-fallback { background: linear-gradient(color-mix(in srgb, var(--gp-accent) 9%, transparent), color-mix(in srgb, var(--gp-accent) 9%, transparent)), var(--lg-tile); }
+.gp-task.is-hit { box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-success) 55%, transparent), 0 10px 26px -16px var(--gp-success); }
+.gp-task-ask { border-radius: 14px; background: var(--lg-well); }
+.gp-queue-item { border-radius: 14px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+.gp-queue { padding: 0 9px 0 0; margin-left: -4px; }
+.gp-queue-x { border-radius: 50%; }
+
+/* An approval is the one card that must be seen at once: brighter, ringed in moving light for its first moments,
+   with the accent falling in from above, what it is about sunk in a well, and two buttons that can't be confused. */
+.gp-sb .gp-approve { border-radius: 20px; backdrop-filter: none;
+  background: radial-gradient(120% 74% at 50% -12%, color-mix(in srgb, var(--gp-accent) 44%, transparent), transparent 66%), var(--lg-tile-hot), var(--lg-tile);
+  box-shadow: var(--lg-lip), 0 18px 44px -20px color-mix(in srgb, var(--gp-accent) 80%, transparent);
+  animation: gp-approve-in var(--gp-d-5) var(--gp-ease-spring) backwards, glass-attn 2.4s var(--gp-ease-io) .6s 3; }
+@keyframes glass-attn { 50% { box-shadow: var(--lg-lip), 0 18px 44px -20px color-mix(in srgb, var(--gp-accent) 80%, transparent), 0 0 34px 2px color-mix(in srgb, var(--gp-accent) 46%, transparent); } }
+.gp-approve-ring { z-index: 1; animation: gp-angle 3.2s linear 6; }
+.gp-approve-icon { box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .7), 0 5px 16px -5px color-mix(in srgb, var(--gp-accent) 80%, transparent); }
+.gp-approve-what { border-radius: 14px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+.gp-approve-actions .gp-btn-glass { background: var(--lg-tile-hot), var(--lg-tile); }
+
+/* The first hello: the ghost stands behind a real lens. */
+.gp-sb-scroll:has(> #empty) { mask-image: none; }
+.gp-first-mark { isolation: isolate; }
+
+/* ---------- 10. Web panels, split view, notes over the window ---------- */
+.gp-vw-toast { z-index: 2147483000; }
+.gp-vw-toast.is-on { opacity: 1; }
+
+/* ---------- 11. Auto-hide: the bars come down as one sheet over a still of the page ---------- */
+.gp.ah .ah-topbg { --lg-tint: linear-gradient(color-mix(in srgb, var(--gp-glass-solid) 30%, transparent), color-mix(in srgb, var(--gp-glass-solid) 30%, transparent)); }
+
+/* ---------- 12. Colours that need their own glass ---------- */
+/* Sage is cool and still: its wells are graphite instead of the kit's crimson black, and the silk is a mist. */
+.gp.accent-sage { --lg-well: rgba(4, 9, 7, .34); }
+.gp.accent-sage.theme-day { --lg-well: rgba(20, 50, 38, .06); }
+.gp.accent-sage > .lg-wall { --w-a: #3d6b57; --w-b: #1f3a2e; --w-c: #55806c; }
+.gp.accent-sage > .lg-wall .w2 { opacity: .5; background: linear-gradient(112deg, #7fae97 0%, #4f8f70 34%, #24443a 66%, #4f8f70 100%); }
+.gp.accent-sage.theme-day > .lg-wall { --w-a: #c3d8cb; --w-b: #d3e4da; --w-c: #dde9e1; }
+.gp.accent-sage.theme-day > .lg-wall .w2 { opacity: .8; background: linear-gradient(112deg, #cfe0d6 0%, #b4cfc0 40%, #dde9e1 100%); }
+.gp.accent-sage.theme-day > .lg-wall::after { background: linear-gradient(180deg, rgba(244, 247, 245, .06), rgba(244, 247, 245, .2) 90px); }
+/* The tab's colour on the chrome only ("Match the current tab"): the sidebar goes back to the user's own glass
+   colours (ui/fx-accent.css), so what the material mixes from them has to be mixed again right there. */
+.gp.gp-follow.gpf-chrome:not(.gaming) .gp-sbslot {
+  --lg-body: linear-gradient(180deg, color-mix(in srgb, var(--lg-tone) 11.5%, transparent) 0%, color-mix(in srgb, var(--lg-tone) 3%, transparent) 44%, color-mix(in srgb, var(--lg-tone) 6%, transparent) 100%), color-mix(in srgb, var(--gp-glass-2) 46%, transparent);
+  --lg-body-deep: linear-gradient(180deg, color-mix(in srgb, var(--lg-tone) 9%, transparent) 0%, color-mix(in srgb, var(--lg-tone) 2.2%, transparent) 38%, color-mix(in srgb, var(--lg-tone) 4.5%, transparent) 100%), color-mix(in srgb, var(--gp-glass-2) 80%, transparent);
+  --lg-body-solid: linear-gradient(180deg, color-mix(in srgb, var(--lg-tone) 7%, transparent) 0%, color-mix(in srgb, var(--lg-tone) 2%, transparent) 44%, color-mix(in srgb, var(--lg-tone) 3.5%, transparent) 100%), var(--gp-glass-solid);
+}
+.gp.theme-day.gp-follow.gpf-chrome:not(.gaming) .gp-sbslot {
+  --lg-body: linear-gradient(180deg, rgba(255, 255, 255, .56) 0%, rgba(255, 255, 255, .16) 46%, rgba(255, 255, 255, .32) 100%);
+  --lg-body-deep: linear-gradient(180deg, rgba(255, 255, 255, .62) 0%, rgba(255, 255, 255, .30) 42%, rgba(255, 255, 255, .42) 100%);
+  --lg-body-solid: linear-gradient(180deg, rgba(255, 255, 255, .8), rgba(255, 255, 255, .35)), var(--gp-glass-solid);
+}
+
+/* ---------- 13. What nobody sees does not move ---------- */
+/* Whatever moves over or under glass has that glass drawn again for every frame. So the lights that wait unseen (the
+   frame round the page, the rings of the working ghost, of the stop button and of the microphone) hold still until
+   they are shown, and the idle ghost floats while something goes on or the pointer is near it, not for an empty room. */
+.gp:not(.is-agent) .gp-energy:not(.on, .fx-hit) i,
+.gp-sb:not(.is-working, .is-waiting) .gp-sb-mark .gp-orbit::before, .gp-sb:not(.is-working, .is-waiting) .gp-sb-mark .gp-orbit::after,
+.gp-send:not(.is-stop) .gp-send-ring, .fx-mic:not(.is-listening) .fx-orb::after,
+:root:not([data-lg-flow]) .gp-sb:not(:hover) :is(.gp-mark.is-idle, .gp-halo) { animation-play-state: paused; }
+
+/* ---------- 14. Less motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .gp-bar:not(.is-leaving), .gp-runbar, .gp-logend, .gp-msg-user, .gp-omni:focus-within, .gp.tabs-vertical .gp-vtabs { animation: none; }
+}
+.gp.gp-rm :is(.gp-runbar, .gp-logend, .gp-omni:focus-within) { animation: none !important; }
+.gp.gp-rm :is(.gp-btn, .gp-ibtn, .gp-chip, .gp-send, .gp-appbtn, .gp-tab-x, .gp-logend, .gp-space):active { transform: none; }

@@ -109,20 +109,24 @@ export function setupVoiceInput(ctx) {
   }
   const toWin = (ch, data) => { if (disposed) return; const w = ensureWin(); vwReady.then(() => { if (!w.isDestroyed()) w.webContents.send(ch, data); }); };
   const fromWin = (e) => !!vw && !vw.isDestroyed() && e.sender === vw.webContents;
-  const SIZES = { pill: { w: 340, h: 76 }, card: { w: 380, h: 330 } };
+  const EDGE = { top: 6, side: 12, bottom: 20 }; // around the pill and the card, for their shadow (ui/voice-input.css)
+  const SIZES = { pill: { w: 328 + EDGE.side * 2, h: 60 + EDGE.top + EDGE.bottom }, card: { w: 364 + EDGE.side * 2, h: 314 + EDGE.top + EDGE.bottom } };
+  const CLOSING = 190; // ms a piece needs to go (ui/overlay-glass.css)
+  let leaving = null;
   function show(kind, state) {
     if (disposed) return;
     ensureWin();
+    clearTimeout(leaving);
     const size = SIZES[kind];
     if (view !== kind || !vw.isVisible()) {
       let x, y;
       if (kind === "pill") {
         const p = screen.getCursorScreenPoint(), a = screen.getDisplayNearestPoint(p).workArea;
-        x = Math.min(a.x + a.width - size.w - 8, Math.max(a.x + 8, p.x + 14)); y = Math.min(a.y + a.height - size.h - 8, Math.max(a.y + 8, p.y + 20));
+        x = Math.min(a.x + a.width - size.w, Math.max(a.x, p.x + 8)); y = Math.min(a.y + a.height - size.h, Math.max(a.y, p.y + 20));
       } else {
         const w = ctx.win?.(), ref = w && !w.isDestroyed() && w.isVisible() && !w.isMinimized() ? w.getBounds() : null;
         const a = (ref ? screen.getDisplayMatching(ref) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea;
-        x = a.x + a.width - size.w - 18; y = a.y + a.height - size.h - 18;
+        x = a.x + a.width - size.w - 14; y = a.y + a.height - size.h - 6;
       }
       vw.setBounds({ x: Math.round(x), y: Math.round(y), width: size.w, height: size.h });
       view = kind;
@@ -133,8 +137,13 @@ export function setupVoiceInput(ctx) {
   function hide(after = 0) {
     const doHide = () => {
       if (conv || ptt) return;
-      if (vw && !vw.isDestroyed()) { vw.webContents.send("vi:state", { view: "hidden" }); vw.hide(); }
       view = "hidden";
+      if (vw && !vw.isDestroyed()) {
+        const w = vw;
+        w.webContents.send("vi:state", { view: "hidden" });
+        clearTimeout(leaving);
+        leaving = setTimeout(() => { if (!w.isDestroyed() && view === "hidden") w.hide(); }, ctx.look?.()?.reduced ? 0 : CLOSING);
+      }
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => { if (!conv && !ptt && !speaking.size && vw && !vw.isDestroyed()) vw.destroy(); }, 5 * 60_000);
       idleTimer.unref?.();
@@ -559,15 +568,14 @@ export function setupVoiceInput(ctx) {
     const p = prefs(), s = sttPrefs(), st = stt.local.status();
     const opt = (v, l, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? " selected" : ""}>${esc(l)}</option>`;
     return K.page({ title: "Voice input", theme: ctx.theme?.(), style: `
-      .vgrid { display: grid; grid-template-columns: minmax(150px, 210px) 1fr; gap: 14px 18px; align-items: center; }
-      .vgrid label.l { font-size: 13px; color: var(--gp-text-2); }
-      .vsel { height: 34px; padding: 0 10px; border-radius: 10px; border: 0; color: var(--gp-text-1); background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); font: inherit; min-width: 240px; }
-      .vrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .vrow input[type=checkbox] { accent-color: var(--gp-accent); }
-      .card h2 { margin: 4px 0 12px; font-size: 14px; } .card { padding: 16px 18px; }
-      .bar-out { height: 8px; border-radius: 4px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); overflow: hidden; width: 100%; max-width: 420px; }
-      .bar-in { height: 100%; width: 0; background: var(--gp-accent); transition: width .3s; }
-      .muted { color: var(--gp-text-3); font-size: 12.5px; } .vnote { margin: 10px 0 0; } #prog[hidden], .vrow [hidden] { display: none; }
-      kbd { font: 500 12px var(--gp-mono); padding: 2px 6px; border-radius: 6px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }`, body: `
+      .vgrid { display: grid; grid-template-columns: minmax(130px, 190px) 1fr; gap: 14px 20px; align-items: center; margin-top: 6px; }
+      .vgrid label.l { font-size: 13.5px; color: var(--gp-text-2); } .vgrid > span { font-size: 13.5px; }
+      .vsel { min-width: 260px; justify-self: start; max-width: 100%; }
+      .vrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } .vrow > .muted { flex: 1; min-width: 200px; }
+      .bar-out { height: 8px; border-radius: 4px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); overflow: hidden; width: 100%; max-width: 420px; }
+      .bar-in { height: 100%; width: 0; border-radius: inherit; background: var(--gp-ember-grad); transition: width .3s; }
+      .muted { margin: 0; color: var(--gp-text-2); font-size: 13px; line-height: 1.55; } .vnote { margin: 14px 0 0; } #prog[hidden], .vrow [hidden] { display: none; }
+      kbd { font: 500 12px var(--gp-ui); padding: 3px 8px; border-radius: 8px; color: var(--gp-text-1); background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }`, body: `
       <h1>Voice input<span>.</span></h1>
       <p class="lede">Talk to Ghost-Prime: hold <kbd>${esc(keyLabel(p.pttKey))}</kbd> in any app and speak, or start a call with <kbd>${esc(p.callHotkey || "Ctrl+K → Talk with Ghost-Prime")}</kbd>. Speech-to-text runs on this computer with <b>Whisper</b> once its model is downloaded: what you say isn't sent anywhere to be transcribed, unless you pick a cloud service below.</p>
       <div class="card"><h2>Speech-to-text</h2><div class="vgrid">

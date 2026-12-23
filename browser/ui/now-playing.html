@@ -8,57 +8,67 @@
        Seek on the bar (time on hover), scroll for volume, the album's colours. -->
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="ghost-prime.css">
+  <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css">
+  <link rel="stylesheet" href="overlay-glass.css">
   <style>
     :root { --accent: #1db954; }
     :root.theme-day { --accent: #15803d; }
     html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
     button { font: inherit; color: inherit; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .np { box-sizing: border-box; height: 56px; margin: 4px; display: flex; align-items: center; gap: 9px; padding: 0 8px 0 6px; border-radius: 16px;
-      background-color: var(--gp-glass-solid); background-image: var(--gp-sheen); transition: background-color .6s ease;
-      box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), 0 2px 6px rgba(0,0,0,.28);
-      color: var(--gp-text-1); font: 500 12px/1.25 var(--gp-ui); animation: in .28s cubic-bezier(.2,.8,.2,1) both; }
-    @keyframes in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
-    body.tinted .np { background-color: var(--tint-bg); --gp-text-1: var(--tint-fg); --gp-text-2: color-mix(in srgb, var(--tint-fg) 68%, transparent);
-      --gp-hover: color-mix(in srgb, var(--tint-fg) 13%, transparent); --gp-line-2: color-mix(in srgb, var(--tint-fg) 20%, transparent); --gp-bg-0: var(--tint-bg); }
-    .go { flex: none; padding: 0; border: 0; background: none; border-radius: 10px; cursor: pointer; }
-    .art { display: block; width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: color-mix(in srgb, var(--accent) 70%, #000); transition: opacity .35s, filter .35s; }
+    /* One piece of glass in the corner of the page. The layer leaves room around it for its shadow (EDGE in
+       electron/now-playing.js). */
+    .np { --ov-w: .19; --ov-h: 1; --ov-smoke: 34%; position: absolute; inset: 6px 12px 20px; display: flex; align-items: center; gap: 9px; padding: 0 10px 0 6px; border-radius: 20px; isolation: isolate;
+      color: var(--gp-text-1); font: 500 12px/1.25 var(--gp-ui); }
+    .np > .lg-plate { --lg-fog: 14px; }
+    /* The album stains the glass, and where nothing can be seen through it, it is the glass. */
+    body.tinted .np { --gp-text-1: var(--tint-fg); --gp-text-2: color-mix(in srgb, var(--tint-fg) 84%, transparent); --gp-bg-0: var(--tint-bg);
+      --lg-tile-hot: color-mix(in srgb, var(--tint-fg) 15%, transparent); --lg-well: color-mix(in srgb, var(--tint-fg) 22%, transparent); }
+    body.tinted .np > .lg-plate { --lg-tint: linear-gradient(color-mix(in srgb, var(--tint-bg) 66%, transparent) 0 0);
+      --lg-body-solid: linear-gradient(180deg, color-mix(in srgb, var(--lg-tone) 11%, transparent), color-mix(in srgb, var(--lg-tone) 2%, transparent) 44%, color-mix(in srgb, var(--lg-tone) 5%, transparent)), var(--tint-bg); }
+    .go { flex: none; padding: 0; border: 0; background: none; border-radius: 14px; cursor: pointer; }
+    .art { display: block; width: 44px; height: 44px; border-radius: 14px; object-fit: cover; background: color-mix(in srgb, var(--accent) 70%, #000); transition: opacity .35s, filter .35s; }
     .art.swap { opacity: .45; }
     body.paused .art { filter: saturate(.55) brightness(.82); }
     .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .t { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; width: fit-content; max-width: 100%; }
     .t.marquee { text-overflow: clip; mask-image: linear-gradient(90deg, #000 88%, transparent); }
-    .t.marquee span { display: inline-block; animation: marquee var(--dur, 10s) ease-in-out infinite alternate; }
+    .t.marquee span { display: inline-block; animation: marquee var(--dur, 10s) ease-in-out 4 alternate; } /* there and back twice, then it rests: a page may stay open all day */
     @keyframes marquee { 0%, 16% { transform: translateX(0); } 84%, 100% { transform: translateX(var(--shift, 0)); } }
     .a { color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 15px; }
     .a.time { color: var(--gp-text-1); font-variant-numeric: tabular-nums; }
     .seek { height: 12px; display: flex; align-items: center; cursor: pointer; touch-action: none; border-radius: 4px; }
     .seek[aria-disabled="true"] { cursor: default; pointer-events: none; }
-    .bar { position: relative; flex: 1; height: 3px; border-radius: 2px; background: var(--gp-line-2); transition: height .12s; }
+    .bar { position: relative; flex: 1; height: 3px; border-radius: 3px; background: var(--lg-well); transition: height .12s; }
     .bar i { position: absolute; inset: 0; border-radius: inherit; background: var(--accent); transform-origin: left center; transform: scaleX(var(--f, 0)); }
     .bar b { position: absolute; top: 50%; left: calc(var(--f, 0) * 100%); width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--gp-text-1); opacity: 0; transition: opacity .12s; }
     .seek:hover .bar, .seek.drag .bar, .seek:focus-visible .bar { height: 5px; }
     .seek:hover .bar b, .seek.drag .bar b, .seek:focus-visible .bar b { opacity: 1; }
     .btn { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--gp-text-1); cursor: pointer; padding: 0; }
-    .btn:hover { background: var(--gp-hover); }
+    .btn:hover { background: var(--lg-tile-hot); }
     .btn:disabled { opacity: .35; cursor: default; background: transparent; }
-    .btn.play { background: var(--gp-text-1); color: var(--gp-bg-0); }
+    .btn.play { background: var(--gp-text-1); color: var(--gp-bg-0); box-shadow: inset 0 -2px 3px -1px color-mix(in srgb, var(--gp-bg-0) 26%, transparent), 0 2px 6px -2px rgba(0, 0, 0, .5); }
     .btn svg { width: 16px; height: 16px; fill: currentColor; }
-    @media (prefers-reduced-motion: reduce) { .np, .t.marquee span { animation: none; } .bar, .bar b, .art { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .t.marquee span { animation: none; } .bar, .bar b, .art { transition: none; } }
   </style>
 </head>
 <body>
-  <div class="np" id="np" role="group" aria-label="Now playing">
+  <div class="np ov-away" id="np" role="group" aria-label="Now playing">
+    <i class="lg-plate ov-near" data-lg="bar" data-lg-cut='{"bezel":17,"bend":14,"frost":14}' aria-hidden="true"></i>
     <button class="go" id="go" type="button" title="Go to the tab" aria-label="Go to the tab"><img class="art" id="art" alt=""></button>
     <div class="meta">
       <div class="t" id="t" title="Go to the tab"><span id="tt">—</span></div>
       <div class="a" id="a" aria-live="polite"></div>
       <div class="seek" id="seek" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-disabled="true"><div class="bar"><i></i><b></b></div></div>
     </div>
-    <button class="btn" id="prev" type="button" aria-label="Previous" title="Previous"><svg viewBox="0 0 24 24"><path d="M7 6h2v12H7zM10 12l8-6v12z"/></svg></button>
-    <button class="btn play" id="toggle" type="button" aria-label="Pause" title="Play / pause"><svg viewBox="0 0 24 24"><path id="ic" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
-    <button class="btn" id="next" type="button" aria-label="Next" title="Next"><svg viewBox="0 0 24 24"><path d="M15 6h2v12h-2zM14 12 6 18V6z"/></svg></button>
+    <button class="btn lg-press" id="prev" type="button" aria-label="Previous" title="Previous"><svg viewBox="0 0 24 24"><path d="M7 6h2v12H7zM10 12l8-6v12z"/></svg></button>
+    <button class="btn play lg-press" id="toggle" type="button" aria-label="Pause" title="Play / pause"><svg viewBox="0 0 24 24"><path id="ic" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <button class="btn lg-press" id="next" type="button" aria-label="Next" title="Next"><svg viewBox="0 0 24 24"><path d="M15 6h2v12h-2zM14 12 6 18V6z"/></svg></button>
   </div>
+  <script src="liquid-glass.js"></script>
+  <script src="overlay-look.js"></script>
+  <script src="overlay-glass.js"></script>
   <script src="player-core.js"></script>
   <script src="now-playing.js"></script>
 </body>

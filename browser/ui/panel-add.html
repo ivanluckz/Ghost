@@ -7,11 +7,15 @@
   <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css">
+  <link rel="stylesheet" href="overlay-glass.css">
   <link rel="stylesheet" href="fx-panels.css">
 </head>
 <body class="gp wpa-body">
   <div id="dim" class="wpa-dim"></div>
-  <form id="card" class="wpa" role="dialog" aria-labelledby="wpa-title">
+  <form id="card" class="wpa ov-away" role="dialog" aria-labelledby="wpa-title">
+    <i class="lg-plate" data-lg="sheet" aria-hidden="true"></i>
+    <div id="scroll" class="wpa-scroll ov-list">
     <div class="wpa-head">
       <span class="wpa-mark" aria-hidden="true"><svg class="gp-i" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="M14.5 4.5v15"></path><path d="M17.5 9v.01M17.5 12v.01"></path></svg></span>
       <div>
@@ -22,15 +26,18 @@
     <label class="wpa-field">
       <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.4-3.6-8.5s1.1-5.9 3.6-8.5z"></path></svg>
       <input id="url" spellcheck="false" autocomplete="off" aria-label="Web address" placeholder="Type a web address, like notes.example.com">
-      <button id="go" class="gp-btn gp-btn-primary sm" type="submit">Add</button>
+      <button id="go" class="lg-tinted ov-main lg-press" type="submit">Add</button>
     </label>
     <p id="err" class="wpa-err" role="alert" hidden></p>
     <div id="current" class="wpa-current" hidden></div>
     <div class="wpa-label">Suggestions</div>
     <div id="sugg" class="wpa-grid" role="list"></div>
     <div class="wpa-foot"><span><kbd>↵</kbd> add</span><span><kbd>Esc</kbd> close</span><span class="wpa-flex"></span><span class="wpa-brand">Ctrl+Shift+P toggles</span></div>
+    </div>
   </form>
+  <script src="liquid-glass.js"></script>
   <script src="overlay-look.js"></script>
+  <script src="overlay-glass.js"></script>
   <script src="panel-add.js"></script>
 </body>
 </html>

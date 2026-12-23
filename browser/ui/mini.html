@@ -7,16 +7,18 @@
   <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css">
+  <link rel="stylesheet" href="overlay-glass.css">
   <link rel="stylesheet" href="mini.css">
 </head>
 <body class="gp">
   <div class="mn-bar">
-    <button id="back" class="mn-btn" title="Back (Alt+Left)" aria-label="Back">&#x2190;</button>
-    <button id="reload" class="mn-btn" title="Reload (Ctrl+R)" aria-label="Reload">&#x21bb;</button>
+    <button id="back" class="mn-btn lg-press" title="Back (Alt+Left)" aria-label="Back">&#x2190;</button>
+    <button id="reload" class="mn-btn lg-press" title="Reload (Ctrl+R)" aria-label="Reload">&#x21bb;</button>
     <input id="addr" class="mn-addr" spellcheck="false" placeholder="Search or type a URL" aria-label="Address">
-    <button id="pin" class="mn-btn" title="Keep on top" aria-label="Keep on top" aria-pressed="false">&#x1F4CC;&#xFE0E;</button>
-    <button id="promote" class="mn-btn mn-main" title="Open in Ghost-Prime as a tab (Ctrl+Enter)">Open in Ghost-Prime</button>
-    <button id="close" class="mn-btn" title="Close (Ctrl+W)" aria-label="Close">&#x2715;</button>
+    <button id="pin" class="mn-btn lg-press" title="Keep on top" aria-label="Keep on top" aria-pressed="false">&#x1F4CC;&#xFE0E;</button>
+    <button id="promote" class="mn-btn mn-main lg-tinted ov-main lg-press" title="Open in Ghost-Prime as a tab (Ctrl+Enter)">Open in Ghost-Prime</button>
+    <button id="close" class="mn-btn lg-press" title="Close (Ctrl+W)" aria-label="Close">&#x2715;</button>
   </div>
   <script src="overlay-look.js"></script>
   <script src="mini.js"></script>

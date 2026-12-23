@@ -6,16 +6,18 @@
 .gp.is-split .gp-split-div, .gp.is-split .gp-split-ring { display: block; }
 
 .gp-split-div { position: fixed; z-index: 6; cursor: col-resize; touch-action: none; outline: none; }
-.gp-split-grip { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; margin: -22px 0 0 -2px; border-radius: 3px;
-  background: var(--gp-line-2); transition: background var(--gp-d-2), height var(--gp-d-2) var(--gp-ease-out), margin var(--gp-d-2) var(--gp-ease-out), box-shadow var(--gp-d-2); }
+/* The handle is a drop of glass in the gap; it grows and warms up under the hand. */
+.gp-split-grip { position: absolute; left: 50%; top: 50%; width: 8px; height: 52px; margin: -26px 0 0 -4px; border-radius: 4px;
+  transition: height var(--lg-d-spring) var(--lg-spring), margin var(--lg-d-spring) var(--lg-spring); }
 .gp-split-div:hover .gp-split-grip, .gp-split-div:focus-visible .gp-split-grip, .gp.is-split-dragging .gp-split-grip {
-  height: 72px; margin-top: -36px; background: var(--gp-accent); box-shadow: 0 0 10px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
-.gp-split-x { position: absolute; left: 50%; top: 10px; width: 18px; height: 18px; margin-left: -9px; padding: 0; display: grid; place-items: center;
+  height: 84px; margin-top: -42px; --lg-tint: linear-gradient(180deg, var(--gp-ember), var(--gp-accent) 50%, var(--gp-accent-2)); }
+.gp-split-x { position: absolute; left: 50%; top: 9px; width: 16px; height: 16px; margin-left: -8px; padding: 0; display: grid; place-items: center;
   border: 0; border-radius: 50%; cursor: pointer; color: var(--gp-text-2);
-  background: var(--gp-sheen), var(--gp-glass-3); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2);
-  transition: color var(--gp-d-2), background var(--gp-d-2), box-shadow var(--gp-d-2); }
-.gp-split-x .gp-i { width: 11px; height: 11px; }
-.gp-split-x:hover { color: var(--gp-text-1); background: var(--gp-sheen), var(--gp-accent-tint); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1); }
+  transition: color var(--gp-d-2), transform var(--lg-d-spring) var(--lg-spring); }
+.gp-split-x::after { inset: -4px; } /* a finger's room around so small a button */
+.gp-split-x .gp-i { width: 10px; height: 10px; }
+.gp-split-x:hover { color: var(--gp-text-on-accent); --lg-tint: linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 40%, var(--gp-accent-2)); }
+.gp-split-x:active { transform: scale(.86); transition-duration: var(--gp-d-2), var(--lg-d-press); }
 .gp.is-split-dragging, .gp.is-split-dragging * { cursor: col-resize !important; }
 
 /* The focused side: a subtle accent outline just outside its view. */

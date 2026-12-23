@@ -26,42 +26,31 @@ html.fx-vt::view-transition-new(root) {
 .gp.is-loading .gp-pagewrap::before { opacity: 1; animation: fx-shimmer 1.25s cubic-bezier(.45, 0, .25, 1) infinite; }
 @keyframes fx-shimmer { from { background-position: -40% 0, 0 0; } to { background-position: 140% 0, 0 0; } }
 
-/* ---------- Tabs that move ----------
-   Open/close sizes and timings are in app.css (Motion board: scale .92, 220/160 ms). */
-/* The active tab's underline: a soft accent glow that draws in from the centre.
-   It holds still afterwards: only the agent's indicators loop. */
-.gp-tab.is-active::after {
-  left: 16px; right: 16px; bottom: -2px; height: 2px; border-radius: 2px;
-  box-shadow: 0 0 6px var(--gp-accent), 0 0 16px color-mix(in srgb, var(--gp-accent) 55%, transparent);
-  animation: fx-line-in var(--gp-d-4) var(--gp-ease-out) both;
-}
-.gp.tabs-vertical .gp-tab.is-active::after { box-shadow: 0 0 6px var(--gp-accent), 0 0 14px color-mix(in srgb, var(--gp-accent) 50%, transparent);
-  animation: fx-line-in-v var(--gp-d-4) var(--gp-ease-out) both; }
-.gp-tab.is-active { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-2), 0 6px 18px -12px color-mix(in srgb, var(--gp-accent) 70%, transparent); }
-@keyframes fx-line-in { from { transform: scaleX(0); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes fx-line-in-v { from { transform: scaleY(0); opacity: 0; } to { transform: none; opacity: 1; } }
-.gp.is-paused .gp-tab.is-active::after { animation: none; }
+/* Tabs that move: open/close sizes and timings are in app.css (Motion board: scale .92, 220/160 ms);
+   the active tab is one piece of glass that glides from tab to tab (fx-glass.css). */
 
 /* ---------- Focus mode (F9): just the page and a floating address pill ---------- */
 .fx-focus-hot { display: none; }
 .gp.focus-mode { --fx-top: var(--gp-gutter); }
 .gp.focus-mode.focus-reveal { --fx-top: 54px; }
 .gp.focus-mode .fx-focus-hot { display: block; position: absolute; top: 0; left: 0; right: 0; height: var(--fx-top); z-index: 4; }
+/* (Opacity never fades on something that holds glass: while a parent is see-through its glass goes blind.
+   Parts slide away whole and switch off at the end of the way.) */
 .gp.focus-mode .gp-tabs,
 .gp.focus-mode .gp-vtabs,
-.gp.focus-mode .gp-sbslot { opacity: 0; pointer-events: none; transform: translateY(-12px); transition: opacity var(--gp-d-3) var(--gp-ease-out), transform var(--gp-d-4) var(--gp-ease-out); }
+.gp.focus-mode .gp-sbslot { opacity: 0; pointer-events: none; transform: translateY(calc(-100% - 12px)); transition: transform var(--gp-d-sb-out) var(--gp-ease-in), opacity 0s linear var(--gp-d-sb-out); }
 .gp.focus-mode .gp-sbslot { transform: translateX(calc(100% + 16px)); }
+.gp.focus-mode .gp-vtabs { transform: translateX(calc(-100% - 20px)); }
 .gp.focus-mode .gp-pagewrap { top: calc(var(--fx-top) + var(--gp-bars-h, 0px)); left: var(--gp-gutter); right: var(--gp-gutter); }
 .gp.focus-mode .gp-bars { top: var(--fx-top); left: var(--gp-gutter); right: var(--gp-gutter); }
 .gp.focus-mode .gp-toolbar {
   top: 8px; left: 50%; right: auto; width: min(640px, calc(100% - 40px)); height: 38px; padding: 0; z-index: 6;
   transform: translate(-50%, -64px); opacity: 0; pointer-events: none;
-  transition: transform var(--gp-d-4) var(--gp-ease-out), opacity var(--gp-d-3) var(--gp-ease-out);
+  transition: transform var(--gp-d-3) var(--gp-ease-in), opacity 0s linear var(--gp-d-3);
 }
-.gp.focus-mode.focus-reveal .gp-toolbar { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.gp.focus-mode.focus-reveal .gp-toolbar { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; transition: transform var(--lg-d-spring) var(--lg-spring), opacity 0s; }
 .gp.focus-mode .gp-toolbar > :not(#omni) { display: none; }
-.gp.focus-mode #omni { margin: 0; height: 38px; border-radius: var(--gp-r-pill); padding-left: 16px;
-  background: var(--gp-sheen), var(--gp-glass-3); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-2), var(--gp-glow-1); }
+.gp.focus-mode #omni { height: 38px; padding-left: 16px; }
 /* A small handle in the top gutter says where the pill lives. */
 .gp.focus-mode .gp-pagewrap::after {
   content: ""; position: absolute; top: -7px; left: 50%; width: 56px; height: 4px; margin-left: -28px; border-radius: 4px; pointer-events: none;
@@ -72,6 +61,5 @@ html.fx-vt::view-transition-new(root) {
 
 @media (prefers-reduced-motion: reduce) {
   .gp.is-loading .gp-pagewrap::before { animation: none; background-position: 50% 0, 0 0; }
-  .gp-tab.is-active::after, .gp.tabs-vertical .gp-tab.is-active::after { animation: none; }
   .gp-tab.is-entering, .gp-tab.is-leaving { transform: none; }
 }

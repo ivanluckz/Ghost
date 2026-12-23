@@ -142,23 +142,19 @@ export function setupVoice(ctx) {
     const groups = ["American female", "American male", "British female", "British male"].map((g) =>
       `<optgroup label="${g}">${VOICES.filter((v) => `${v.accent} ${v.gender}` === g).map((v) => opt(v.id, `${v.name} (grade ${v.grade})`, p.voice)).join("")}</optgroup>`).join("");
     return K.page({ title: "Voice", theme: ctx.theme?.(), style: `
-      .vgrid { display: grid; grid-template-columns: minmax(140px, 200px) 1fr; gap: 14px 18px; align-items: center; }
-      .vgrid label { font-size: 13px; color: var(--gp-text-2); }
-      .vsel { height: 34px; padding: 0 10px; border-radius: 10px; border: 0; color: var(--gp-text-1); background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); font: inherit; min-width: 220px; }
-      .vrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-      .vrow input[type=range] { width: 220px; accent-color: var(--gp-accent); } .vrow output { font: 500 12px var(--gp-mono); color: var(--gp-text-3); min-width: 44px; }
-      .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-      .seg label { display: flex; gap: 6px; align-items: center; padding: 6px 12px; border-radius: 9px; cursor: pointer; }
-      .seg input { accent-color: var(--gp-accent); }
-      .card h2 { margin: 4px 0 12px; font-size: 14px; } .card { padding: 16px 18px; }
-      .bar-out { height: 8px; border-radius: 4px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); overflow: hidden; width: 100%; max-width: 420px; }
-      .bar-in { height: 100%; width: 0; background: var(--gp-accent); transition: width .3s; }
-      .muted { color: var(--gp-text-3); font-size: 12.5px; } .vnote { margin: 10px 0 0; }
+      .vgrid { display: grid; grid-template-columns: minmax(120px, 180px) 1fr; gap: 14px 20px; align-items: center; margin-top: 6px; }
+      .vgrid > label { font-size: 13.5px; color: var(--gp-text-2); }
+      .vsel { min-width: 240px; }
+      .vrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+      .vrow input[type=range] { width: 240px; } .vrow output { font: 500 12.5px var(--gp-mono); color: var(--gp-text-2); min-width: 44px; }
+      .bar-out { height: 8px; border-radius: 4px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); overflow: hidden; width: 100%; max-width: 420px; }
+      .bar-in { height: 100%; width: 0; border-radius: inherit; background: var(--gp-ember-grad); transition: width .3s; }
+      .muted { color: var(--gp-text-2); font-size: 13px; line-height: 1.55; } .vnote { margin: 14px 0 0; }
       #msg[hidden], #prog[hidden] { display: none; }`, body: `
       <h1>Voice<span>.</span></h1>
       <p class="lede">How Ghost-Prime sounds when it speaks: Show me's answers, the ghost buddy and more. The natural voice is <b>Kokoro-82M</b>, running on this computer: nothing you hear is sent anywhere.</p>
       <div class="card"><h2>Speaking</h2><div class="vgrid">
-        <label>Engine</label><div class="seg" role="radiogroup" aria-label="Engine">
+        <label>Engine</label><div class="lg-seg" role="radiogroup" aria-label="Engine">
           <label><input type="radio" name="engine" value="natural"${p.engine === "natural" ? " checked" : ""}> Natural voice</label>
           <label><input type="radio" name="engine" value="windows"${p.engine === "windows" ? " checked" : ""}> Windows voice</label></div>
         <label for="voice">Voice</label><div class="vrow"><select class="vsel" id="voice">${groups}</select>
@@ -167,7 +163,7 @@ export function setupVoice(ctx) {
         <label for="volume">Volume</label><div class="vrow"><input type="range" id="volume" min="0" max="1" step="0.05" value="${p.volume}"><output id="volume-o">${Math.round(p.volume * 100)}%</output></div>
       </div><p class="muted vnote" id="msg" hidden></p></div>
       <div class="card" id="model"><h2>Natural voice model</h2>
-        <p id="mstate" class="muted"></p>
+        <p id="mstate" class="muted" style="margin:0 0 10px"></p>
         <div id="prog" hidden><div class="bar-out"><div class="bar-in" id="bar"></div></div><p class="muted" id="ptext"></p></div>
         <div class="vrow" style="margin-top:10px">
           <select class="vsel" id="dtype" aria-label="Quality">${Object.entries(DTYPES).map(([k, d]) => opt(k, d.label, p.dtype)).join("")}</select>
