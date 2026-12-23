@@ -13,13 +13,13 @@ Chromium's own WebCodecs. Two videos were made with it: `scenes-v3.js` (75 s) an
 | `scenes-*.js` | **One file per video.** Adds scenes with `scene(duration, { id, theme, shots, draw(g, t, d) })`, then calls `publish()`. |
 | `compose-*.html` | Loads, in this order: `music.js`, `compose.js`, a `scenes-*.js`, `encode.js`. (`compose.html` → v3, `compose-hack.html` → hackathon.) |
 | `music.js` | The soundtrack, generated with Web Audio (`OfflineAudioContext`): pads on Am–F–C–G, sub bass, soft kick and hats, a whoosh into every scene start (`CUES`), generated reverb. A scenes file can set `window.musicOptions = { bpm }`. Original, nothing downloaded. |
-| `encode.js` | `run(opts)`: loads fonts and pictures, renders the music, then every frame → `VideoFrame(canvas)` → `VideoEncoder` (H.264 High `avc1.640028`, 10 Mbps, 30 fps) + `AudioEncoder` (Opus 192 kbps) → `mp4-muxer` → `out/<name>.mp4`. `opts.stills = [t…]` writes PNGs instead (to check frames). Errors come back as text starting `ERROR`. |
+| `encode.js` | `run(opts)`: loads fonts and pictures, renders the music, then every frame → `VideoFrame(canvas)` → `VideoEncoder` (H.264 High `avc1.640028`, 10 Mbps, 30 fps) + `AudioEncoder` (Opus 192 kbps) → `mediabunny` → `out/<name>.mp4`. `opts.stills = [t…]` writes PNGs instead (to check frames). Errors come back as text starting `ERROR`. |
 | `render.cjs` | Opens the page in a hidden Electron window (Node enabled, it's a local tool page) and calls `run()`. |
 | `capture.mjs`, `capture-hack.mjs` | Only for the browser videos: drive the real Ghost-Prime browser and save screenshots as layers (`<name>.ui.png`, `.page.png`, `.overlay.png`, `.json`). **A yearbook trailer doesn't need these.** |
 
 ```
 cd showcase/video
-npm install                                                   # once: mp4-muxer
+npm install                                                   # once: mediabunny
 ../../browser/node_modules/electron/dist/electron render.cjs --comp hack --stills 3,12.5   # check frames → out/still-*.png
 ../../browser/node_modules/electron/dist/electron render.cjs --comp hack                   # the video → out/ghost-prime-hack.mp4
 ../../browser/node_modules/electron/dist/electron render.cjs --comp hack --seconds 10      # quick preview

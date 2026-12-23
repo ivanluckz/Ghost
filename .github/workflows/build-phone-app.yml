@@ -19,18 +19,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Set up Java 17
-        uses: actions/setup-java@v5
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21' # the tests open the app on Android 16, which needs it
 
+      # The wrapper in phone-app says which Gradle; this only keeps its downloads between builds.
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.9'
+          cache-provider: basic # the open-source one
+
+      - name: Keep the Android versions the tests run on
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.18.1-android-11-16
 
       # Android only installs an update signed with the same key as the installed app, and every runner
       # makes up a new debug key. Save one keystore as this secret and updates install over the old app.
@@ -45,12 +52,26 @@ jobs:
             echo "PHONE_DEBUG_KEYSTORE_B64 is not set: uninstall the old Ghost-Prime from the phone before installing this APK." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Test
+        working-directory: phone-app
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      # What the app looks like in this build, and what failed if something did.
+      - name: Upload the pictures and the test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ghost-phone-app-screens
+          path: |
+            phone-app/app/build/screens
+            phone-app/app/build/reports/tests
+
       - name: Build debug APK
         working-directory: phone-app
-        run: gradle assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload the APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ghost-phone-app-debug
           path: phone-app/app/build/outputs/apk/debug/*.apk
@@ -69,7 +90,7 @@ jobs:
       TAG: phone-app-latest
       BRANCH: ${{ github.ref_name }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ghost-phone-app-debug
 

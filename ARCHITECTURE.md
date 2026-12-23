@@ -3,7 +3,7 @@
 ```
                        ┌────────────────────────────────────────┐
                        │ pc-app  (Electron, "the brain")        │
-   voice / chat  ───▶  │ agent/provider.js: Claude or Gemini    │
+   voice / chat  ───▶  │ agent/provider.js: Claude/Gemini/Azure │
    Discord       ───▶  │ tools: shell, files+undo, web, memory  │
                        │ tools/browser-bridge.js  127.0.0.1:8731│
                        └───────▲──────────▲──────────▲──────────┘
@@ -54,7 +54,8 @@ poll and queued commands, and warnings such as the default token or no browser c
   "Are you sure?" wrapper they share; `tools/`, `memory/` SQLite, `voice/`,
   `discord/`), `src/preload` (the only renderer to main bridge), `src/renderer` (React).
   Two brains chosen per turn (`pickBrain`): Claude via the Agent SDK, Gemini via an OpenAI-compatible
-  endpoint. Modes: PLAN (read-only), AUTO, FULL.
+  endpoint. A third, Azure, answers only when it is picked (`/brain azure`), because Azure bills for it.
+  Modes: PLAN (read-only), AUTO, FULL.
 - **browser**: `electron/` main-process modules (`main.js` plus the files split from it; see `electron/README.md`), `ui/` pages and overlays,
   `src/` the agent (runners, providers, tools, memory), `test/` unit and e2e.
 - **extension**: `background.js` (command executor, bridge client), `agent.js` + `sidepanel.js`
@@ -62,11 +63,47 @@ poll and queued commands, and warnings such as the default token or no browser c
 - **phone-app**: Kotlin. `BridgeService` (poll loop), `CommandExecutor`, `GhostAccessibilityService`,
   `ScreenCaptureService`, `PhoneAgent` + `AiClient` (standalone assistant), UI in `MainActivity`.
 
+## Azure
+
+Every app can use models on the user's own Azure resource (Azure OpenAI or Microsoft Foundry). It is off until an
+address, a key and a deployment are filled in, and each app tests those with one tiny message before it saves them.
+
+`shared/azure.js` is the one client, used by the browser, the extension and the PC app; `phone-app`'s `Azure.kt` is the
+same thing in Kotlin. The apps talk to it in ordinary Chat Completions. It does the rest: which models take tools only on
+the Responses API, what a deployment refuses (learned from its refusals, never from a model's name), encrypted thinking
+that has to go back untouched, waiting out a rate limit, and refusals in plain words. Three rules keep the key safe: it
+is sent only to the address it was entered for, no redirect is followed with it, and it is stored encrypted where the
+system can do that (Electron's `safeStorage`, which needs a keyring on Linux, and the Android Keystore. Chrome has
+nothing like it for extensions, so there the key sits in the extension's own storage).
+
+`shared/azure-speech.js` is Azure Speech, for the PC app's voice and the browser's dictation. Its free tier is enough for
+one person.
+
+`shared/test/fake-azure.mjs` is a stand-in for the service, written from Microsoft's documentation, with a deployment
+for every kind of model and mistake. All the tests run against it. **None of this has been tried on a real Azure
+resource yet.**
+
+## Liquid Glass
+
+The look of all four apps: glass that bends and splits what is behind it at the rim, frosts it in the middle, catches
+light from the pointer, and changes with what lies under it so that its words stay readable.
+
+- `shared/design/liquid-glass.css` and `liquid-glass.js` are the material and its engine for the PC app, the browser and
+  the extension, loaded after the kit. Mark an element with `data-lg="bar | panel | sheet | chip | lens"`. The top of
+  both files has the rules, including the CSS that quietly switches glass off (an ancestor with opacity, a filter, …).
+- `phone-app`'s `Glass.kt` does the same with Android's own shaders.
+- Each app has one setting: Auto, Full, Frosted, Off. Auto measures what the machine can draw and steps down by itself;
+  software rendering, "reduce transparency" and high contrast always get solid panels.
+- In the browser a web page is drawn above the window's own document, so the bars show the wallpaper through their glass,
+  and only the panels that float over a page (palette, Show me, the sidekick, …) show the page.
+
 ## Things that are copied on purpose
 
 | What | Source of truth | Kept in step by |
 |---|---|---|
 | Design kit CSS and boards | `shared/design/` | `scripts/check-shared.mjs` (`--sync` to fix) |
+| Liquid Glass (`liquid-glass.css`, `.js`) | `shared/design/` | `scripts/check-shared.mjs` (`--sync` to fix) |
+| Azure client and Azure Speech | `shared/azure.js`, `shared/azure-speech.js` | `scripts/check-shared.mjs` (`--sync` to fix); `Azure.kt` by hand |
 | Claude model ids | `shared/models.json` | `scripts/check-shared.mjs` |
 | In-page click/fill/snapshot code in the browser | `extension/background.js` | `browser/scripts/sync-link-page.js`; CI fails if `link-page.js` drifts |
 
@@ -77,4 +114,5 @@ still contains the shared kit.
 
 Irreversible actions (buy, send, post, delete) need approval (Approve/Deny cards in every app).
 Sites can be blocked per app. Untrusted page text is marked as such before the model sees it
-(`browser/src/untrusted.js`). Secrets live in `.env` (gitignored) and are never printed.
+(`browser/src/untrusted.js`). Secrets live in `.env` (gitignored) and are never printed; keys typed into an app are
+encrypted where the system offers it (see Azure above).
