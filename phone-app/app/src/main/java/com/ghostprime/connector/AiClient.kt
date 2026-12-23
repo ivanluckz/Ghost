@@ -23,6 +23,8 @@ interface Provider {
     /** [wait]: what to do while a busy AI needs time (how long, and why); it throws [Halted] when the task is stopped meanwhile. */
     fun call(system: String, tools: List<ToolDef>, wait: (Long, String) -> Unit = { ms, _ -> Thread.sleep(ms) }): Turn
     fun results(results: List<ToolResult>)
+    /** Something the app has to say in the middle of a task, after what the tools answered. */
+    fun note(text: String) = user(text)
 }
 
 class Halted : IOException("Stopped.")
@@ -65,10 +67,12 @@ object AiClient {
     const val NOT_A_KEY = "That can't be the key: it has characters in it that no key has. Copy it again."
     fun canBeKey(k: String) = k.all { it in '!'..'~' }
 
-    /** One request and its whole answer, good or bad. [follow]: off for an address the user typed, or Java sends the key along to wherever it redirects. */
+    /** One request and its whole answer, good or bad; [NoLine] when there is none. [follow]: off for an address the user typed, or Java sends the key along to wherever it redirects. */
     internal fun once(url: String, headers: Map<String, String>, body: JSONObject, who: String, follow: Boolean = true): Reply {
         if (!headers.values.all(::canBeKey)) throw IOException(NOT_A_KEY)
-        val c = open(url)
+        fun lost(e: IOException) = NoLine(url, "I couldn't reach $who. Try again in a moment.", e)
+        val c = try { open(url) } catch (e: IOException) { throw lost(e) }
+        var through = false
         try {
             c.requestMethod = "POST"
             c.instanceFollowRedirects = follow
@@ -77,15 +81,16 @@ object AiClient {
             c.doOutput = true
             c.setRequestProperty("content-type", "application/json")
             for ((k, v) in headers) c.setRequestProperty(k, v)
-            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            c.outputStream.use { through = true; it.write(body.toString().toByteArray()) } // this is what connects
             val code = c.responseCode
             // Read to the end and not disconnected: the next step then reuses this connection, which
             // saves a whole TLS handshake per step (most of a second on a slow line).
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
             return Reply(code, runCatching { JSONObject(text) }.getOrDefault(JSONObject()), c)
-        } catch (e: java.net.SocketTimeoutException) {
+        } catch (e: IOException) {
             c.disconnect()
-            throw TooSlow("$who didn't answer within 90 seconds. It may be overloaded: try again, or pick another model.")
+            throw if (through && e is java.net.SocketTimeoutException) TooSlow(url, "$who didn't answer within 90 seconds. It may be overloaded: try again, or pick another model.")
+            else lost(e)
         }
     }
 
@@ -104,7 +109,9 @@ object AiClient {
     }
 
     class BadRequest(m: String) : IOException(m)
-    class TooSlow(m: String) : IOException(m)
+    /** The request got lost on the way to [url], or its answer did. PhoneAgent finds out whether that is the internet. */
+    open class NoLine(val url: String, m: String, why: Throwable? = null) : IOException(m, why)
+    class TooSlow(url: String, m: String) : NoLine(url, m)
 
     fun mime(image: String) = if (image.startsWith("/9j/")) "image/jpeg" else "image/png"
 
@@ -253,6 +260,12 @@ class Gemini(private val key: String, private val model: String) : Provider {
         val parts = JSONArray().put(JSONObject().put("text", text))
         if (image != null) parts.put(picture(image))
         history.put(JSONObject().put("role", "user").put("parts", parts))
+    }
+
+    // Into the same turn as what the tools answered: Gemini wants its own turn right after that one.
+    override fun note(text: String) {
+        val last = history.optJSONObject(history.length() - 1)?.takeIf { it.optString("role") == "user" } ?: return user(text)
+        last.getJSONArray("parts").put(JSONObject().put("text", text))
     }
 
     private fun picture(image: String) = JSONObject().put("inlineData", JSONObject().put("mimeType", AiClient.mime(image)).put("data", image))

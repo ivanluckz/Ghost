@@ -82,6 +82,9 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     private val baseLabel = label("Address")
     private val baseField = EditText(act, null, 0, R.style.Ghost_Input)
     private val modelLabel = label("Model")
+    private val limitLabel = label("Stop Azure for the month at")
+    private val limitSpin = Spinner(act)
+    private val limitNote = Gp.text(act, R.style.Ghost_Small, "")
     private val trust = CheckBox(act)
     private val verdict = Gp.text(act, R.style.Ghost_Small)
     private val saveButton = Button(act, null, 0, R.style.Ghost_Button_Primary)
@@ -386,6 +389,19 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         Gp.lead(saveButton, R.drawable.ic_done, 16)
         saveButton.setOnClickListener { save(ids[providerSpin.selectedItemPosition]) }
         settings.addView(saveButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
+        limitSpin.adapter = ArrayAdapter(act, android.R.layout.simple_spinner_dropdown_item, AzureMeter.LIMITS.map { if (it == 0L) "Never" else "${AzureMeter.words(it)} tokens" })
+        limitSpin.background = ContextCompat.getDrawable(act, R.drawable.bg_input)
+        limitSpin.minimumHeight = px(48)
+        limitSpin.setPopupBackgroundResource(R.drawable.bg_menu)
+        limitSpin.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) = AzureMeter.saveLimit(ctx, AzureMeter.LIMITS[pos])
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+        limitSpin.id = View.generateViewId()
+        limitLabel.labelFor = limitSpin.id
+        settings.addView(limitLabel)
+        settings.addView(limitSpin, LinearLayout.LayoutParams(-1, -2))
+        settings.addView(limitNote, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
         fillFor(Prefs.provider(ctx))
     }
 
@@ -401,6 +417,9 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         keyHint.text = AiClient.KEY_HINT[p] + (AiClient.MODELS[p]?.let { "\nModels: ${it.joinToString(", ")}" } ?: "")
         trust.visibility = View.GONE
         verdict.visibility = View.GONE
+        for (v in listOf(limitLabel, limitSpin, limitNote)) v.visibility = baseLabel.visibility
+        limitSpin.setSelection(AzureMeter.LIMITS.indexOf(AzureMeter.limit(ctx)).coerceAtLeast(0))
+        limitNote.text = "${AzureMeter.words(AzureMeter.used(ctx))} tokens used on this phone this month. Azure bills you for them, and its own budgets only send a warning. At the number you pick I stop asking it until next month, also in the middle of a task."
     }
 
     private fun save(p: String) {

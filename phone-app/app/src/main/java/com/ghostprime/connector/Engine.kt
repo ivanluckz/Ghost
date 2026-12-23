@@ -53,6 +53,8 @@ object Engine {
     val queue = ArrayDeque<String>() // said or typed while a task was running; run in order
     var steps = 0; private set
     var question: Question? = null; private set
+    /** The task waits for the internet. */
+    var offline = false; private set
     var sketch: Sketch? = null
     /** Said when nothing could show it; the next face takes it. */
     private var unsaid: String? = null
@@ -206,6 +208,7 @@ object Engine {
     private fun ended(a: Job, answer: String, failed: Boolean) {
         if (failed && a is PhoneAgent) provider = null // a failed turn can leave a half-finished exchange: start fresh next time
         agent = null
+        offline = false
         question?.let { q -> question = null; faces.forEach { it.resolved(q, null) } }
         Overlay.clear("run")
         Overlay.clear("wait")
@@ -249,6 +252,16 @@ object Engine {
             // already begun finish, so it lands in the queue. Capped in case speech never ends.
             val until = System.currentTimeMillis() + 10_000
             while (Ears.active?.hearing == true && agent?.stopped != true && System.currentTimeMillis() < until) Thread.sleep(50)
+        }
+
+        override fun offline(on: Boolean) {
+            ui.post {
+                offline = on
+                // The screen is the user's meanwhile: no frame around it, and it may lock itself.
+                if (on) Overlay.clear("run") else Overlay.show("run", Overlay.Mood.WORKING, "Back online")
+                Notifications.running(ctx, queue.size)
+                changed()
+            }
         }
 
         override fun approve(action: String, details: String) = wait(Question(true, action, details)) as? Boolean ?: false

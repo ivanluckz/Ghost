@@ -35,6 +35,7 @@ private const val V1 = "https://my-res.openai.azure.com/openai/v1"
 class FakeAzure(private val behind: Map<String, String> = emptyMap(), private val script: (turn: Int, last: String) -> Any = { turn, _ -> if (turn == 0) listOf("screenshot") else "Done." }) {
     class Seen(val path: String, val key: String?, val auth: String?, val body: JSONObject, val follows: Boolean)
     val seen = ArrayList<Seen>()
+    var bare = false // like a gateway that leaves out what was used
     private val thoughts = HashSet<String>()
     private var busy = 0
 
@@ -113,7 +114,7 @@ class FakeAzure(private val behind: Map<String, String> = emptyMap(), private va
         val message = JSONObject().put("role", "assistant").put("refusal", JSONObject.NULL).put("annotations", JSONArray())
         if (say is List<*>) message.put("content", JSONObject.NULL).put("tool_calls", JSONArray(say.mapIndexed { i, n -> JSONObject().put("id", "call_${turn}_$i").put("type", "function").put("function", JSONObject().put("name", n).put("arguments", "{\"n\":$turn}")) }))
         else message.put("content", say)
-        return 200 to JSONObject().put("choices", JSONArray().put(JSONObject().put("index", 0).put("finish_reason", if (say is List<*>) "tool_calls" else "stop").put("message", message))).toString()
+        return 200 to JSONObject().apply { if (!bare) put("usage", JSONObject().put("prompt_tokens", 11).put("completion_tokens", 7).put("total_tokens", 18)) }.put("choices", JSONArray().put(JSONObject().put("index", 0).put("finish_reason", if (say is List<*>) "tool_calls" else "stop").put("message", message))).toString()
     }
 
     private fun responses(m: String, b: JSONObject): Pair<Int, String> {
@@ -140,7 +141,7 @@ class FakeAzure(private val behind: Map<String, String> = emptyMap(), private va
         out.put(JSONObject().put("type", "reasoning").put("id", "rs_$turn").put("summary", JSONArray()).put("encrypted_content", if (b.has("include")) sealed.also { thoughts += it } else JSONObject.NULL))
         if (say is List<*>) say.forEachIndexed { i, n -> out.put(JSONObject().put("type", "function_call").put("id", "fc_$i").put("call_id", "call_${turn}_$i").put("name", n).put("arguments", "{\"n\":$turn}").put("status", "completed")) }
         else out.put(JSONObject().put("type", "message").put("role", "assistant").put("status", "completed").put("content", JSONArray().put(JSONObject().put("type", "output_text").put("text", say).put("annotations", JSONArray()))))
-        return 200 to JSONObject().put("status", "completed").put("error", JSONObject.NULL).put("incomplete_details", JSONObject.NULL).put("output", out).toString()
+        return 200 to JSONObject().apply { if (!bare) put("usage", JSONObject().put("input_tokens", 11).put("output_tokens", 7).put("total_tokens", 18)) }.put("status", "completed").put("error", JSONObject.NULL).put("incomplete_details", JSONObject.NULL).put("output", out).toString()
     }
 }
 
@@ -236,7 +237,7 @@ class AzureTest {
         Azure.forget()
         put("chatonly"); assertEquals(1, works())
         put("astra"); assertNull("Save starts from nothing", Azure.check("good-key", "mine", V1)); assertEquals(1, works())
-        put("stuck"); assertTrue("can't use tools" in fails("mine").message!!)
+        put("stuck"); assertTrue("can't use Ghost-Prime's tools" in fails("mine").message!!)
         put("old"); assertEquals("a verdict isn't kept either", 1, works())
     }
 
@@ -289,7 +290,7 @@ class AzureTest {
             fails(model).let { assertEquals(model, kind, it.kind); assertTrue("$model: ${it.message}", part in it.message!!) }
         assertEquals("Azure didn't accept the key. The key and the address must belong to the same resource.", fails("plain", "other-key").message)
         AiClient.open = { throw UnknownHostException("my-res.openai.azure.com") }
-        assertEquals("Couldn't reach my-res.openai.azure.com. Check the address in the Assistant settings, and that you're online.", fails("plain").message)
+        assertEquals("Couldn't reach my-res.openai.azure.com. Check the address in the Assistant settings, and that you're online.", assertThrows(AiClient.NoLine::class.java) { ai("plain").let { it.user("Hi"); it.call("", tools) } }.message)
     }
 
     @Test fun aBusyResourceIsWaitedFor() {
@@ -393,6 +394,57 @@ class AzureFormTest(private val look: String) {
         save()
         assertTrue("another one is asked about again", shown("other.example.org isn't one of Microsoft's addresses"))
         assertEquals(1, asked.size)
+    }
+
+    @Test fun theStopForTheMonth() {
+        Prefs.saveAi(phone.app, "azure", "good-key", "luna", V1)
+        AzureMeter.count(phone.app, 1_234_567)
+        form()
+        val stop = window.all().filterIsInstance<Spinner>().first { it.isShown && it.selectedItem == "Never" }
+        assertTrue(window.words().toString(), shown("1,234,567 tokens used on this phone this month"))
+        assertNull("no limit, no stop", AzureMeter.stop(phone.app))
+        stop.setSelection(1)
+        phone.rest()
+        assertEquals("1,000,000 tokens", stop.selectedItem)
+        assertEquals(1_000_000L, AzureMeter.limit(phone.app))
+        assertTrue("${AzureMeter.stop(phone.app)}", Regex("Azure stops at 1,000,000 tokens a month, as you set it, and [A-Z][a-z]+ is there\\. .*").matches(AzureMeter.stop(phone.app)!!))
+        stop.requestRectangleOnScreen(Rect(0, 0, stop.width, stop.height + 300))
+        phone.rest()
+        phone.picture("settings-azure-stop-$look")
+        assertEquals("cut off", emptyList<String>(), window.cut())
+        window.all().filterIsInstance<Spinner>().first { it.isShown && it !== stop }.setSelection(0)
+        phone.rest()
+        assertFalse("only Azure has one", stop.isShown)
+        phone.app.getSharedPreferences("azure_meter", 0).edit().putString("month", "2026-01").commit()
+        assertEquals("a new month starts at nothing", 0L, AzureMeter.used(phone.app))
+        assertNull(AzureMeter.stop(phone.app))
+    }
+
+    /** Every request counts, and at the stop none goes out: also in the middle of a task. */
+    @Test fun aTaskEndsAtTheStop() {
+        val az = FakeAzure { turn, _ -> if (turn == 0) listOf("read_screen") else "It is late." }.apply { install() }
+        Azure.forget()
+        Prefs.saveAi(phone.app, "azure", "good-key", "plain", V1)
+        Engine.makeProvider = AiClient::create
+        phone.open()
+        phone.accessibility()
+        fun ask(words: String) { Engine.submit(words); phone.until("the end") { !Engine.running } }
+        ask("How late is it on this phone, please?")
+        assertEquals(2 to 36L, az.seen.size to AzureMeter.used(phone.app))
+        AzureMeter.saveLimit(phone.app, 40)
+        Engine.newChat()
+        ask("And now, please?")
+        assertTrue(window.words().toString(), shown("Azure stops at 40 tokens a month, as you set it"))
+        assertEquals("one more, then the number was reached", 3 to 54L, az.seen.size to AzureMeter.used(phone.app))
+        ask("Please?")
+        assertEquals("and none after that", 3, az.seen.size)
+
+        AzureMeter.saveLimit(phone.app, 0)
+        Engine.newChat()
+        az.bare = true
+        ask("And without numbers, please?")
+        assertEquals(5, az.seen.size)
+        assertTrue("about four characters a token: ${AzureMeter.used(phone.app)}", AzureMeter.used(phone.app) in 1500L..20_000L)
     }
 
     @Test fun anEmptyKeyForgetsIt() {

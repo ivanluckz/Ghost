@@ -55,7 +55,12 @@ address, key or name shows there and not in the middle of a task. `Azure.kt` fol
 it learns what each deployment accepts, uses the Responses API where a model takes tools only there,
 waits as long as Azure asks when its limit for the minute is reached (Stop ends the wait), never
 follows a redirect with the key, and asks before the key goes to an address that isn't Microsoft's.
-Tested against a stand-in, not yet against a real resource.
+Tested against a stand-in, not yet against a real resource. `AzureMeter.kt` counts the tokens of the
+month on this phone and stops asking Azure at the number picked in the settings (off at first).
+
+**No internet**: a task that loses it waits, for up to 12 hours, and goes on where it was (`Internet.kt`,
+`PhoneAgent.waitForInternet`). After more than a minute it asks before it uses the screen again. An AI that
+doesn't answer while the internet works is a failure, as before.
 
 **Keys** are kept in the app's private storage, locked with a key from Android's hardware key store
 (`Vault.kt`). Keys saved by older versions are locked the first time the app reads them.

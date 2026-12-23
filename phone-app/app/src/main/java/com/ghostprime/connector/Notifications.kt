@@ -108,7 +108,7 @@ object Notifications {
         val stop = act(ACTION_STOP, 2, android.app.PendingIntent.FLAG_IMMUTABLE)
         val icon = android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_stat_ghost)
         val n = Notification.Builder(c, CHANNEL)
-            .setContentTitle("Ghost-Prime is working")
+            .setContentTitle(if (Engine.offline) "Ghost-Prime is waiting for the internet" else "Ghost-Prime is working")
             .setContentText(if (queued == 0) "Add a task and it runs next" else "$queued queued")
             .setSmallIcon(R.drawable.ic_stat_ghost)
             .setColor(c.getColor(R.color.gp_accent))

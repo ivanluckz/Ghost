@@ -5,8 +5,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 
 // The Assistant tab's agent: runs one request on a background thread, asking the AI (AiClient)
 // what to do and doing it on the phone through the same capabilities the laptop uses
@@ -27,6 +29,8 @@ class PhoneAgent(
         fun approveWhile(action: String, details: String, open: () -> Boolean): Boolean = approve(action, details)
         /** Called once, before the first step: may hold the agent while the user is still speaking. */
         fun beforeStart() {}
+        /** The task waits for the internet, and the screen is the user's meanwhile. */
+        fun offline(on: Boolean) {}
     }
 
     @Volatile override var stopped = false
@@ -36,6 +40,7 @@ class PhoneAgent(
     private var seen: String? = null // the last screen the model was given
     private var laptop = false // the user spoke of their laptop in this request
     private var scale = 1f // the last screenshot was this much smaller than the screen
+    private var asked = "" // what this run is about, in the user's words
 
     companion object {
         const val MAX_STEPS = 40
@@ -118,7 +123,6 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
         private val RISKY = Regex("\\b(buy|pay|purchase|check ?out|place (your )?order|book now|send|post|publish|reply|delete|remove|uninstall|call|transfer|subscribe)\\b", RegexOption.IGNORE_CASE)
     }
 
-    /** Runs one request to completion and returns the answer. */
     /** The AI is busy. A wait you would notice is shown as a step, and Stop ends it. */
     private fun pause(ms: Long, why: String) {
         val done = if (ms >= 4000) ui.step("$why. Going on in ${ms / 1000} s") else null
@@ -128,7 +132,43 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
         if (stopped) throw Halted()
     }
 
+    /** The AI's next turn. Without internet the task waits for it and goes on where it was: nothing that is done is done again. */
+    private fun next(system: String, tools: List<ToolDef>): Turn {
+        var again = false
+        while (true) {
+            if (provider is Azure) AzureMeter.stop(ctx)?.let { throw AzureError("quota", it) }
+            try { return provider.call(system, tools, ::pause) } catch (e: AiClient.NoLine) {
+                if (stopped) throw Halted()
+                if (Internet.works(e.url)) { // so it is the AI, or the line broke for a moment: once more
+                    if (again || e is AiClient.TooSlow) throw e
+                    again = true
+                    pause(1000, "")
+                } else { waitForInternet(e.url); again = false }
+            } finally { if (provider is Azure) AzureMeter.count(ctx, provider.takeUsed()) }
+        }
+    }
+
+    private fun waitForInternet(ai: String) {
+        if (locked) throw IOException("There's no internet right now.") // whoever asked is standing there
+        val since = System.currentTimeMillis()
+        val start = SystemClock.elapsedRealtime()
+        fun gone() = SystemClock.elapsedRealtime() - start
+        val done = ui.step("Waiting for the internet")
+        ui.offline(true)
+        val back = try { Internet.await(ctx, ai) { stopped || gone() > Internet.LONGEST } } finally { ui.offline(false) }
+        done(back, if (back) null else if (stopped) "Stopped" else "Still none")
+        if (stopped) throw Halted()
+        if (!back) throw IOException("There was no internet for 12 hours, so I stopped waiting. Ask me again when you're back online.")
+        // It works on the user's own screen, and by now they may be in the middle of something else there.
+        if (gone() > 60_000 && !ui.approve("Go on, now that the internet is back", asked)) throw Halted()
+        seen = freshScreen()
+        val see = seen?.takeIf { !it.startsWith("App: ${ctx.packageName}\n") }
+        provider.note(Internet.note(since) + if (see != null) "\n\nThe screen now:\n$see" else "")
+    }
+
+    /** Runs one request to completion and returns the answer. */
     fun run(prompt: String, sketch: Sketch? = null): String {
+        asked = prompt
         if (sketch == null) quick(prompt)?.let { return it }
         // The screen the user is looking at, so "this" means something and the first look costs no round trip.
         seen = if (locked) null else freshScreen()
@@ -149,7 +189,7 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
         var started = false
         repeat(MAX_STEPS) {
             if (stopped) return "Stopped."
-            val turn = try { provider.call(system, tools, ::pause) } catch (e: Halted) { return "Stopped." }
+            val turn = try { next(system, tools) } catch (e: Halted) { return "Stopped." }
             if (turn.calls.isEmpty()) return turn.text.ifBlank { "(done)" }
             if (!started) { started = true; ui.beforeStart() }
             val results = mutableListOf<ToolResult>()

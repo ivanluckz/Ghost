@@ -46,7 +46,7 @@ object AzureAddress {
     }
 }
 
-/** A refusal, in words a person can act on. [kind]: filter, address, deployment, key, quota, busy, model, long, network or other. */
+/** A refusal, in words a person can act on. [kind]: filter, address, deployment, key, quota, busy, model, long or other. */
 class AzureError(val kind: String, text: String, val said: String = "") : IOException(text)
 
 class Azure(private val key: String, private val model: String, private val base: String) : Provider {
@@ -62,6 +62,10 @@ class Azure(private val key: String, private val model: String, private val base
         var blind = false              // can't see pictures
     }
     private val ways get() = learned.getOrPut("$base|$model") { Ways() }
+
+    /** Tokens used and not yet counted by anyone. A task that then fails or is stopped is billed too. */
+    private var used = 0L
+    fun takeUsed(): Long = used.also { used = 0 }
 
     // The Responses API's thinking has to go back untouched with the tool calls it led to: kept under the first call's id.
     private val thoughts = HashMap<String, JSONArray>()
@@ -124,10 +128,12 @@ class Azure(private val key: String, private val model: String, private val base
             val r = try {
                 // A redirect would take the key along to another site, so none is followed.
                 AiClient.once("$base/${if (modern) "responses" else "chat/completions"}", mapOf("api-key" to key), sent, "Azure", follow = false)
-            } catch (e: AiClient.TooSlow) { throw e } catch (e: IOException) {
-                throw AzureError("network", "Couldn't reach ${URI(base).authority}. Check the address in the Assistant settings, and that you're online.").apply { initCause(e) }
+            } catch (e: AiClient.TooSlow) { throw e } catch (e: AiClient.NoLine) {
+                throw AiClient.NoLine(e.url, "Couldn't reach ${URI(base).authority}. Check the address in the Assistant settings, and that you're online.", e)
             }
             val fine = r.code in 200..299
+            // Some gateways leave the number out: then about four characters make a token, and a picture is about a thousand.
+            if (fine) used += r.body.optJSONObject("usage")?.optLong("total_tokens")?.takeIf { it > 0 } ?: ((sent.toString().replace(PICTURE, "x".repeat(4000)).length + r.body.toString().length) / 4L)
             if (fine && !modern) return fromChat(r.body).also { if (refused != null && !ways.works) { ways.responses = false; ways.unthinking = true } } // only what worked is remembered
             if (fine && r.body.optString("status") != "failed" && r.body.optJSONObject("error") == null) { ways.works = true; return fromResponses(r.body) }
 
@@ -277,6 +283,7 @@ class Azure(private val key: String, private val model: String, private val base
 
     companion object {
         private val WAITS = longArrayOf(2000, 5000, 10000)
+        private val PICTURE = Regex("data:image[^\"]+")
         private val learned = ConcurrentHashMap<String, Ways>()
         internal fun forget() = learned.clear() // for the tests
 
