@@ -20,6 +20,12 @@ Not promises, just a list so ideas don't live only in chat. Move items to `CHANG
   (Digital Umuganda's, KinyaTTS); check their licences and their speed on a cheap phone first.
 
 ## Smaller ideas
+- **Pair the phone without touching `.env`.** The line to the phone is locked and has a key of its own now, so the PC app
+  could listen for that line alone once you press *Pair your phone*, instead of opening the whole bridge to the Wi-Fi
+  with `GHOST_BRIDGE_HOST`. With it a button for a new code, which shuts out a lost phone (today: delete `phone-token`,
+  start the app again, pair again).
+- **Talk to the PC app on Windows.** Push-to-talk records with a Linux program (`arecord`). The window can record as well,
+  which is how Live voice does it.
 - Teach by showing on the phone, as in the browser: do it once by hand, keep it as a skill.
 - Skill sharing by QR code between the apps.
 - **A demo that needs no internet and no key**: a scripted task against the stand-ins the tests use
