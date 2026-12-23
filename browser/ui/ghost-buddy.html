@@ -2,25 +2,30 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'none'; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
   <title>Ghost buddy</title>
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css">
+  <link rel="stylesheet" href="overlay-glass.css">
   <link rel="stylesheet" href="ghost-buddy.css">
 </head>
 <body class="gp">
   <!-- The ghost buddy (electron/ghost-buddy.js): a small transparent layer that moves with the ghost.
        The ghost itself is drawn by ui/ghost-figure.js (2D: SVG layers + CSS animation) into #ghost. -->
   <div id="ghost" data-mood="idle" aria-label="Ghost-Prime" role="img"></div>
-  <div id="bubble" hidden><span class="t"></span></div>
+  <div id="bubble" hidden><i class="lg-plate ov-near" data-lg="bar" data-lg-cut='{"bezel":12,"bend":10,"frost":13}' aria-hidden="true"></i><i class="gb-drop" aria-hidden="true"></i><span class="t"></span></div>
   <div id="menu" hidden role="menu">
+    <i class="lg-plate ov-near" data-lg="panel" data-lg-cut='{"bezel":18,"bend":16,"frost":16}' aria-hidden="true"></i>
     <button data-act="ask" role="menuitem"><b>Ask Ghost-Prime</b></button>
     <button data-act="showme" role="menuitem"><b>Show me</b><kbd>Alt+S</kbd></button>
     <button data-act="pause" role="menuitem"><b class="pl">Pause agent</b></button>
     <button data-act="hide" role="menuitem"><b>Hide for 1 hour</b></button>
   </div>
   <div id="fx" aria-hidden="true"></div>
+  <script src="liquid-glass.js"></script>
   <script src="overlay-look.js"></script>
+  <script src="overlay-glass.js"></script>
   <script src="gp-voice.js"></script>
   <script type="module" src="ghost-buddy.js"></script>
   <script src="ghost-drop.js"></script><!-- drop ring and result card (electron/ghost-drop.js) -->

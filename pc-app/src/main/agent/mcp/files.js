@@ -29,6 +29,7 @@ export async function getFilesMcpServer() {
   filesMcpServer = createSdkMcpServer({
     name: FILES_SERVER,
     version: '1.0.0',
+    alwaysLoad: true,
     tools: [
       tool(
         'file_write',

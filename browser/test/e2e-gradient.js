@@ -62,7 +62,8 @@ const chromeColours = (ui) => ui.evaluate(() => {
     text: rgb(cs.getPropertyValue("--gp-text-1")), accent: rgb(cs.getPropertyValue("--gp-accent")), cls: document.body.className,
     aurora: getComputedStyle(document.querySelector("body > .gp-aurora")).backgroundImage, toolColour: getComputedStyle(tool).color, day: document.body.classList.contains("theme-day") };
 });
-const settle = async (ui, test, ms = 6000) => until(async () => { const c = await chromeColours(ui); return test(c) ? c : null; }, ms);
+// (The colours glide, and a busy machine draws about one frame a second: it waits long, and goes on as soon as they are there.)
+const settle = async (ui, test, ms = 40000) => until(async () => { const c = await chromeColours(ui); return test(c) ? c : null; }, ms);
 
 function launch() {
   const portFile = path.join(userData, "DevToolsActivePort");
@@ -146,12 +147,12 @@ try {
   const openTab = async (url) => { await ui.evaluate(() => window.api.send("tab:new")); await sleep(500); await ui.evaluate((u) => window.api.send("nav", { action: "go", value: u }), url); };
   await openTab(URL_A);
   const green = hueOf(hex2rgb("#1db954")), blue = hueOf(hex2rgb("#3366ff")), cyan = hueOf([24, 200, 255]);
-  const ga = await settle(ui, (c) => /gp-follow/.test(c.cls) && hueDist(hueOf(c.glow), green) < 20, 10000);
+  const ga = await settle(ui, (c) => /gp-follow/.test(c.cls) && hueDist(hueOf(c.glow), green) < 20);
   check("follow: page A (green theme-color) tints the chrome green", !!ga, JSON.stringify(await chromeColours(ui)));
   console.log(`   (page A's colour came from: ${(await api("state")).current.source})`);
   await shot("5-follow-a-night");
   await openTab(URL_B);
-  const gb = await settle(ui, (c) => hueDist(hueOf(c.glow), blue) < 20, 10000);
+  const gb = await settle(ui, (c) => hueDist(hueOf(c.glow), blue) < 20);
   check("follow: page B (blue theme-color) tints it blue", !!gb, JSON.stringify(await chromeColours(ui)));
   await shot("6-follow-b-night");
   const tabs = ui.locator(".gp-tab");
@@ -165,12 +166,12 @@ try {
   const sbGlow = () => ui.evaluate(() => getComputedStyle(document.querySelector(".gp-sbslot")).getPropertyValue("--gp-au-2").trim());
   const sbBefore = await sbGlow();
   await api("set", { v: JSON.stringify({ follow: { scope: "chrome" } }) });
-  const sbAfter = await until(async () => { const v = await sbGlow(); return v !== sbBefore ? v : null; }, 4000);
+  const sbAfter = await until(async () => { const v = await sbGlow(); return v !== sbBefore ? v : null; }, 40000);
   check("'Tabs and toolbar only': the sidebar keeps my gradient", !!sbAfter && /24, 200, 255|#18c8ff/i.test(sbAfter), `${sbBefore} → ${sbAfter}`);
   await api("set", { v: JSON.stringify({ follow: { scope: "sidebar" } }) });
   // Day: the same pages, pale.
   await api("theme", { theme: "day" }); await sleep(1200);
-  const db = await settle(ui, (c) => c.day && hueDist(hueOf(c.glow), blue) < 25 && c.base.every((v) => v > 220), 8000);
+  const db = await settle(ui, (c) => c.day && hueDist(hueOf(c.glow), blue) < 25 && c.base.every((v) => v > 220));
   check("follow works on Day too (pale blue for B)", !!db, JSON.stringify(await chromeColours(ui)));
   await shot("7-follow-b-day");
   await (await tabWith("Page A"))?.click();
@@ -180,9 +181,9 @@ try {
   await settle(ui, (c) => !c.day);
   // A grey page is ignored: the user's gradient shows.
   await ui.evaluate((u) => window.api.send("nav", { action: "go", value: u }), URL_C);
-  check("a grey page keeps my gradient", !!(await settle(ui, (c) => !/gp-follow/.test(c.cls) && near(c.glow, [24, 200, 255], 3), 8000)), JSON.stringify(await chromeColours(ui)));
+  check("a grey page keeps my gradient", !!(await settle(ui, (c) => !/gp-follow/.test(c.cls) && near(c.glow, [24, 200, 255], 3))), JSON.stringify(await chromeColours(ui)));
   await ui.evaluate((u) => window.api.send("nav", { action: "go", value: u }), URL_A);
-  await settle(ui, (c) => hueDist(hueOf(c.glow), green) < 20, 8000);
+  await settle(ui, (c) => hueDist(hueOf(c.glow), green) < 20);
 
   // ---------- 5. Per-site rules win ----------
   await api("site", { host: "127.0.0.1", mode: "mine" });

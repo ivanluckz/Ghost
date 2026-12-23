@@ -5,17 +5,18 @@
 // speak this exact protocol, backed by Android's Accessibility + MediaProjection APIs instead of
 // these stubs.
 //
-// Run standalone against a live app:  PHONE_PORT=8731 PHONE_TOKEN=ghost-local node scripts/fake-phone.mjs
-import { readPersistedToken } from '../src/main/tools/bridge-token.js'
+// Run standalone against a live app:  node scripts/fake-phone.mjs
+import { PHONE, readPersistedToken } from '../src/main/tools/bridge-token.js'
+import { phoneLine } from './lib/phone-line.mjs'
 const HOST = process.env.PHONE_HOST || '127.0.0.1'
 const PORT = process.env.PHONE_PORT || process.env.GHOST_BRIDGE_PORT || 8731
-const TOKEN = process.env.PHONE_TOKEN || process.env.GHOST_BRIDGE_TOKEN || readPersistedToken() || 'ghost-local'
+const TOKEN = process.env.PHONE_TOKEN || readPersistedToken(undefined, PHONE) || process.env.GHOST_BRIDGE_TOKEN || 'ghost-local'
 const ID = process.env.PHONE_ID || 'phone-sim-1'
 const NAME = process.env.PHONE_NAME || 'Pixel 8 (sim)'
 const BRAND = process.env.PHONE_BRAND || 'Pixel'
 
 const base = `http://${HOST}:${PORT}`
-const q = (extra = '') => `token=${encodeURIComponent(TOKEN)}${extra}`
+const ask = phoneLine(base, TOKEN) // locked, as the phone app does it
 // 1x1 transparent PNG — stand-in for a real MediaProjection screenshot.
 const PNG_1x1 =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
@@ -44,27 +45,16 @@ function execute(cmd, args) {
   }
 }
 
-async function post(path, body) {
-  return fetch(`${base}${path}?${q()}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  })
-}
-
 let stop = false
 process.on('SIGTERM', () => (stop = true))
 process.on('SIGINT', () => (stop = true))
 
 async function loop() {
-  const pollUrl = `${base}/poll?${q(
-    `&id=${encodeURIComponent(ID)}&name=${encodeURIComponent(NAME)}&kind=phone&brand=${encodeURIComponent(BRAND)}`
-  )}`
+  const poll = `/poll?id=${encodeURIComponent(ID)}&name=${encodeURIComponent(NAME)}&kind=phone&brand=${encodeURIComponent(BRAND)}`
   console.error(`[fake-phone] ${NAME} connecting to ${base} …`)
   while (!stop) {
     try {
-      const r = await fetch(pollUrl)
-      const cmd = await r.json()
+      const { json: cmd } = await ask('GET', poll)
       if (cmd && cmd.cmd) {
         console.error(`[fake-phone] ← ${cmd.cmd} ${JSON.stringify(cmd.args || {})}`)
         let result
@@ -73,7 +63,7 @@ async function loop() {
         } catch (e) {
           result = { id: cmd.id, ok: false, error: String(e?.message || e) }
         }
-        if (cmd.id && cmd.id !== 'fire') await post('/result', result)
+        if (cmd.id && cmd.id !== 'fire') await ask('POST', '/result', result)
       }
     } catch (e) {
       console.error(`[fake-phone] poll error: ${String(e?.message || e)} — retrying`)

@@ -11,7 +11,7 @@
 //    conversation, and the reply is spoken. Talk over it to interrupt (barge-in). Presets: chat
 //    (the normal agent with tools), quiz (study) and rubber duck. A small card shows the live
 //    transcript, the mic light and End call; it ends after a stretch of silence, on Esc or End call.
-//  - Speech-to-text: electron/stt.js (local Whisper by default once downloaded, else OpenAI/Gemini).
+//  - Speech-to-text: electron/stt.js (local Whisper by default once downloaded, else OpenAI/Gemini/Azure Speech).
 //  - Events for the avatar / ghost buddy: electron/voice-events.js.
 //
 // Privacy: the microphone is open only while the key is held or a call is on, and the pill or card
@@ -23,7 +23,7 @@
 // for a future "ghost-chat" module (ctx.ghostChat?.() is used automatically when it exists).
 //
 // settings.voiceInput = { ptt, pttKey, pttSuppress, pttGaming, speakAnswers, callHotkey, callMode, callSilenceS }
-// settings.stt        = { engine: "auto" | "local" | "cloud", size: "base" | "small" | "tiny", language: "en" | "auto" | …, autoDownload }
+// settings.stt        = { engine: "auto" | "local" | "cloud" | "azure", size: "base" | "small" | "tiny", language: "en" | "auto" | …, autoDownload, azureRegion }
 //
 // ctx: { root, userData, settings, saveSettings, providers, gaming, lock, send, openInternal, theme(), look(), win(), tabs,
 //        runAgent(text, { hint }) → Promise (resolves when the run ends; hint goes to the AI only), agentReady(), agentBusy(), openSidebar(), ghostChat?() }
@@ -65,7 +65,7 @@ export function setupVoiceInput(ctx) {
   };
   const sttPrefs = () => {
     const s = { ...STT_DEFAULTS, ...(settings.stt ?? {}) };
-    if (!["auto", "local", "cloud"].includes(s.engine)) s.engine = "auto";
+    if (!["auto", "local", "cloud", "azure"].includes(s.engine)) s.engine = "auto";
     if (!sizeOk(s.size)) s.size = STT_DEFAULTS.size;
     if (!LANGUAGES.some(([c]) => c === s.language)) s.language = "en";
     return s;
@@ -109,20 +109,24 @@ export function setupVoiceInput(ctx) {
   }
   const toWin = (ch, data) => { if (disposed) return; const w = ensureWin(); vwReady.then(() => { if (!w.isDestroyed()) w.webContents.send(ch, data); }); };
   const fromWin = (e) => !!vw && !vw.isDestroyed() && e.sender === vw.webContents;
-  const SIZES = { pill: { w: 340, h: 76 }, card: { w: 380, h: 330 } };
+  const EDGE = { top: 6, side: 12, bottom: 20 }; // around the pill and the card, for their shadow (ui/voice-input.css)
+  const SIZES = { pill: { w: 328 + EDGE.side * 2, h: 60 + EDGE.top + EDGE.bottom }, card: { w: 364 + EDGE.side * 2, h: 314 + EDGE.top + EDGE.bottom } };
+  const CLOSING = 190; // ms a piece needs to go (ui/overlay-glass.css)
+  let leaving = null;
   function show(kind, state) {
     if (disposed) return;
     ensureWin();
+    clearTimeout(leaving);
     const size = SIZES[kind];
     if (view !== kind || !vw.isVisible()) {
       let x, y;
       if (kind === "pill") {
         const p = screen.getCursorScreenPoint(), a = screen.getDisplayNearestPoint(p).workArea;
-        x = Math.min(a.x + a.width - size.w - 8, Math.max(a.x + 8, p.x + 14)); y = Math.min(a.y + a.height - size.h - 8, Math.max(a.y + 8, p.y + 20));
+        x = Math.min(a.x + a.width - size.w, Math.max(a.x, p.x + 8)); y = Math.min(a.y + a.height - size.h, Math.max(a.y, p.y + 20));
       } else {
         const w = ctx.win?.(), ref = w && !w.isDestroyed() && w.isVisible() && !w.isMinimized() ? w.getBounds() : null;
         const a = (ref ? screen.getDisplayMatching(ref) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea;
-        x = a.x + a.width - size.w - 18; y = a.y + a.height - size.h - 18;
+        x = a.x + a.width - size.w - 14; y = a.y + a.height - size.h - 6;
       }
       vw.setBounds({ x: Math.round(x), y: Math.round(y), width: size.w, height: size.h });
       view = kind;
@@ -133,8 +137,13 @@ export function setupVoiceInput(ctx) {
   function hide(after = 0) {
     const doHide = () => {
       if (conv || ptt) return;
-      if (vw && !vw.isDestroyed()) { vw.webContents.send("vi:state", { view: "hidden" }); vw.hide(); }
       view = "hidden";
+      if (vw && !vw.isDestroyed()) {
+        const w = vw;
+        w.webContents.send("vi:state", { view: "hidden" });
+        clearTimeout(leaving);
+        leaving = setTimeout(() => { if (!w.isDestroyed() && view === "hidden") w.hide(); }, ctx.look?.()?.reduced ? 0 : CLOSING);
+      }
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => { if (!conv && !ptt && !speaking.size && vw && !vw.isDestroyed()) vw.destroy(); }, 5 * 60_000);
       idleTimer.unref?.();
@@ -319,7 +328,7 @@ export function setupVoiceInput(ctx) {
       if (sttPrefs().autoDownload && !gamingOn() && !process.env.GP_OFFLINE) startDownload();
       const d = stt.local.downloading;
       show("card", { phase: "info", mode, modeLabel: MODES[mode].label, text: d ? `Getting the speech model… ${d.pct}%` : "Speech-to-text isn't set up",
-        sub: d ? "Start the call again once it's done." : "Download the offline model on ghost://voice-input, or add an OpenAI or Gemini key.", lines: [] });
+        sub: d ? "Start the call again once it's done." : "Download the offline model on ghost://voice-input, or add an OpenAI, Gemini or Azure Speech key.", lines: [] });
       setTimeout(() => { if (!conv) hide(); }, 5000);
       return false;
     }
@@ -466,7 +475,7 @@ export function setupVoiceInput(ctx) {
   const keyLabel = (k) => PTT_KEYS.find(([id]) => id === k)?.[1]?.replace(/ \(.*\)$/, "") ?? k;
   const sttLabel = () => {
     const a = stt.available(), d = stt.local.downloading;
-    return a === "local" ? `Offline (Whisper ${sttPrefs().size})` : a === "openai" ? "OpenAI" : a === "gemini" ? "Gemini" : a === "fake" ? "Test" : d ? `Downloading ${d.pct}%` : "Not set up";
+    return a === "local" ? `Offline (Whisper ${sttPrefs().size})` : a === "openai" ? "OpenAI" : a === "gemini" ? "Gemini" : a === "azure" ? "Azure Speech" : a === "fake" ? "Test" : d ? `Downloading ${d.pct}%` : "Not set up";
   };
 
   const commands = () => [
@@ -484,8 +493,8 @@ export function setupVoiceInput(ctx) {
   ];
 
   const hubControls = () => ({
-    sttEngine: { title: "Speech-to-text", desc: "How what you say becomes text (push-to-talk, calls, Show me, Watch-along). Offline runs Whisper on this computer.", k: "speech to text stt whisper transcribe dictation offline cloud openai gemini",
-      options: [["auto", "Offline when downloaded, else cloud"], ["local", "Offline only (Whisper)"], ["cloud", "Prefer OpenAI / Gemini"]], get: () => sttPrefs().engine, set: (v) => setSttPrefs({ engine: v }), state: sttLabel },
+    sttEngine: { title: "Speech-to-text", desc: "How what you say becomes text (push-to-talk, calls, Show me, Watch-along). Offline runs Whisper on this computer.", k: "speech to text stt whisper transcribe dictation offline cloud openai gemini azure",
+      options: [["auto", "Offline when downloaded, else cloud"], ["local", "Offline only (Whisper)"], ["cloud", "Prefer OpenAI / Gemini"], ...(stt.azureReady() ? [["azure", "Azure Speech"]] : [])], get: () => sttPrefs().engine, set: (v) => setSttPrefs({ engine: v }), state: sttLabel },
     sttSize: { title: "Speech model", desc: "Bigger is more accurate but slower. Download it on ghost://voice-input.", k: "whisper model size tiny base small download",
       options: Object.entries(MODELS).map(([k, m]) => [k, m.label]), get: () => sttPrefs().size, set: (v) => setSttPrefs({ size: v }),
       state: () => (stt.local.downloaded ? "Downloaded" : stt.local.downloading ? `Downloading ${stt.local.downloading.pct}%` : "Not downloaded") },
@@ -500,6 +509,7 @@ export function setupVoiceInput(ctx) {
   });
 
   // ---------- ghost://voice-input ----------
+  let azureSaid = null; // what came of the Azure Speech form: { note } or { error, region }, never its key
   async function page(url, { action, form }) {
     if (url.host !== "voice-input") return null;
     const f = (k) => String(form?.get(k) ?? url.searchParams.get(k) ?? "");
@@ -520,11 +530,24 @@ export function setupVoiceInput(ctx) {
     if (action === "download") { startDownload(); return json(state()); }
     if (action === "cancel-download") { stt.local.cancelDownload(); return json(state()); }
     if (action === "delete") { stt.local.deleteModel(); return json(state()); }
+    if (action === "azure" && form) { // only from the form: a key never goes in an address
+      try {
+        const first = !stt.azureReady(), { region, note } = await ctx.providers.connectSpeech({ key: form.get("key"), region: form.get("region") });
+        setSttPrefs({ azureRegion: region, ...(first ? { engine: "azure" } : {}) });
+        azureSaid = { note: `Saved. ${note ?? (first ? "Ghost-Prime now listens with it." : "")}` };
+      } catch (err) { azureSaid = { error: err.message, region: form.get("region") }; }
+      return K.back("ghost://voice-input?n=azure#azure");
+    }
+    if (action === "remove-azure") {
+      ctx.providers.removeSpeech();
+      setSttPrefs({ azureRegion: "", ...(sttPrefs().engine === "azure" ? { engine: "auto" } : {}) });
+      return K.back("ghost://voice-input#azure");
+    }
     if (action === "talk") { startConversation(f("mode") || "chat"); return json(state()); }
     if (action === "end") { endConversation("page"); return json(state()); }
     if (action === "test" && fake) return json(testOp(f("op"), f));
     if (action) return K.back("ghost://voice-input");
-    return K.html(render());
+    return K.html(render(url.searchParams.get("n") === "azure" ? azureSaid : null));
   }
 
   function testOp(op, f) {
@@ -540,27 +563,26 @@ export function setupVoiceInput(ctx) {
       ptt: !!ptt, listening: !!mic, speaking: speaking.size, script: script.length, locked: locked(), view };
   }
 
-  function render() {
-    const { esc, token } = K;
+  function render(said) {
+    const { esc, token } = K, azure = stt.azureReady();
     const p = prefs(), s = sttPrefs(), st = stt.local.status();
     const opt = (v, l, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? " selected" : ""}>${esc(l)}</option>`;
     return K.page({ title: "Voice input", theme: ctx.theme?.(), style: `
-      .vgrid { display: grid; grid-template-columns: minmax(150px, 210px) 1fr; gap: 14px 18px; align-items: center; }
-      .vgrid label.l { font-size: 13px; color: var(--gp-text-2); }
-      .vsel { height: 34px; padding: 0 10px; border-radius: 10px; border: 0; color: var(--gp-text-1); background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); font: inherit; min-width: 240px; }
-      .vrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .vrow input[type=checkbox] { accent-color: var(--gp-accent); }
-      .card h2 { margin: 4px 0 12px; font-size: 14px; } .card { padding: 16px 18px; }
-      .bar-out { height: 8px; border-radius: 4px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); overflow: hidden; width: 100%; max-width: 420px; }
-      .bar-in { height: 100%; width: 0; background: var(--gp-accent); transition: width .3s; }
-      .muted { color: var(--gp-text-3); font-size: 12.5px; } .vnote { margin: 10px 0 0; } #prog[hidden] { display: none; }
-      kbd { font: 500 12px var(--gp-mono); padding: 2px 6px; border-radius: 6px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }`, body: `
+      .vgrid { display: grid; grid-template-columns: minmax(130px, 190px) 1fr; gap: 14px 20px; align-items: center; margin-top: 6px; }
+      .vgrid label.l { font-size: 13.5px; color: var(--gp-text-2); } .vgrid > span { font-size: 13.5px; }
+      .vsel { min-width: 260px; justify-self: start; max-width: 100%; }
+      .vrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } .vrow > .muted { flex: 1; min-width: 200px; }
+      .bar-out { height: 8px; border-radius: 4px; background: var(--lg-track); box-shadow: var(--lg-dent), var(--lg-line); overflow: hidden; width: 100%; max-width: 420px; }
+      .bar-in { height: 100%; width: 0; border-radius: inherit; background: var(--gp-ember-grad); transition: width .3s; }
+      .muted { margin: 0; color: var(--gp-text-2); font-size: 13px; line-height: 1.55; } .vnote { margin: 14px 0 0; } #prog[hidden], .vrow [hidden] { display: none; }
+      kbd { font: 500 12px var(--gp-ui); padding: 3px 8px; border-radius: 8px; color: var(--gp-text-1); background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }`, body: `
       <h1>Voice input<span>.</span></h1>
-      <p class="lede">Talk to Ghost-Prime: hold <kbd>${esc(keyLabel(p.pttKey))}</kbd> in any app and speak, or start a call with <kbd>${esc(p.callHotkey || "Ctrl+K → Talk with Ghost-Prime")}</kbd>. Speech-to-text runs on this computer with <b>Whisper</b> once its model is downloaded: what you say isn't sent anywhere to be transcribed.</p>
+      <p class="lede">Talk to Ghost-Prime: hold <kbd>${esc(keyLabel(p.pttKey))}</kbd> in any app and speak, or start a call with <kbd>${esc(p.callHotkey || "Ctrl+K → Talk with Ghost-Prime")}</kbd>. Speech-to-text runs on this computer with <b>Whisper</b> once its model is downloaded: what you say isn't sent anywhere to be transcribed, unless you pick a cloud service below.</p>
       <div class="card"><h2>Speech-to-text</h2><div class="vgrid">
-        <label class="l" for="engine">Engine</label><select class="vsel" id="engine">${opt("auto", "Offline when downloaded, else OpenAI / Gemini", s.engine)}${opt("local", "Offline only (Whisper)", s.engine)}${opt("cloud", "Prefer OpenAI / Gemini (needs a key)", s.engine)}</select>
+        <label class="l" for="engine">Engine</label><select class="vsel" id="engine">${opt("auto", "Offline when downloaded, else OpenAI / Gemini / Azure", s.engine)}${opt("local", "Offline only (Whisper)", s.engine)}${opt("cloud", "Prefer OpenAI / Gemini (needs a key)", s.engine)}${azure ? opt("azure", "Azure Speech", s.engine) : ""}</select>
         <label class="l" for="language">Language you speak</label><select class="vsel" id="language">${LANGUAGES.map(([c, l]) => opt(c, l, s.language)).join("")}</select>
         <label class="l">Right now</label><span id="avail">${esc(sttLabel())}</span>
-      </div></div>
+      </div><p class="vnote" id="azlang" hidden>Azure Speech can't detect the language: pick the one you speak.</p></div>
       <div class="card" id="model"><h2>Offline speech model (Whisper)</h2>
         <p id="mstate" class="muted"></p>
         <div id="prog" hidden><div class="bar-out"><div class="bar-in" id="bar"></div></div><p class="muted" id="ptext"></p></div>
@@ -570,6 +592,14 @@ export function setupVoiceInput(ctx) {
           <button class="gp-btn gp-btn-glass sm" id="cancel" type="button" hidden>Cancel</button>
           <button class="gp-btn gp-btn-ghost sm" id="delete" type="button">Delete model</button></div>
         <p class="muted vnote">Downloaded once from huggingface.co (onnx-community, MIT licence), resumable, then offline. Base turns a short question into text in under a second on a recent laptop; Small is more accurate and about twice as slow. Stored in <code class="gp-code">${esc(st.dir)}</code>.</p></div>
+      <div class="card" id="azure"><h2>Azure Speech</h2>
+        <p class="muted">Another way to turn speech into text, for computers where Whisper is slow. Free for 5 hours of listening a month with a Speech resource on the free tier (F0) at portal.azure.com. What you say is sent to Microsoft. It has to know the language you speak, and it doesn't understand Kinyarwanda. When it can't be used, the offline model steps in if it's downloaded.</p>
+        ${said?.error ? `<div class="confirm" role="alert" style="margin:12px 0 0"><p>${esc(said.error)}</p></div>` : said ? `<p class="vnote" role="status">${esc(said.note)}</p>` : ""}
+        <form method="post" action="ghost://voice-input/azure" class="vrow" style="margin-top:12px"><input type="hidden" name="t" value="${esc(token)}">
+          <input class="vsel" name="key" type="password" autocomplete="off" aria-label="Key" placeholder="${azure ? "Replace key (blank keeps it)" : "Key 1 or Key 2"}"${azure ? "" : " required"}>
+          <input class="vsel" name="region" aria-label="Region" placeholder="Region, e.g. southafricanorth" value="${esc(said?.region ?? s.azureRegion)}" spellcheck="false" required>
+          <button class="gp-btn gp-btn-primary sm" type="submit">${azure ? "Save" : "Save and use it"}</button>
+          ${azure ? `<a class="gp-btn gp-btn-ghost sm" href="ghost://voice-input/remove-azure?t=${esc(token)}">Remove</a>` : ""}</form></div>
       <div class="card"><h2>Push-to-talk anywhere</h2><div class="vgrid">
         <label class="l" for="ptt">On</label><div class="vrow"><input type="checkbox" id="ptt"${p.ptt ? " checked" : ""}> <span class="muted">Hold the key, talk, let go. Under 250 ms, or with another key (Right Ctrl+C), it does nothing.</span></div>
         <label class="l" for="pttKey">Key</label><select class="vsel" id="pttKey">${PTT_KEYS.map(([k, l]) => opt(k, l, p.pttKey)).join("")}</select>
@@ -593,7 +623,8 @@ export function setupVoiceInput(ctx) {
           $("mstate").textContent = m.downloaded ? "Downloaded (" + mb(m.bytes) + "). Ready, offline." : d ? "Downloading the model…" : m.error ? "Couldn't download: " + m.error : m.bytes ? "Partly downloaded (" + mb(m.bytes) + "): Download picks up where it stopped." : "Not downloaded yet.";
           $("download").hidden = !!m.downloaded || !!d; $("cancel").hidden = !d;
           $("delete").hidden = !m.downloaded && !m.bytes;
-          $("avail").textContent = { local: "Offline (Whisper)", openai: "OpenAI", gemini: "Gemini", fake: "Test" }[m.available] || "Not set up: download the model, or add an OpenAI or Gemini key";
+          $("avail").textContent = { local: "Offline (Whisper)", openai: "OpenAI", gemini: "Gemini", azure: "Azure Speech", fake: "Test" }[m.available] || "Not set up: download the model, or add an OpenAI, Gemini or Azure Speech key";
+          $("azlang").hidden = m.available !== "azure" || m.prefs.language !== "auto";
           clearTimeout(poll); if (d) poll = setTimeout(refresh, 700);
         }
         const refresh = () => call("status").then((r) => r.json()).then(paint).catch(() => {});

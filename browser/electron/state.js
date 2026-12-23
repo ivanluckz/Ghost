@@ -8,9 +8,12 @@ export const S = {
   slash: null,
   lock: null,
   videoWall: null, // video wallpapers (electron/video-wallpaper.js)
+  glassTier: null, // with Liquid glass on Auto, what the main window found this computer keeps smooth (electron/appearance.js glassNow)
   everyday: null,
   win: undefined,
   tabs: undefined,
+  tabsBack: false, // whether the window has its first tabs, those of the last session if there are any (electron/main.js openTabs)
+  typedEarly: null, // an address that was entered before there was a tab (electron/page-actions.js navigate)
   store: undefined,
   downloads: undefined,
   suggest: undefined,

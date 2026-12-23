@@ -1,5 +1,6 @@
 // Test-only stand-in for discord.js: login() resolves after globalThis.__discordLoginMs (default
 // 300 ms) and then emits 'clientReady'; channel.send() records into globalThis.__discordSent.
+// globalThis.__discordClient is the last client made: emit 'messageCreate' on it to send the bot a message.
 import { EventEmitter } from 'node:events'
 globalThis.__discordSent = globalThis.__discordSent || []
 export const GatewayIntentBits = { Guilds: 1, GuildMessages: 2, DirectMessages: 4, MessageContent: 8 }
@@ -14,6 +15,7 @@ export class AttachmentBuilder {
 export class Client extends EventEmitter {
   constructor(opts) {
     super()
+    globalThis.__discordClient = this
     this.opts = opts
     this.ready = false
     this.user = { tag: 'ghost-test#0001', setActivity() {} }

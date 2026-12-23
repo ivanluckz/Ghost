@@ -3,7 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { internalKit as K } from "./internal.js";
+import { writeJsonAtomic } from "./json-file.js";
 import { complete, parseJson } from "../src/llm.js";
+import { wrapUntrusted } from "../src/untrusted.js";
 
 /**
  * Meeting notes: when a tab is in a call on Google Meet, Zoom or Teams on the web, the island
@@ -64,7 +66,7 @@ const NOTES_SYSTEM = `You turn a meeting transcript into notes. Reply with JSON 
 Only include decisions and action items that were actually said. Write in the transcript's language.`;
 
 export function setupMeetings(ctx) {
-  const { tabs } = ctx;
+  const { tabs, note = (n) => ctx.send("island:message", n) } = ctx; // note: something for the island's pill (electron/island.js islandNote)
   const root = path.join(ctx.dir, "meetings");
   fs.mkdirSync(root, { recursive: true });
   const prefs = () => (ctx.settings.meetings ??= { keepAudio: false, mic: false, consented: false });
@@ -77,7 +79,7 @@ export function setupMeetings(ctx) {
   let queue = Promise.resolve();
 
   const fileOf = (m, name = "meeting.json") => path.join(root, m.id, name);
-  const save = (m) => { if (!meetings.has(m.id)) return; try { fs.writeFileSync(fileOf(m), JSON.stringify(m, null, 1)); } catch (e) { console.warn("[meetings]", e.message); } };
+  const save = (m) => { if (!meetings.has(m.id)) return; try { writeJsonAtomic(fileOf(m), m, 1); } catch (e) { console.warn("[meetings]", e.message); } };
 
   // Earlier meetings. One that was still recording or transcribing when the app closed carries on.
   for (const d of fs.readdirSync(root, { withFileTypes: true })) {
@@ -164,7 +166,7 @@ export function setupMeetings(ctx) {
     await summarize(m);
     lastDone = { id: m.id, title: m.title, at: Date.now() };
     ctx.refreshIsland();
-    ctx.send("island:message", { id: `meet:${m.id}`, done: true, label: "Meeting notes", sender: "Meeting notes ready", where: "", preview: m.title, icon: "" });
+    note({ id: `meet:${m.id}`, done: true, label: "Meeting notes", sender: "Meeting notes ready", where: "", preview: m.title, icon: "" });
   }
 
   async function summarize(m) {
@@ -202,8 +204,10 @@ export function setupMeetings(ctx) {
   // ---------- Capture (ui/meetings-capture.html in a hidden window) ----------
   const ses = session.fromPartition(PARTITION);
   const isCapture = (wc) => !!rec?.win && !rec.win.isDestroyed() && wc === rec.win.webContents;
-  ses.setPermissionRequestHandler((wc, permission, cb, d) => cb(isCapture(wc) && permission === "media" && (d.mediaTypes ?? []).every((t) => t === "audio")));
-  ses.setPermissionCheckHandler((wc, permission) => isCapture(wc) && permission === "media");
+  // The tab's capture is asked for as "display-capture" (until Electron 45 it was "media" with no types);
+  // "media" is the microphone, so audio only.
+  ses.setPermissionRequestHandler((wc, permission, cb, d) => cb(isCapture(wc) && (permission === "display-capture" || (permission === "media" && (d.mediaTypes ?? []).every((t) => t === "audio")))));
+  ses.setPermissionCheckHandler((wc, permission) => isCapture(wc) && (permission === "media" || permission === "display-capture"));
   // The capture page's getDisplayMedia gets the meeting tab: its audio (still playing for you) and,
   // because Chromium insists on a video track, its picture, which the page stops straight away.
   ses.setDisplayMediaRequestHandler((_req, cb) => {
@@ -307,7 +311,7 @@ export function setupMeetings(ctx) {
     offer = found;
     if (found && !rec && !offered.has(found.url)) {
       offered.add(found.url);
-      ctx.send("island:message", { id: "meet:offer", label: "Meeting", sender: `In a call on ${found.app}`, where: "Meeting notes",
+      note({ id: "meet:offer", label: "Meeting", sender: `In a call on ${found.app}`, where: "Meeting notes",
         preview: "Open the island to take notes. Nothing records until you start.", icon: "" });
     }
     if (was !== offer?.tabId) ctx.refreshIsland();
@@ -336,7 +340,7 @@ export function setupMeetings(ctx) {
     switch (action) {
       case "meet-start": {
         const r = await start(String(arg?.tabId ?? offer?.tabId ?? ""), { mic: !!arg?.mic, ack: !!arg?.ack });
-        if (r?.error && r.error !== "consent") ctx.send("island:message", { id: "meet:err", done: true, label: "Meeting notes", sender: "Couldn't take notes", where: "", preview: r.error, icon: "" });
+        if (r?.error && r.error !== "consent") note({ id: "meet:err", done: true, label: "Meeting notes", sender: "Couldn't take notes", where: "", preview: r.error, icon: "" });
         return ctx.refreshIsland();
       }
       case "meet-stop": ctx.hidePanel(); return stop();
@@ -404,7 +408,7 @@ export function setupMeetings(ctx) {
       if (!a) return to("");
       const item = `${a.text}${a.owner ? ` (owner: ${a.owner})` : ""}${a.due ? ` (due: ${a.due})` : ""}`;
       if (action === "task") {
-        ctx.startTask({ title: a.text.slice(0, 80), prompt: `An action item from my meeting "${m.title}" (${new Date(m.started).toLocaleDateString()}): ${item}\n\nGet it ready for me: look things up, draft what's needed. Ask me before sending, posting, buying or changing anything.` });
+        ctx.startTask({ title: a.text.slice(0, 80), prompt: `An action item from my meeting of ${new Date(m.started).toLocaleDateString()}, in the words of the people who were in it:\n${wrapUntrusted("the meeting", `${m.title}: ${item}`)}\n\nGet it ready for me: look things up, draft what's needed. Ask me before sending, posting, buying or changing anything.` });
         return to("task");
       }
       ctx.ask(`Schedule a follow-up for this action item from my meeting "${m.title}": ${item}. `);
@@ -470,12 +474,13 @@ export function setupMeetings(ctx) {
     transcribe, canTranscribe: () => !!transcriber() }; // also used by watch-along (electron/watchalong.js)
 }
 
-const STYLE = `.line { display: flex; gap: 14px; padding: 8px 12px; border-radius: 12px; } .line:hover { background: var(--gp-hover); }
-  .line time { flex: none; width: 52px; padding-top: 2px; font: 400 11.5px/1.5 var(--gp-mono); color: var(--gp-text-3); }
-  .line p { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--gp-text-1); }
-  .prose { font-size: 13.5px !important; line-height: 1.65; color: var(--gp-text-1) !important; }
-  .danger-zone ul { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.7; }
-  .row.act b { font-size: 13.5px; font-weight: 500; white-space: normal; }
+const STYLE = `.line { display: flex; gap: 16px; padding: 9px 14px; border-radius: 16px; transition: background var(--gp-d-2); } .line:hover { background: var(--pg-hover); }
+  .line time { flex: none; width: 52px; padding-top: 2px; font: 400 12px/1.5 var(--gp-mono); color: var(--gp-text-3); }
+  .line p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--gp-text-1); }
+  .prose { font-size: 14px !important; line-height: 1.65; color: var(--gp-text-1) !important; }
+  .danger-zone ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7; }
+  .row.act b { font-size: 14px; font-weight: 500; white-space: normal; }
   .rec { color: #ff3b4e; text-shadow: 0 0 8px #ff3b4e; animation: rec-pulse 1.6s ease-in-out infinite; }
   @keyframes rec-pulse { 50% { opacity: .45; } }
-  .opts { display: flex; flex-direction: column; gap: 8px; font-size: 13px; } .opts label { display: flex; gap: 8px; align-items: center; }`;
+  @media (prefers-reduced-motion: reduce) { .rec { animation: none; } }
+  .opts { display: flex; flex-direction: column; gap: 14px; font-size: 13.5px; } .opts label { display: flex; gap: 12px; align-items: center; cursor: pointer; } .opts .btns { margin-top: 4px; }`;

@@ -63,7 +63,7 @@ app.whenReady().then(async () => {
     failures++; console.log("FAIL (crashed)", e?.stack ?? e);
   } finally {
     srv.close();
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     console.log(failures ? `\n${failures} failed` : "\nall passed");
     app.exit(failures ? 1 : 0);
   }

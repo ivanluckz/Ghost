@@ -29,7 +29,8 @@
     if (!window.GhostRender || !window.GhostRenderCore || !Array.isArray(lines)) return;
     try { const r = window.GhostRender.create(host, { instant: true, make3d: () => H("div") }); for (const l of lines) { const v = window.GhostRenderCore.validate(l); if (v.el) r.add(v.el); } r.end(); } catch (err) { host.append(H("p", { class: "tu-muted", text: `(visual unavailable: ${err.message})` })); }
   }
-  const head = (title, accent, lede) => [H("h1", {}, title, " ", H("span", { text: accent })), lede ? H("p", { class: "lede", text: lede }) : null];
+  // (Without the missing parts: replaceChildren writes a null out as the word "null".)
+  const head = (title, accent, lede) => [H("h1", {}, title, " ", H("span", { text: accent })), lede ? H("p", { class: "lede", text: lede }) : null].filter(Boolean);
 
   // ================= ghost://exam =================
   function buildView() {
@@ -109,7 +110,7 @@
     async function save() { const send = dirty; dirty = {}; if (!Object.keys(send).length) return; const r = await post("save", { id: rec.id, answers: send }).catch(() => null); const el = document.getElementById("tu-saved"); if (el && r?.ok) { el.textContent = `Saved ${new Date(r.savedAt).toLocaleTimeString()}`; el.dataset.saved = String(r.savedAt); } }
     async function submit(auto) {
       if (submitting) return; submitting = true;
-      clearTimeout(saveT);
+      clearTimeout(saveT); saveT = null;
       await post("submit", { id: rec.id, answers }).catch(() => null);
       paint({ ...rec, phase: "marking" });
       poll();
@@ -117,7 +118,7 @@
     function paint(r) {
       rec = r;
       clearInterval(timer);
-      if (!r) return app.replaceChildren(H("p", { text: "That practice exam isn't here any more." }), H("a", { class: "gp-btn gp-btn-glass", href: "ghost://exam", text: "Build a new one" }));
+      if (!r) return app.replaceChildren(...head("Practice", "exam", "That practice exam isn't here any more."), H("a", { class: "gp-btn gp-btn-glass", href: "ghost://exam", text: "Build a new one" }));
       if (r.phase === "done") return go(`?view=result&id=${encodeURIComponent(r.id)}`);
       if (r.phase === "generating") return app.replaceChildren(...head("Writing your", "exam", `${r.spec.subject} · criteria ${r.spec.criteria.join(", ")} · ${r.spec.minutes} minutes`), disclaimer(), spinner("Writing original practice questions from your notes…"));
       if (r.phase === "marking") return app.replaceChildren(...head("Marking", "now", "Against the criteria's descriptors, quoting your own words."), disclaimer(), spinner("Marking your answers (indicative practice bands)…"));
@@ -137,7 +138,7 @@
         H("button", { class: "gp-btn gp-btn-primary sm", id: "tu-submit", type: "button", text: "Submit", onclick: () => { if (confirm("Submit your answers for marking?")) submit(false); } }), H("div", { class: "tu-progress" }, bar));
       const qs = ex.questions.map((q) => {
         const ta = H("textarea", { class: "tu-answer", "data-n": q.n, rows: Math.min(14, 3 + q.marks), placeholder: "Your answer, in your own words", spellcheck: "true" }, answers[q.n] ?? "");
-        ta.addEventListener("input", () => { answers[q.n] = ta.value; dirty[q.n] = ta.value; clearTimeout(saveT); saveT = setTimeout(save, 700); });
+        ta.addEventListener("input", () => { answers[q.n] = ta.value; dirty[q.n] = ta.value; if (!saveT) saveT = setTimeout(() => { saveT = null; save(); }, 700); }); // at most every 0.7 s while typing, not only after a pause
         return H("article", { class: "card tu-q", id: `q${q.n}` }, H("div", { class: "tu-qhead" }, H("span", { class: "tu-qn", text: `${q.n}` }), H("span", { class: "tu-crit", text: `Criterion ${q.criterion}` }), H("span", { class: "tu-marks", text: `[${q.marks}]` })),
           H("p", { class: "tu-prompt" }, rich(q.prompt)), stimulus(q.stimulus), ta);
       });
@@ -177,12 +178,12 @@
       c.evidence.length ? H("div", { class: "tu-quotes" }, H("h4", { text: "In your words" }), c.evidence.map((q) => H("blockquote", { text: `“${q}”` }))) : null,
       c.higher ? H("p", { class: "tu-higher" }, H("b", { text: "What a higher band would include: " }), c.higher) : null));
     const qs = H("section", { class: "card tu-box" }, H("h2", { text: "Question by question" }), r.exam.questions.map((q) => { const m = res.questions.find((x) => x.n === q.n) ?? {}; return H("details", { class: "tu-qr" },
-      H("summary", {}, H("b", { text: `${q.n}. ` }), rich(q.prompt), H("span", { class: "tu-marks", text: ` ${m.marks ?? "?"}/${q.marks}` })), H("p", { class: "tu-yours" }, H("b", { text: "Your answer: " }), r.answers[q.n] || "(no answer)"),
+      H("summary", {}, H("b", { text: `${q.n}. ` }), H("span", { class: "tu-qt" }, rich(q.prompt)), H("span", { class: "tu-marks", text: ` ${m.marks ?? "?"}/${q.marks}` })), H("p", { class: "tu-yours" }, H("b", { text: "Your answer: " }), r.answers[q.n] || "(no answer)"),
       m.feedback ? H("p", { text: m.feedback }) : null, m.quote ? H("blockquote", { text: `“${m.quote}”` }) : null); }));
     const next = res.next.length ? H("section", { class: "card tu-box" }, H("h2", { text: "Next steps" }), H("ol", {}, res.next.map((s) => H("li", { text: s })))) : null;
     const weakest = res.weakest;
-    app.replaceChildren(...head("Your", "feedback", `${r.spec.subject}${r.spec.topic ? ` · ${r.spec.topic}` : ""} · ${r.spec.minutes} minutes`), disclaimer(), bands, vis, ...per, qs, next,
-      r.libraryId ? H("p", { class: "tu-muted", id: "tu-lib-saved", text: "Saved to your Library as a practice exam." }) : null,
+    app.replaceChildren(...head("Your", "feedback", `${r.spec.subject}${r.spec.topic ? ` · ${r.spec.topic}` : ""} · ${r.spec.minutes} minutes`), disclaimer(), bands, vis, ...per, qs,
+      ...[next, r.libraryId ? H("p", { class: "tu-muted", id: "tu-lib-saved", text: "Saved to your Library as a practice exam." }) : null].filter(Boolean),
       H("div", { class: "tu-actions" }, H("a", { class: "gp-btn gp-btn-primary", href: `ghost://exam?retake=${encodeURIComponent(r.id)}`, text: "Retake (new questions)" }),
         weakest ? H("a", { class: "gp-btn gp-btn-glass", id: "tu-focus", href: `ghost://exam?focus=${encodeURIComponent(r.id)}`, text: `Focus on criterion ${weakest}` }) : null,
         H("a", { class: "gp-btn gp-btn-ghost", href: "ghost://exam?view=history", text: "History" })));

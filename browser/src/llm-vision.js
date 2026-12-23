@@ -1,7 +1,7 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import Anthropic from "@anthropic-ai/sdk";
-import { maxTokens as tokenLimit, deadline, slowOr } from "./providers.js";
-import { complete } from "./llm.js";
+import { chatPost, deadline, filterStop, slowOr } from "./providers.js";
+import { claudeQuick, complete, FAST_CLAUDE, quickFields, sdkSaid } from "./llm.js";
 
 // One-shot completions that can also look at an image (a screenshot of the tab, for "Show me":
 // electron/showme.js). Same routes as complete() in src/llm.js — Ghost-Prime's own Anthropic key,
@@ -9,8 +9,9 @@ import { complete } from "./llm.js";
 // with the image added in each one's own format. A model that can't take images (many open
 // ones) gets the same request without it; that's remembered, so the next call skips the try.
 
-const FAST_CLAUDE = "claude-haiku-5-5";
 const blind = new Set(); // provider:model pairs that refused an image this session
+/** A filter, key, quota or network problem (src/azure.js): the same request without the image wouldn't fare better. */
+export const notTheImage = (err) => !["other", "model"].includes(err.kind ?? "other");
 
 /**
  * completeSee({ system, prompt, image: { data: base64, type: "image/jpeg" } | null, auth, env, apiKey, provider, model, maxTokens, signal })
@@ -24,7 +25,7 @@ export async function completeSee(opts) {
   try {
     return { text: await withImage(opts), saw: true };
   } catch (err) {
-    if (opts.signal?.aborted || err.timedOut) throw err;
+    if (opts.signal?.aborted || err.timedOut || notTheImage(err)) throw err;
     console.warn("[llm-vision] no image this time:", err?.message ?? err);
     blind.add(key);
     return { text: await complete(rest), saw: false };
@@ -46,20 +47,19 @@ async function withImage({ system = "", prompt, image, auth, env, apiKey, provid
     return (j.candidates?.[0]?.content?.parts ?? []).map((x) => x.text ?? "").join("");
   }
   if (provider) {
-    const r = await fetch(`${provider.base.replace(/\/+$/, "")}/chat/completions`, {
-      method: "POST", signal: deadline(signal),
-      headers: { "content-type": "application/json", ...(provider.key ? { authorization: `Bearer ${provider.key}` } : {}), ...(provider.headers ?? {}) },
-      body: JSON.stringify({ model: provider.model, ...tokenLimit(provider.base, maxTokens), messages: [...(system ? [{ role: "system", content: system }] : []),
-        { role: "user", content: [{ type: "image_url", image_url: { url: `data:${type};base64,${image.data}` } }, { type: "text", text: prompt }] }] }),
-    }).catch((err) => { throw slowOr(err, signal, provider.label); });
+    const r = await chatPost(provider, { model: provider.model, messages: [...(system ? [{ role: "system", content: system }] : []),
+      { role: "user", content: [{ type: "image_url", image_url: { url: `data:${type};base64,${image.data}` } }, { type: "text", text: prompt }] }] },
+    { signal: deadline(signal), limit: maxTokens, quick: true }).catch((err) => { throw slowOr(err, signal, provider.label); });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error((typeof j?.error === "string" ? j.error : j?.error?.message) ?? `${provider.label ?? "The provider"} error ${r.status}`);
-    return (j.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+    const text = (j.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+    if (!text && j.choices?.[0]?.finish_reason === "content_filter") throw filterStop(provider.label);
+    return text;
   }
   const content = [{ type: "image", source: { type: "base64", media_type: type, data: image.data } }, { type: "text", text: prompt }];
   if (auth === "key" && apiKey) {
     const client = new Anthropic({ apiKey });
-    const r = await client.messages.create({ model: model ?? FAST_CLAUDE, max_tokens: maxTokens, system, messages: [{ role: "user", content }] }, { signal });
+    const r = await client.messages.create({ model: model ?? FAST_CLAUDE, ...quickFields(model), max_tokens: maxTokens, system, messages: [{ role: "user", content }] }, { signal });
     return r.content.filter((b) => b.type === "text").map((b) => b.text).join("");
   }
   // The Claude login: the Agent SDK takes a user message with content blocks as streamed input.
@@ -68,12 +68,12 @@ async function withImage({ system = "", prompt, image, auth, env, apiKey, provid
   async function* input() { yield { type: "user", message: { role: "user", content }, parent_tool_use_id: null, session_id: "" }; }
   const q = query({
     prompt: input(),
-    options: { model: model ?? FAST_CLAUDE, systemPrompt: system, tools: [], allowedTools: [], maxTurns: 1, settingSources: [],
+    options: { model: model ?? FAST_CLAUDE, ...claudeQuick(model), systemPrompt: system, tools: [], allowedTools: [], maxTurns: 1, settingSources: [],
       permissionMode: "dontAsk", executable: "node", abortController, ...(env && { env }) },
   });
   let text = "";
   for await (const msg of q) {
-    if (msg.type === "assistant" && msg.error) throw new Error(`The AI couldn't answer (${msg.error}).`);
+    if (msg.type === "assistant" && msg.error) throw new Error(`The AI couldn't answer: ${sdkSaid(msg)}`);
     if (msg.type === "assistant") for (const b of msg.message.content) if (b.type === "text") text += b.text;
     if (msg.type === "result") break;
   }

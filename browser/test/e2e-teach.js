@@ -137,7 +137,7 @@ try {
   await skillsPage.locator("details.skill summary").first().click();
   const text = await until(async () => {
     const t = await skillsPage.locator("body").innerText();
-    return t.includes("Buy a gift hub") ? t : null;
+    return t.includes("Buy a gift hub") && t.includes("that opens") ? t : null; // (the steps unfold)
   });
   const expected = [
     `Start on "Hub Shop" — ${web}/shop`,
@@ -240,7 +240,7 @@ try {
   app.kill();
   server.close();
   await new Promise((r) => setTimeout(r, 500));
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 const uncaught = appLog.join("").match(/Uncaught[^\n]*|Error occurred in handler[^\n]*/g);
 if (uncaught) { failures++; console.log(`FAIL uncaught errors in app log:\n   ${uncaught.join("\n   ")}`); }

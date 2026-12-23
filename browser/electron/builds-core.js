@@ -22,6 +22,7 @@ const SECRET_RES = [
   /\bAIza[0-9A-Za-z_-]{30,}/, // Google
   /\b(?:ntn|secret)_[A-Za-z0-9]{20,}/, // Notion
   /\bglpat-[A-Za-z0-9_-]{16,}/, // GitLab
+  /(?:azure\w*|api[_-]?key|subscription-key)["']?\s*[=:]\s*["']?[0-9a-f]{32}\b/i, // Azure: 32 hex digits, which only the name in front tells from a checksum
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/, // a JWT
   /\bBearer\s+[A-Za-z0-9._~+/=-]{12,}/i,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,

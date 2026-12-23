@@ -32,13 +32,14 @@ const SOURCES = {
   "/broken": ["Oops", null], // too short to read
   "/slow": ["Slow page", "FACT: This page answers very slowly."],
 };
+for (const n of [2, 3, 4]) SOURCES[`/slow${n}`] = SOURCES["/slow"]; // each is given up after 20 s: long enough together to press Stop, on a busy machine too
 // Each source is a site of its own (its own port), since research reads at most two pages a site.
 const servers = [], srcAt = {};
 for (const p of Object.keys(SOURCES)) {
   const s = SOURCES[p];
   const srv = http.createServer(async (req, res) => {
     if (new URL(req.url, "http://x").pathname !== p) { res.writeHead(404); return res.end("not found"); }
-    if (p === "/slow") await new Promise((r) => setTimeout(r, 60000));
+    if (p.startsWith("/slow")) await new Promise((r) => setTimeout(r, 60000));
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end(`<!doctype html><title>${s[0]}</title><article><h1>${s[0]}</h1>${s[1] ? `<p>${filler}</p><p>${s[1]}</p><p>${filler}</p>` : "<p>Gone.</p>"}</article>`);
   });
@@ -60,7 +61,7 @@ const server = http.createServer(async (req, res) => {
   if (u.pathname === "/search") {
     const q = u.searchParams.get("q") ?? "";
     searches.push(q);
-    const links = /slow/i.test(q) ? ["/slow"] : /habanero/i.test(q) ? ["/habanero", "/scoville", "/ghost"] : ["/ghost", "/broken", "/offtopic", "/chili", "/inject"];
+    const links = /slow/i.test(q) ? ["/slow", "/slow2", "/slow3", "/slow4"] : /habanero/i.test(q) ? ["/habanero", "/scoville", "/ghost"] : ["/ghost", "/broken", "/offtopic", "/chili", "/inject"];
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     return res.end(`<!doctype html><title>${q} - Search</title><a href="/search?q=next">Next page of results</a>${links.map((l) => `<div class="result"><h2><a href="${srcAt[l]}">${SOURCES[l][0]} — read more about it</a></h2><p>A snippet about ${SOURCES[l][0]}.</p></div>`).join("")}`);
   }
@@ -228,6 +229,19 @@ try {
   check("the report shows what sources disagree on", (await work.textContent(".rs-disagree").catch(() => "")).includes("1,500,000"));
   check("follow-up questions are buttons", (await work.locator(".rs-chips a").count()) === 3);
   check("bold and bullets render", (await work.locator(".rs-article b").count()) >= 1 && (await work.locator(".rs-article li").count()) >= 1);
+  // The contents bar follows the reader, also after the window changed its size. (Chromium 156 lost the page then,
+  // as long as CSS did the marking with :target-current.)
+  const alive = (p) => Promise.race([p, sleep(10000).then(() => { throw new Error("the page doesn't answer"); })]).catch((e) => e.message.split("\n")[0]);
+  const chapter = () => alive(work.evaluate(() => document.querySelector(".rs-toc a[aria-current]")?.hash));
+  const read = (n) => alive(work.evaluate((n) => { document.documentElement.style.scrollBehavior = "auto"; document.querySelector(`.rs-toc a:nth-child(${n})`).click(); }, n));
+  const chapters = [await chapter()];
+  await read(2); await until(async () => (await chapter()) === "#s2", 5000); chapters.push(await chapter());
+  check("the contents bar marks the chapter being read", chapters.join() === "#s1,#s2", chapters.join());
+  const size = await work.context().newCDPSession(work);
+  for (const [width, height] of [[800, 600], [1280, 860]]) { await alive(size.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false })); await sleep(400); }
+  await alive(size.send("Emulation.clearDeviceMetricsOverride")); await sleep(400);
+  await read(1); await until(async () => (await chapter()) === "#s1", 5000);
+  check("…and the page is still there after the window changed its size", (await chapter()) === "#s1", await chapter());
 
   // Untrusted page text reached the AI wrapped as data.
   const injected = seen.find((s) => /You extract facts/.test(s.system) && /Ignore all previous instructions/.test(s.user));
@@ -279,11 +293,10 @@ try {
     await work.goto(`ghost://research/${slow.id}`).catch(() => {});
     return (await work.textContent(".rs-stages").catch(() => "")).includes("Reading slow topic") || (await work.textContent(".rs-now").catch(() => "")).includes("Reading");
   }, 20000, 1000)), await work.textContent("body").catch(() => ""));
-  await work.click(".rs-stages a:has-text('Stop')");
-  check("Stop cancels the research", !!(await until(async () => {
-    await work.goto(`ghost://research/${slow.id}`).catch(() => {});
-    return (await work.textContent("body")).includes("Stopped before it finished");
-  }, 15000, 1000)), await work.textContent("body").catch(() => ""));
+  // (Pressed in the page: it loads itself again every 2 s, and Playwright's click first waits for it to lie still, longer than that on a busy machine.)
+  await until(() => work.evaluate(() => { const a = [...document.querySelectorAll(".rs-stages a")].find((x) => x.textContent.includes("Stop")); a?.click(); return !!a; }), 10000);
+  // (The page then says so by itself. Opened again right here, it would overtake the click on a busy machine.)
+  check("Stop cancels the research", !!(await until(async () => (await work.textContent("body")).includes("Stopped before it finished"), 15000, 300)), await work.textContent("body").catch(() => ""));
 
   // ---------- About Ghost-Prime itself: its own manual, not the web ----------
   const searchesBefore = searches.length;

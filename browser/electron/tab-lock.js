@@ -25,8 +25,8 @@ export function setupTabLock({ app, settings, send, workingIn }) {
     send("ui:toast", "Ghost-Prime is working in this tab. Take over to use it (or press Esc in the sidebar to stop).");
   };
   const watch = (wc) => {
-    wc.on("before-mouse-event", (e, mouse) => { if (mouse.type !== "mouseMove") console.error("LOCKDBG", agentInput.active(), JSON.stringify(mouse)); if (BLOCKED_MOUSE.has(mouse.type) && locked(wc) && !agentsMouse(wc, mouse)) { e.preventDefault(); if (mouse.type === "mouseDown") note(); } });
-    wc.on("before-input-event", (e, input) => { console.error("LOCKDBG", agentInput.active(), JSON.stringify(input)); if (locked(wc) && !agentInput.keyIsAgents(input.key)) { e.preventDefault(); if (input.type === "keyDown") note(); } });
+    wc.on("before-mouse-event", (e, mouse) => { if (BLOCKED_MOUSE.has(mouse.type) && locked(wc) && !agentsMouse(wc, mouse)) { e.preventDefault(); if (mouse.type === "mouseDown") note(); } });
+    wc.on("before-input-event", (e, input) => { if (locked(wc) && !agentInput.keyIsAgents(input.key)) { e.preventDefault(); if (input.type === "keyDown") note(); } });
   };
   app.on("web-contents-created", (_e, wc) => watch(wc));
   return { locked };

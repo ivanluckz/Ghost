@@ -101,6 +101,7 @@ try {
   b = await pageWhere((u) => u === `${web}/b`);
   await b.waitForLoadState();
   await b.evaluate(() => { window.__peekMarker = 42; });
+  await until(() => frame.evaluate(() => !document.getElementById("card").matches(".ov-open"))); // the page joins its card once the glass is there
   await b.keyboard.press("Control+Enter");
   check("Ctrl+Enter makes it a tab", !!(await until(async () => (await tabCount()) === tabs0 + 1)), await tabCount());
   check("…the active one", !!(await until(() => ui.evaluate(() => document.querySelector(".gp-tab.is-active")?.textContent.includes("Bee page")))));

@@ -5,19 +5,32 @@
   <!-- No inline scripts: page code lives in newtab.js. Data comes from ghost://newtab (electron/newtab-data.js). -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src ghost: gp-wall:; img-src * data: blob: ghost: gp-wall:; media-src gp-wall:; style-src 'self' 'unsafe-inline'; font-src 'self'">
   <title>New tab</title>
-  <!-- The web fonts (Bodoni Moda, Geist) are added by newtab.js, so a slow or blocked network never holds the page back. -->
   <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css"><!-- the material, after the accents it takes its colours from -->
   <link rel="stylesheet" href="fx-wallpaper.css">
   <link rel="stylesheet" href="fx-video-wall.css">
   <link rel="stylesheet" href="newtab.css">
   <link rel="stylesheet" href="nt-companion.css">
   <link rel="stylesheet" href="fx-motion.css">
+  <!-- The scripts run once the markup is there, and the last one holds the first picture back until it has
+       run (blocking="render"): the theme, the accent and the glass are decided before anything is drawn,
+       so a new tab never shows a flash of another look. -->
+  <script defer src="liquid-glass.js"></script>
+  <script defer src="fx-live.js"></script>
+  <script defer src="fx-gradient.js"></script>
+  <script defer src="fx-video-wall.js"></script>
+  <script defer src="accent-palette.js"></script>
+  <script defer src="gradient-theme.js"></script>
+  <script defer src="newtab-clock.js"></script>
+  <script defer src="nt-companion.js"></script>
+  <script defer blocking="render" src="newtab.js"></script>
 </head>
 <body>
   <div class="gp nt">
-    <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+    <!-- The ghost wallpaper: blooms of colour and folds of silk (liquid-glass.css). Any other wallpaper covers it. -->
+    <div class="lg-wall" aria-hidden="true"><i class="w1"></i><i class="w2"></i></div>
     <div class="gp-wall" aria-hidden="true"></div>
     <div class="gp-smoke" aria-hidden="true"></div>
     <!-- Readability: a soft scrim tuned to how bright the wallpaper is behind the clock (newtab.js tone()). -->
@@ -27,8 +40,8 @@
     <main class="nt-main">
       <section class="nt-stage">
         <div class="nt-hero">
-          <div id="nt-clock" class="nt-clock nt-enter" data-style="minimal">
-            <time id="nt-time" class="nt-time" aria-live="off">--:--</time>
+          <div id="nt-clock" class="nt-clock" data-style="minimal">
+            <time id="nt-time" class="nt-time nt-enter" aria-live="off">--:--</time>
             <span id="nt-sec" class="nt-sec" aria-hidden="true" hidden><i></i></span>
           </div>
           <span id="nt-date" class="nt-date nt-enter"></span>
@@ -46,39 +59,39 @@
         </div>
 
         <!-- One bar for both: Enter searches (or opens a URL), Shift+Enter or "Ask" sends it to Ghost-Prime in the sidebar. -->
-        <form id="nt-search" class="nt-search nt-glass nt-enter">
+        <form id="nt-search" class="nt-search nt-enter" data-lg="bar">
           <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.3-4.3"></path></svg>
           <label class="gp-sr" for="q">Search Google, type a URL or ask Ghost-Prime</label>
-          <input id="q" name="q" type="text" placeholder="Search, type a URL, or ask Ghost-Prime" autocomplete="off" spellcheck="false">
+          <input id="q" name="q" type="text" placeholder="Search or ask Ghost-Prime" autocomplete="off" spellcheck="false">
           <span class="gp-kbd nt-slash" aria-hidden="true">/</span>
-          <button id="nt-q-ask" class="nt-q-ask" type="button" title="Ask Ghost-Prime (Shift+Enter)" aria-label="Ask Ghost-Prime">
+          <button id="nt-q-ask" class="nt-q-ask lg-press" type="button" title="Ask Ghost-Prime (Shift+Enter)" aria-label="Ask Ghost-Prime">
             <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.6 4.6 4.6 1.6-4.6 1.6L12 15.9l-1.6-4.6L5.8 9.7l4.6-1.6z"></path><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"></path></svg>
             <span>Ask</span>
           </button>
         </form>
         <p id="nt-search-hint" class="nt-search-hint" aria-hidden="true"><kbd>Enter</kbd> to search &middot; <kbd>Shift</kbd>+<kbd>Enter</kbd> to ask Ghost-Prime</p>
 
-        <section class="nt-shortcuts nt-enter" data-w="shortcuts" aria-label="Shortcuts" hidden>
+        <section class="nt-shortcuts" data-w="shortcuts" aria-label="Shortcuts" hidden>
           <nav id="nt-tiles" class="nt-tiles" aria-label="Shortcuts"></nav>
           <p class="nt-empty" id="nt-tiles-empty" hidden>Sites you visit often will show up here.</p>
-          <form id="nt-add-form" class="nt-add-form nt-glass" hidden>
+          <form id="nt-add-form" class="nt-add-form" data-lg="sheet" hidden>
             <span class="nt-card-title">Add a shortcut</span>
             <label class="gp-sr" for="nt-add-url">Address</label>
             <input id="nt-add-url" type="text" maxlength="400" placeholder="Address, e.g. github.com" autocomplete="off" spellcheck="false">
             <label class="gp-sr" for="nt-add-name">Name</label>
             <input id="nt-add-name" type="text" maxlength="40" placeholder="Name (optional)" autocomplete="off" spellcheck="false">
             <div class="nt-grad-actions"><span class="nt-flex"></span>
-              <button id="nt-add-cancel" class="nt-btn nt-btn-quiet" type="button">Cancel</button>
-              <button class="nt-btn nt-btn-primary" type="submit">Add</button>
+              <button id="nt-add-cancel" class="nt-btn nt-btn-quiet lg-press" type="button">Cancel</button>
+              <button class="nt-btn nt-btn-primary lg-press" type="submit">Add</button>
             </div>
           </form>
         </section>
 
-        <section id="nt-glance" class="nt-glance nt-enter" data-w="glance" aria-label="At a glance" hidden></section>
+        <section id="nt-glance" class="nt-glance" data-w="glance" aria-label="At a glance" hidden></section>
       </section>
 
       <section id="nt-dash" class="nt-dash" aria-label="Dashboard">
-        <article class="nt-card nt-glass" data-w="weather" hidden>
+        <article class="nt-card" data-lg="panel" data-w="weather" hidden>
           <header class="nt-card-head"><span class="nt-card-title">Weather</span>
             <button id="nt-city-edit" class="nt-card-btn" type="button" title="Change city" aria-label="Change city">
               <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1-4L15.8 5.2a1.8 1.8 0 012.5 0l.5.5a1.8 1.8 0 010 2.5L8.5 18.5z"></path></svg>
@@ -92,7 +105,7 @@
           </form>
         </article>
 
-        <article class="nt-card nt-glass" data-w="bookmarks" hidden>
+        <article class="nt-card" data-lg="panel" data-w="bookmarks" hidden>
           <header class="nt-card-head"><span class="nt-card-title">Bookmarks</span>
             <a class="nt-card-link" href="ghost://bookmarks">All bookmarks</a>
           </header>
@@ -100,7 +113,7 @@
           <p class="nt-empty" id="nt-bookmarks-empty" hidden>Press <kbd class="gp-kbd">Ctrl</kbd><kbd class="gp-kbd">D</kbd> on any page to bookmark it.</p>
         </article>
 
-        <article class="nt-card nt-glass nt-ask" data-w="ask" hidden>
+        <article class="nt-card nt-ask" data-lg="panel" data-w="ask" hidden>
           <header class="nt-card-head"><span class="nt-card-title">Ask Ghost-Prime</span></header>
           <form id="nt-ask" class="nt-ask-form">
             <label class="gp-sr" for="nt-ask-q">What should Ghost-Prime do?</label>
@@ -112,13 +125,13 @@
           <div class="nt-ask-ideas" id="nt-ask-ideas"></div>
         </article>
 
-        <article class="nt-card nt-glass" data-w="recent" hidden>
+        <article class="nt-card" data-lg="panel" data-w="recent" hidden>
           <header class="nt-card-head"><span class="nt-card-title">Jump back in</span></header>
           <ul id="nt-recent" class="nt-list"></ul>
           <p class="nt-empty" id="nt-recent-empty" hidden>Pages you open will show up here.</p>
         </article>
 
-        <article class="nt-card nt-glass" data-w="note" hidden>
+        <article class="nt-card" data-lg="panel" data-w="note" hidden>
           <header class="nt-card-head"><span class="nt-card-title">Quick note</span><span id="nt-note-state" class="nt-card-meta"></span></header>
           <label class="gp-sr" for="nt-note">Quick note</label>
           <textarea id="nt-note" class="nt-note" maxlength="4000" placeholder="Jot something down. It's saved as you type."></textarea>
@@ -128,84 +141,84 @@
       <p class="nt-hint nt-enter"><kbd class="gp-kbd">Ctrl</kbd><kbd class="gp-kbd">K</kbd> for everything <span class="nt-dot" aria-hidden="true"></span> <kbd class="gp-kbd">Ctrl</kbd><kbd class="gp-kbd">E</kbd> to ask Ghost-Prime</p>
     </main>
 
-    <button id="nt-customize" class="nt-gear nt-glass" type="button" aria-haspopup="true" aria-expanded="false" title="Customize this page">
+    <button id="nt-customize" class="nt-gear lg-press" data-lg="chip" type="button" aria-haspopup="true" aria-expanded="false" title="Customize this page">
       <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
       <span>Customize</span>
     </button>
-    <div id="nt-panel" class="nt-panel nt-sheet nt-glass" role="dialog" aria-label="Customize this page" hidden>
+    <!-- The sheet is one piece of glass and stays put; its body scrolls inside it, or the rim would slide away. -->
+    <div id="nt-panel" class="nt-panel nt-sheet" data-lg="sheet" role="dialog" aria-label="Customize this page" hidden>
       <header class="nt-sheet-head">
         <span class="nt-sheet-title">Customize</span>
         <button id="nt-panel-close" class="nt-card-btn" type="button" aria-label="Close" title="Close"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg></button>
       </header>
+      <div class="nt-sheet-body">
+        <section class="nt-sheet-sec">
+          <span class="nt-card-title">Clock</span>
+          <div id="nt-clock-styles" class="nt-styles" role="radiogroup" aria-label="Clock style"></div>
+          <div id="nt-hours" class="nt-seg lg-seg" role="radiogroup" aria-label="Hours"></div>
+          <div class="nt-group">
+            <label class="nt-switch"><span>Show seconds</span><input id="nt-opt-seconds" type="checkbox"></label>
+            <label class="nt-switch"><span>Greeting</span><input id="nt-opt-greeting" type="checkbox"></label>
+          </div>
+        </section>
 
-      <section class="nt-sheet-sec">
-        <span class="nt-card-title">Clock</span>
-        <div id="nt-clock-styles" class="nt-styles" role="radiogroup" aria-label="Clock style"></div>
-        <div id="nt-hours" class="nt-seg nt-seg-3" role="radiogroup" aria-label="Hours"></div>
-        <label class="nt-switch"><span>Show seconds</span><input id="nt-opt-seconds" type="checkbox"></label>
-        <label class="nt-switch"><span>Greeting</span><input id="nt-opt-greeting" type="checkbox"></label>
-      </section>
+        <section class="nt-sheet-sec">
+          <span class="nt-card-title">Wallpaper</span>
+          <div id="nt-wall-list" class="nt-swatches"></div>
+          <div class="nt-sheet-row">
+            <button id="nt-grad-new" class="nt-panel-btn lg-press" type="button">
+              <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New gradient
+            </button>
+            <button id="nt-video-new" class="nt-panel-btn lg-press" type="button">
+              <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="12" height="12" rx="2.5"></rect><path d="M15.5 10.5l5-3v9l-5-3"></path></svg>Choose video…
+            </button>
+          </div>
+        </section>
 
-      <section class="nt-sheet-sec">
-        <span class="nt-card-title">Wallpaper</span>
-        <div id="nt-wall-list" class="nt-swatches"></div>
-        <div class="nt-sheet-row">
-          <button id="nt-grad-new" class="nt-panel-btn" type="button">
-            <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New gradient
-          </button>
-          <button id="nt-video-new" class="nt-panel-btn" type="button">
-            <svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="12" height="12" rx="2.5"></rect><path d="M15.5 10.5l5-3v9l-5-3"></path></svg>Choose video…
-          </button>
-        </div>
-      </section>
+        <section class="nt-sheet-sec">
+          <span class="nt-card-title">Show on this page</span>
+          <div id="nt-panel-list" class="nt-panel-list nt-group"></div>
+        </section>
 
-      <section class="nt-sheet-sec">
-        <span class="nt-card-title">Show on this page</span>
-        <div id="nt-panel-list" class="nt-panel-list"></div>
-      </section>
-
-      <section class="nt-sheet-sec">
-        <span class="nt-card-title">Motion</span>
-        <label class="nt-switch"><span>Parallax <small>the wallpaper drifts with your pointer</small></span><input id="nt-opt-parallax" type="checkbox"></label>
-        <label class="nt-switch"><span>Ambient particles</span><input id="nt-opt-particles" type="checkbox"></label>
-        <p id="nt-rm-note" class="nt-sheet-note" hidden>Your system asks for reduced motion, so these stay still.</p>
-      </section>
+        <section class="nt-sheet-sec">
+          <span class="nt-card-title">Motion</span>
+          <div class="nt-group">
+            <label class="nt-switch"><span>Parallax <small>the wallpaper drifts with your pointer</small></span><input id="nt-opt-parallax" type="checkbox"></label>
+            <label class="nt-switch"><span>Ambient particles</span><input id="nt-opt-particles" type="checkbox"></label>
+          </div>
+          <p id="nt-rm-note" class="nt-sheet-note" hidden>Your system asks for reduced motion, so these stay still.</p>
+        </section>
+      </div>
     </div>
 
     <!-- Gradient editor: changes preview on the page itself as you make them. -->
-    <div id="nt-grad" class="nt-panel nt-grad nt-glass" role="dialog" aria-label="Gradient editor" hidden>
+    <div id="nt-grad" class="nt-panel nt-grad" data-lg="sheet" role="dialog" aria-label="Gradient editor" hidden>
       <div class="nt-grad-head">
         <span id="nt-grad-title" class="nt-card-title">New gradient</span>
         <button id="nt-grad-close" class="nt-card-btn" type="button" aria-label="Close" title="Close"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg></button>
       </div>
-      <span class="nt-sub">Start from</span>
-      <div id="nt-grad-palettes" class="nt-palettes"></div>
-      <span class="nt-sub">Colours</span>
-      <div id="nt-grad-colors" class="nt-colors"></div>
-      <span class="nt-sub">Style</span>
-      <div id="nt-grad-style" class="nt-seg" role="radiogroup" aria-label="Style"></div>
-      <label class="nt-range" id="nt-grad-angle-row"><span>Angle</span><input id="nt-grad-angle" type="range" min="0" max="360" step="5"><output id="nt-grad-angle-out"></output></label>
-      <label class="nt-range"><span>Intensity</span><input id="nt-grad-int" type="range" min="30" max="100" step="1"><output id="nt-grad-int-out"></output></label>
-      <label class="nt-switch"><span>Motion</span><input id="nt-grad-motion" type="checkbox"></label>
-      <label class="gp-sr" for="nt-grad-name">Name</label>
-      <input id="nt-grad-name" class="nt-grad-name" type="text" maxlength="30" placeholder="Name it, e.g. Kigali Sunset" autocomplete="off" spellcheck="false">
+      <div class="nt-grad-body">
+        <span class="nt-sub">Start from</span>
+        <div id="nt-grad-palettes" class="nt-palettes"></div>
+        <span class="nt-sub">Colours</span>
+        <div id="nt-grad-colors" class="nt-colors"></div>
+        <span class="nt-sub">Style</span>
+        <div id="nt-grad-style" class="nt-seg lg-seg" role="radiogroup" aria-label="Style"></div>
+        <label class="nt-range" id="nt-grad-angle-row"><span>Angle</span><input id="nt-grad-angle" type="range" min="0" max="360" step="5"><output id="nt-grad-angle-out"></output></label>
+        <label class="nt-range"><span>Intensity</span><input id="nt-grad-int" type="range" min="30" max="100" step="1"><output id="nt-grad-int-out"></output></label>
+        <label class="nt-switch"><span>Motion</span><input id="nt-grad-motion" type="checkbox"></label>
+        <label class="gp-sr" for="nt-grad-name">Name</label>
+        <input id="nt-grad-name" class="nt-grad-name" type="text" maxlength="30" placeholder="Name it, e.g. Kigali Sunset" autocomplete="off" spellcheck="false">
+      </div>
       <div class="nt-grad-actions">
-        <button id="nt-grad-delete" class="nt-btn nt-btn-quiet" type="button" hidden>Delete</button>
+        <button id="nt-grad-delete" class="nt-btn nt-btn-quiet lg-press" type="button" hidden>Delete</button>
         <span class="nt-flex"></span>
-        <button id="nt-grad-cancel" class="nt-btn nt-btn-quiet" type="button">Cancel</button>
-        <button id="nt-grad-save" class="nt-btn nt-btn-primary" type="button">Save</button>
+        <button id="nt-grad-cancel" class="nt-btn nt-btn-quiet lg-press" type="button">Cancel</button>
+        <button id="nt-grad-save" class="nt-btn nt-btn-primary lg-press" type="button">Save</button>
       </div>
     </div>
 
-    <div id="nt-toast" class="nt-toast" role="status" hidden><span id="nt-toast-text"></span><button id="nt-undo" type="button">Undo</button></div>
+    <div id="nt-toast" class="nt-toast" data-lg="bar" role="status" hidden><span id="nt-toast-text"></span><button id="nt-undo" type="button">Undo</button></div>
   </div>
-  <script src="fx-live.js"></script>
-  <script src="fx-gradient.js"></script>
-  <script src="fx-video-wall.js"></script>
-  <script src="accent-palette.js"></script>
-  <script src="gradient-theme.js"></script>
-  <script src="newtab-clock.js"></script>
-  <script src="nt-companion.js"></script>
-  <script src="newtab.js"></script>
 </body>
 </html>

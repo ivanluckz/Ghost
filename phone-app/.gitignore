@@ -1,5 +1,6 @@
 # Android build output and machine-specific settings
 .gradle/
+.kotlin/
 build/
 app/build/
 local.properties

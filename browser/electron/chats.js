@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { writeJsonAtomic } from "./json-file.js";
 
 // Ghost-Prime's past conversations, one JSON file each in its private folder.
 // A chat stores the sidebar events (so it can be redrawn exactly) and the Agent
@@ -86,7 +87,7 @@ export class ChatStore {
     const chat = h.chat;
     if (!chat || !chat.events.length) return;
     clearTimeout(h.saveTimer);
-    const write = () => { try { fs.writeFileSync(this.#file(chat.id), JSON.stringify(chat)); } catch {} };
+    const write = () => { try { writeJsonAtomic(this.#file(chat.id), chat); } catch {} };
     if (now) write(); else h.saveTimer = setTimeout(write, 500);
   }
 

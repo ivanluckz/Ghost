@@ -2,7 +2,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const wa = window.wa;
-  let st = { phase: "closed" };
+  let st = { phase: "closed" }, gone = 0, had = 0; // had: notes already on the card
   const clock = (s) => { s = Math.max(0, Math.round(Number(s) || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(s % 60).padStart(2, "0")}`; };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const show = (id, on) => { $(id).hidden = !on; };
@@ -10,9 +10,15 @@
   function render() {
     const s = st;
     const card = $("card");
-    card.hidden = s.phase === "closed";
-    if (card.hidden) return;
+    if (s.phase === "closed") { // back up the way it came; main hides the view a moment later
+      if (!card.hidden && !gone) { window.GpOverlay.shut(card); gone = setTimeout(() => { gone = 0; card.hidden = true; }, 180); }
+      return;
+    }
     if (s.look) window.applyLook?.(s.look);
+    const opens = card.hidden || gone;
+    clearTimeout(gone); gone = 0;
+    card.hidden = false;
+    if (opens) window.GpOverlay.open(card, { from: { x: innerWidth / 2, y: 0 } });
     document.body.classList.toggle("is-folded", !!s.folded);
     card.classList.toggle("is-busy", !!s.busy || ["asking", "explaining", "wrapping", "starting"].includes(s.phase));
     card.dataset.phase = s.phase;
@@ -32,14 +38,15 @@
     $("answer").textContent = s.answer || ""; show("answer", !!s.answer && s.phase === "waiting");
     $("summary").textContent = s.summary || ""; show("sum-sec", !!s.summary);
     const notes = $("notes");
-    notes.replaceChildren(...(s.notes ?? []).map((n) => {
-      const li = el("li", n.kind ? `k-${n.kind}` : "");
+    notes.replaceChildren(...(s.notes ?? []).map((n, i) => {
+      const li = el("li", `${n.kind ? `k-${n.kind}` : ""}${i >= had ? " is-new" : ""}`);
       const b = el("button", "wa-ts", clock(n.t));
       b.type = "button"; b.dataset.t = n.t; b.title = `Jump to ${clock(n.t)}`;
       li.append(b, el("p", "", n.text));
       return li;
     }));
-    show("empty", !(s.notes ?? []).length && live);
+    had = (s.notes ?? []).length;
+    show("empty", !had && live);
     $("terms").replaceChildren(...(s.terms ?? []).map((t) => { const x = el("span", "", t.term); x.title = t.def || ""; return x; }));
     show("terms-sec", !!(s.terms ?? []).length);
     $("cards").replaceChildren(...(s.flashcards ?? []).map((c) => { const d = el("div", "wa-fc"); d.append(el("b", "", c.q), el("span", "", c.a)); return d; }));
@@ -61,7 +68,7 @@
   $("askf").onsubmit = (e) => { e.preventDefault(); const q = $("q").value.trim(); $("q").value = ""; wa.send("wa:wait", q); };
   $("continue").onclick = () => wa.send("wa:continue");
   $("finish").onclick = () => wa.send("wa:finish");
-  $("close").onclick = () => wa.send("wa:close");
+  $("close").onclick = () => { window.GpOverlay.shut($("card")); setTimeout(() => wa.send("wa:close"), 180); }; // main hides the view at once
   $("fold").onclick = () => wa.send("wa:expand", !!st.folded);
   $("auto").onchange = (e) => wa.send("wa:auto", e.target.checked);
   $("lib").onclick = () => wa.send("wa:library");

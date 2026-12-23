@@ -1,9 +1,10 @@
-import { LazyView } from "./lazy-view.js";
+import { LazyView, passThrough } from "./lazy-view.js";
 
 const CARD_W = 272;
 const CARD_H = 232; // header + a 16:10 thumbnail, plus room for the shadow
 const FRESH_MS = 4000; // reuse a capture this young instead of capturing again
 const STALE_MS = 5 * 60_000; // a tab that can't be captured now may show an older capture
+const CLOSING = 190; // ms: the card going back into its tab (.ov-shut in ui/overlay-glass.css) and a frame
 
 /**
  * The card shown while hovering a tab: title, host and a live thumbnail. Like the
@@ -18,7 +19,8 @@ export class TabPreview {
     this.visible = false;
     this.shownId = null;
     this.shots = new Map(); // tab id -> { url, at }
-    this.lazy = new LazyView(win, { preload, file }); // made on the first hover (electron/lazy-view.js)
+    // Made on the first hover (electron/lazy-view.js). The card is only there to look at: the mouse belongs to the page below it.
+    this.lazy = new LazyView(win, { preload, file, setup: () => passThrough(win, this.view, () => false) });
     tabs.on("change", () => { for (const id of this.shots.keys()) if (!tabs.tabs.has(id)) this.shots.delete(id); });
   }
 
@@ -33,6 +35,7 @@ export class TabPreview {
     const bounds = vertical
       ? { x: Math.round(rect.x + rect.width + 6), y: Math.round(clamp(rect.y - 10, 4, winH - CARD_H - 4)) }
       : { x: Math.round(clamp(rect.x - 4, 4, winW - CARD_W - 4)), y: Math.round(rect.y + rect.height + 2) };
+    clearTimeout(this.timer);
     this.view.setBounds({ ...bounds, width: CARD_W, height: CARD_H });
     this.win.contentView.addChildView(this.view);
     this.visible = true;
@@ -54,8 +57,10 @@ export class TabPreview {
     if (!this.visible) return;
     this.visible = false;
     this.shownId = null;
-    this.view.setVisible(false);
     this.lazy.send("preview:card", null);
+    clearTimeout(this.timer);
+    if (this.look().reduced) return this.view.setVisible(false);
+    this.timer = setTimeout(() => { if (!this.visible && !this.win.isDestroyed()) this.view.setVisible(false); }, CLOSING);
   }
 
   async #thumb(tab) {

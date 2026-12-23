@@ -15,24 +15,29 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
 #ghost.off.peeking { opacity: 1; transform: translateY(calc(var(--s) * 1.25)); }
 #ghost.fading { opacity: 0; transition: opacity .17s; }
 
-/* bubble and menu */
-#bubble, #menu { position: absolute; z-index: 2; box-sizing: border-box; color: var(--gp-text-1); border-radius: 14px;
-  background: color-mix(in srgb, var(--gp-bg-2) 93%, transparent); box-shadow: 0 10px 28px rgba(0,0,0,.4), inset 0 0 0 1px var(--gp-line-2, rgba(255,255,255,.12)), inset 0 1px 0 rgba(255,255,255,.08);
-  animation: gb-pop .28s cubic-bezier(.3, 1.5, .5, 1); }
-#bubble { max-width: 240px; padding: 8px 12px; font: 500 12.5px/1.38 var(--gp-ui); }
-#bubble.need { box-shadow: 0 10px 28px rgba(0,0,0,.4), inset 0 0 0 1.5px var(--gp-accent), 0 0 16px color-mix(in srgb, var(--gp-accent) 35%, transparent); cursor: pointer; }
-#bubble.point { font-weight: 600; box-shadow: 0 10px 28px rgba(0,0,0,.4), inset 0 0 0 1.5px var(--gp-accent); }
-#bubble::after { content: ""; position: absolute; left: var(--tx, 50%); width: 10px; height: 10px; margin-left: -5px; background: inherit; transform: rotate(45deg); }
-#bubble.above::after { bottom: -5px; box-shadow: 1px 1px 0 var(--gp-line-2, rgba(255,255,255,.12)); }
-#bubble.below::after { top: -5px; box-shadow: -1px -1px 0 var(--gp-line-2, rgba(255,255,255,.12)); }
+/* bubble and menu: glass that wells up out of the ghost (ui/overlay-glass.css; the shape it comes from: place() in ghost-buddy.js) */
+#bubble, #menu { position: absolute; z-index: 2; box-sizing: border-box; isolation: isolate; color: var(--gp-text-1); }
+#bubble { max-width: 240px; padding: 9px 15px; border-radius: 18px; font: 500 12.5px/1.38 var(--gp-ui); --ov-w: .2; --ov-h: .4; --ov-smoke: 42%; }
+#bubble > .lg-plate { --lg-fog: 13px; }
+/* a drop of the same glass on its way to the ghost (small enough to need no lens) */
+.gb-drop { position: absolute; z-index: -1; left: var(--tx, 50%); width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--lg-body-solid);
+  box-shadow: inset 0 1px 1px -.5px var(--lg-hi), inset 0 0 0 .5px var(--lg-mid), 0 1px 3px rgba(0, 0, 0, .3); }
+.above > .gb-drop { bottom: -12px; }
+.below > .gb-drop { top: -12px; }
+#bubble.need { cursor: pointer; }
+#bubble:is(.need, .point) > .lg-plate { --lg-tint: linear-gradient(color-mix(in srgb, color-mix(in oklab, var(--gp-accent) 30%, var(--gp-glass-solid)) 58%, transparent) 0 0);
+  box-shadow: var(--lg-bevel), inset 0 0 0 1.5px var(--gp-accent), var(--ov-near); }
+#bubble:is(.need, .point) > .gb-drop { background: var(--gp-accent); }
+#bubble.point { font-weight: 600; }
 #bubble[hidden], #menu[hidden] { display: none; }
-#menu { width: 184px; padding: 5px; display: flex; flex-direction: column; gap: 1px; }
-#menu button { all: unset; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; padding: 0 10px; border-radius: 9px; cursor: pointer; color: var(--gp-text-1); }
+#menu { width: 192px; padding: 6px; border-radius: 20px; display: flex; flex-direction: column; gap: 2px; --ov-w: .3; --ov-h: .2; --ov-smoke: 40%; }
+#menu > .lg-plate { --lg-fog: 16px; }
+#menu button { appearance: none; margin: 0; border: 0; background: none; text-align: start; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 31px; padding: 0 12px; border-radius: 14px; cursor: pointer; color: var(--gp-text-1); }
 #menu button b { font: 500 13px/1 var(--gp-ui); }
-#menu button kbd { font: 500 10.5px/1 var(--gp-mono, monospace); color: var(--gp-text-3); }
-#menu button:hover { background: var(--gp-accent-tint, rgba(255,26,60,.14)); }
-#menu button[disabled] { opacity: .4; cursor: default; background: none; }
-.theme-day #bubble, .theme-day #menu { box-shadow: 0 10px 28px rgba(60,0,10,.18), inset 0 0 0 1px rgba(0,0,0,.08); }
+#menu button kbd { font: 500 10.5px/1 var(--gp-mono, monospace); color: color-mix(in oklab, var(--gp-text-1) 40%, var(--gp-text-2)); }
+#menu button:hover, #menu button:focus-visible { background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }
+#menu button:focus-visible { outline: 2px solid var(--gp-focus); outline-offset: -1px; }
+#menu button[disabled] { opacity: .45; cursor: default; background: none; box-shadow: none; }
 
 /* confetti */
 #fx { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
@@ -41,8 +46,6 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
 #fx i.dot { width: 7px; height: 7px; border-radius: 50%; }
 #fx i.spark { width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle, #fff 0 25%, var(--c) 60%, transparent 72%); }
 
-@keyframes gb-pop { from { transform: scale(.7) translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes gb-confetti { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
 
-/* reduced motion: no confetti (ghost-buddy.js), flights fade (electron/ghost-buddy.js), still bubbles */
-body.gp-rm #bubble, body.gp-rm #menu { animation: none; }
+/* reduced motion: no confetti (ghost-buddy.js), flights fade (electron/ghost-buddy.js), bubbles just appear (overlay-glass.css) */

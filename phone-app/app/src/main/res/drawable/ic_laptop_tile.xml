@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An empty chat with the laptop: its icon on a large tile. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:width="72dp" android:height="72dp"><drawable class="com.ghostprime.connector.GlassDrawable" app:gpBody="hot" app:gpRadius="24dp" /></item>
+    <item android:drawable="@drawable/ic_laptop_ink" android:gravity="center" android:width="34dp" android:height="34dp" />
+</layer-list>

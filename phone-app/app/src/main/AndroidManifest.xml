@@ -4,17 +4,29 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- The laptop link runs as a "connected device" service, and Android also asks such an app for one permission
+         that reaches a device: this is the one that fits a network link. Both are granted without a question. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- "Hey Ghost": the mic with the screen off, the buzz, and the reminder after a restart. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Lets openApp launch any installed app by package on Android 11+ (sideload-only app). -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <!-- Mic button on the Control laptop tab (Android's own SpeechRecognizer). -->
+    <!-- Mic buttons on the Assistant and Control laptop tabs (Android's own SpeechRecognizer). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 
@@ -31,12 +43,13 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Pairing QR from the Ghost-Prime app: ghostprime://pair?host=…&port=…&token=… -->
+            <!-- Pairing QR from the Ghost-Prime app: ghostprime://pair?host=…&port=…&key=… -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -45,11 +58,58 @@
             </intent-filter>
         </activity>
 
-        <!-- Long-poll bridge client (network sync). -->
+        <!-- "Add a task" and "Stop" on the Assistant's working notification. -->
+        <receiver android:name=".TaskReceiver" android:exported="false" />
+
+        <!-- Calls the floating ghost: from the assistant gesture (when chosen as the digital assistant app) or the quick settings tile. -->
+        <activity
+            android:name=".SummonActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".SummonTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_ghost"
+            android:label="Ghost"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- "Hey Ghost". -->
+        <service
+            android:name=".WakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <activity
+            android:name=".WakeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true" />
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Long-poll bridge client: the laptop is its connected device. (Android stops a "dataSync" service
+             after 6 hours a day, which would cut the link.) -->
         <service
             android:name=".BridgeService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="connectedDevice" />
 
         <!-- Holds the MediaProjection session and grabs frames on demand. -->
         <service

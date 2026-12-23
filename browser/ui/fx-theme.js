@@ -61,8 +61,8 @@
     const list = document.getElementById("tabs");
     if (!list || still()) return () => {};
     const first = new Map();
-    for (const node of list.children) {
-      if (!node.classList.contains("is-leaving")) first.set(node, node.getBoundingClientRect());
+    for (const node of list.children) { // not the active tab's glass: it glides by itself (ui/fx-glass.css)
+      if (!node.matches(".is-leaving, .gp-tab-glass")) first.set(node, node.getBoundingClientRect());
     }
     return () => {
       for (const [node, a] of first) {

@@ -1,10 +1,15 @@
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
+import { childEnv } from '../env.js'
 
 // Run a shell command and capture its output. No native deps — reliable in the
 // Crostini container. (node-pty upgrade later for interactive/streaming sessions.)
 // Resolves { code, exitCode, timedOut, stdout, stderr }; `code` is null when the shell was
 // killed by a signal (the timeout or an abort).
+const MAX_STDOUT = 20000 // the end of the output is what comes back, so a chatty command can't blow up the model context
+const MAX_STDERR = 8000
+// Half an emoji, where it was cut, would make the whole request to the AI invalid.
+const lastPart = (text, max) => text.slice(-max).toWellFormed()
 export function runCommand({ command, cwd, timeoutMs = 30000, signal }) {
   return new Promise((resolve) => {
     // detached => own process group on POSIX, so the timeout kills the whole tree (pipelines, `cmd &`,
@@ -13,7 +18,7 @@ export function runCommand({ command, cwd, timeoutMs = 30000, signal }) {
     const isWin = process.platform === 'win32'
     const shellCmd = isWin ? 'powershell.exe' : 'bash'
     const shellArgs = isWin ? ['-NoProfile', '-NonInteractive', '-Command', command] : ['-lc', command]
-    const child = spawn(shellCmd, shellArgs, { cwd: cwd || homedir(), detached: !isWin, windowsHide: true })
+    const child = spawn(shellCmd, shellArgs, { cwd: cwd || homedir(), env: childEnv(), detached: !isWin, windowsHide: true })
 
     let stdout = ''
     let stderr = ''
@@ -42,9 +47,8 @@ export function runCommand({ command, cwd, timeoutMs = 30000, signal }) {
         code,
         exitCode: code,
         timedOut,
-        // Cap output so a chatty command can't blow up the model context.
-        stdout: stdout.slice(-20000),
-        stderr: stderr.slice(-8000)
+        stdout: lastPart(stdout, MAX_STDOUT),
+        stderr: lastPart(stderr, MAX_STDERR)
       })
       // If a backgrounded grandchild (`npm run dev &`) still holds the pipes, stop collecting its
       // output — otherwise the closure strings grow for as long as it lives. resume() keeps the
@@ -69,11 +73,16 @@ export function runCommand({ command, cwd, timeoutMs = 30000, signal }) {
     if (signal?.aborted) return onAbort()
     signal?.addEventListener('abort', onAbort, { once: true })
 
+    // Cut while it comes in too: a program that prints without end would fill the memory until its time is up.
+    const add = (text, d, max) => {
+      const all = text + d.toString()
+      return all.length > 2 * max ? all.slice(-max) : all
+    }
     child.stdout.on('data', (d) => {
-      stdout += d.toString()
+      stdout = add(stdout, d, MAX_STDOUT)
     })
     child.stderr.on('data', (d) => {
-      stderr += d.toString()
+      stderr = add(stderr, d, MAX_STDERR)
     })
     // 'close' normally follows 'exit' almost immediately; if a backgrounded grandchild (or a
     // daemon that setsid()'d out of the group) is still holding the pipes, stop waiting after a

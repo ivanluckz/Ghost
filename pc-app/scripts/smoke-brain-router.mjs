@@ -1,10 +1,12 @@
 // The brain router: computer-control turns (browser, terminal, files, apps) go to Claude; the
 // Jarvis one-shot controls that only exist on the Gemini path, plain chat, and dropped images
-// stay on Gemini; hard reasoning/coding still goes to Claude.
+// stay on Gemini; hard reasoning/coding still goes to Claude. Azure costs the user money: never picked for them.
 // Run: node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-brain-router.mjs
 // Clear the env BEFORE loading provider.js (a static import would be hoisted above the deletes).
 delete process.env.GHOST_BRAIN_MODE
 delete process.env.GHOST_CONTROL_BRAIN
+// Azure is set up all along: that alone must not send it anything.
+Object.assign(process.env, { AZURE_OPENAI_ENDPOINT: 'https://my-res.openai.azure.com', AZURE_OPENAI_API_KEY: 'test-key', AZURE_OPENAI_DEPLOYMENT: 'gpt-6-luna' })
 // Auto mode only offers Gemini when it has a key (read at call time; nothing is sent anywhere here).
 process.env.GEMINI_API_KEY = 'test-key'
 // Auto mode only offers Gemini when it has a key (checked at call time; never sent anywhere here).
@@ -68,6 +70,14 @@ img === 'gemini' ? pass++ : fail++
 const forced = pickBrain({ brain: 'gemini', messages: [{ role: 'user', content: 'click the green button' }] })
 console.log(`${forced === 'gemini' ? '✅' : '❌'} ${forced.padEnd(6)} ← /brain gemini override`)
 forced === 'gemini' ? pass++ : fail++
+const azure = pickBrain({ brain: 'azure', messages: [{ role: 'user', content: 'click the green button' }] })
+console.log(`${azure === 'azure' ? '✅' : '❌'} ${azure.padEnd(6)} ← /brain azure override`)
+azure === 'azure' ? pass++ : fail++
+process.env.GHOST_BRAIN_MODE = 'azure'
+const mode = pickBrain({ messages: [{ role: 'user', content: 'hi there' }] })
+console.log(`${mode === 'azure' ? '✅' : '❌'} ${mode.padEnd(6)} ← hi there, GHOST_BRAIN_MODE=azure`)
+mode === 'azure' ? pass++ : fail++
+delete process.env.GHOST_BRAIN_MODE
 // Auto mode without a Gemini key: Claude answers instead of a "Gemini is not set up" error.
 process.env.GEMINI_API_KEY = ''
 const noKey = pickBrain({ messages: [{ role: 'user', content: 'hi there' }] })

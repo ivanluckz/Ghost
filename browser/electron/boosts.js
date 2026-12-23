@@ -1,8 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { parseJson } from "../src/llm.js";
 import { internalKit as K } from "./internal.js";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 // Boosts (like Arc's): your own CSS, and JavaScript when CSS can't do it, for one site, put into
 // every page of that site as it loads. "Make this page…" has the AI write one from a request and a
@@ -21,13 +21,13 @@ const MAX_CODE = 60_000;
 export class Boosts {
   constructor(dir) {
     this.file = path.join(dir, "boosts.json");
-    try { this.items = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch { this.items = []; }
+    this.items = readJson(this.file, []); // a damaged file is set aside, never overwritten (electron/json-file.js)
     if (!Array.isArray(this.items)) this.items = [];
     // The "Soap bubble" boost kind was removed with the soap-bubble glass: forget any that were saved.
     this.items = this.items.filter((b) => b?.kind !== "bubble");
   }
 
-  #save() { try { fs.writeFileSync(this.file, JSON.stringify(this.items, null, 1)); } catch {} }
+  #save() { try { writeJsonAtomic(this.file, this.items, 1); } catch {} }
 
   list() { return this.items; }
   get(id) { return this.items.find((b) => b.id === id) ?? null; }

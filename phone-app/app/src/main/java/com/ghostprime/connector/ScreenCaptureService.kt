@@ -37,6 +37,13 @@ class ScreenCaptureService : Service() {
     @Volatile
     private var lastFrame: String? = null // Android sends no new frame while the screen is unchanged
 
+    private val onProjectionStop = object : MediaProjection.Callback() {
+        override fun onStop() {
+            teardown()
+            stopSelf() // its notification says "ready"
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -59,12 +66,11 @@ class ScreenCaptureService : Service() {
         height = metrics.heightPixels
         density = metrics.densityDpi
 
+        // Granted again: close the old session first, or its late onStop would tear down the new one.
+        projection?.unregisterCallback(onProjectionStop)
+        teardown()
         projection = mpm.getMediaProjection(code, data)
-        projection?.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                teardown()
-            }
-        }, null)
+        projection?.registerCallback(onProjectionStop, null)
         reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         virtualDisplay = projection?.createVirtualDisplay(
             "ghost-cap",

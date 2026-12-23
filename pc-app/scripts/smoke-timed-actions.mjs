@@ -1,7 +1,9 @@
 // Time awareness: "put in some time before acting".
 //  - action_later saves a task and runs it when it comes due (not as a notification, and not now).
 //  - It fires on time: the 20 s poll alone would make "in 2 seconds" up to 20 s late.
-//  - One that came due while the app was closed is reported as missed, not run hours late.
+//  - One that came due while the app was closed is reported as missed, not run hours late. So is one that had to wait
+//    that long for the task before it.
+//  - It keeps the mode of the run that asked: what the phone may only do with an OK, it can't put off to be done without.
 //  - wait pauses inside a task, refuses long waits, and ends when the user presses Stop.
 //  - PLAN mode: wait changes nothing (allowed); action_later would act later (blocked).
 // Offline (sqlite via node:sqlite). About 12 s.
@@ -71,7 +73,7 @@ const later = await executeTool('action_later', { task: 'open Wikipedia', delay_
 check(!later.isError && /Scheduled for/.test(later.output) && /Do not do it now/.test(later.output), 'action_later confirms the time and says not to act now', JSON.stringify(later))
 check(reminders.listReminders().some((x) => x.text === 'open Wikipedia' && x.kind === 'action'), 'the tool really saved it')
 const noTime = await executeTool('action_later', { task: 'open Wikipedia' })
-check(noTime.isError && /at_time|delay_seconds/.test(noTime.output), 'without a time it refuses and names its own arguments', JSON.stringify(noTime))
+check(noTime.isError && /need a time: .*or how long from now$/.test(noTime.output) && !/inMinutes/.test(noTime.output), 'without a time it refuses and says what it needs, in words that fit every AI', JSON.stringify(noTime))
 const past = await executeTool('action_later', { task: 'open Wikipedia', at_time: '2020-01-01T10:00:00' })
 check(past.isError && /past/.test(past.output), 'a time in the past is refused', JSON.stringify(past))
 const listed = await executeTool('reminder_list', {})
@@ -88,7 +90,26 @@ const s0 = Date.now()
 const stopped = await executeTool('wait', { seconds: 30 }, { signal: ac.signal })
 check(stopped.isError && Date.now() - s0 < 2000, 'Stop ends a wait at once', `${Date.now() - s0} ms ${JSON.stringify(stopped)}`)
 
-// ---- 5. PLAN mode ----------------------------------------------------------------------------------
+// ---- 5. What the run that asked was allowed, and whether there is still time when its turn comes ------------
+const { streamChat } = await import('../src/main/agent/provider.js')
+const ask = async (more) => {
+  let said = ''
+  let ctx = null
+  const reply = await streamChat({ messages: [{ role: 'user', content: 'hi' }], brain: 'claude', onDelta: (t) => ((said += t), (ctx = db.getRunContext())), onEvent() {}, ...more })
+  return { said, reply, ctx }
+}
+for (const mode of ['auto', 'full']) {
+  db.setRunContext((await ask({ mode })).ctx)
+  const id = reminders.scheduleAction({ task: `tidy up (${mode})`, inMinutes: 60 }).id
+  db.setRunContext(null)
+  check(db.dueReminders(Date.now() + 61 * 60000).find((x) => x.id === id)?.mode === mode, `an action asked for in ${mode.toUpperCase()} mode keeps it`)
+}
+const inTime = await ask({ mode: 'auto', dueAt: Date.now() - 60000 })
+check(inTime.reply === 'ok', 'its turn came a minute late: it is done', inTime.reply)
+const late = await ask({ mode: 'auto', dueAt: Date.now() - reminders.ACTION_GRACE_MS - 60000 })
+check(/^That was due .*I did not do it/.test(late.reply) && late.said === late.reply, 'its turn came too late, after a long task: it is not done, and says so', late.reply)
+
+// ---- 6. PLAN mode ----------------------------------------------------------------------------------
 check(isReadOnlyCall('wait', { seconds: 5 }) && isReadOnlyCall('mcp__ghost-reminders__wait', { seconds: 5 }), 'PLAN mode allows wait (it changes nothing)')
 check(!isReadOnlyCall('action_later', { task: 'x' }) && !isReadOnlyCall('mcp__ghost-reminders__action_later', { task: 'x' }), 'PLAN mode blocks action_later (it would act later)')
 

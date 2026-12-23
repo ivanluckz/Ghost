@@ -28,11 +28,21 @@ const STATE = {
 const $ = (id) => document.getElementById(id);
 const svg = (name, cls = "gp-i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ICONS.dot}</svg>`;
 const card = $("card");
-let shownIds = "";
+let shownIds = "", up = false;
 
 function render(d) {
-  document.body.className = `gp${d.theme === "day" ? " theme-day" : ""}${d.state === "paused" ? " is-paused" : ""}${d.reduced ? " gp-rm" : ""}`;
-  card.classList.toggle("off", !d.visible);
+  if (d.visible) {
+    // d.look: the browser's accent, colours and glass (electron/fx-minimap.js); the theme comes from the window.
+    window.applyLook({ glass: d.glass, ...d.look, theme: d.theme });
+    document.body.classList.toggle("is-paused", d.state === "paused");
+    document.body.classList.toggle("gp-rm", !!d.reduced);
+  }
+  // Out of the corner of the page it sits in, and back into it (main hides the view 260 ms after).
+  if (d.visible !== up) {
+    up = d.visible;
+    if (up) window.GpOverlay.open(card, { from: { x: innerWidth, y: innerHeight } });
+    else window.GpOverlay.shut(card);
+  }
   if (!d.visible) return;
   const ended = ["done", "stopped", "error"].includes(d.state);
   card.classList.toggle("is-ended", ended);
@@ -45,7 +55,7 @@ function render(d) {
   $("count").title = count;
 
   const list = $("steps");
-  // Rebuild only when the set of steps changes, so rows don't replay their entrance.
+  // Only the step that has just begun comes in; the others are redrawn as they were.
   const ids = d.steps.map((s) => `${s.name}:${s.label}`).join("|");
   const rows = d.steps.length ? d.steps.map((s, i) => {
     const li = document.createElement("li");
@@ -53,7 +63,7 @@ function render(d) {
     li.innerHTML = `<span class="ic">${svg(ICON_FOR[s.name] ?? "dot")}</span><span class="t"></span><span class="st">${
       s.state === "run" ? '<i class="gp-spin"></i>' : svg(s.state === "fail" ? "x" : "check")}</span>`;
     li.querySelector(".t").textContent = s.label;
-    if (ids === shownIds) li.style.animation = "none";
+    if (ids === shownIds || i < d.steps.length - 1) li.style.animation = "none";
     return li;
   }) : [Object.assign(document.createElement("li"), { className: "empty", textContent: "Getting ready…" })];
   list.replaceChildren(...rows);

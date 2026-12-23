@@ -7,6 +7,8 @@ const TOKEN = 'smoke-default-token'
 process.env.GHOST_BRIDGE_PORT = String(PORT)
 process.env.GHOST_BRIDGE_TOKEN = TOKEN
 process.env.GHOST_BRIDGE_HOST = '127.0.0.1'
+process.env.GHOST_BROWSER_BACKEND = 'extension' // the offline runner asks for Playwright
+process.env.GHOST_BROWSER_AUTOLAUNCH = '0'
 delete process.env.GHOST_DEFAULT_BROWSER
 delete process.env.GHOST_PRIME_BROWSER_BIN // the offline runner turns the launch off; this suite checks the lookup itself
 const base = `http://127.0.0.1:${PORT}`
@@ -19,7 +21,7 @@ if (occupied !== null) {
 }
 
 const bridge = await import('../src/main/tools/browser-bridge.js')
-const { findGhostBrowser } = await import('../src/main/tools/browser.js')
+const { browserCloseTab, findGhostBrowser, getTargetTab, setTargetTab } = await import('../src/main/tools/browser.js')
 bridge.startBridge()
 
 let pass = 0
@@ -68,6 +70,12 @@ check('…and stays picked', (await who()) === 'chrome-1')
 
 bridge.selectDevice(bridge.GHOST_BROWSER_ID)
 check('picking it again goes back to it', (await who()) === bridge.GHOST_BROWSER_ID)
+
+// The extension answers "that tab was closed" for a pinned tab that is gone. After Ghost closed it itself that was the
+// answer to everything that came next.
+setTargetTab(77)
+await browserCloseTab()
+check('a pinned tab that Ghost closes is not pinned any more', getTargetTab() === null, String(getTargetTab()))
 
 const phone = device('phone-1', 'Pixel', 'phone')
 await waitFor(() => bridge.phoneConnected('phone-1'))

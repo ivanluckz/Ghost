@@ -2,17 +2,17 @@
    The kit's live steps (.gp-steps / .gp-step): a run of soft glass rows, one per call, each with a
    glyph, the tool name, read-only / risky tags, the key argument, time and a status that always
    carries a word (Done / Running / Failed), never colour alone. Consecutive cards join into one
-   panel. Risky calls (the ones AUTO mode asks about) get a danger band. Cards re-render while a task
-   streams, so no backdrop-filter here and the running sweep is a transform. */
+   panel. Risky calls (the ones AUTO mode asks about) get a danger band. Cards belong to the thread,
+   which the glass floats over, so they are lit tiles and not glass; the running sweep is a transform. */
 
 .toolcard {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: 18px;
   background: color-mix(in srgb, var(--gp-glass-3) 70%, transparent);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1);
-  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both;
+  box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-1);
+  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) backwards;
   transition: box-shadow var(--gp-d-3) var(--gp-ease-out);
 }
 /* Consecutive calls read as one run of steps: shared edges, a hairline between. */
@@ -20,6 +20,7 @@
   margin-top: -14px;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--gp-line-1);
 }
 .toolcard + .toolcard::before {
   content: '';
@@ -35,16 +36,16 @@
   border-bottom-right-radius: 0;
 }
 .toolcard.running {
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), 0 0 24px color-mix(in srgb, var(--gp-accent) 12%, transparent);
+  box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-accent), 0 0 24px color-mix(in srgb, var(--gp-accent) 12%, transparent);
 }
 .toolcard.running .toolcard-head {
   background: var(--gp-hover);
 }
 .toolcard.tool-error {
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 40%, transparent);
+  box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 40%, transparent);
 }
 .toolcard.tool-danger {
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 45%, transparent);
+  box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 45%, transparent);
 }
 
 /* ---------- Danger band (risky calls) ---------- */
@@ -64,8 +65,8 @@
   display: flex;
   align-items: center;
   gap: 11px;
-  min-height: 52px;
-  padding: 8px 10px 8px 10px;
+  min-height: 54px;
+  padding: 9px 12px 9px 10px;
   transition: background var(--gp-d-3);
 }
 .toolcard.has-body .toolcard-head {
@@ -81,13 +82,13 @@
 }
 .tool-glyph {
   flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
-  background: var(--gp-hover);
-  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+  border-radius: 11px;
+  background: var(--lg-tile);
+  box-shadow: var(--lg-lip), var(--lg-line);
   color: var(--gp-text-2);
 }
 .tool-glyph .ic {
@@ -163,7 +164,6 @@
   font-family: var(--gp-mono);
   font-size: 11.5px;
   color: var(--gp-text-3);
-  opacity: 0.85;
 }
 
 .tool-meta {
@@ -198,7 +198,7 @@
   height: 12px;
 }
 .pill-done {
-  color: var(--gp-success);
+  color: var(--word-ok);
   background: var(--gp-success-tint);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-success) 30%, transparent);
 }
@@ -212,7 +212,7 @@
   height: 13px !important;
 }
 .pill-failed {
-  color: var(--gp-danger);
+  color: var(--word-danger);
   background: var(--gp-danger-tint);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 40%, transparent);
 }

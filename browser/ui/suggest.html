@@ -2,36 +2,41 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'">
+  <!-- img-src data: is for the lens of the glass (ui/liquid-glass.js draws it as a small picture). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'">
   <title>Suggestions</title>
   <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css">
+  <link rel="stylesheet" href="overlay-glass.css">
   <link rel="stylesheet" href="fx-motion.css">
   <style>
     html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
-    /* The page behind this view can't be blurred (it's another native layer), so
-       this uses the kit's solid glass recipe. */
-    .list { position: absolute; inset: 0 0 2px; padding: 6px; border-radius: 14px; display: flex; flex-direction: column;
-      background: var(--gp-sheen), var(--gp-glass-solid); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-3);
-      animation: gp-menu-in var(--gp-d-2) var(--gp-ease-out) both; }
-    .row { height: 40px; flex: none; display: flex; align-items: center; gap: 11px; padding: 0 12px; border-radius: 9px; cursor: default; color: var(--gp-text-1); transition: background var(--gp-d-1); }
-    .row.sel { background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 28%, transparent), color-mix(in srgb, var(--gp-accent-2) 22%, transparent));
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 35%, transparent); }
-    .gp.theme-day .row.sel { background: color-mix(in srgb, var(--gp-accent) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 22%, transparent); }
-    .row .gp-i { width: 16px; height: 16px; color: var(--gp-text-3); }
+    /* The same glass and corners as the command palette, poured out of the address bar above it. The view is
+       larger than the list so its shadow fits: 6 px above, 24 beside, 40 below (electron/suggest.js). */
+    .pop { --ov-w: .94; --ov-h: .1; --ov-row-r: 16px; --lg-from: 50% -6px; position: absolute; left: 24px; right: 24px; top: 6px; border-radius: 22px; isolation: isolate; }
+    .list { padding: 6px; display: flex; flex-direction: column; }
+    .row { height: 40px; flex: none; display: flex; align-items: center; gap: 11px; padding: 0 14px; border-radius: 16px; cursor: default; color: var(--gp-text-1); }
+    .row .gp-i { width: 16px; height: 16px; color: var(--gp-text-2); }
     .row.bookmark .gp-i { color: var(--gp-accent-ink); }
     .row.sel .gp-i { color: var(--gp-text-1); }
     .txt { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; overflow: hidden; font-size: 13.5px; }
     .title { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
     .title b { font-weight: 650; }
-    .sub { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--gp-text-3); font-size: 12.5px; }
+    .sub { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--gp-text-2); font-size: 12.5px; }
     .sub::before { content: "— "; }
-    .row.sel .sub { color: var(--gp-text-2); }
+    .row.sel .sub { color: var(--gp-text-1); }
   </style>
 </head>
 <body class="gp">
-  <div class="list" id="list" role="listbox" aria-label="Suggestions"></div>
+  <div id="pop" class="pop ov-away">
+    <i class="lg-plate ov-mid" data-lg="sheet" aria-hidden="true"></i>
+    <div class="list ov-list" id="list" role="listbox" aria-label="Suggestions"></div>
+  </div>
+  <script src="liquid-glass.js"></script>
+  <script src="overlay-look.js"></script>
+  <script src="overlay-glass.js"></script>
   <script src="suggest.js"></script>
 </body>
 </html>

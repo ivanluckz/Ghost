@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { PAGE, cdpKeyEvents, clipboardIntent } from "./link-page.js";
+import { FIRST, pictureOf } from "../src/page-picture.js";
 
 /**
  * The link to the Ghost-Prime desktop app. The app runs a local bridge (127.0.0.1:8731) that its
@@ -96,6 +97,16 @@ function hostMatches(host, pattern) {
   if (p.startsWith("*.")) p = p.slice(2);
   return !!p && (host === p || host.endsWith("." + p));
 }
+// The browser's own pages (ghost://: settings, connectors, the vault…) and local files are off limits
+// to the desktop app, as they are to the browser's own agent (src/tools.js OWN_PAGE_REFUSAL): its agent
+// works on web pages. Only http(s) and about:blank can be opened through the link.
+const WEB_URL = /^(https?:|about:blank$)/i;
+export const OFF_LIMITS = "That's one of Ghost-Prime Browser's own pages or a local file: the desktop app can't open or work in it. Use a web page (http or https).";
+export const linkMayOpen = (url) => WEB_URL.test(String(url ?? "").trim());
+const NEW_TAB_OK = new Set(["reloadTab", "getPage", "getText", "screenshot", "find", "waitFor", "waitForNavigation", "scroll"]); // reading only
+// The new-tab page's URL carries a key that unlocks its data routes (electron/newtab-data.js): never handed out.
+const hideKeys = (out) => { try { return JSON.parse(JSON.stringify(out).replace(/(newtab\.html[^"\s]*?[?&]k=)[0-9a-f-]+/gi, "$1…")); } catch { return out; } };
+export const linkMayActOn = (url) => !/^(ghost|file|chrome|devtools|view-source):/i.test(String(url ?? ""));
 function siteCheck(policy, url) {
   if (!policy || !url) return { ok: true };
   let host;
@@ -257,6 +268,8 @@ export class GhostLink extends EventEmitter {
     if (args.tabId != null) {
       const t = all.get(`t${Number(args.tabId)}`);
       if (t) return t;
+      // Closed meanwhile. The tab you're looking at is no substitute: the next click would land in whatever you have open there.
+      if (args.target === "active") throw new Error("The tab this was working in was closed, so nothing was done. Ask the user how to go on, or list the open tabs and choose one.");
     }
     if (args.target === "active" && this.tabs.active) return this.tabs.active;
     // No URL: an initial about:blank load would race the app's first navigate.
@@ -323,8 +336,8 @@ export class GhostLink extends EventEmitter {
     return out;
   }
 
-  // PNG (base64). The visible tab is captured directly; a background tab or a full page goes
-  // over CDP; if that fails, the tab is brought forward and captured.
+  // PNG (base64), and what has to be said about it. The visible tab is captured directly; a background tab or a
+  // full page goes over CDP; if that fails, the tab is brought forward and captured.
   async #capture(tab, fullPage) {
     const wc = tab.wc;
     const direct = async () => {
@@ -333,25 +346,24 @@ export class GhostLink extends EventEmitter {
     };
     if (!fullPage && this.tabs.activeId === tab.id) {
       const shot = await direct();
-      if (shot) return shot;
+      if (shot) return { base64: shot };
     }
     try {
+      let whole;
       const shot = await withTimeout(withDebugger(wc, async (send) => {
-        const params = { format: "png", captureBeyondViewport: !!fullPage };
-        if (fullPage) {
-          const m = await send("Page.getLayoutMetrics").catch(() => null);
-          const c = m && (m.cssContentSize || m.contentSize);
-          if (c) params.clip = { x: 0, y: 0, width: Math.ceil(c.width), height: Math.ceil(c.height), scale: 1 };
-        }
-        return send("Page.captureScreenshot", params);
+        if (!fullPage) return send("Page.captureScreenshot", { format: "png" });
+        whole = pictureOf(await send("Page.getLayoutMetrics"));
+        const take = (clip) => send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip });
+        await take(FIRST);
+        return take(whole.clip);
       }), 6000, "capture timed out");
-      if (shot?.data) return shot.data;
+      if (shot?.data) return { base64: shot.data, note: whole?.note };
     } catch {}
     this.tabs.activate(tab.id);
     await sleep(250);
     const shot = await direct();
     if (!shot) throw new Error("Couldn't capture the tab.");
-    return shot;
+    return { base64: shot, note: fullPage ? "Only what is on the screen could be photographed, not the whole page." : undefined };
   }
 
   async #readOne(url, keepOpen) {
@@ -370,12 +382,15 @@ export class GhostLink extends EventEmitter {
     }
   }
 
-  async run(cmd, args) {
+  async run(cmd, args) { return hideKeys(await this.#run(cmd, args)); }
+
+  async #run(cmd, args) {
     if (typeof args.dialogs === "string") this.#dialogs = args.dialogs.toLowerCase() === "dismiss" ? "dismiss" : "accept";
     if (cmd === "reload") return { ok: true }; // the extension's live reload: nothing to reload here
     if (cmd === "readPages") {
       const urls = (args.urls || []).slice(0, 8);
       return { pages: await Promise.all(urls.map((u) => {
+        if (!linkMayOpen(u)) return { url: u, title: "", text: "", error: OFF_LIMITS };
         const g = siteCheck(args.policy, u);
         return g.ok ? this.#readOne(u, args.keepOpen !== false) : { url: u, title: "", text: "", error: g.reason };
       })) };
@@ -388,6 +403,13 @@ export class GhostLink extends EventEmitter {
     if (!TAB_COMMANDS.has(cmd)) throw new Error(`unknown command "${cmd}"`);
     const tab = this.#tab(args);
     const wc = tab.wc;
+    if (cmd === "navigate" && !linkMayOpen(args.url)) throw new Error(OFF_LIMITS);
+    // The new-tab page is a local file too: the link may open a page from it and read it, but not type or
+    // click there (its search box and Ask send text to the browser's own agent and open any scheme).
+    const newTab = String(this.tabs.newTabUrl ?? "").split(/[?#]/)[0];
+    const here = wc.getURL();
+    const onNewTab = !!newTab && here.startsWith(newTab);
+    if (!["navigate", "goBack", "goForward", "closeTab"].includes(cmd) && !linkMayActOn(here) && !(onNewTab && NEW_TAB_OK.has(cmd))) throw new Error(OFF_LIMITS);
     this.emit("activity", tab.id);
     if (cmd !== "goBack" && cmd !== "goForward" && cmd !== "closeTab") {
       const gate = siteCheck(args.policy, cmd === "navigate" ? args.url : wc.getURL());
@@ -451,10 +473,10 @@ export class GhostLink extends EventEmitter {
           refs = SNAP_KINDS.flatMap((k) => (snap[k] || []).map((it) => ({ ref: it.ref, label: it.label || it.href || "", selector: it.refSelector || it.selector || "", kind: k })));
           await runIn(wc.mainFrame, "drawMarksInPage", marks).catch(() => {});
         }
-        let base64;
-        try { base64 = await this.#capture(tab, !!args.fullPage && !annotate); }
+        let shot;
+        try { shot = await this.#capture(tab, !!args.fullPage && !annotate); }
         finally { if (annotate) await runIn(wc.mainFrame, "removeMarksInPage").catch(() => {}); }
-        const out = { base64, url: wc.getURL() };
+        const out = { ...shot, url: wc.getURL() };
         if (annotate) {
           out.marks = marks.map((m) => ({ ref: m.ref, label: m.label }));
           out.refs = refs;

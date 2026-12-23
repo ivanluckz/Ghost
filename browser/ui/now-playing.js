@@ -9,13 +9,14 @@
   const PAUSE = "M7 5h4v14H7zM13 5h4v14h-4z", PLAY = "M8 5v14l11-7z";
   const clock = createClock();
   const setArt = artSetter($("art"));
-  let s = null, scrub = null, readoutUntil = 0;
+  let s = null, scrub = null, readoutUntil = 0, up = false;
   const dur = () => (s?.duration > 0 ? s.duration : 0);
   const pos = () => { const d = dur(), p = Math.max(0, clock.now()); return d ? Math.min(d, p) : p; };
   const canSeek = () => dur() > 0 && s?.canSeek !== false;
   const artist = () => s.artist || s.host || "";
 
   function render() {
+    if (s.look) window.applyLook(s.look);
     applyTint(s);
     document.body.classList.toggle("paused", !s.playing);
     const title = s.title || s.pageTitle || "Spotify";
@@ -44,7 +45,13 @@
     readoutUntil = Date.now() + ms;
   }
 
-  window.np.on((st) => { s = clock.take(st); render(); tick(); });
+  // The pill wells up out of the corner of the page and sinks back into it; main hides the layer after that.
+  window.np.on((st) => {
+    if (st.gone) { up = false; return window.GpOverlay.shut($("np")); }
+    s = clock.take(st);
+    render(); tick();
+    if (!up) { up = true; window.GpOverlay.open($("np"), { from: { x: 0, y: innerHeight } }); }
+  });
 
   bindSeek($("seek"), {
     canSeek, dur, pos, readout,

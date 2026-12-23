@@ -1,8 +1,8 @@
 /* "Are you sure?" dialog (components/ConfirmCard.jsx), over everything: the kit's approval card
-   (.gp-approve, DesktopApproval board) at dialog size. A scrim dims the app (no blur: the thread
-   behind it may still be streaming). The card springs in, a crimson ring turns round its edge and
-   it breathes a glow every 2.4 s until answered; with reduced motion it is a still 1 px crimson
-   outline. Cancel (focused) sits beside the primary Confirm. */
+   (.gp-approve, DesktopApproval board) at dialog size, on a sheet of liquid glass. A scrim dims the
+   app, the card springs in, a crimson ring turns round its edge and it breathes a glow every 2.4 s
+   until answered; with reduced motion it is a still 1 px crimson outline. Cancel sits beside the
+   primary Confirm. */
 .confirm-scrim {
   position: fixed;
   inset: 0;
@@ -10,51 +10,54 @@
   display: grid;
   place-items: center;
   padding: 24px 16px;
-  background: rgba(5, 5, 5, 0.62);
-  animation: confirm-fade var(--gp-d-3) var(--gp-ease-out) both;
+  background: rgba(5, 5, 5, 0.5);
+  animation: confirm-fade var(--gp-d-3) var(--gp-ease-out);
 }
 html.theme-day .confirm-scrim {
-  background: rgba(240, 234, 236, 0.62);
+  background: rgba(240, 234, 236, 0.5);
 }
+/* The colour fades in, not the opacity: under a see-through parent the card's glass would be blind. */
 @keyframes confirm-fade {
   from {
-    opacity: 0;
+    background-color: transparent;
   }
 }
 .confirm-card {
-  position: relative;
-  isolation: isolate;
   width: min(560px, 100%);
+  border-radius: 30px;
+  --lg-tint: radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--gp-accent) 30%, transparent), transparent 62%);
+  color: var(--gp-text-1);
+  animation:
+    gp-approve-in var(--gp-d-5) var(--gp-ease-spring) backwards,
+    confirm-attn 2.4s var(--gp-ease-io) 0.6s infinite;
+}
+/* It has the focus, so that no button has it. Its own ring is enough. */
+.confirm-card:focus-visible {
+  outline: none;
+}
+/* The glass stays put; a long card scrolls in here. */
+.confirm-body {
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  padding: 22px 22px 18px;
-  border-radius: 22px;
-  background:
-    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--gp-accent) 22%, transparent), transparent 60%),
-    var(--gp-sheen),
-    var(--gp-glass-solid);
-  box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-3);
-  color: var(--gp-text-1);
-  animation:
-    gp-approve-in var(--gp-d-5) var(--gp-ease-spring) both,
-    confirm-attn 2.4s var(--gp-ease-io) 0.6s infinite;
+  padding: 24px 24px 20px;
 }
 @keyframes confirm-attn {
   0%,
   100% {
-    box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-3), 0 0 0 0 transparent;
+    box-shadow: var(--lg-bevel), var(--lg-drop-far), 0 0 0 0 transparent;
   }
   50% {
-    box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-3), 0 0 40px 2px color-mix(in srgb, var(--gp-accent) 42%, transparent);
+    box-shadow: var(--lg-bevel), var(--lg-drop-far), 0 0 44px 2px color-mix(in srgb, var(--gp-accent) 46%, transparent);
   }
 }
 .confirm-ring {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 4; /* over the glass's own rim: this edge is the warning */
   border-radius: inherit;
+  corner-shape: inherit;
   padding: 1.5px;
   pointer-events: none;
   background: conic-gradient(from var(--gp-angle), var(--gp-line-accent) 0%, var(--gp-accent) 14%, #ffd0c2 21%, var(--gp-ember) 27%, var(--gp-line-accent) 44%, var(--gp-line-accent) 56%, var(--gp-accent-2) 70%, var(--gp-accent) 84%, var(--gp-line-accent) 100%);
@@ -74,8 +77,8 @@ html.theme-day .confirm-scrim {
   height: 46px;
   display: grid;
   place-items: center;
-  border-radius: 14px;
-  color: #fff;
+  border-radius: 16px;
+  color: var(--gp-text-on-accent);
   background: var(--gp-accent-fill);
   box-shadow: inset 0 1px 0 rgba(255, 220, 220, 0.45), var(--gp-glow-2);
 }
@@ -91,7 +94,7 @@ html.theme-day .confirm-scrim {
   font: 600 10.5px/1 var(--gp-ui);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--gp-accent-ink);
+  color: var(--word-accent);
 }
 .confirm-title {
   margin: 0;
@@ -112,13 +115,13 @@ html.theme-day .confirm-scrim {
 /* What will happen (kit: .gp-approve-what). */
 .confirm-what {
   margin: 14px 0 4px;
-  padding: 12px 14px;
-  border-radius: 14px;
+  padding: 12px 16px;
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  background: var(--gp-hover);
-  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+  background: var(--lg-well);
+  box-shadow: var(--lg-dent), var(--lg-line);
 }
 .confirm-verb {
   font: 600 10.5px/1 var(--gp-ui);
@@ -166,7 +169,7 @@ html.theme-day .confirm-scrim {
 .confirm-actions {
   display: grid;
   grid-template-columns: 1fr 1.35fr;
-  gap: 8px;
+  gap: 12px; /* room for the focus ring of the button in front */
 }
 /* Buttons: Cancel is the kit's glass button, Confirm its primary. */
 .confirm-btn {
@@ -177,37 +180,33 @@ html.theme-day .confirm-scrim {
   gap: 8px;
   padding: 0 18px;
   border: 0;
-  border-radius: 13px;
+  border-radius: 999px;
   font: 600 14.5px/1 var(--gp-ui);
   cursor: pointer;
   white-space: nowrap;
-  transition: transform var(--gp-d-1) var(--gp-ease-out), filter var(--gp-d-2), box-shadow var(--gp-d-2), background var(--gp-d-2);
+  transition: transform var(--lg-d-spring) var(--lg-spring), filter var(--gp-d-2), background var(--gp-d-2);
 }
 .confirm-btn.cancel {
   color: var(--gp-text-1);
-  background: var(--gp-sheen), var(--gp-glass-3);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
+  background: var(--lg-tile);
+  box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-2);
 }
 .confirm-btn.cancel:hover {
-  background: linear-gradient(var(--gp-hover), var(--gp-hover)), var(--gp-sheen), var(--gp-glass-3);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-3), var(--gp-shadow-1);
+  background: var(--lg-tile-hot);
 }
+/* Confirm is the one piece of crimson glass (.lg-tinted) on the card. */
 .confirm-btn.ok {
-  color: var(--gp-text-on-accent);
-  background: var(--gp-accent-fill);
   text-shadow: 0 1px 0 rgba(80, 0, 12, 0.35);
-  box-shadow: inset 0 1px 0 rgba(255, 225, 228, 0.5), inset 0 -1px 0 rgba(50, 0, 8, 0.45), 0 0 0 1px color-mix(in srgb, var(--gp-accent-2) 80%, #000), 0 8px 20px -8px color-mix(in srgb, var(--gp-accent) 70%, transparent);
 }
 .confirm-btn.ok:hover {
-  filter: brightness(1.08) saturate(1.05);
-  box-shadow: inset 0 1px 0 rgba(255, 225, 228, 0.6), inset 0 -1px 0 rgba(50, 0, 8, 0.45), 0 0 0 1px color-mix(in srgb, var(--gp-accent-2) 80%, #000), 0 10px 26px -8px color-mix(in srgb, var(--gp-accent) 85%, transparent), 0 0 18px color-mix(in srgb, var(--gp-accent) 42%, transparent);
+  filter: brightness(1.1) saturate(1.05);
 }
 .confirm-btn:active {
-  transform: translateY(1px) scale(0.98);
+  transform: scale(0.96);
+  transition-duration: var(--lg-d-press);
 }
-/* Cancel is the focused default: a ring that reads from across the room. */
-.confirm-btn:focus-visible,
-.confirm-btn.cancel:focus {
+/* A ring that reads from across the room. */
+.confirm-btn:focus-visible {
   outline: 2px solid var(--gp-focus);
   outline-offset: 3px;
 }
@@ -229,7 +228,7 @@ html.theme-day .confirm-scrim {
 @media (prefers-reduced-motion: reduce) {
   .confirm-card {
     animation: none;
-    box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-3), 0 0 0 1px var(--gp-accent);
+    box-shadow: var(--lg-bevel), var(--lg-drop-far), 0 0 0 1px var(--gp-accent);
   }
   .confirm-ring {
     animation: none;

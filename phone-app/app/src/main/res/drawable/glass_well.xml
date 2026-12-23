@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sunk into the glass (GlassKit.kt): fields, code, a value that stands by itself. -->
+<drawable xmlns:app="http://schemas.android.com/apk/res-auto" class="com.ghostprime.connector.GlassDrawable" app:gpBody="well" app:gpRadius="14dp" />

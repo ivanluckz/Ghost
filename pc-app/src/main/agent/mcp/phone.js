@@ -23,6 +23,7 @@ export async function getPhoneMcpServer() {
   phoneMcpServer = createSdkMcpServer({
     name: PHONE_SERVER,
     version: '1.0.0',
+    alwaysLoad: true,
     tools: [
       tool(
         'phone_pair',
@@ -39,7 +40,7 @@ export async function getPhoneMcpServer() {
               { type: 'image', data: r.dataUrl.split(',')[1], mimeType: 'image/png' },
               {
                 type: 'text',
-                text: `Pairing QR ready (${r.host}:${r.port}) and shown to the user. Tell them: open the phone camera, point it at the code, tap the link — the connector app opens and connects. Port forwarding for ${r.port} must be on in Chrome OS Linux settings.${notes}`
+                text: `Pairing QR ready (${r.host}:${r.port}) and shown to the user. Tell them: open the phone camera, point it at the code, tap the link — the connector app opens and connects. ${r.access}${notes}`
               }
             ]
           }

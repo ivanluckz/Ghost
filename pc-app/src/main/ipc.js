@@ -16,17 +16,21 @@ import {
 } from './memory/db.js'
 import { noteActivity } from './proactive.js'
 import * as voice from './voice/index.js'
+import { createLive } from './voice/live.js'
 import { getActiveTabMode, setActiveTabMode } from './tools/browser.js'
 import { getPolicy, setPolicy } from './tools/site-policy.js'
-import { setChatState } from './tools/browser-bridge.js'
+import { setChatState, updateTask } from './tools/browser-bridge.js'
 import { getHotkey, setHotkey } from './hotkey.js'
 import { discordStatus, setDiscordEnabled } from './discord/index.js'
 import * as shell from './tools/shell-sessions.js'
 import { maybeSummarizeSession } from './memory/auto-summary.js'
 import { friendlyError } from './agent/friendly-error.js'
+import { azureLook, setAzure, removeAzure } from './agent/azure-settings.js'
 
 // requestId -> AbortController, so the renderer can cancel an in-flight stream.
 const controllers = new Map()
+// For a window that is reloaded or crashed: it forgot its runs, so nobody could see or stop them, and all others would wait.
+export const stopRuns = () => controllers.forEach((c) => c.abort())
 
 // A user message may be rich content (text + image parts) when files are dropped in. The DB's
 // display column stores plain text, so flatten it — keep the text, note any images.
@@ -116,8 +120,10 @@ export function registerIpc() {
         model: settings?.model,
         effort: settings?.effort,
         thinking: settings?.thinking,
+        style: settings?.style, // 'instant' = act and stay quiet, from /instant (provider.js)
         capMinutes: settings?.capMinutes, // per-task time cap from /cap (run-cap.js)
-        brain: settings?.brain, // 'gemini' | 'claude' | 'auto' — router override from /brain
+        dueAt: settings?.dueAt, // of a timed action, which isn't worth doing hours late (tools/reminders.js)
+        brain: settings?.brain, // 'gemini' | 'claude' | 'azure' | 'auto' — router override from /brain
         surface: 'desktop',
         signal: controller.signal,
         abort: () => controller.abort(), // lets another surface (Discord `!stop all`) cancel a stuck desktop run
@@ -125,7 +131,10 @@ export function registerIpc() {
           partial += text
           send('chat:delta', { requestId, text })
         },
-        onEvent: (ev) => send('chat:tool', { requestId, ...ev })
+        onEvent: (ev) => {
+          if (ev.kind === 'take_back') partial = partial.slice(0, -ev.length)
+          send('chat:tool', { requestId, ...ev })
+        }
       })
       if (full) saveMessage('assistant', full, { sessionId })
       send('chat:done', { requestId })
@@ -189,6 +198,25 @@ export function registerIpc() {
   ipcMain.handle('voice:info', () => voice.voiceInfo())
   ipcMain.handle('voice:set-voice', (_event, name) => voice.setVoice(String(name || '')))
 
+  // Live voice (voice/live.js): the window sends mic audio and gets tasks, words and speech back.
+  let liveWindow = null
+  const live = createLive({
+    apiKey: () => process.env.GEMINI_API_KEY || '',
+    voice: () => voice.voiceInfo().voice,
+    emit: (msg) => {
+      if (liveWindow && !liveWindow.isDestroyed()) liveWindow.send('voice:live', msg)
+      else if (msg.type !== 'state' && msg.type !== 'stop') live.stop() // the window went away: hang up
+    }
+  })
+  ipcMain.on('voice:live-start', (event, style) => {
+    liveWindow = event.sender
+    voice.stopSpeaking() // the open mic must not hear a reply still being read out
+    live.start(style)
+  })
+  ipcMain.on('voice:live-stop', () => live.stop())
+  ipcMain.on('voice:live-audio', (_event, pcm) => live.audio(pcm))
+  ipcMain.on('voice:live-done', (_event, { id, ...result } = {}) => live.taskDone(id, result))
+
   // --- Browser: which tab to act on (own tab vs. the tab you're looking at) ---
   ipcMain.handle('browser:get-target', () => (getActiveTabMode() ? 'active' : 'group'))
   ipcMain.handle('browser:set-target', (_event, target) => {
@@ -204,6 +232,9 @@ export function registerIpc() {
   // --- Chat mirror to the Chrome side panel (only when the user turns it on) ---
   ipcMain.on('chat:mirror', (_event, { messages, mirroring }) => setChatState(messages, mirroring))
 
+  // --- Progress of a task the phone gave us and is following (tools/browser-bridge.js) ---
+  ipcMain.on('task:update', (_event, { id, ...patch }) => updateTask(id, patch))
+
   // --- Wake-up shortcut (recordable global hotkey) ---
   ipcMain.handle('hotkey:get', () => getHotkey())
   ipcMain.handle('hotkey:set', (_event, accelerator) => setHotkey(accelerator))
@@ -211,6 +242,11 @@ export function registerIpc() {
   // --- Control from Discord: the switch (off until turned on); the token and allowed ids stay in .env ---
   ipcMain.handle('discord:get', () => discordStatus())
   ipcMain.handle('discord:set', (_event, on) => setDiscordEnabled(on === true))
+
+  // --- Azure: the chat resource and the voice (agent/azure-settings.js). Keys go in here and never come back out ---
+  ipcMain.handle('azure:get', () => azureLook())
+  ipcMain.handle('azure:set', (_event, input) => setAzure(input))
+  ipcMain.handle('azure:remove', (_event, part) => removeAzure(part))
 
   // --- Live terminals (node-pty); data/sessions are pushed to the renderer as events ---
   ipcMain.handle('shell:list', () => shell.listSessions())

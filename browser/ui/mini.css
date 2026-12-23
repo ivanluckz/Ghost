@@ -1,16 +1,18 @@
-/* The mini window's toolbar (electron/mini-window.js); the page is a view below it. */
+/* The mini window's toolbar (electron/mini-window.js); the page is a view below it. This window is a frame around a
+   page, there is nothing behind it to see through to: the bar is the solid body of the glass (ui/liquid-glass.css,
+   without the engine), lit along its top edge, and what is on it are the same tiles and wells as everywhere. */
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-glass-solid); }
 .mn-bar { height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 6px; box-sizing: border-box;
-  background: var(--gp-sheen), var(--gp-glass-solid); box-shadow: inset 0 -1px 0 var(--gp-line-1); -webkit-app-region: drag; }
+  background: var(--lg-body-solid); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg-hi) 34%, transparent), inset 0 -1px 0 var(--gp-line-1); -webkit-app-region: drag; }
 .mn-bar > * { -webkit-app-region: no-drag; }
-.mn-btn { flex: none; height: 28px; min-width: 28px; padding: 0 8px; border: 0; border-radius: 8px; cursor: pointer; background: transparent;
+.mn-btn { flex: none; height: 28px; min-width: 28px; padding: 0 8px; border: 0; border-radius: 10px; cursor: pointer; background: transparent;
   font: 500 12px/1 var(--gp-ui); color: var(--gp-text-2); }
-.mn-btn:hover { background: var(--gp-hover); color: var(--gp-text-1); }
-.mn-btn:disabled { opacity: .35; cursor: default; background: transparent; }
-.mn-btn[aria-pressed="true"] { color: var(--gp-accent-ink); background: var(--gp-accent-tint); }
-.mn-main { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); padding: 0 10px; }
-.mn-main:hover { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); filter: brightness(1.08); }
-.mn-addr { flex: 1; min-width: 60px; height: 28px; padding: 0 10px; border: 0; border-radius: 8px; box-sizing: border-box;
-  font: 400 12px/1 var(--gp-mono); color: var(--gp-text-1); background: var(--gp-hover); outline: none; text-overflow: ellipsis; }
-.mn-addr:focus { box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
-body.loading .mn-addr { background: linear-gradient(90deg, var(--gp-accent-tint), transparent) var(--gp-hover); }
+.mn-btn:hover { background: var(--lg-tile-hot); box-shadow: var(--lg-lip); color: var(--gp-text-1); }
+.mn-btn:disabled { opacity: .35; cursor: default; background: transparent; box-shadow: none; }
+.mn-btn[aria-pressed="true"] { color: color-mix(in oklab, var(--gp-text-1) 40%, var(--gp-accent-ink)); background: var(--gp-accent-tint); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 34%, transparent); }
+.mn-main { padding: 0 12px; font-weight: 600; --lg-give: .96; }
+.mn-addr { flex: 1; min-width: 60px; height: 28px; padding: 0 11px; border: 0; border-radius: 10px; box-sizing: border-box;
+  font: 400 12px/1 var(--gp-mono); color: var(--gp-text-1); background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); outline: none; text-overflow: ellipsis; transition: box-shadow var(--gp-d-2); }
+.mn-addr::placeholder { color: var(--gp-text-2); }
+.gp .mn-addr:focus, .gp .mn-addr:focus-visible { outline: none; box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
+body.loading .mn-addr { background: linear-gradient(90deg, var(--gp-accent-tint), transparent), var(--lg-well); }

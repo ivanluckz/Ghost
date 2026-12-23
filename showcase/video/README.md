@@ -22,7 +22,7 @@ Chromebook with free tools: the browser's own Electron captures it, draws it and
 recorder, no ffmpeg, no stock music.
 
 ```
-npm install          # once: mp4-muxer (writes the MP4)
+npm install          # once: Mediabunny (writes the MP4)
 npm run capture      # the real app → shots/   (a few minutes; four app sessions)
 npm run render       # shots/ → out/ghost-prime-showcase.mp4 (H.264 High + Opus, 30 fps)
 npm run render -- --stills 7.5,24   # single frames to check → out/still-*.png
@@ -52,7 +52,7 @@ npm run render -- --seconds 12      # a quick preview → out/preview.mp4
 - **music.js** writes the soundtrack with Web Audio: an original ambient piece (pads on Am–F–C–G, a sub
   bass, a soft kick and hats, a whoosh into each scene, generated reverb). Nothing downloaded.
 - **encode.js / render.cjs** step through every frame in a hidden Electron window and encode with
-  Chromium's WebCodecs (H.264 High in software, Opus audio) into an MP4 (`mp4-muxer`), so it's smooth
+  Chromium's WebCodecs (H.264 High in software, Opus audio) into an MP4 (`mediabunny`), so it's smooth
   however slow the machine is. Opus in MP4 plays in browsers, VLC and most players; QuickTime doesn't.
 
 ## What's in it

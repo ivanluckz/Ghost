@@ -32,14 +32,20 @@
     clearTimeout(giveUp);
     if (finished) return;
     if (!play) { finish(); return; }
+    document.querySelector('link[rel="expect"]')?.remove(); // the cover is the first picture, and it needn't wait for the scripts (ui/index.html)
     // The accent's tokens (fx-accent.css) live on the .gp body; fx-theme.js keeps this class in sync later.
     if (accent && accent !== "crimson") document.body.classList.add(`accent-${accent}`);
     for (const [k, v] of Object.entries(accentVars ?? {})) document.body.style.setProperty(k, v); // "custom": a wallpaper colour
     cover.classList.toggle("is-day", theme === "day");
     cover.classList.add("is-playing");
     document.documentElement.dataset.intro = "played"; // lets tests tell whether it ran
-    // Bring the page in as the cover starts to fade, then drop the cover.
-    setTimeout(() => api.send("intro:done"), 700);
-    setTimeout(() => { finished = true; cover.remove(); }, 1020);
+    // Bring the page in as the cover starts to fade, then drop the cover. Counted from when the animation really runs:
+    // the very first picture takes a while, and the end of the fade would be cut off. (A window nobody sees draws none.)
+    const count = () => {
+      setTimeout(() => api.send("intro:done"), 700);
+      setTimeout(() => { finished = true; cover.remove(); }, 1020);
+    };
+    const runs = document.hidden ? null : cover.getAnimations({ subtree: true })[0];
+    if (runs) runs.ready.then(count, count); else count();
   }).catch(finish);
 })();

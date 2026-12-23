@@ -1,12 +1,15 @@
 name: ci
 on: [push, pull_request]
+# ubuntu-24.04 by name, not ubuntu-latest: that one moves to a new release by itself, and these suites
+# drive real browsers whose system packages and sandbox rules change with it.
+# Node 24 is the Node inside Electron 45 (the apps themselves need 22.12 or newer).
 jobs:
   shared:
-    runs-on: ubuntu-24.04  # Playwright has no Chromium build for ubuntu-latest (26.04) yet
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
       - name: Shared files are in step
         run: node scripts/check-shared.mjs
       - name: Browser link-page.js matches the extension
@@ -14,30 +17,33 @@ jobs:
           node browser/scripts/sync-link-page.js
           git diff --exit-code browser/electron/link-page.js
   pc-app:
-    runs-on: ubuntu-24.04  # Playwright has no Chromium build for ubuntu-latest (26.04) yet
+    runs-on: ubuntu-24.04
     defaults: { run: { working-directory: pc-app } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci --legacy-peer-deps --ignore-scripts
-      - name: Electron's binary (tools/browser.js imports electron) and Playwright's Chromium (the browser-* suites drive it)
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - name: Electron's binary, node-pty (the terminal suite) and Playwright's Chromium (the browser-* suites drive it)
         run: |
-          node node_modules/electron/install.js
+          node scripts/postinstall.mjs
           npx playwright install --with-deps chromium
       - name: Offline suites (no model calls)
-        # terminal needs the native node-pty (not built with --ignore-scripts); three need a real Chrome;
-        # default-browser needs a browser checkout with its Electron installed; browser-crash passes locally
-        # but on the runner the tab opened after the crash never loads (not understood yet).
-        env: { GHOST_TEST_SKIP: 'terminal browser-download browser-launch-error extension-e2e default-browser browser-crash' }
+        # browser-download and browser-launch-error need a real Chrome; default-browser needs a browser
+        # checkout with its Electron installed; extension-e2e passes locally but was never tried on a runner;
+        # browser-crash passes locally but on the runner the tab opened after the crash never loads (not
+        # understood yet).
+        env: { GHOST_TEST_SKIP: 'browser-download browser-launch-error extension-e2e default-browser browser-crash' }
         run: bash scripts/run-offline-tests.sh
+      - name: Database suites (the real SQLite module inside the real Electron)
+        run: bash scripts/electron-db-smokes.sh
   browser-unit:
-    runs-on: ubuntu-24.04  # Playwright has no Chromium build for ubuntu-latest (26.04) yet
+    runs-on: ubuntu-24.04
     defaults: { run: { working-directory: browser } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
       - run: npm ci --ignore-scripts
       - name: Electron's binary (appchat launches the app) and Playwright's Chromium
         run: |

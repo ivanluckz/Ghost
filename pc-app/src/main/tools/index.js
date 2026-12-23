@@ -320,7 +320,7 @@ const ALL_TOOL_SPECS = [
         "Show a QR code that pairs the user's Android phone (the Ghost-Prime connector app) with this computer — they scan it with the phone camera and it connects. Use when they ask to connect/pair/set up their phone, or when a phone_* tool says no phone is connected.",
       parameters: {
         type: 'object',
-        properties: { host: { type: 'string', description: "The Chromebook's Wi-Fi IP, only if the user just told you a new one." } }
+        properties: { host: { type: 'string', description: "This computer's Wi-Fi IP, only if the user just told you a new one." } }
       }
     }
   },
@@ -793,7 +793,10 @@ const ALL_TOOL_SPECS = [
     type: 'function',
     function: {
       name: 'process_list',
-      description: 'List the top running processes, sorted by CPU usage. Optionally filter by name.',
+      description:
+        process.platform === 'win32'
+          ? 'List the running programs that use the most memory. Optionally filter by name.'
+          : 'List the top running processes, sorted by CPU usage. Optionally filter by name.',
       parameters: {
         type: 'object',
         properties: {
@@ -1016,7 +1019,7 @@ export async function executeTool(name, args = {}, { signal } = {}) {
         if (!r.dataUrl) return { output: `Can't make the pairing QR yet: ${r.problems.join(' ')}`, isError: true }
         const notes = r.problems.length ? `\nHeads-up: ${r.problems.join(' ')}` : ''
         return {
-          output: `Pairing QR ready (${r.host}:${r.port}). Tell the user: open the phone camera, point it at the code, tap the link — the connector app opens and connects. Port forwarding for ${r.port} must be on in Chrome OS Linux settings.${notes}`,
+          output: `Pairing QR ready (${r.host}:${r.port}). Tell the user: open the phone camera, point it at the code, tap the link — the connector app opens and connects. ${r.access}${notes}`,
           image: r.dataUrl
         }
       }
@@ -1121,9 +1124,7 @@ export async function executeTool(name, args = {}, { signal } = {}) {
           const { dueAt } = reminders.setReminder({ text: args.text, at: args.at_time, inSeconds: args.delay_seconds })
           return { output: `Reminder set for ${new Date(dueAt).toLocaleString()}: "${args.text}"` }
         } catch (e) {
-          // reminders.js names its own arg names; translate to the ones in this tool's schema
-          const msg = String(e.message || e).replace(/`at` \(ISO 8601\) or `inMinutes` \/ `inSeconds`/, '`at_time` (ISO 8601) or `delay_seconds`')
-          return { output: `Could not set reminder: ${msg}`, isError: true }
+          return { output: `Could not set reminder: ${e.message || e}`, isError: true }
         }
       }
       case 'action_later': {
@@ -1131,8 +1132,7 @@ export async function executeTool(name, args = {}, { signal } = {}) {
           const { dueAt } = reminders.scheduleAction({ task: args.task, at: args.at_time, inSeconds: args.delay_seconds })
           return { output: `Scheduled for ${new Date(dueAt).toLocaleString()}: "${args.task}". It runs then if Ghost-Prime is open. Do not do it now.` }
         } catch (e) {
-          const msg = String(e.message || e).replace(/`at` \(ISO 8601\) or `inMinutes` \/ `inSeconds`/, '`at_time` (ISO 8601) or `delay_seconds`')
-          return { output: `Could not schedule it: ${msg}`, isError: true }
+          return { output: `Could not schedule it: ${e.message || e}`, isError: true }
         }
       }
       case 'wait': {
@@ -1158,11 +1158,11 @@ export async function executeTool(name, args = {}, { signal } = {}) {
 
       // Desktop
       case 'clipboard_read': {
-        const text = clipboard.readText()
+        const text = await clipboard.readText()
         return { output: text ? `Clipboard content:\n${text}` : 'Clipboard is empty.' }
       }
       case 'clipboard_write': {
-        clipboard.writeText(args.text || '')
+        await clipboard.writeText(String(args.text ?? ''))
         return { output: 'Text copied to clipboard.' }
       }
       case 'notify_user': {
@@ -1198,7 +1198,8 @@ export async function executeTool(name, args = {}, { signal } = {}) {
       case 'process_list': {
         const res = await extras.processList(args)
         if (res.error) return { output: res.error, isError: true }
-        const lines = (res.processes || []).map((p) => `[${p.pid}] ${p.user} cpu:${p.cpu}% mem:${p.mem}% ${p.command}`)
+        // Windows' list has no user and no cpu.
+        const lines = (res.processes || []).map((p) => `[${p.pid}] ${p.cpu == null ? '' : `${p.user} cpu:${p.cpu}% `}mem:${p.mem}% ${p.command}`)
         return { output: lines.join('\n') || 'No processes found.' }
       }
       case 'process_kill': {

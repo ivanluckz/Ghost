@@ -3,6 +3,8 @@ import path from "node:path";
 import { CommandPalette } from "./palette.js";
 import { TabPreview } from "./preview.js";
 import { mini } from "./mini-window.js";
+import { omniClose } from "./omnibox.js";
+import { GLASS } from "../src/glass.js";
 
 /**
  * Wires the command palette, tab previews and split view to the window. main.js
@@ -26,6 +28,8 @@ export function setupOverlays(ctx) {
     file: path.join(root, "ui/palette.html"),
     dataDir: ctx.dataDir,
     look: ctx.look,
+    page: () => tabs.bounds,
+    pages: () => [...tabs.tabs.values()].map((t) => t.wc),
     sources: {
       tabs: () => tabs.list().map((t) => ({ ...t, newTab: isNewTab(t.url), title: isNewTab(t.url) ? "New tab" : t.title })),
       history: () => store.history.slice(0, 3000),
@@ -74,7 +78,8 @@ export function setupOverlays(ctx) {
   return {
     palette,
     preview,
-    togglePalette: () => { preview.hide(); palette.toggle(); },
+    // One sheet at a time comes out of the address bar: the suggestions go as the palette comes.
+    togglePalette: () => { preview.hide(); omniClose(); palette.toggle(); },
   };
 }
 
@@ -136,7 +141,7 @@ function paletteCommands(ctx) {
         keywords: "agent permissions allow ask block rules approve purchase send delete safety agent actions" },
       // ghost://memory holds the AI providers, the agent's memory and the account (was two entries).
       { id: "memory", title: "Open AI providers, memory & account", sub: "OpenAI, Gemini, OpenRouter, Groq…", icon: "brain", run: () => ctx.openInternal("memory"),
-        keywords: "ghost-prime memory account agent api key login providers model gpt grok mistral deepseek llama switch" },
+        keywords: "ghost-prime memory account agent api key login providers model gpt grok mistral deepseek llama azure foundry switch" },
     ]),
     ...section("Create", [
       ...(ctx.creations?.commands(web) ?? []), // Boost this site…, Make an app…, your apps, library, Show me, connectors (main.js)
@@ -163,6 +168,7 @@ function paletteCommands(ctx) {
       { id: "extensions", title: "Manage extensions", icon: "code", run: () => ctx.openInternal("extensions"), keywords: "extensions chrome web store add-ons plugins addons crx" },
       { id: "theme-night", title: "Switch to night theme", icon: "moon", run: () => ctx.setTheme("night"), when: settings.theme !== "night", keywords: "night dark theme appearance" },
       { id: "theme-day", title: "Switch to day theme", icon: "sun", run: () => ctx.setTheme("day"), when: settings.theme !== "day", keywords: "day light theme appearance" },
+      ...GLASS.map(([id, label]) => ({ id: `glass-${id}`, title: `Liquid glass: ${label.toLowerCase()}`, icon: "full", run: () => ctx.setGlass(id), when: settings.glass !== id, keywords: "liquid glass transparency blur frosted effects appearance" })),
       { id: "dark-match", title: "Match website dark mode to the theme", icon: "moon", run: () => ctx.setDarkPages("match"), when: settings.darkPages !== "match", keywords: "dark mode for websites" },
       { id: "dark-force", title: "Force dark mode on websites", icon: "moon", run: () => ctx.setDarkPages("force"), when: settings.darkPages !== "force", keywords: "dark mode for websites" },
       { id: "dark-off", title: "Turn off website dark mode", icon: "sun", run: () => ctx.setDarkPages("off"), when: settings.darkPages !== "off", keywords: "dark mode for websites" },

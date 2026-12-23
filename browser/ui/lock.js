@@ -166,4 +166,12 @@
   document.querySelectorAll("[data-win]").forEach((b) => (b.onclick = () => L.send("lock:win", b.dataset.win)));
   addEventListener("keydown", (e) => { if (e.key === "Enter" && mode === "hello" && document.activeElement === document.body) hello(); });
   L.invoke("lock:state").then((s) => { paint(s); if (s && !s.locked) body.classList.add("is-open", "is-gone"); });
+
+  // Only the look: the silk wall flows slowly while the screen waits, and rests once it's open or while a
+  // video plays over it (ui/liquid-glass.js; it rests by itself when the window isn't in front).
+  const flow = () => {
+    if (document.documentElement.dataset.glass) window.GpGlass?.flow(!body.classList.contains("is-open") && !body.classList.contains("lk-video"));
+  };
+  new MutationObserver(flow).observe(body, { attributes: true, attributeFilter: ["class"] });
+  document.addEventListener("gp-glass", flow); // the look arrived, or the setting changed
 })();

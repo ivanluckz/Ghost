@@ -1,12 +1,16 @@
-import { exec, spawn } from 'node:child_process'
+import { exec, execFile, spawn } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
+import { constants, homedir } from 'node:os'
 import { promisify } from 'node:util'
 import { app } from 'electron'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { withModelLadder, TEXT_MODELS } from '../gemini-ladder.js'
+import { childEnv } from '../env.js'
 import Database from 'better-sqlite3'
+import { closeOnWindows, openOnWindows, windowsNetwork, windowsProcesses, windowsProgram } from './windows.js'
 
 const execAsync = promisify(exec)
+const execFileAsync = promisify(execFile)
 
 // ---------------------------------------------------------------------------
 // 1. pdf_read — extract text from a PDF using pdftotext (poppler-utils)
@@ -18,8 +22,10 @@ export async function pdfRead({ path, pages } = {}) {
   const MAX_CHARS = 20_000
 
   try {
-    // Build args: optionally restrict pages (-f first -l last from "N-M")
-    const args = [path, '-']
+    // Build args: optionally restrict pages (-f first -l last from "N-M"). A name that starts with "-"
+    // would read as an option, so it goes in as an absolute path.
+    const file = path.startsWith('-') ? resolve(path) : path
+    const args = [file, '-']
     let firstPage = null
     let lastPage = null
     if (pages && typeof pages === 'string') {
@@ -33,7 +39,8 @@ export async function pdfRead({ path, pages } = {}) {
 
     let text
     try {
-      const { stdout } = await execAsync(`pdftotext ${args.map((a) => JSON.stringify(a)).join(' ')}`, { maxBuffer: 50 * 1024 * 1024 })
+      // execFile, not exec: the path goes to pdftotext as one argument and no shell ever sees it.
+      const { stdout } = await execFileAsync('pdftotext', args, { maxBuffer: 50 * 1024 * 1024, timeout: 60_000, windowsHide: true })
       text = stdout
     } catch (pdftotextErr) {
       // Fallback: python pdfminer
@@ -45,12 +52,17 @@ try:
 except ImportError:
     print("__PDFMINER_MISSING__")
 `
-      const { stdout: pyOut } = await execAsync(
-        `python3 -c ${JSON.stringify(pyScript)} ${JSON.stringify(path)}`,
-        { maxBuffer: 50 * 1024 * 1024 }
-      ).catch(() => ({ stdout: '' }))
+      const { stdout: pyOut } = await execFileAsync('python3', ['-c', pyScript, file], { maxBuffer: 50 * 1024 * 1024, timeout: 60_000, windowsHide: true })
+        .catch(() => ({ stdout: '' }))
       if (!pyOut || pyOut.includes('__PDFMINER_MISSING__')) {
-        return { error: `pdftotext not found (${pdftotextErr.message.split('\n')[0]}). Install poppler-utils: sudo apt-get install poppler-utils` }
+        if (pdftotextErr.code !== 'ENOENT') return { error: `pdftotext could not read this PDF: ${(pdftotextErr.stderr || pdftotextErr.message).trim().split('\n').pop()}` }
+        return {
+          error:
+            'Reading a PDF needs the program pdftotext, and it is not on this computer. ' +
+            (process.platform === 'win32'
+              ? 'Install it in PowerShell with: winget install oschwartz10612.Poppler. Then close Ghost-Prime and start it again.'
+              : 'Install it in a terminal with: sudo apt-get install poppler-utils')
+        }
       }
       text = pyOut
     }
@@ -155,27 +167,38 @@ export async function appLaunch({ app: appName, args = [] } = {}) {
 
   const name = String(appName).trim()
   const extraArgs = Array.isArray(args) ? args : []
+  const win = process.platform === 'win32'
+  if (win && !extraArgs.length) {
+    try {
+      return { success: true, message: await openOnWindows(name) }
+    } catch (err) {
+      return { error: `Could not open "${name}": ${err.message}` }
+    }
+  }
 
   // If it looks like a file path or URL, use xdg-open
-  const isPath = name.startsWith('/') || name.startsWith('~') || name.startsWith('.') || name.startsWith('http')
-  const command = isPath ? 'xdg-open' : (APP_NAME_MAP[name.toLowerCase()] || name)
-  const cmdArgs = isPath ? [name, ...extraArgs] : extraArgs
+  const isPath = !win && (name.startsWith('/') || name.startsWith('~') || name.startsWith('.') || name.startsWith('http'))
+  const command = win ? windowsProgram(name) : isPath ? 'xdg-open' : (APP_NAME_MAP[name.toLowerCase()] || name)
+  // Only a shell knows "~". The rest stays as it is: the card judged this path, and not what "x.desktop/." comes down to.
+  const cmdArgs = isPath ? [name.replace(/^~(?=\/|$)/, () => homedir()), ...extraArgs] : extraArgs
 
   try {
     await new Promise((resolve, reject) => {
-      const child = spawn(command, cmdArgs, { detached: true, stdio: 'ignore' })
+      const child = spawn(command, cmdArgs, { env: childEnv(), detached: true, stdio: 'ignore' })
       child.unref()
       const t = setTimeout(resolve, 800)
       child.once('error', (e) => { clearTimeout(t); reject(e) })
       child.once('exit', (code) => {
         clearTimeout(t)
-        // xdg-open exits 0 immediately after handing off to the app; treat any early exit as ok
-        code === 0 || code == null ? resolve() : reject(new Error(`exited with code ${code}`))
+        // xdg-open exits 0 immediately after handing off to the app; treat any early exit as ok.
+        // Windows' explorer.exe says 1 when all went well.
+        code === 0 || code == null || (win && /explorer\.exe$/i.test(command)) ? resolve() : reject(new Error(`exited with code ${code}`))
       })
     })
     return { success: true, message: `Launched ${command}${cmdArgs.length ? ' ' + cmdArgs.join(' ') : ''}` }
   } catch (err) {
-    return { error: `Failed to launch "${command}": ${err.message}` }
+    const hint = win && err.code === 'ENOENT' ? '. With arguments, Windows only starts a program by its full path (or one on the PATH). To open a file or a link, give that as the app' : ''
+    return { error: `Failed to launch "${command}": ${err.message}${hint}` }
   }
 }
 
@@ -184,15 +207,15 @@ export async function appLaunch({ app: appName, args = [] } = {}) {
 // ---------------------------------------------------------------------------
 export async function processList({ filter } = {}) {
   try {
-    const cmd = filter
-      ? `ps aux --sort=-%cpu | head -1; ps aux --sort=-%cpu | grep -i ${JSON.stringify(String(filter))} | grep -v grep | head -20`
-      : 'ps aux --sort=-%cpu | head -21'
-
-    const { stdout } = await execAsync(cmd, { timeout: 10_000 })
-    const lines = stdout.trim().split('\n').filter(Boolean)
-    // First line is the header; skip it
-    const dataLines = lines.filter((l) => !/^USER\s+PID/.test(l))
-    const processes = dataLines.map((line) => {
+    const wanted = String(filter || '').toLowerCase()
+    if (process.platform === 'win32') {
+      const processes = await windowsProcesses(wanted)
+      return { processes, count: processes.length }
+    }
+    // Without a shell: a filter like $(…) would run as a command there, and this tool never asks first.
+    const { stdout } = await execFileAsync('ps', ['aux', '--sort=-%cpu'], { timeout: 10_000, maxBuffer: 20_000_000 })
+    const lines = stdout.trim().split('\n').slice(1) // the first one is the header
+    const processes = lines.filter((l) => l.toLowerCase().includes(wanted)).slice(0, 20).map((line) => {
       const parts = line.trim().split(/\s+/)
       return {
         user: parts[0] || '',
@@ -217,7 +240,9 @@ export async function processKill({ target, signal: sig = 'TERM' } = {}) {
   if (target == null) return { error: 'target (PID or process name) is required' }
 
   const sigName = String(sig || 'TERM').replace(/^SIG/i, '').toUpperCase()
+  if (!(`SIG${sigName}` in constants.signals)) return { error: `There is no signal called "${sig}". Use TERM or KILL.` }
   const targetStr = String(target).trim()
+  if (process.platform === 'win32') return closeOnWindows(targetStr, sigName === 'KILL').catch((err) => ({ error: `Failed to kill "${targetStr}": ${err.message}` }))
 
   // Refuse PID 1
   if (targetStr === '1') return { error: 'Refusing to kill PID 1 (init/systemd).' }
@@ -227,10 +252,10 @@ export async function processKill({ target, signal: sig = 'TERM' } = {}) {
     const pid = parseInt(targetStr, 10)
     if (pid <= 1) return { error: 'Refusing to kill PID 1 or 0.' }
     try {
-      const { stdout } = await execAsync(`ps -p ${pid} -o comm= 2>/dev/null || true`)
+      const { stdout } = await execFileAsync('ps', ['-p', String(pid), '-o', 'comm=']).catch(() => ({ stdout: '' }))
       const commName = stdout.trim().toLowerCase()
       if (PROTECTED.has(commName)) return { error: `Refusing to kill ${commName} (PID ${pid}) — system-critical process.` }
-      await execAsync(`kill -${sigName} ${pid}`)
+      process.kill(pid, `SIG${sigName}`)
       return { success: true, message: `Sent ${sigName} to PID ${pid}${commName ? ` (${commName})` : ''}` }
     } catch (err) {
       return { error: `Failed to kill PID ${pid}: ${err.message}` }
@@ -246,14 +271,11 @@ export async function processKill({ target, signal: sig = 'TERM' } = {}) {
     return { error: `Refusing to kill "${name}" — that would close Ghost-Prime itself.` }
   }
   try {
-    const { stdout } = await execAsync(`pkill -${sigName} -x ${JSON.stringify(targetStr)} 2>&1; echo "exit:$?"`)
-    const exitMatch = stdout.match(/exit:(\d+)/)
-    const exitCode = exitMatch ? parseInt(exitMatch[1], 10) : 0
-    if (exitCode === 0) return { success: true, message: `Sent ${sigName} to process "${targetStr}"` }
-    if (exitCode === 1) return { error: `No process named "${targetStr}" found.` }
-    return { error: `pkill exited with code ${exitCode}` }
+    // pkill reads the name as a pattern: left as it is, "." or ".*" would close everything.
+    await execFileAsync('pkill', [`-${sigName}`, '-x', '--', targetStr.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')])
+    return { success: true, message: `Sent ${sigName} to process "${targetStr}"` }
   } catch (err) {
-    return { error: `Failed to kill "${targetStr}": ${err.message}` }
+    return { error: err.code === 1 ? `No process named "${targetStr}" found.` : `Failed to kill "${targetStr}": ${err.message}` }
   }
 }
 
@@ -262,6 +284,7 @@ export async function processKill({ target, signal: sig = 'TERM' } = {}) {
 // ---------------------------------------------------------------------------
 export async function networkStatus() {
   try {
+    if (process.platform === 'win32') return await windowsNetwork()
     // 1. IP addresses
     let interfaces = []
     try {

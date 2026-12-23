@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A field that opens a list. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:color="@color/ripple">
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <corners android:radius="14dp" />
+            <solid android:color="#FFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <layer-list>
+            <item><drawable class="com.ghostprime.connector.GlassDrawable" app:gpBody="well" app:gpRadius="14dp" /></item>
+            <item android:drawable="@drawable/ic_down" android:gravity="end|center_vertical" android:end="14dp" android:width="18dp" android:height="18dp" />
+        </layer-list>
+    </item>
+</ripple>

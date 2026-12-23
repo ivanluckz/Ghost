@@ -1,30 +1,16 @@
-/* "Show me" overlay (ui/showme.html). It sits over page pixels it can't blur (the page is a
-   native layer), so its glass is a near-opaque tint with the kit's rim, sheen and accent glow. */
+/* "Show me" overlay (ui/showme.html): the pill, the question box and the answer are pieces of glass over the page
+   (ui/overlay-glass.css). Over other apps (electron/screen-overlay.js) a window can't see what is behind it; there
+   ui/showme.js asks for the solid body. */
 html, body.sm-body { margin: 0; background: transparent !important; overflow: hidden; }
 .sm-body { font-family: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--gp-text-1); -webkit-font-smoothing: antialiased; user-select: none; }
 .sm-body::before, .sm-body::after { display: none !important; }
 .sm-root { position: fixed; left: 0; top: 0; transform-origin: 0 0; }
 [hidden] { display: none !important; }
-
-.sm-body {
-  --sm-glass: linear-gradient(180deg, rgba(42, 16, 22, .955), rgba(20, 9, 12, .965));
-  --sm-edge: color-mix(in srgb, var(--gp-accent) 34%, rgba(255, 255, 255, .10));
-  --sm-shadow: 0 22px 60px -12px rgba(0, 0, 0, .62), 0 8px 22px -8px rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .35);
-  --sm-glow: 0 0 34px -6px color-mix(in srgb, var(--gp-accent) 55%, transparent);
-}
-.sm-body.theme-day {
-  --sm-glass: linear-gradient(180deg, rgba(255, 250, 251, .965), rgba(246, 238, 240, .975));
-  --sm-edge: color-mix(in srgb, var(--gp-accent) 26%, rgba(40, 10, 16, .14));
-  --sm-shadow: 0 22px 54px -14px rgba(60, 10, 20, .32), 0 6px 16px -6px rgba(60, 10, 20, .22), 0 0 0 1px rgba(60, 10, 20, .08);
-}
-
-.sm-glass, .sm-pill, .sm-ask, .sm-group {
-  position: absolute; box-sizing: border-box; background: var(--sm-glass); border: 1px solid var(--sm-edge);
-  box-shadow: var(--sm-shadow), var(--sm-glow), inset 0 1px 0 rgba(255, 240, 243, .10);
-}
-.sm-pill::after, .sm-ask::after, .sm-group::after { /* the kit's sheen */
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: var(--gp-sheen);
-}
+.sm-pill, .sm-ask, .sm-group { position: absolute; box-sizing: border-box; isolation: isolate; }
+/* The answer is something to read, so its glass is the calmest: more smoke, less of the page. */
+.sm-group { --ov-smoke: 44%; }
+.sm-body.theme-day .sm-group > .lg-plate { --ov-smoke: 44%; }
+.sm-body.theme-day .sm-pill-txt { --glint: 42%; }
 
 /* ---------- The orb: Ghost-Prime listening / thinking ---------- */
 .sm-orb { position: relative; width: 22px; height: 22px; flex: none; border-radius: 50%;
@@ -32,6 +18,7 @@ html, body.sm-body { margin: 0; background: transparent !important; overflow: hi
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--gp-accent) 18%, transparent), 0 0 18px color-mix(in srgb, var(--gp-accent) 70%, transparent);
   transform: scale(calc(1 + var(--lvl, 0) * .35)); transition: transform .08s linear; }
 .sm-orb i { position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--gp-accent) 55%, transparent); animation: sm-halo 1.8s ease-out infinite; }
+.sm-ask .sm-orb i { display: none; } /* (nothing is being heard: the light rests) */
 .is-thinking .sm-orb { animation: sm-breathe 1.4s ease-in-out infinite; }
 .is-thinking .sm-orb i { border-style: dashed; animation: sm-spin 2.4s linear infinite; inset: -6px; }
 .is-error .sm-orb { background: radial-gradient(circle at 36% 30%, #ffd3a0, var(--gp-warn) 60%, #b86a00); box-shadow: 0 0 16px color-mix(in srgb, var(--gp-warn) 60%, transparent); }
@@ -41,15 +28,16 @@ html, body.sm-body { margin: 0; background: transparent !important; overflow: hi
 @keyframes sm-spin { to { transform: rotate(360deg); } }
 
 /* ---------- The pill ---------- */
-.sm-pill { display: flex; align-items: center; gap: 11px; height: 48px; padding: 0 10px 0 13px; border-radius: 999px; min-width: 200px; max-width: 460px;
-  animation: sm-in .32s cubic-bezier(.2, 1.2, .4, 1) both; }
+.sm-pill { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 14px 0 17px; border-radius: 24px; min-width: 200px; max-width: 460px; --ov-w: .24; --ov-h: 1; }
+.sm-pill, .sm-ask { --ov-smoke: 38%; }
+.sm-pill > .lg-plate { --lg-fog: 14px; } /* words on something this small need as calm a middle as on a sheet */
 .sm-pill-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
 .sm-pill-txt b { font-weight: 600; font-size: 13.5px; letter-spacing: .01em; white-space: nowrap; }
 .sm-pill-txt small { font-size: 11.5px; color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
-.is-thinking .sm-pill-txt b { background: linear-gradient(90deg, var(--gp-text-1) 0%, var(--gp-text-1) 35%, color-mix(in srgb, var(--gp-accent-ink), #fff 30%) 50%, var(--gp-text-1) 65%) 0 0 / 300% 100%;
+.is-thinking .sm-pill-txt b { background: linear-gradient(90deg, var(--gp-text-1) 0%, var(--gp-text-1) 35%, color-mix(in oklab, var(--gp-text-1) var(--glint, 60%), var(--gp-accent-ink)) 50%, var(--gp-text-1) 65%) 0 0 / 300% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent; animation: sm-shimmer 1.6s linear infinite; }
 .is-error .sm-pill-txt b { white-space: normal; font-weight: 500; font-size: 12.5px; }
-.is-error.sm-pill { height: auto; min-height: 48px; padding-top: 8px; padding-bottom: 8px; border-radius: 22px; }
+.is-error.sm-pill { height: auto; min-height: 48px; padding-top: 10px; padding-bottom: 10px; }
 @keyframes sm-shimmer { to { background-position: -150% 0; } }
 .sm-wave { width: 96px; height: 28px; flex: none; display: none; }
 .is-listening .sm-wave { display: block; }
@@ -58,121 +46,117 @@ html, body.sm-body { margin: 0; background: transparent !important; overflow: hi
 .sm-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--gp-accent-ink); animation: sm-dot 1s ease-in-out infinite; }
 .sm-dots i:nth-child(2) { animation-delay: .15s; } .sm-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes sm-dot { 0%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
-.sm-kbd, .sm-foot kbd, .sm-hint kbd { font: 500 10.5px/1 "Geist Mono", ui-monospace, monospace; color: var(--gp-text-2); padding: 3px 6px; border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--gp-text-1) 16%, transparent); background: color-mix(in srgb, var(--gp-text-1) 5%, transparent); flex: none; }
+.sm-kbd, .sm-foot kbd, .sm-hint kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 6px; box-sizing: border-box; flex: none;
+  font: 500 10.5px/1 "Geist Mono", ui-monospace, monospace; color: color-mix(in oklab, var(--gp-text-1) 45%, var(--gp-text-2)); background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
 
 /* ---------- The question box ---------- */
-.sm-ask { width: 440px; padding: 8px 8px 8px 13px; border-radius: 22px; animation: sm-in .3s cubic-bezier(.2, 1.2, .4, 1) both; user-select: text; }
+.sm-ask { width: 440px; padding: 10px 10px 10px 18px; border-radius: 27px; user-select: text; --ov-w: .2; --ov-h: .5; } /* 27: concentric with the round button in its corner */
 .sm-ask-row { display: flex; align-items: center; gap: 10px; }
 .sm-q { flex: 1; min-width: 0; height: 34px; border: 0; outline: 0; background: transparent; color: var(--gp-text-1); font: 500 14.5px/1 inherit; font-family: inherit; }
 .sm-q:focus, .sm-q:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }
-.sm-q::placeholder { color: var(--gp-text-3); }
-.sm-go { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 0; display: grid; place-items: center; color: var(--gp-text-on-accent); background: var(--gp-accent-fill);
-  box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--gp-accent) 80%, transparent), inset 0 1px 0 rgba(255, 255, 255, .25); cursor: pointer; }
+.sm-q::placeholder { color: var(--gp-text-2); }
+.sm-go { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; }
 .sm-go .gp-i, .sm-ibtn .gp-i { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.sm-hint { margin: 6px 4px 1px 34px; font-size: 11.5px; color: var(--gp-text-3); display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
-.sm-hint.is-warn { color: var(--gp-warn); }
-.sm-ibtn { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 10px; border: 0; background: transparent; color: var(--gp-text-2); cursor: pointer; }
-.sm-ibtn:hover { background: var(--gp-hover); color: var(--gp-text-1); }
-.sm-ibtn:active { background: var(--gp-press); }
-.sm-ibtn:focus-visible, .sm-go:focus-visible { outline: 2px solid var(--gp-accent-ink); outline-offset: 1px; }
+.sm-hint { margin: 5px 4px 3px 34px; font-size: 11.5px; color: var(--gp-text-2); display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.sm-hint.is-warn { color: color-mix(in oklab, var(--gp-text-1) 45%, var(--gp-warn)); }
+.sm-ibtn { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 0; background: transparent; color: var(--gp-text-2); cursor: pointer; }
+.sm-ibtn:hover { background: var(--lg-tile-hot); box-shadow: var(--lg-lip); color: var(--gp-text-1); }
+.sm-ibtn:focus-visible, .sm-go:focus-visible { outline: 2px solid var(--gp-focus); outline-offset: 1px; }
 
 /* ---------- The answer: header (what's said), then cards and scenes ---------- */
-.sm-group { width: 400px; border-radius: 20px; display: flex; flex-direction: column; overflow: hidden;
-  animation: sm-group-in .48s cubic-bezier(.2, 1.1, .3, 1) both; }
+.sm-group { width: 400px; border-radius: 26px; display: flex; flex-direction: column; --ov-w: .5; --ov-h: .3; }
+.sm-group > .sm-head { --i: 4; } .sm-group > .sm-list { --i: 7; } .sm-group > .sm-foot { --i: 13; } /* (when the glass reaches them) */
+.sm-group.ov-open > :is(.sm-trail, .sm-buddy) { animation: none; } /* (they have places of their own to go to) */
 .sm-group.has-scene { width: 440px; }
-.sm-group.is-out { animation: sm-out .2s ease-in both; }
-@keyframes sm-in { from { opacity: 0; transform: translateY(6px) scale(.94); filter: blur(4px); } }
-@keyframes sm-group-in { from { opacity: 0; transform: translateY(10px) scale(.95); filter: blur(6px); } }
-@keyframes sm-out { to { opacity: 0; transform: scale(.97); } }
-.sm-head { display: flex; align-items: flex-start; gap: 11px; padding: 13px 10px 11px 15px; cursor: grab; position: relative; z-index: 1; }
+.sm-head { display: flex; align-items: flex-start; gap: 11px; padding: 16px 12px 12px 20px; cursor: grab; position: relative; z-index: 1; }
 .sm-head:active { cursor: grabbing; }
 .sm-mark { display: flex; align-items: center; gap: 2.5px; height: 20px; width: 20px; margin-top: 1px; flex: none; justify-content: center; }
-.sm-mark i { width: 3px; height: 6px; border-radius: 2px; background: var(--gp-accent-ink); box-shadow: 0 0 8px color-mix(in srgb, var(--gp-accent) 70%, transparent); transition: height .2s; }
+.sm-mark i { width: 3px; height: 17px; border-radius: 2px; transform: scaleY(.35); background: var(--gp-accent-ink); transition: transform .2s; }
 .is-speaking .sm-mark i { animation: sm-eq .9s ease-in-out infinite; }
 .is-speaking .sm-mark i:nth-child(2) { animation-delay: .2s; } .is-speaking .sm-mark i:nth-child(3) { animation-delay: .45s; } .is-speaking .sm-mark i:nth-child(4) { animation-delay: .1s; }
-@keyframes sm-eq { 0%, 100% { height: 5px; } 50% { height: 17px; } }
+@keyframes sm-eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: none; } }
 .sm-speech { margin: 0; flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.5; font-weight: 450; color: var(--gp-text-2); user-select: text; cursor: auto; }
 .sm-speech:empty { display: none; }
 .sm-speech span { transition: color .25s; }
 .sm-speech span.said, .sm-speech.is-done span, .sm-speech.is-silent span { color: var(--gp-text-1); }
-.sm-tools { display: flex; gap: 2px; margin: -3px 0 0; flex: none; }
+.sm-tools { display: flex; gap: 2px; margin: -3px 0 0 auto; flex: none; }
 .sm-ibtn .i-off { display: none; }
 .sm-ibtn[aria-pressed="true"] .i-on { display: none; }
 .sm-ibtn[aria-pressed="true"] .i-off { display: block; }
 .sm-follow { padding: 0 12px 10px; position: relative; z-index: 1; }
-.sm-follow .sm-pill, .sm-follow .sm-ask { position: relative; left: auto !important; top: auto !important; width: 100%; max-width: none; box-shadow: none;
-  background: color-mix(in srgb, var(--gp-text-1) 5%, transparent); border-color: color-mix(in srgb, var(--gp-text-1) 12%, transparent); }
-.sm-follow .sm-pill::after, .sm-follow .sm-ask::after { display: none; }
-.sm-list { display: flex; flex-direction: column; gap: 10px; padding: 0 10px 10px; overflow-y: auto; min-height: 0; position: relative; z-index: 1; scrollbar-width: thin; }
+/* With an answer up, the pill and the box lie in its sheet: tiles there, not glass on glass. */
+.sm-follow :is(.sm-pill, .sm-ask) { position: relative; left: auto !important; top: auto !important; width: 100%; max-width: none; padding-left: 14px; border-radius: 24px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+.sm-follow .lg-plate { display: none; }
+.sm-list { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; overflow: hidden auto; min-height: 0; position: relative; z-index: 1; scrollbar-width: thin; scrollbar-color: var(--gp-line-3) transparent; }
 .sm-list:empty { display: none; }
-.sm-card { position: relative; border-radius: 15px; padding: 12px 14px 10px; background: color-mix(in srgb, var(--gp-text-1) 4.5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--gp-text-1) 9%, transparent); animation: sm-card-in .5s cubic-bezier(.2, 1, .3, 1) both; flex: none; }
+.sm-card { position: relative; border-radius: 14px; padding: 12px 14px 10px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); animation: sm-card-in .42s var(--gp-ease-out) backwards; flex: none; }
 .sm-card:nth-child(2) { animation-delay: .08s; } .sm-card:nth-child(3) { animation-delay: .16s; } .sm-card:nth-child(4) { animation-delay: .24s; }
-@keyframes sm-card-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes sm-card-in { from { opacity: 0; transform: translateY(-8px); } }
+/* Copied or saved as a picture there is no page behind it: a plain card of its own. */
+.sm-card.is-capturing { border-radius: 0; background: var(--gp-glass-solid); box-shadow: none; }
 .sm-title { margin: 0 0 8px; font: 600 17px/1.2 "Bodoni Moda", Georgia, serif; letter-spacing: .005em; color: var(--gp-text-1); display: flex; align-items: center; gap: 8px; }
 .sm-title::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--gp-accent); box-shadow: 0 0 10px var(--gp-accent); flex: none; }
 .sm-frame { display: block; width: 100%; border: 0; background: transparent; color-scheme: dark; /* = the frame's own, or Chromium paints it opaque */ transition: height .25s ease; }
 .is-scene { padding: 10px 10px 8px; }
 .is-scene .sm-title { margin: 2px 4px 8px; }
-.is-scene .sm-frame { border-radius: 11px; background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--gp-accent) 14%, transparent), transparent 70%), rgba(0, 0, 0, .22); }
+.is-scene .sm-frame { border-radius: 10px; background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--gp-accent) 14%, transparent), transparent 70%), rgba(0, 0, 0, .22); }
 .theme-day .sm-frame { color-scheme: light; }
 .theme-day .is-scene .sm-frame { background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--gp-accent) 10%, transparent), transparent 70%), rgba(40, 10, 16, .04); }
-.sm-tip { margin: 7px 4px 0; font-size: 11px; color: var(--gp-text-3); display: flex; justify-content: space-between; gap: 8px; }
+.sm-tip { margin: 7px 4px 0; font-size: 11px; color: var(--gp-text-2); display: flex; justify-content: space-between; gap: 8px; }
 .sm-tip .sm-credit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sm-foot { padding: 7px 14px 10px; font-size: 11px; color: var(--gp-text-3); display: flex; gap: 5px; align-items: center; position: relative; z-index: 1; border-top: 1px solid color-mix(in srgb, var(--gp-text-1) 7%, transparent); }
+.sm-foot { padding: 0 20px 13px; font-size: 11px; color: var(--gp-text-2); display: flex; gap: 5px; align-items: center; position: relative; z-index: 1; }
 
 /* ---------- Ghost Render cards (ui/ghost-render.js) ---------- */
+.sm-list .gr-root { --gr-ink-3: var(--gp-text-2); } /* (the faintest text of a solid card is too faint on glass) */
+.sm-list :is(.gr-step-n, ol.gr-ul .gr-li::before) { background: var(--ov-deep); } /* (white numbers on the bare accent are too faint as well) */
 .sm-card.is-grs { padding: 13px 14px 12px; }
 .sm-group[data-layout="overlay"] { width: 520px; }
 .sm-group[data-layout="full"] { width: min(780px, calc(100vw - 30px)); }
 .sm-group.has-scene[data-layout="card"], .sm-group.has-scene[data-layout="side"] { width: 440px; }
-.is-grs .sm-card.is-scene.is-embed { padding: 0; margin: 0; background: none; border: 0; animation: none; }
+.is-grs .sm-card.is-scene.is-embed { padding: 0; margin: 0; background: none; box-shadow: none; animation: none; }
 .is-grs .is-embed .sm-title { font-size: 14px; margin: 0 2px 6px; }
 .is-grs .is-embed .sm-title::before { width: 5px; height: 5px; }
 
 /* ---------- Kept scenes: the card buttons, "from a moment ago", the history list (electron/showme.js) ---------- */
 .sm-acts { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px -4px -4px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--gp-text-1) 8%, transparent); }
-.sm-act { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 0; border-radius: 8px; background: transparent; color: var(--gp-text-2); font-size: 11.5px; font-weight: 500; line-height: 1; font-family: inherit; cursor: pointer; }
-.sm-act:hover { background: var(--gp-hover); color: var(--gp-text-1); }
-.sm-act:active { background: var(--gp-press); }
+.sm-act { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 0; border-radius: 13px; background: transparent; color: var(--gp-text-2); font-size: 11.5px; font-weight: 500; line-height: 1; font-family: inherit; cursor: pointer; }
+.sm-act:hover { background: var(--lg-tile-hot); box-shadow: var(--lg-lip); color: var(--gp-text-1); }
 .sm-act:disabled { opacity: .55; cursor: default; }
-.sm-act:focus-visible { outline: 2px solid var(--gp-accent-ink); outline-offset: 1px; }
+.sm-act:focus-visible { outline: 2px solid var(--gp-focus); outline-offset: 1px; }
 .sm-act .gp-i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .sm-card.is-capturing .sm-acts, .sm-card.is-capturing .sm-cached { visibility: hidden; }
-.sm-cached { margin: -2px 0 8px; font-size: 11px; color: var(--gp-text-3); }
-.sm-link { border: 0; padding: 0; background: none; font: inherit; color: var(--gp-accent-ink); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.sm-cached { margin: -2px 0 8px; font-size: 11px; color: var(--gp-text-2); }
+.sm-link { border: 0; padding: 0; background: none; font: inherit; color: color-mix(in oklab, var(--gp-text-1) 45%, var(--gp-accent-ink)); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .sm-link:disabled { opacity: .5; cursor: default; }
-.sm-hist { display: flex; flex-direction: column; gap: 2px; margin: 0 10px 10px; padding: 6px; max-height: 220px; overflow-y: auto; border-radius: 12px; position: relative; z-index: 2;
-  background: color-mix(in srgb, var(--gp-text-1) 5%, transparent); border: 1px solid color-mix(in srgb, var(--gp-text-1) 10%, transparent); scrollbar-width: thin; }
-.sm-hist-row { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 7px 9px; border: 0; border-radius: 8px; background: transparent; color: var(--gp-text-1); font-size: 12.5px; line-height: 1.3; font-family: inherit; text-align: left; cursor: pointer; }
+.sm-hist { display: flex; flex-direction: column; gap: 2px; margin: 0 12px 10px; padding: 5px; max-height: 220px; overflow-y: auto; border-radius: 14px; position: relative; z-index: 2; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); scrollbar-width: thin; }
+.sm-hist-row { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--gp-text-1); font-size: 12.5px; line-height: 1.3; font-family: inherit; text-align: left; cursor: pointer; }
 .sm-hist-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sm-hist-row small { flex: none; font-size: 11px; color: var(--gp-text-3); }
-.sm-hist-row:hover { background: var(--gp-hover); }
-.sm-hist-row:focus-visible { outline: 2px solid var(--gp-accent-ink); outline-offset: -2px; }
-.sm-hist-empty { margin: 4px 8px; font-size: 12px; color: var(--gp-text-3); }
+.sm-hist-row small { flex: none; font-size: 11px; color: var(--gp-text-2); }
+.sm-hist-row:hover { background: var(--lg-tile-hot); }
+.sm-hist-row:focus-visible { outline: 2px solid var(--gp-focus); outline-offset: -2px; }
+.sm-hist-empty { margin: 4px 8px; font-size: 12px; color: var(--gp-text-2); }
 
 /* ---------- The status chip (Listening · Thinking · Speaking) and the pointer (ui/showme.js) ---------- */
 .sm-status { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px 0 7px; margin: 4px 4px 0 0; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; white-space: nowrap;
-  color: var(--gp-text-1); background: color-mix(in srgb, var(--gp-accent) 16%, transparent); border: 1px solid color-mix(in srgb, var(--gp-accent) 38%, transparent); }
+  color: var(--gp-text-1); --c: var(--gp-accent); background: color-mix(in srgb, var(--c) 18%, transparent); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent); }
 .sm-status-i { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
-.sm-status-i i { width: 2.5px; height: 4px; border-radius: 2px; background: var(--gp-accent-ink); }
+.sm-status-i i { width: 2.5px; height: 11px; border-radius: 2px; transform: scaleY(.36); background: var(--gp-accent-ink); }
 .sm-status.is-speaking .sm-status-i i { animation: sm-eq-s .8s ease-in-out infinite; }
 .sm-status.is-speaking .sm-status-i i:nth-child(2) { animation-delay: .18s; } .sm-status.is-speaking .sm-status-i i:nth-child(3) { animation-delay: .36s; }
-.sm-status.is-thinking .sm-status-i i, .sm-status.is-listening .sm-status-i i { width: 4px; height: 4px; border-radius: 50%; animation: sm-dot 1s ease-in-out infinite; }
+.sm-status.is-thinking .sm-status-i i, .sm-status.is-listening .sm-status-i i { width: 4px; height: 4px; border-radius: 50%; transform: none; animation: sm-dot 1s ease-in-out infinite; }
 .sm-status.is-thinking .sm-status-i i:nth-child(2), .sm-status.is-listening .sm-status-i i:nth-child(2) { animation-delay: .15s; }
 .sm-status.is-thinking .sm-status-i i:nth-child(3), .sm-status.is-listening .sm-status-i i:nth-child(3) { animation-delay: .3s; }
-.sm-status.is-listening { background: color-mix(in srgb, #3ddc97 18%, transparent); border-color: color-mix(in srgb, #3ddc97 45%, transparent); }
-.sm-status.is-showing .sm-status-i i { height: 6px; opacity: .6; }
-@keyframes sm-eq-s { 0%, 100% { height: 3px; } 50% { height: 11px; } }
-.sm-trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+.sm-status.is-listening { --c: var(--gp-success); }
+.sm-status.is-showing .sm-status-i i { transform: scaleY(.55); opacity: .6; }
+@keyframes sm-eq-s { 0%, 100% { transform: scaleY(.27); } 50% { transform: none; } }
+.sm-trail { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; z-index: 4; }
 .sm-buddy { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; width: 16px; height: 16px; will-change: transform; transition: opacity .35s; }
 .sm-buddy.is-off { opacity: 0; }
 .sm-buddy-dot { position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-radius: 50% 50% 50% 3px; /* a rounded pointer: its sharp corner touches the target */
   background: radial-gradient(circle at 60% 60%, color-mix(in srgb, var(--gp-accent), #fff 40%), var(--gp-accent) 70%);
   box-shadow: 0 0 0 2px color-mix(in srgb, #fff 70%, transparent), 0 0 14px color-mix(in srgb, var(--gp-accent) 80%, transparent), 0 3px 8px rgba(0, 0, 0, .35); }
 .sm-buddy-bars { position: absolute; left: 18px; top: 2px; display: none; align-items: center; gap: 2px; height: 12px; }
-.sm-buddy-bars i { width: 2.5px; height: 4px; border-radius: 2px; background: var(--gp-accent); box-shadow: 0 0 6px color-mix(in srgb, var(--gp-accent) 70%, transparent); animation: sm-eq-s .8s ease-in-out infinite; }
+.sm-buddy-bars i { width: 2.5px; height: 11px; border-radius: 2px; background: var(--gp-accent); box-shadow: 0 0 6px color-mix(in srgb, var(--gp-accent) 70%, transparent); animation: sm-eq-s .8s ease-in-out infinite; }
 .sm-buddy-bars i:nth-child(2) { animation-delay: .2s; } .sm-buddy-bars i:nth-child(3) { animation-delay: .4s; }
 .is-speaking .sm-buddy-bars { display: inline-flex; }
 
@@ -180,15 +164,16 @@ html, body.sm-body { margin: 0; background: transparent !important; overflow: hi
 .sm-body.sm-notebook {
   --sm-ink: #2a2733; --sm-paper: #fbf6e8; --sm-hand: "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Neue", "Comic Sans MS", "Patrick Hand", "Geist", sans-serif; /* a marker hand where the system has one (Windows: Segoe Print) */
   --gp-text-1: var(--sm-ink); --gp-text-2: #4f4a5a; --gp-text-3: #7b7484; --gp-bg-1: var(--sm-paper); --gp-hover: rgba(42, 39, 51, .07); --gp-press: rgba(42, 39, 51, .12);
-  --sm-glass: linear-gradient(rgba(90, 140, 200, .13) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, rgba(90, 140, 200, .13) 1px, transparent 1px) 0 0 / 22px 22px, var(--sm-paper);
-  --sm-edge: rgba(42, 39, 51, .55);
-  --sm-shadow: 0 18px 44px -14px rgba(40, 30, 10, .38), 0 3px 0 rgba(42, 39, 51, .18);
-  --sm-glow: 0 0 0 transparent;
+  --sm-paper-grid: linear-gradient(rgba(90, 140, 200, .13) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, rgba(90, 140, 200, .13) 1px, transparent 1px) 0 0 / 22px 22px, var(--sm-paper);
+  --lg-tile: rgba(255, 255, 255, .5); --lg-tile-hot: rgba(42, 39, 51, .09); --lg-well: rgba(42, 39, 51, .05); --lg-lip: 0 0 transparent; --lg-line: inset 0 0 0 1px rgba(42, 39, 51, .2);
 }
-.sm-notebook .sm-group, .sm-notebook .sm-pill, .sm-notebook .sm-ask { border-width: 1.6px; border-radius: 20px 24px 18px 26px / 24px 18px 26px 20px; }
-.sm-notebook .sm-pill::after, .sm-notebook .sm-ask::after, .sm-notebook .sm-group::after { display: none; }
+/* Paper isn't glass: the piece itself is the sheet, with a drawn outline. */
+.sm-notebook .lg-plate { display: none; }
+.sm-notebook :is(.sm-group, .sm-root > .sm-pill, .sm-root > .sm-ask) { background: var(--sm-paper-grid); border: 1.6px solid rgba(42, 39, 51, .55); border-radius: 20px 24px 18px 26px / 24px 18px 26px 20px; box-shadow: 0 16px 34px -14px rgba(40, 30, 10, .38), 0 3px 0 rgba(42, 39, 51, .18);
+  animation: ov-ink .32s var(--gp-ease-out) backwards; }
 .sm-notebook .sm-speech { font-family: var(--sm-hand); font-size: 15px; line-height: 1.45; }
-.sm-notebook .sm-card { background: transparent; border: 0; padding-left: 8px; padding-right: 8px; }
+.sm-notebook .sm-card { background: transparent; box-shadow: none; padding-left: 8px; padding-right: 8px; }
+.sm-notebook .sm-card.is-capturing { background: var(--sm-paper); }
 .sm-notebook .sm-title, .sm-notebook .gr-title, .sm-notebook .gr-h { font-family: var(--sm-hand); font-weight: 700; letter-spacing: 0; }
 .sm-notebook .gr-title::before, .sm-notebook .sm-title::before { display: none; }
 .sm-notebook .gr-title { text-decoration: underline wavy color-mix(in srgb, var(--gp-accent) 55%, transparent) 1.5px; text-underline-offset: 6px; }
@@ -208,9 +193,8 @@ html, body.sm-body { margin: 0; background: transparent !important; overflow: hi
 .sm-notebook g.gr-beat-on { filter: none; }
 .sm-notebook .sm-buddy-dot { background: #ffd23f; box-shadow: 0 0 0 2px var(--sm-ink), 0 3px 8px rgba(40, 30, 10, .3); }
 .sm-notebook .sm-buddy-bars i { background: var(--sm-ink); box-shadow: none; }
-.sm-notebook .sm-status { background: #fff3b0; border-color: var(--sm-ink); color: var(--sm-ink); font-family: var(--sm-hand); }
+.sm-notebook .sm-status { background: #fff3b0; box-shadow: inset 0 0 0 1px var(--sm-ink); color: var(--sm-ink); font-family: var(--sm-hand); }
 .sm-notebook .sm-status-i i, .sm-notebook .sm-mark i { background: var(--sm-ink); box-shadow: none; }
 .sm-notebook .sm-frame { color-scheme: light; }
-.sm-notebook .sm-foot { border-top-color: rgba(42, 39, 51, .2); }
 
 .gp-rm *, .gp-rm *::before, .gp-rm *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition: none !important; }

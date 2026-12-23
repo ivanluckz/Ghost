@@ -247,9 +247,9 @@ export function setupLibrary({ dir, ipcMain, session, tabs, downloads, jobs, cha
     return K.page({ title: "Library", theme: store.theme, style: LIB_STYLE, body: `
       <h1>Library<span>.</span></h1><p class="lede">Everything Ghost-Prime made for you: tables it pulled from pages, reports, lists, code, links and the files it downloaded. Search it, sort a table, export it, or pick up where you left off.</p>
       ${NOTES[n] ? `<div class="card" style="padding:12px 16px" id="note">${esc(NOTES[n])}</div>` : ""}${confirm}
-      <form class="bar" action="ghost://library">${["kind", "tag", "source", "view"].filter((k) => s[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(s[k])}">`).join("")}
-        <label class="search">${K.ICON.search}<input name="q" value="${esc(s.q)}" placeholder="Search everything in the library" autofocus></label>
-        <a class="gp-btn gp-btn-glass sm" href="${esc(href(s, { view: list ? "" : "list" }))}">${list ? "Grid" : "List"}</a>${library.scenes ? `<a class="gp-btn gp-btn-glass sm" data-act="scenes" href="${esc(href({}, { view: "scenes" }))}">Show me history</a>` : ""}</form>
+      <form class="bar pg-float" action="ghost://library">${["kind", "tag", "source", "view"].filter((k) => s[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(s[k])}">`).join("")}
+        <label class="search" data-lg="bar">${K.ICON.search}<input name="q" value="${esc(s.q)}" placeholder="Search everything in the library" autofocus></label>
+        <a class="pg-chip" data-lg="bar" href="${esc(href(s, { view: list ? "" : "list" }))}">${list ? "Grid" : "List"}</a>${library.scenes ? `<a class="pg-chip" data-lg="bar" data-act="scenes" href="${esc(href({}, { view: "scenes" }))}">Show me history</a>` : ""}</form>
       ${library.items.length ? filters : ""}
       ${open ? preview(open, s) : ""}
       ${cards ? `<div class="lib-grid${list ? " is-list" : ""}" id="items">${cards}</div>` : `<div class="card">${empty}</div>`}
@@ -350,64 +350,65 @@ for (const table of document.querySelectorAll("table[data-sortable]")) {
 
 const LIB_STYLE = `
   .wrap { max-width: 1080px; }
-  .lib-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -8px 0 20px; }
-  .lib-filters .gp-chip { height: 28px; text-decoration: none; font-size: 12px; }
-  .lib-filters .gp-chip b { font: 500 10.5px/1 var(--gp-mono); color: var(--gp-text-3); }
-  .lib-sep { width: 1px; height: 18px; background: var(--gp-line-2); margin: 0 4px; }
+  .lib-filters { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin: -4px 0 22px; }
+  .lib-filters .gp-chip { text-decoration: none; }
+  .lib-filters .gp-chip b { font: 500 11.5px/1 var(--gp-mono); color: var(--gp-text-3); }
+  .lib-sep { width: 1px; height: 18px; background: var(--gp-line-2); margin: 0 5px; }
   .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-  .lib-grid.is-list { grid-template-columns: 1fr; gap: 6px; }
-  .lib-item { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 8px; min-height: 150px; padding: 14px 16px; border-radius: 18px;
-    background: var(--gp-sheen), var(--gp-glass-2); backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat));
-    box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-1); transition: transform .18s, box-shadow .18s; }
-  .lib-item:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-shadow-2); }
-  .lib-item.is-open { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
-  .lib-item.is-row { min-height: 0; flex-direction: row; align-items: center; padding: 10px 14px; border-radius: 14px; }
-  .lib-item.is-row h3 { flex: 1; min-width: 0; }
+  .lib-grid.is-list { grid-template-columns: 1fr; gap: 8px; }
+  .lib-item { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 9px; min-height: 156px; box-sizing: border-box; padding: 16px 18px; border-radius: 22px;
+    background: var(--pg-card); box-shadow: var(--lg-lip), var(--lg-line); transition: transform var(--lg-d-spring) var(--lg-spring), box-shadow var(--gp-d-2); }
+  .lib-item:hover { transform: translateY(-3px); box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-3), 0 14px 26px -16px rgba(0, 0, 0, .55); }
+  .lib-item:has(.lib-hit:active) { transform: scale(.985); transition-duration: var(--lg-d-press), var(--gp-d-2); }
+  .lib-item.is-open { box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 4px var(--gp-accent-tint); }
+  .lib-item.is-row { min-height: 56px; flex-direction: row; align-items: center; gap: 14px; padding: 10px 14px 10px 16px; border-radius: 18px; }
+  .lib-item.is-row:hover { transform: none; }
+  .lib-item.is-row h3 { flex: 1; min-width: 0; -webkit-line-clamp: 1; }
   .lib-item.is-row .lib-top { order: -1; }
   .lib-hit { position: absolute; inset: 0; z-index: 0; border-radius: inherit; }
   .lib-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .lib-pin { position: relative; z-index: 1; color: var(--gp-text-3); text-decoration: none; font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: 6px; }
+  .lib-pin { position: relative; z-index: 1; width: 28px; height: 28px; margin: -4px -7px -4px 0; display: grid; place-items: center; color: var(--gp-text-3); text-decoration: none; font-size: 16px; line-height: 1; border-radius: 10px; transition: transform var(--lg-d-spring) var(--lg-spring), color var(--gp-d-2); }
+  .lib-pin:hover { transform: scale(1.14); } .lib-pin:active { transform: scale(.86); transition-duration: var(--lg-d-press), var(--gp-d-2); }
   .lib-pin:hover, .is-pinned .lib-pin { color: var(--gp-accent-ink); }
-  .lib-kind { font: 600 10px/1 var(--gp-ui); letter-spacing: .09em; text-transform: uppercase; padding: 5px 8px; border-radius: 999px;
-    color: var(--gp-accent-ink); background: var(--gp-accent-tint); }
-  .lib-item h3 { margin: 0; font: 600 14.5px/1.3 var(--gp-ui); color: var(--gp-text-1); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .lib-snip { flex: 1; min-height: 0; overflow: hidden; color: var(--gp-text-2); font-size: 12.5px; line-height: 1.5; }
+  .lib-kind { font: 550 12px/1 var(--gp-ui); padding: 6px 10px; border-radius: 999px; color: color-mix(in srgb, var(--gp-accent-ink) 84%, var(--gp-text-1)); background: var(--gp-accent-tint); }
+  .lib-item h3 { margin: 0; font: 600 14.5px/1.35 var(--gp-ui); color: var(--gp-text-1); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .lib-snip { flex: 1; min-height: 0; overflow: hidden; color: var(--gp-text-2); font-size: 13px; line-height: 1.5; }
   .lib-snip p, .lib-snip ul, .lib-snip pre { margin: 0; }
   .lib-snip ul { padding-left: 16px; }
-  .lib-snip pre { font: 400 11px/1.5 var(--gp-mono); white-space: pre-wrap; max-height: 90px; overflow: hidden; }
-  .lib-snip small { color: var(--gp-text-3); font-size: 11px; }
-  .lib-mini { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 4px; table-layout: fixed; }
-  .lib-mini th, .lib-mini td { text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--gp-line-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lib-snip pre { font: 400 11.5px/1.5 var(--gp-mono); white-space: pre-wrap; max-height: 90px; overflow: hidden; }
+  .lib-snip small { color: var(--gp-text-3); font-size: 12px; }
+  .lib-mini { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 5px; table-layout: fixed; }
+  .lib-mini th, .lib-mini td { text-align: left; padding: 3px 4px 3px 0; border-bottom: 1px solid var(--pg-hair); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lib-mini th { color: var(--gp-text-3); font-weight: 600; }
-  .lib-meta { margin: 0; font: 400 11px/1.4 var(--gp-mono); color: var(--gp-text-3); }
+  .lib-meta { margin: 0; font: 400 12px/1.4 var(--gp-ui); color: var(--gp-text-3); }
   .lib-meta a { position: relative; z-index: 1; color: var(--gp-accent-ink); text-decoration: none; }
-  .lib-open { padding: 18px 20px; margin-bottom: 22px; }
-  .lib-open-head { display: flex; align-items: center; gap: 10px; }
-  .lib-open-head h2 { flex: 1; margin: 0; font: italic 600 26px/1.15 var(--gp-display); }
-  .lib-open .lib-meta { margin: 8px 0 14px; }
-  .lib-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 16px; }
-  .lib-export { display: inline-flex; gap: 4px; align-items: center; margin: 0 6px; font-size: 12px; color: var(--gp-text-3); }
+  .lib-open { padding: 22px 24px; margin-bottom: 22px; }
+  .lib-open-head { display: flex; align-items: center; gap: 12px; }
+  .lib-open-head h2 { flex: 1; margin: 0; font: italic 600 28px/1.15 var(--gp-display); }
+  .lib-open .lib-meta { margin: 8px 0 16px; }
+  .lib-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; }
+  .lib-export { display: inline-flex; gap: 6px; align-items: center; margin: 0 6px; font-size: 13px; color: var(--gp-text-3); }
   .lib-body { max-height: 70vh; overflow: auto; padding: 4px 2px; }
-  .lib-md { color: var(--gp-text-1); font-size: 14px; line-height: 1.6; }
-  .lib-md h2, .lib-md h3, .lib-md h4 { margin: 18px 0 6px; font: 600 16px/1.3 var(--gp-ui); }
+  .lib-md { color: var(--gp-text-1); font-size: 14.5px; line-height: 1.65; }
+  .lib-md h2, .lib-md h3, .lib-md h4 { margin: 20px 0 6px; font: 600 16px/1.3 var(--gp-ui); }
   .lib-md h2 { font-size: 18px; }
   .lib-md a, .lib-body a { color: var(--gp-accent-ink); }
-  .lib-md code { font: 400 12.5px var(--gp-mono); padding: 1px 5px; border-radius: 6px; background: var(--gp-hover); }
-  .lib-md blockquote { margin: 8px 0; padding: 4px 14px; border-left: 3px solid var(--gp-line-accent); color: var(--gp-text-2); }
-  .lib-code { margin: 8px 0; padding: 12px 14px; border-radius: 12px; overflow: auto; font: 400 12.5px/1.6 var(--gp-mono); color: var(--gp-text-1);
-    background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .lib-code code { background: none; padding: 0; }
-  .lib-tw { overflow: auto; margin: 6px 0; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .lib-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .lib-table th, .lib-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--gp-line-2); vertical-align: top; }
-  .lib-table th { position: sticky; top: 0; background: var(--gp-glass-2); backdrop-filter: blur(12px); font-weight: 600; color: var(--gp-text-2); cursor: pointer; user-select: none; white-space: nowrap; }
+  .lib-md code { font: 400 12.5px var(--gp-mono); padding: 2px 6px; border-radius: 7px; background: var(--pg-hover); box-shadow: var(--lg-line); }
+  .lib-md blockquote { margin: 10px 0; padding: 4px 16px; border-left: 3px solid var(--gp-line-accent); color: var(--gp-text-2); }
+  .lib-code { margin: 10px 0; padding: 14px 16px; border-radius: 16px; overflow: auto; font: 400 12.5px/1.6 var(--gp-mono); color: var(--gp-text-1); background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+  .lib-code code { background: none; padding: 0; box-shadow: none; }
+  .lib-tw { overflow: auto; margin: 6px 0; border-radius: 16px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+  .lib-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .lib-table th, .lib-table td { padding: 10px 14px; text-align: left; vertical-align: top; }
+  .lib-table td { border-top: 1px solid var(--pg-hair); }
+  .lib-table th { position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--gp-glass-solid) 94%, var(--gp-accent)); font-weight: 600; color: var(--gp-text-2); cursor: pointer; user-select: none; white-space: nowrap; }
   .lib-table th:hover { color: var(--gp-text-1); }
-  .lib-table th i::after { content: "↕"; margin-left: 6px; opacity: .35; font-style: normal; }
+  .lib-table th i::after { content: "↕"; margin-left: 7px; opacity: .35; font-style: normal; }
   .lib-table th[data-dir=asc] i::after { content: "↑"; opacity: 1; color: var(--gp-accent-ink); }
   .lib-table th[data-dir=desc] i::after { content: "↓"; opacity: 1; color: var(--gp-accent-ink); }
-  .lib-table tbody tr:hover { background: var(--gp-hover); }
+  .lib-table tbody tr:hover { background: var(--pg-hover); }
   .lib-list { margin: 0; padding-left: 22px; line-height: 1.7; }
-  .lib-tags { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
-  .lib-tags .search { height: 34px; min-width: 160px; border-radius: 11px; }
-  .lib-tags .search input { font-size: 12.5px; }
+  .lib-tags { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; align-items: center; }
+  .lib-tags .search { height: 38px; min-width: 180px; }
+  .lib-tags .search input { font-size: 13px; }
 `;

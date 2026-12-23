@@ -83,7 +83,7 @@ export function setReminder({ text, at, inMinutes, inSeconds, kind = null } = {}
   const clean = String(text || '').trim()
   if (!clean) throw new Error(kind === 'action' ? 'the task to do later is required' : 'reminder text is required')
   const dueAt = resolveDueAt({ at, inMinutes, inSeconds })
-  if (!dueAt) throw new Error('need a time: pass `at` (ISO 8601) or `inMinutes` / `inSeconds`')
+  if (!dueAt) throw new Error('need a time: a date and time (ISO 8601), or how long from now')
   if (dueAt < Date.now() - 1000) throw new Error('that time is in the past')
   const id = addReminder(clean, dueAt, undefined, kind)
   // addReminder returns null when the database didn't open at startup: nothing was saved, so it
@@ -113,6 +113,14 @@ export function cancelReminderById(id) {
 export function actionPrompt(r) {
   const asked = r?.created_at ? new Date(r.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }) : null
   return `⏰ Scheduled action${asked ? ` (asked for at ${asked}, due now)` : ' (due now)'}: ${r?.text || ''}`
+}
+
+// Its answer when its turn comes too late, or '' while there is still time: it waits behind other tasks like any message,
+// and one of those can wait for the internet for hours.
+export function lateNote(dueAt) {
+  if (Date.now() - dueAt <= ACTION_GRACE_MS) return ''
+  const due = new Date(dueAt).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+  return `That was due ${due}, and its turn only came now. I did not do it. Ask again if you still want it.`
 }
 
 // "Wait 30 seconds, then…": a pause inside a task. Stop ends it early.

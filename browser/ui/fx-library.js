@@ -12,8 +12,8 @@
   const style = document.createElement("style");
   style.textContent = `
     .gp-msg-agent { position: relative; }
-    .gp-lib-save { position: absolute; top: -4px; right: -4px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px;
-      color: var(--gp-text-3); background: var(--gp-glass-2); box-shadow: inset 0 0 0 1px var(--gp-line-2); cursor: pointer; opacity: 0; transition: opacity .15s, color .15s; }
+    .gp-lib-save { position: absolute; top: -4px; right: -4px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+      color: var(--gp-text-3); background: var(--lg-tile-hot), var(--gp-glass-2); box-shadow: var(--lg-lip), var(--lg-line); cursor: pointer; opacity: 0; transition: opacity .15s, color .15s; }
     .gp-lib-save .gp-i { width: 15px; height: 15px; }
     .gp-msg-agent:hover .gp-lib-save, .gp-lib-save:focus-visible, .gp-lib-save.is-saved { opacity: 1; }
     .gp-lib-save:hover { color: var(--gp-accent-ink); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }

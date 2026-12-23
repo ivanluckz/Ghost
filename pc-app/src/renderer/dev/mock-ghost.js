@@ -3,11 +3,14 @@
 // main.jsx only in dev and only when the real preload is absent, so it never ships in the app.
 //
 // Scripted replies: send any message to get a streamed answer with tool cards. Include "slow" to
-// keep a tool running (spinner + Activity panel busy), "error" for a failed tool + error reply.
+// keep a tool running (spinner + Activity panel busy), "error" for a failed tool + error reply,
+// "offline" to lose the internet for a while halfway (?offline=<seconds>, default 6).
 import QRCode from 'qrcode'
+import { azureAddress } from '../../main/agent/azure.js'
+import { AZURE_VOICES } from '../../main/voice/azure-speech.js'
 import { wikiShot } from './fake-shots.js'
 
-const listeners = { delta: new Set(), tool: new Set(), done: new Set(), error: new Set() }
+const listeners = { delta: new Set(), tool: new Set(), done: new Set(), error: new Set(), 'external-task': new Set() }
 const emit = (kind, payload) => listeners[kind].forEach((cb) => cb(payload))
 const on = (kind) => (cb) => {
   listeners[kind].add(cb)
@@ -83,10 +86,37 @@ const memories = [
   { id: 'm3', type: 'task', content: 'Chemistry revision plan lives in ~/Showcase', importance: 6, created_at: now - day, tags: ['school'] }
 ]
 
+// Settings → Azure. ?azure=saved starts with everything set up; the key "bad" is refused, and an address that isn't
+// Microsoft's asks first, like the real thing (main/agent/azure-settings.js).
+const azureEmpty = { address: '', deployment: '', hasKey: false, source: null, problem: "Azure isn't set up. Add it in Settings → Azure." }
+const azureVoiceEmpty = { region: '', voice: AZURE_VOICES[0].id, hasKey: false, source: null, problem: '', inUse: false }
+let azure = { ...azureEmpty, voice: azureVoiceEmpty, voices: AZURE_VOICES, onlyFile: false, used: { month: 'December', answers: 0, tokens: 0, limit: 0 } }
+function saveDemoAzure({ chat, voice, limit }) {
+  if (limit !== undefined) return (azure = { ...azure, used: { ...azure.used, limit } })
+  if (chat?.key === 'bad') return { ...azure, error: "Azure didn't accept the key. The key and the address must belong to the same resource." }
+  if (voice?.key === 'bad') return { ...azure, error: "Azure Speech didn't accept the key. The key and the region must belong to the same resource." }
+  if (voice) azure = { ...azure, onlyFile: true, voice: { region: voice.region, voice: voice.voice, hasKey: true, source: 'settings', problem: '', inUse: true } }
+  else {
+    try {
+      const at = azureAddress(chat.address)
+      if (!at.known && chat.trustHost !== at.host) return { ...azure, error: `${at.host} isn't one of Microsoft's own addresses, and it would get your key and your chats. Only go on if it's yours.`, unknownHost: at.host }
+      azure = { ...azure, onlyFile: true, address: at.base, deployment: chat.deployment, hasKey: true, source: 'settings', problem: '' }
+    } catch (e) {
+      return { ...azure, error: e.message }
+    }
+  }
+  return azure
+}
+if (new URLSearchParams(location.search).get('azure') === 'saved') {
+  saveDemoAzure({ chat: { address: 'my-resource', deployment: 'gpt-6-luna' } })
+  saveDemoAzure({ voice: { region: 'southafricanorth', voice: 'en-KE-AsiliaNeural' } })
+  azure.used = { month: 'December', answers: 214, tokens: 3_412_880, limit: 5_000_000 }
+}
+
 let reqSeq = 0
 let active = 's-web'
 const running = new Map()
-const confirmListeners = new Set()
+listeners.confirm = new Set() // the "Are you sure?" cards
 
 async function script(requestId, prompt) {
   const aborted = () => !running.has(requestId)
@@ -119,6 +149,13 @@ async function script(requestId, prompt) {
   ]
   for (const [i, s] of steps.entries()) {
     if (aborted()) return
+    if (i === 3 && /offline/i.test(prompt)) {
+      emit('tool', { requestId, kind: 'offline', since: Date.now() })
+      const ms = 1000 * (new URLSearchParams(location.search).get('offline') || 6)
+      for (let t = 0; t < ms && !aborted(); t += 100) await wait(100)
+      if (aborted()) return
+      emit('tool', { requestId, kind: 'online', after: `${ms / 1000} s` })
+    }
     const id = `${requestId}-t${i}`
     emit('tool', { requestId, kind: 'tool_use', id, name: s.name, input: s.input })
     await wait(s.ms)
@@ -146,13 +183,10 @@ const ghost = {
     if (!new URLSearchParams(location.search).has('confirm') || window.__confirmShown) return
     window.__confirmShown = true // React StrictMode runs the ready effect twice in dev
     setTimeout(() => {
-      for (const cb of confirmListeners) cb({ id: 'c1', title: 'Delete a file', detail: '~/Downloads/old-screenshots/Screenshot 2026-08-02 at 09.14.png', timeoutMs: 90000 })
+      emit('confirm', { id: 'c1', title: 'Delete a file', detail: '~/Downloads/old-screenshots/Screenshot 2026-08-02 at 09.14.png', timeoutMs: 90000 })
     }, 600)
   },
-  onConfirmRequest(cb) {
-    confirmListeners.add(cb)
-    return () => confirmListeners.delete(cb)
-  },
+  onConfirmRequest: on('confirm'),
   onConfirmClose: () => () => {},
   resolveConfirm(id, accepted) {
     console.info('[design] confirm', id, accepted ? 'confirmed' : 'cancelled')
@@ -210,13 +244,13 @@ const ghost = {
   onProactive: () => () => {},
   onReminder: () => () => {},
   onFocusInput: () => () => {},
-  onExternalTask: () => () => {},
+  onExternalTask: on('external-task'),
   windowControls: { minimize() {}, maximize() {}, close() {} },
   browserTarget: { get: async () => 'group', set: async (t) => t },
   phone: {
     async pairInfo(host) {
       const h = host || '10.14.46.195'
-      const uri = `ghostprime://pair?host=${h}&port=8731&token=demo-token`
+      const uri = `ghostprime://pair?host=${h}&port=8731&key=demo-key`
       return { host: h, port: 8731, uri, dataUrl: await QRCode.toDataURL(uri, { margin: 1, width: 360 }), problems: [] }
     }
   },
@@ -226,6 +260,17 @@ const ghost = {
   hotkey: {
     get: async () => ({ accelerator: 'CommandOrControl+Shift+G', default: 'CommandOrControl+Shift+G' }),
     set: async (accelerator) => ({ ok: true, accelerator, default: 'CommandOrControl+Shift+G' })
+  },
+  azure: {
+    get: async () => azure,
+    async set(input) {
+      await wait(900)
+      return saveDemoAzure(input)
+    },
+    async remove(part) {
+      azure = part === 'chat' ? { ...azure, ...azureEmpty } : { ...azure, voice: azureVoiceEmpty }
+      return azure
+    }
   },
   shell: {
     list: async () => [],

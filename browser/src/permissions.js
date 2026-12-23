@@ -51,23 +51,74 @@ export const labelCategory = (label) => LABELS.find(([, re]) => re.test(label ??
 
 // Page-side: what is at a ref or point (the button/link's label, whether it submits a form, whether
 // it's a download link). Runs in the page through page.evaluate, so it can't use anything outside.
-export const DESCRIBE_TARGET = ({ ref, x, y, enter }) => {
+// enter: for keys and typed text, the keys held with Enter ("", "Control+", "Shift+"…); then it's what is at the ref, or
+// what has the focus, and what Enter does there:
+//   press   it's a button or link: Enter, Space, or the click before typing presses it
+//   send    Enter sends what's written: a message field, or an editor outside a form that isn't a search box
+//   breaks  how a line break in typed text goes in without sending it: "Shift+Enter", in documents "Enter"
+//   name    what the field calls itself
+export const DESCRIBE_TARGET = ({ ref, x, y, enter = null, element = false }) => {
   const tidy = (s) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
-  if (enter) { // Enter in a field: the form's submit button, if it's in a form
-    const form = document.activeElement?.form;
-    const btn = form?.querySelector("button[type=submit],input[type=submit],button:not([type])");
-    return { label: tidy(btn?.innerText || btn?.value || btn?.getAttribute("aria-label") || form?.getAttribute("aria-label") || ""), submit: !!form, download: false };
+  const nothing = { label: "", submit: false, download: false };
+  let el = ref ? document.querySelector(`[data-agent-ref="${ref}"]`) : null;
+  for (let root = ref ? null : document, i = 0; root && i < 20; i++) { // at the point, or with the focus; inside open shadow roots too
+    const next = x != null ? root.elementFromPoint(x, y) : enter != null || element ? root.activeElement : null;
+    if (!next || next === el) break;
+    el = next;
+    root = el.shadowRoot;
   }
-  let el = ref ? document.querySelector(`[data-agent-ref="${ref}"]`) : (x != null ? document.elementFromPoint(x, y) : null);
-  if (!el) return { label: "", submit: false, download: false };
-  el = el.closest("a,button,[role=button],[role=link],[role=menuitem],input,label,summary") ?? el;
-  const label = el.getAttribute("aria-label") || el.getAttribute("title") || el.value || el.innerText || "";
-  const type = (el.getAttribute("type") || "").toLowerCase();
-  const submit = (el.tagName === "BUTTON" && (!type || type === "submit") && !!el.form) || (el.tagName === "INPUT" && (type === "submit" || type === "image"));
-  const href = el.tagName === "A" ? el.getAttribute("href") || "" : "";
-  const download = el.hasAttribute?.("download") || /\.(pdf|zip|csv|xlsx?|docx?|dmg|exe|msi|apk|tar|gz|7z|rar|mp[34]|mov)(\?|#|$)/i.test(href);
-  return { label: tidy(label), submit, download };
+  if (element) return el;
+  if (!el) return nothing;
+  if (/^I?FRAME$/.test(el.tagName)) { const r = el.getBoundingClientRect(); return { ...nothing, frame: { x: r.x + el.clientLeft, y: r.y + el.clientTop, width: r.width, height: r.height } }; } // describeTarget looks inside
+  const FIELD = "textarea,select,[role=textbox],[role=searchbox],[contenteditable]:not([contenteditable=false]),input:not([type=button],[type=submit],[type=image],[type=reset])";
+  if (enter != null && ref && !el.matches(FIELD)) el = el.control ?? el.querySelector(FIELD) ?? el.shadowRoot?.querySelector(FIELD) ?? el; // a label, or the box around the field
+  if (enter == null || !(el.isContentEditable || el.matches(FIELD))) {
+    el = el.closest("a,button,[role=button],[role=link],[role=menuitem],input,label,summary") ?? (enter == null || (el.tabIndex >= 0 && tidy(el.innerText).length < 40) ? el : null);
+    if (!el) return nothing;
+    const host = el.getRootNode().host, slotted = tidy(host?.getAttribute("aria-label") || host?.innerText); // <my-button>Send</my-button>: the button inside has no text of its own
+    const label = el.getAttribute("aria-label") || el.getAttribute("title") || el.value || el.innerText || (slotted.length < 60 ? slotted : "");
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    const submit = (el.tagName === "BUTTON" && (!type || type === "submit") && !!el.form) || (el.tagName === "INPUT" && (type === "submit" || type === "image"));
+    const href = el.tagName === "A" ? el.getAttribute("href") || "" : "";
+    const download = el.hasAttribute?.("download") || /\.(pdf|zip|csv|xlsx?|docx?|dmg|exe|msi|apk|tar|gz|7z|rar|mp[34]|mov)(\?|#|$)/i.test(href);
+    return { label: tidy(label), submit, download, ...(enter != null && { press: true }) };
+  }
+  while (el.isContentEditable && el.parentElement?.isContentEditable) el = el.parentElement;
+  const root = el.getRootNode(), role = el.getAttribute("role"), form = el.form ?? el.closest("form");
+  const btn = form && [...root.querySelectorAll("button,input")].find((b) => b.form === form && /^(submit|image)$/.test(b.type)); // the one Enter presses
+  const label = tidy((btn && (btn.innerText || btn.getAttribute("aria-label") || btn.title || (btn.tagName === "INPUT" && btn.value) || btn.alt)) || form?.getAttribute("aria-label"));
+  const names = [el.getAttribute("aria-label"), ...(el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => id && root.getElementById?.(id)?.innerText), el.labels?.[0]?.innerText, el.title,
+    ...["placeholder", "aria-placeholder", "data-placeholder"].map((a) => el.getAttribute(a)), el.querySelector("[data-placeholder]")?.getAttribute("data-placeholder"), el.getAttribute("name"), el.id].map(tidy).filter(Boolean);
+  const at = (re) => { const i = names.join(" ").search(re); return i < 0 ? Infinity : i; };
+  const asMessage = at(/message|msg|repl(?:y|ies)|respond|comment|chat|\bposts?\b(?! ?code)|tweet|\bwrite|\bsay\b|compose|nachricht|antwort|schreib|kommentar|répon|écri|ujumbe|jibu|andika|maoni|ubutumwa|subiza/i);
+  const search = el.type === "search" || role === "searchbox" || el.enterKeyHint === "search" || !!el.closest("[role=search],search") || at(/search|\bfind\b|filter|look ?up|query|\bq\b|recherch|cherch|\bsuche|buscar|tafuta|shakisha/i) < asMessage; // "Search messages", not "Message or search"
+  const editor = !search && el.tagName !== "INPUT" && el.tagName !== "SELECT";
+  // A document (Google Docs and Sheets, Office, or an editor at least half as tall as the window) that doesn't call itself a message: Enter alone is a new line there.
+  let site = ""; try { for (let w = window; !(site = w.location.hostname) && w !== w.parent;) w = w.parent; } catch {} // Google Docs types into an empty frame
+  const doc = editor && asMessage === Infinity && (/(^|\.)(docs\.google\.com|officeapps\.live\.com)$/.test(site) || el.getBoundingClientRect().height > innerHeight / 2);
+  const held = /control|meta/i.test(enter), line = editor && !held && (doc || /shift|alt/i.test(enter)); // Ctrl+Enter and Cmd+Enter send in documents and mail too
+  const send = !search && !line && (form ? !label && asMessage < Infinity : editor || asMessage < Infinity);
+  return { label, submit: !!form && !line, download: false, send, breaks: editor ? (doc ? "Enter" : "Shift+Enter") : null, name: names[0] ?? "" };
 };
+
+/** What DESCRIBE_TARGET finds, also inside the frame that is at that place or has the focus (a chat widget, a rich text editor). */
+export async function describeTarget(page, args) {
+  let found = await page.evaluate(DESCRIBE_TARGET, args);
+  for (let i = 0; found?.frame && i < 5; i++) {
+    const inner = await (await page.evaluateHandle(DESCRIBE_TARGET, { ...args, element: true })).asElement()?.contentFrame();
+    if (!inner) break;
+    const { x, y, width, height } = found.frame;
+    page = inner;
+    args = args.ref ? { ...args, ref: null, x: width / 2, y: height / 2 } : args.x != null ? { ...args, x: args.x - x, y: args.y - y } : args;
+    found = await page.evaluate(DESCRIBE_TARGET, args);
+  }
+  return found;
+}
+
+// Enter and Space, with what's held: what they do depends on what has the focus.
+const PRESSES = /^(.*\+)?((?:numpad)?enter|space|[\r\n ])$/i;
+/** The keys held with Enter ("" for none) when a press_key key is Enter, else null. */
+export const enterKey = (key) => { const m = PRESSES.exec(String(key ?? "")); return m && !/^(space| )$/i.test(m[2]) ? m[1] ?? "" : null; };
 
 /** The site an action happens on: the host without "www.", or "" for non-web pages. */
 export function siteFromUrl(url) {
@@ -78,7 +129,7 @@ export function siteFromUrl(url) {
 }
 
 /**
- * Classifies one tool call. target: what DESCRIBE_TARGET found ({ label, submit, download }), when
+ * Classifies one tool call. target: what DESCRIBE_TARGET found ({ label, submit, download, press, send… }), when
  * the tool acts on an element. Returns { category, what } — what is a short human description — or
  * null for tools that are never gated.
  */
@@ -95,17 +146,23 @@ export function classify(tool, args = {}, target = null) {
   if (tool === "drop_file") return { category: "files", what: `Drop ${(args.paths ?? []).map((p) => String(p).split(/[\\/]/).pop()).join(", ")} onto the page` };
   if (tool === "upload_file") return { category: "files", what: `Upload ${(args.paths ?? []).map((p) => String(p).split(/[\\/]/).pop()).join(", ")}` };
   if (tool === "boost_site" || tool === "make_app") return { category: "interact", what: tool };
-  if (tool === "click") {
+  // A button or link: clicked, or pressed by Enter, Space or the click before typing at it.
+  if (tool === "click" || target?.press) {
     const byLabel = labelCategory(label);
     const category = byLabel ?? (target?.download ? "files" : target?.submit ? "submit" : "interact");
-    return { category, what: label ? `Click ${q(label)}` : `Click at ${Math.round(args.x ?? 0)},${Math.round(args.y ?? 0)}` };
+    const how = tool === "press_key" ? `Press ${args.key} on` : "Click";
+    return { category, what: label ? `${how} ${q(label)}` : tool === "click" ? `Click at ${Math.round(args.x ?? 0)},${Math.round(args.y ?? 0)}` : `${how} a button` };
   }
+  const into = label ? ` (${q(label)})` : target?.name ? ` in ${q(target.name)}` : "";
   if (tool === "type") {
-    if (!args.submit) return { category: "interact", what: "Type into a field" };
+    const enter = args.submit || (/[\r\n]/.test(args.text ?? "") && !target?.breaks); // a line break in the text presses Enter too
+    if (!enter) return { category: "interact", what: "Type into a field" };
+    if (target?.send) return { category: "send", what: `Type and send${into}` };
     return { category: labelCategory(label) ?? "submit", what: label ? `Type and submit (${q(label)})` : "Type and press Enter" };
   }
   if (tool === "press_key") {
-    if (!/(^|\+)Enter$/i.test(String(args.key ?? "")) || !target?.submit) return { category: "interact", what: `Press ${args.key}` };
+    if (enterKey(args.key) == null || !(target?.submit || target?.send)) return { category: "interact", what: `Press ${args.key}` };
+    if (target.send) return { category: "send", what: `Press ${args.key} to send${into}` };
     return { category: labelCategory(label) ?? "submit", what: label ? `Press Enter to submit (${q(label)})` : "Press Enter to submit a form" };
   }
   if (tool === "select_text") return { category: "interact", what: "Select text" };
@@ -198,11 +255,9 @@ export function permissionGate(store, { source = "agent", tainted = null } = {})
       let page = null, url = "", target = null;
       try { page = await ctx.page(); url = page.url(); } catch { /* no page yet */ }
       const site = siteFromUrl(tool === "navigate" ? withScheme(args.url) : url);
-      const onElement = (tool === "click" && (args.ref || args.x != null)) || (tool === "type" && args.submit) || (tool === "press_key" && /(^|\+)Enter$/i.test(String(args.key ?? "")));
-      if (page && onElement) {
-        const enter = tool !== "click";
-        target = await page.evaluate(DESCRIBE_TARGET, { ref: args.ref ?? null, x: args.x ?? null, y: args.y ?? null, enter }).catch(() => null);
-        if (tool === "type" && target) target.submit = true; // submit=true always presses Enter
+      const keys = tool === "press_key" ? PRESSES.exec(String(args.key ?? "")) : null;
+      if (page && (tool === "click" ? args.ref || args.x != null : tool === "type" || keys)) { // for type: the field it's for, not what has the focus before it
+        target = await describeTarget(page, { ref: args.ref ?? null, x: args.x ?? null, y: args.y ?? null, enter: tool === "click" ? null : keys?.[1] ?? "" }).catch(() => null);
       }
       const c = classify(tool, args, target);
       if (!c) return null;
@@ -233,7 +288,7 @@ export function permissionGate(store, { source = "agent", tainted = null } = {})
       const offerAlways = !(store.irreversibleAsk() && IRREVERSIBLE.has(c.category));
       const ok = await ctx.approve({
         action: `${CATEGORIES[c.category].label}: ${c.what}`,
-        details: `Site: ${where} · Rule: ${ruleText(d.rule)}${d.why === "irreversible" ? " · Always asks: can't be undone" : d.why === "tainted" ? " · Asking because this task read content from the web that could be trying to steer it" : ""}`,
+        details: `Site: ${where} · Rule: ${ruleText(d.rule)}${d.why === "irreversible" ? " · Always asks: can't be undone" : d.why === "tainted" ? " · Asking because this task read content from the web that could be trying to steer it" : ""}${c.category === "send" && tool === "type" ? ` · Text: "${String(args.text ?? "").replace(/\s+/g, " ").trim().slice(0, 300)}"` : ""}`,
         perm: { site, category: c.category, label: CATEGORIES[c.category].label, rule: ruleText(d.rule), offerAlways: offerAlways && !!site,
           siteRule: !!d.rule && d.rule.site !== "*" }, // a site's own rule: FULL mode still asks (electron/agent-mode.js)
       });

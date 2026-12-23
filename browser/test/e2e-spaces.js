@@ -118,7 +118,7 @@ try {
 
   // Ctrl+Alt+1 / Ctrl+Alt+2 jump between spaces.
   await keys("Control+Alt+1");
-  v = await until(async () => { const x = await view(); return x.space === "home" ? x : null; });
+  v = await until(async () => { const x = await view(); return x.space === "home" && has(x, "home page") ? x : null; }); // the space and its tabs come in two messages
   check("Ctrl+Alt+1 goes Home", !!v, JSON.stringify(await view()));
   check("…showing only Home's tabs", v && has(v, "home page") && !has(v, "work page"), JSON.stringify(v?.tabs));
   check("…without the tint", v && !v.tint);

@@ -5,6 +5,7 @@ import { mini } from "./mini-window.js";
 import { storeId } from "./extensions.js";
 import { TYPING_CHOICES, cleanTyping, withTypingSpeed, wpmLabel } from "../src/typing-speed.js";
 import { siteOf } from "../src/site-notes.js";
+import { wrapUntrusted } from "../src/untrusted.js";
 import { GRADIENTS, LIVE } from "./wallpaper.js";
 import { PROVIDERS, isProvider } from "../src/providers.js";
 import { fmtTokens } from "./usage.js";
@@ -14,7 +15,8 @@ import { incognitoCount, openIncognito, ACCENTS, ACTIONS, addStoreExtension, cla
 import { openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, viewSource } from "./page-actions.js";
 import { askAboutTabs, startRecording } from "./tasks-flow.js";
 import { linkState, sendToApp, setAppLink, setChatSource } from "./app-link.js";
-import { chooseWallpaperImage, openGradientEditor, pointerInWindow, setAccent, setBackdrop, setDarkPages, setFx, setTheme, setWallpaper, toggleDarkException } from "./appearance.js";
+import { GLASS } from "../src/glass.js";
+import { chooseWallpaperImage, openGradientEditor, pointerInWindow, setAccent, setBackdrop, setDarkPages, setFx, setGlass, setTheme, setWallpaper, toggleDarkException } from "./appearance.js";
 import { currentAuth, switchAuth } from "./agent-run.js";
 
 export function showAppMenu({ x, y }) {
@@ -144,6 +146,7 @@ export function showAppMenu({ x, y }) {
       { label: "Accent colour", submenu: [...ACCENTS.map(([id, label]) => ({ label, type: "radio", checked: settings.accent === id, click: () => setAccent(id) })),
         { label: "Match wallpaper", type: "radio", checked: settings.accent === "auto", click: () => setAccent("auto") }] },
       { label: "Browser colours…", click: () => openInternal("appearance") }, // the editable gradient (electron/browser-colours.js)
+      { label: "Liquid glass", submenu: GLASS.map(([id, label]) => ({ label, type: "radio", checked: settings.glass === id, click: () => setGlass(id) })) },
       { label: "Wallpaper", submenu: wallpaperItems() },
       { label: "Dark mode for websites", submenu: [
         { label: "Match theme (sites with a dark mode use it on Night)", type: "radio", checked: settings.darkPages === "match", click: () => setDarkPages("match") },
@@ -291,7 +294,7 @@ export function pageMenuItems(tab, p) {
   if (p.selectionText && !p.isEditable) {
     const text = p.selectionText.trim().replace(/\s+/g, " ");
     items.push({ label: "Ask Ghost-Prime about this", click: () => send("ui:ask", { text: text.slice(0, 2000), url: wc.getURL() }) });
-    if (S.link?.connected) items.push({ label: "Send to the Ghost-Prime app", click: () => sendToApp(`On the page ${wc.getURL()}, the user selected this text:\n\n"${text.slice(0, 2000)}"\n\nHelp them with it.`) });
+    if (S.link?.connected) items.push({ label: "Send to the Ghost-Prime app", click: () => sendToApp(`On the page ${wc.getURL()}, the user selected this text:\n\n${wrapUntrusted(hostOf(wc.getURL()) || "the page", text.slice(0, 2000))}\n\nHelp them with it.`) });
     items.push({ type: "separator" });
   }
   // A link: peek at it in a floating card (electron/peek.js; Shift+click does the same).
@@ -313,7 +316,7 @@ export function pageMenuItems(tab, p) {
       { label: "Print…", click: () => wc.print({}, () => {}) },
       ...(storeId(url) ? [{ label: "Add this extension to Ghost-Prime", click: () => addStoreExtension(url) }] : []),
       ...(S.link?.connected && web ? [{ label: "Send this page to the Ghost-Prime app",
-        click: () => sendToApp(`The user wants help with the page they're on (${url}): "${tab.title}".`) }] : []),
+        click: () => sendToApp(`The user wants help with the page they're on (${url}):\n\n${wrapUntrusted(hostOf(url), `Page title: ${tab.title}`)}`) }] : []),
       { type: "separator" },
       { label: "View page source", click: () => viewSource(wc) },
     ];
@@ -333,7 +336,8 @@ export function pageMenuItems(tab, p) {
     const url = wc.getURL(), src = p.srcURL.startsWith("data:") ? "(an embedded image)" : p.srcURL;
     items.push(
       { label: "Find this product cheaper", click: () => send("ui:ask", { run: true,
-        text: `Find this product cheaper. It's the image ${src} on ${url} ("${tab.title}"). Work out exactly what it is from the page, check a few other well-known stores, and tell me the best price you find, with links. Don't buy anything.` }) },
+        // The page chose its title and the image's address, and this runs at once: they go in as untrusted data (as in electron/page-tools.js).
+        text: `Find this product cheaper. It's an image on ${url}:\n${wrapUntrusted(hostOf(url) || "the page", `Image: ${src.slice(0, 500)}\nPage title: ${tab.title}`)}\nWork out exactly what it is from the page, check a few other well-known stores, and tell me the best price you find, with links. Don't buy anything.` }) },
       { label: "Ask Ghost-Prime about this image", click: () => send("ui:ask", { text: `About the image ${src} on ${url}: `, prefill: true }) },
       { type: "separator" });
   }

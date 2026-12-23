@@ -4,6 +4,7 @@
 // PowerShell multi-line commands, ~\ folders and the fallback markers, voice saying plainly that
 // the mic is not ready on Windows instead of "spawn arecord ENOENT", and both brains told they are
 // on Windows in PowerShell. A child process with the real platform checks Linux keeps its wording.
+// The size of things: the app starts in a child process up to its window, as Windows and as Linux.
 // Nothing here runs PowerShell or Chrome: the real Windows run is scripts/smoke-terminal-win.mjs.
 // Run: node --import ./scripts/lib/register-offline-stubs.mjs scripts/smoke-win32-paths.mjs
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
@@ -42,8 +43,38 @@ const linuxPrompt = (() => {
 })()
 check(/Chrome OS \/ Crostini Linux machine/.test(linuxPrompt) && !/PowerShell/.test(linuxPrompt), 'Linux: the prompt still says Crostini and never PowerShell', linux.stderr || linux.stdout)
 
-// From here on this process is "Windows".
 const fake = mkdtempSync(join(tmpdir(), 'ghost-win32-'))
+// The app itself (src/main/index.js), up to its window, on a screen with room for this many units.
+function start(platform, room) {
+  const r = spawnSync(
+    process.execPath,
+    [
+      '--no-warnings',
+      '--import',
+      './scripts/lib/register-offline-stubs.mjs',
+      '--input-type=module',
+      '-e',
+      `Object.defineProperty(process, 'platform', { value: '${platform}' })
+      globalThis.__dirname = process.cwd() // the build has it
+      process.on('unhandledRejection', () => {}) // the stand-in for a window opens and can do no more
+      const { screen, switches, windows } = await import('electron')
+      screen.getPrimaryDisplay = () => ({ workAreaSize: ${JSON.stringify(room)} })
+      await import('./src/main/index.js')
+      for (let i = 0; i < 500 && !windows.length; i++) await new Promise((r) => setTimeout(r, 20))
+      console.log(JSON.stringify({ forced: switches.includes('force-device-scale-factor'), width: windows[0]?.width, height: windows[0]?.height }))
+      process.exit(0)`
+    ],
+    { cwd: root, encoding: 'utf8', env: { ...process.env, DISCORD_BOT_TOKEN: '', GHOST_OZONE: 'x11', GHOST_STUB_DATA_DIR: fake, GHOST_BRIDGE_PORT: '8781', GHOST_MCP_PORT: '8782' } }
+  )
+  return r.stdout.trim().split('\n').pop() || r.stderr
+}
+const laptop = start('win32', { width: 1280, height: 672 }) // 1920x1080 set to 150 %, without the taskbar
+check(/"forced":false/.test(laptop), "Windows: the laptop's own scaling is kept, so nothing is tiny at 125 or 150 %", laptop)
+check(/"width":1280,"height":672/.test(laptop), 'Windows: the window opens no taller than the screen, with the input at the bottom in view', laptop)
+const chromebook = start('linux', { width: 1920, height: 1080 })
+check(chromebook === '{"forced":true,"width":1280,"height":840}', 'Linux: the scale and the size stay as they were', chromebook)
+
+// From here on this process is "Windows".
 const programFiles = join(fake, 'Program Files')
 const localAppData = join(fake, 'AppData', 'Local')
 const chromeAt = (base) => join(base, 'Google', 'Chrome', 'Application', 'chrome.exe')

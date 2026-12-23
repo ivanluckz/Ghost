@@ -3,15 +3,11 @@
      Source: design/ghost-prime.css section 2. -->
 <resources>
     <color name="gp_void">#F3EEF0</color>
-    <color name="gp_bg_1">#FAF8F8</color>
-    <color name="gp_bg_3">#EBE4E6</color>
     <color name="gp_glass_1">#D9FFFFFF</color>
     <color name="gp_glass_2">#E0FFFBFC</color>
     <color name="gp_glass_3">#EBFFFFFF</color>
-    <color name="gp_glass_3_soft">#A6FFFFFF</color>
     <color name="gp_glass_4">#F5FFFDFD</color>
     <color name="gp_hover">#0D460010</color>
-    <color name="gp_press">#17460010</color>
     <color name="gp_sheen_top">#B8FFFFFF</color>
     <color name="gp_sheen_mid">#38FFFFFF</color>
     <color name="gp_sheen_end">#00FFFFFF</color>
@@ -32,21 +28,19 @@
     <color name="gp_accent_mid">#C80C28</color>
     <color name="gp_accent_tint">#1AE0102F</color>
     <color name="gp_line_accent">#73E0102F</color>
-    <color name="gp_fr_dim">#2A0008</color>
 
     <color name="gp_danger">#CF1240</color>
+    <color name="gp_danger_ink">#CF1240</color>
     <color name="gp_danger_tint">#12CF1240</color>
     <color name="gp_danger_line">#52CF1240</color>
     <color name="gp_warn">#9A5C00</color>
-    <color name="gp_warn_tint">#149A5C00</color>
-    <color name="gp_warn_line">#4D9A5C00</color>
+    <color name="gp_warn_ink">#7F4B00</color>
     <color name="gp_success">#0B7D55</color>
     <color name="gp_success_tint">#140B7D55</color>
     <color name="gp_success_line">#4D0B7D55</color>
 
     <color name="gp_line_1">#143C000E</color>
     <color name="gp_line_2">#213C000E</color>
-    <color name="gp_line_3">#383C000E</color>
 
     <color name="gp_au_1">#8CFFB3BF</color>
     <color name="gp_au_2">#80FF8A9C</color>
@@ -56,14 +50,55 @@
 
     <color name="gp_mk_eye">#FFF8F8</color>
 
-    <color name="gp_island">#EBFFFFFF</color>
-    <color name="gp_island_text">#1B0B0F</color>
-    <color name="gp_island_sub">#5A4A4E</color>
-    <color name="gp_scrim">#3D280A10</color>
-
     <color name="ripple">#17460010</color>
-    <color name="gp_approve_glow">#1FE0102F</color>
-    <color name="gp_user_top">#FFFCE3E6</color>
-    <color name="gp_user_bot">#FFFDF0F2</color>
-    <color name="gp_user_line">#42E0102F</color>
+    <color name="gp_user_top">#FDE6E9</color>
+    <color name="gp_user_bot">#FBD9DE</color>
+    <color name="gp_user_hi">#FFFFFF</color>
+    <color name="gp_user_lo">#F2A7B2</color>
+    <color name="gp_user_line">#EE97A4</color>
+
+    <!-- Liquid glass: #4C0209 is the web's shade, the dark of the edges by day: the accent at 46% in black. -->
+    <color name="gp_lg_clear">#00FFFFFF</color>
+    <color name="gp_lg_clear_top">#8FFFFFFF</color>
+    <color name="gp_lg_clear_mid">#29FFFFFF</color>
+    <color name="gp_lg_clear_end">#52FFFFFF</color>
+    <color name="gp_lg_deep">#00FFFFFF</color>
+    <color name="gp_lg_deep_top">#9EFFFFFF</color>
+    <color name="gp_lg_deep_mid">#4CFFFFFF</color>
+    <color name="gp_lg_deep_end">#6BFFFFFF</color>
+    <color name="gp_lg_solid">#FBF8F8</color>
+    <color name="gp_lg_solid_top">#CCFFFFFF</color>
+    <color name="gp_lg_solid_mid">#94FFFFFF</color>
+    <color name="gp_lg_solid_end">#59FFFFFF</color>
+    <color name="gp_lg_tile">#00FFFFFF</color>
+    <color name="gp_lg_tile_top">#C7FFFFFF</color>
+    <color name="gp_lg_tile_end">#75FFFFFF</color>
+    <color name="gp_lg_hot_top">#F5FFFFFF</color>
+    <color name="gp_lg_hot_end">#B2FFFFFF</color>
+    <color name="gp_lg_well">#124C0209</color>
+    <color name="gp_lg_cover">#E6FBF8F8</color>
+    <color name="gp_lg_hi">#FFFFFF</color>
+    <color name="gp_lg_mid">#D1FFFFFF</color>
+    <color name="gp_lg_lo">#244C0209</color>
+    <color name="gp_lg_bevel_top">#FFFFFF</color>
+    <color name="gp_lg_bevel_end">#B2FFFFFF</color>
+    <color name="gp_lg_bevel_in">#57FFFFFF</color>
+    <color name="gp_lg_glow">#99FFFFFF</color>
+    <color name="gp_lg_line">#144C0209</color>
+    <color name="gp_lg_dent">#1A5A0A1E</color>
+    <color name="gp_lg_shadow">#4C0209</color>
+    <color name="gp_lg_track">#264C0209</color>
+    <color name="gp_lg_drop_line">#57E0102F</color>
+    <color name="gp_lg_drop_glow">#75E0102F</color>
+    <color name="gp_lg_calm">#DB999F</color>
+    <color name="gp_lg_wall">#F4EFF0</color>
+    <color name="gp_lg_bloom_1">#75FA9893</color>
+    <color name="gp_lg_bloom_2">#9EFFBCB8</color>
+    <color name="gp_lg_bloom_3">#61FFC5B7</color>
+    <color name="gp_lg_silk_1">#FF9A84</color>
+    <color name="gp_lg_silk_2">#F98E87</color>
+    <color name="gp_lg_silk_3">#FB9C92</color>
+    <color name="gp_lg_silk_4">#FFB2A0</color>
+    <color name="gp_lg_veil_mid">#B2FAF6F7</color>
+    <color name="gp_lg_veil_end">#0FFAF6F7</color>
 </resources>

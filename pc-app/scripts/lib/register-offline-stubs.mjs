@@ -4,6 +4,9 @@
 //   node --import ./scripts/lib/register-offline-stubs.mjs scripts/<smoke>.mjs
 import { register } from 'node:module'
 
+// A suite that breaks the line on purpose must not wait for the internet, nor look whether there is any (agent/internet.js).
+process.env.GHOST_OFFLINE_WAIT_MINUTES ??= '0'
+
 const here = (f) => new URL(f, import.meta.url).href
 const map = {
   electron: here('./electron-stub.mjs'),

@@ -18,7 +18,9 @@ export function discordRoute(url, { action, form }, { bot, allowed, theme }) {
 function discordPage(store, st, n) {
   const err = n?.startsWith("error:") ? n.slice(6) : null;
   const say = { on: "Connected", connecting: "Connecting…", pc: "The PC app is running the bot", setup: "Needs setting up", error: "Can't connect", off: "Off" }[st.state] ?? st.state;
-  return K.page({ title: "Discord", theme: store.theme, refresh: st.state === "connecting" ? 3 : 0, body: `
+  return K.page({ title: "Discord", theme: store.theme, refresh: st.state === "connecting" ? 3 : 0, style: `
+    .wrap .card { padding: 20px 22px !important; } .card > p { margin: 0 0 14px; font-size: 14px; line-height: 1.55; color: var(--gp-text-2); } .card > p b { color: var(--gp-text-1); }
+    .card .bar { margin-bottom: 12px; } .card > :last-child { margin-bottom: 0; } .card > p.id { font-size: 12.5px; }`, body: `
     <h1>Discord<span>.</span></h1>
     <p class="lede">Message your Ghost-Prime bot on Discord and the agent does it in this browser, in a tab of its own. Approvals (risky steps, saved logins) come to you on Discord as Approve / Decline buttons, and its questions as messages you reply to. They show in the browser too: whichever answer comes first counts. Only the Discord users you list can use it. When the Ghost-Prime PC app is open with its bot on, it runs the bot instead (and can use this browser too).</p>
     ${err ? `<div class="confirm" role="alert"><p>${K.esc(err)}</p></div>` : ""}

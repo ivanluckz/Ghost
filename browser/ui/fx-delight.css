@@ -85,7 +85,7 @@
 
 /* ---------- Address bar: a light sweeps along the pill ---------- */
 .gp .gp-omni.fx-warp { animation: fx-warp-glow 620ms var(--gp-ease-out); }
-.gp .gp-omni.fx-warp::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+.gp .gp-omni.fx-warp::after { content: ""; position: absolute; inset: 0; z-index: 2; opacity: 1; border-radius: inherit; pointer-events: none;
   background: linear-gradient(100deg, transparent 0 30%, color-mix(in srgb, var(--gp-accent) 30%, transparent) 45%, rgba(255, 255, 255, .35) 50%, color-mix(in srgb, var(--gp-accent) 30%, transparent) 55%, transparent 70% 100%) no-repeat;
   background-size: 300% 100%; animation: fx-warp 620ms var(--gp-ease-io) both; }
 @keyframes fx-warp { from { background-position: 100% 0; opacity: 1; } 85% { opacity: 1; } to { background-position: 0 0; opacity: 0; } }
@@ -127,9 +127,10 @@
 @keyframes fx-puff { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 25% { opacity: .75; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.8); } }
 
 /* ---------- Tabs: the glider between the old and the new active tab; icons pop when loaded ---------- */
-.fx-glider { width: var(--w0); height: var(--h0); border-radius: 10px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--gp-accent) 10%, transparent), color-mix(in srgb, var(--gp-accent) 28%, transparent), color-mix(in srgb, var(--gp-accent) 10%, transparent));
-  box-shadow: 0 0 0 1px var(--gp-line-accent), 0 0 18px color-mix(in srgb, var(--gp-accent) 35%, transparent);
+/* (The glass itself glides on its own, fx-glass.css; this is the light it drags along.) */
+.fx-glider { width: var(--w0); height: var(--h0); border-radius: 15px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gp-accent) 20%, transparent), transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--gp-accent) 24%, transparent);
   animation: fx-glide 360ms cubic-bezier(.3, .8, .25, 1) both; }
 @keyframes fx-glide {
   0% { opacity: .9; transform: translate(0, 0); }

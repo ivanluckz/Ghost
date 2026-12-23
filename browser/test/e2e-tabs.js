@@ -179,7 +179,7 @@ try {
   await nt.mouse.move(box.x + 400, box.y - 300);
   check("its eyes follow the pointer", await until(async () => parseFloat(await nt.evaluate(() => getComputedStyle(document.querySelector(".ntc")).getPropertyValue("--ex"))) > 0.5));
   await nt.evaluate(() => { const r = window.gpCompanion.react; window.__reacts = []; window.gpCompanion.react = (k, i) => { window.__reacts.push(k); return r(k, i); }; });
-  await nt.locator(".ntc-ghost").click();
+  await nt.locator(".ntc-ghost").click({ force: true }); // (it floats all the time: waiting until it stands still takes for ever)
   check("clicking it gets a tip", await until(async () => (await nt.locator(".ntc.is-talking .ntc-bubble").textContent()).length > 10));
   await nt.evaluate(() => window.gpCompanion.react("working"));
   check("it looks busy while Ghost-Prime works", await until(async () => (await nt.locator(".ntc").getAttribute("class")).includes("is-working")));
@@ -217,7 +217,7 @@ try {
   app?.kill();
   await Promise.race([new Promise((r) => app?.once("exit", r)), new Promise((r) => setTimeout(r, 5000))]);
   server.close();
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch {}
 }
 console.log(failures ? `\n${failures} failure(s)` : "\nall passed");
 process.exit(failures ? 1 : 0);

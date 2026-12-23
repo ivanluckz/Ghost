@@ -16,7 +16,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-sidekick-"));
 const userData = path.join(dir, "profile");
 const dl = path.join(dir, "dl");
 const portFile = path.join(userData, "DevToolsActivePort");
-const CAP_MB = 1;
+const CAP_MB = 0.25; // the smallest there is: a slow computer records little, and the cap has to be reached
 fs.mkdirSync(userData, { recursive: true });
 fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ agentAuth: "custom", providers: { custom: { model: "fake-model" } }, restoreTabs: false,
   sidekick: { clips: true, clipMaxMB: CAP_MB, clipSeconds: 30 } }));
@@ -131,8 +131,8 @@ try {
   // The replay buffer: running for the game tab, under its cap.
   const buf = await findPage((u) => u.includes("sidekick-clip.html"));
   check("the replay buffer runs while gaming", !!buf && !!(await until(async () => (await buf.evaluate(() => window.bufferStats()))?.bytes > 0, 20000)));
-  await sleep(7000);
-  const st = await buf.evaluate(() => window.bufferStats());
+  const stats = () => buf.evaluate(() => window.bufferStats());
+  const st = (await until(async () => { const b = await stats(); return b.drops > 0 && b.bytes > 0 ? b : null; }, 60000)) ?? await stats();
   check(`the buffer stays under its ${CAP_MB} MB cap`, st.peak <= CAP_MB * 1048576 && st.bytes <= CAP_MB * 1048576 && st.drops > 0, JSON.stringify(st));
 
   await game.click("canvas");
@@ -155,7 +155,7 @@ try {
   app.kill();
   server.close();
   await sleep(800);
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch {}
 }
 const uncaught = appLog.join("").match(/Uncaught[^\n]*|Error occurred in handler[^\n]*|TypeError[^\n]*|\[sidekick\][^\n]*/g);
 if (uncaught) { failures++; console.log(`FAIL errors in the app log:\n   ${[...new Set(uncaught)].join("\n   ")}`); }

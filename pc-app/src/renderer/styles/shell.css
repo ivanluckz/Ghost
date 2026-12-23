@@ -1,12 +1,13 @@
-/* shell — the frame around the conversation (loaded after styles.css): window, backdrop, the
-   command bar, the chat-history pane, the composer, menus and the run bar. Built from the
-   Ghost-Prime kit (styles/kit/ghost-prime.css): a still aurora under smoked glass panes, crimson
-   only where the agent is, Night and Day from the same tokens.
-   Cheap on Crostini: the aurora is static gradients (no blur filter, no drift), panes are tinted
-   instead of backdrop-blurred, and the only loops belong to the agent (orbit, live dot, spinner). */
+/* shell — the frame around the conversation (loaded after styles.css): window, wallpaper, the
+   floating capsules at the top, the chat-history pane, the dock with the composer, menus and the run
+   bar. The thread runs the whole height of the window and passes under the glass.
+   The glass itself is the shared material (styles/kit/liquid-glass.css): elements marked data-lg.
+   They get no background, shadow or blur of their own here, only a --lg-tint for a state's colour.
+   What nothing may do to an ancestor of a glass piece: opacity below 1, a filter, a mask, or an
+   animation of those that fills forwards. Each of them makes the glass see nothing. */
 
 :root {
-  --shell-bar-h: 56px;
+  --shell-bar-h: 68px; /* the capsules (48px) and the gap above and below them */
   --shell-ctl-h: 36px; /* icon buttons, the mode badge and the status pill share this height */
   --shell-line: var(--gp-line-1);
   --shell-hover: var(--gp-hover);
@@ -25,16 +26,9 @@
   --gutter: 16px;
   --chat-col: 780px;
   --col-inset: max(var(--gutter), calc((100% - var(--chat-col)) / 2));
-  /* A pane of smoked glass: tint + sheen, specular top edge, inner ember glow, hairline. */
-  --pane-bg: var(--gp-sheen), var(--gp-glass-2);
-  --pane-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-inner-glow), var(--gp-shadow-2);
-  --card-bg: var(--gp-sheen), var(--gp-glass-3);
-  --card-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-1);
-  --pop-bg: var(--gp-sheen), var(--gp-glass-4);
-  --pop-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-3);
 }
 
-/* ---------- Window + backdrop ---------- */
+/* ---------- Window + wallpaper ---------- */
 html,
 body {
   background: var(--gp-au-base);
@@ -48,36 +42,11 @@ body {
   text-rendering: optimizeLegibility;
   overflow: hidden;
 }
-/* The aurora, held still: four soft blooms from the kit's palette under its smoke. */
-body::before,
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-body::before {
-  background:
-    radial-gradient(48% 62% at 6% -14%, color-mix(in srgb, var(--gp-au-2) 62%, transparent), transparent 72%),
-    radial-gradient(56% 70% at 108% 118%, color-mix(in srgb, var(--gp-au-1) 70%, transparent), transparent 72%),
-    radial-gradient(24% 32% at 80% -8%, color-mix(in srgb, var(--gp-au-3) 40%, transparent), transparent 72%),
-    radial-gradient(46% 52% at 34% 124%, color-mix(in srgb, var(--gp-au-4) 85%, transparent), transparent 72%),
-    var(--gp-au-base);
-  opacity: var(--gp-au-op);
-  transition: filter var(--gp-d-6) var(--gp-ease-io);
-}
-body::after {
-  background: radial-gradient(120% 85% at 50% 45%, transparent 42%, rgba(0, 0, 0, 0.5) 100%), var(--gp-smoke);
-}
-html.theme-day body::after {
-  background: radial-gradient(120% 85% at 50% 45%, transparent 50%, rgba(255, 255, 255, 0.35) 100%), var(--gp-smoke);
-}
-/* Paused: the aurora drains of colour too (Motion board: 640 ms). */
-body:has(.main.is-paused)::before {
+/* Paused: the wallpaper drains of colour too (Motion board: 640 ms). */
+html:has(.main.is-paused) .lg-wall {
   filter: saturate(0.18) brightness(0.72);
 }
-html.theme-day body:has(.main.is-paused)::before {
+html.theme-day:has(.main.is-paused) .lg-wall {
   filter: saturate(0.2) brightness(1.03);
 }
 .window-shell {
@@ -88,11 +57,22 @@ html.theme-day body:has(.main.is-paused)::before {
      the whole window up under the frame. */
   overflow: clip;
   border-radius: 12px;
+}
+/* The window's own edge, over everything inside it. */
+.window-shell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
   box-shadow: inset 0 0 0 1px var(--gp-line-2), inset 0 1px 0 var(--gp-spec);
 }
 html.native-frame .window-shell {
   border-radius: 0;
-  box-shadow: none;
+}
+html.native-frame .window-shell::after {
+  display: none;
 }
 .app {
   position: relative;
@@ -144,19 +124,65 @@ html.native-frame .window-shell {
   min-height: 0;
   display: flex;
   gap: var(--pane-gap);
-  padding: 0 var(--pane-gap) var(--pane-gap);
+  padding: 0 var(--pane-gap);
   overflow: clip;
 }
+/* The conversation reaches from the top edge of the window to the bottom one; the side panes float
+   beside it, the capsules and the dock over it. */
 .chat-pane {
   position: relative;
+  isolation: isolate;
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
   container: pane / inline-size;
 }
+.sidebar,
+.activity {
+  margin: var(--shell-bar-h) 0 var(--pane-gap);
+}
+/* A pane arrives from its own edge, a wide history pane and its slim rail each in their own way (a new
+   name is what starts an animation again). It only moves: while it faded, its glass would see nothing. */
+.sidebar {
+  animation: pane-left 480ms var(--lg-spring-soft) backwards;
+}
+.sidebar.collapsed {
+  animation-name: rail-left;
+}
+.activity {
+  animation: pane-right 480ms var(--lg-spring-soft) backwards;
+}
+@keyframes pane-left {
+  from {
+    transform: translateX(-44px);
+  }
+}
+@keyframes rail-left {
+  from {
+    transform: translateX(-26px);
+  }
+}
+@keyframes pane-right {
+  from {
+    transform: translateX(44px);
+  }
+}
+/* Everything over the end of the thread. Its height reaches the thread as --dock-h (MessageList.jsx).
+   Only the surfaces in it take the mouse, so the thread still scrolls and clicks beside them. */
+.chat-dock {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--pane-gap);
+  pointer-events: none;
+}
+.chat-dock :is(.composer, .cmd-menu, .voice-banner, .runbar, .attach-chip, .drop-note, .term-dock) {
+  pointer-events: auto;
+}
+/* backwards, not both: a finished fade that keeps filling would leave every piece of glass blind. */
 .fade-in {
-  animation: fade var(--gp-d-4) var(--gp-ease-out) both;
+  animation: fade var(--gp-d-4) var(--gp-ease-out) backwards;
 }
 @keyframes fade {
   from {
@@ -235,14 +261,14 @@ input {
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 50%;
   background: transparent;
   color: var(--gp-text-2);
   cursor: pointer;
   transition:
     background var(--gp-d-2) var(--gp-ease-out),
     color var(--gp-d-2),
-    transform var(--gp-d-1) var(--gp-ease-out),
+    transform var(--lg-d-spring) var(--lg-spring),
     box-shadow var(--gp-d-2);
 }
 .icon-btn:hover:not(:disabled) {
@@ -251,27 +277,18 @@ input {
 }
 .icon-btn:active:not(:disabled) {
   background: var(--gp-press);
-  transform: scale(0.94);
+  transform: scale(0.9);
+  transition-duration: var(--gp-d-1), var(--gp-d-1), var(--lg-d-press), var(--gp-d-1);
 }
 .icon-btn:disabled {
   opacity: 0.45;
   cursor: default;
 }
-/* "On" is never colour alone: a lit glass tile with a crimson rim, plus a short underline. */
+/* "On" is never colour alone: the button becomes a raised drop with a lit edge. */
 .icon-btn.on {
   color: var(--gp-text-1);
-  background: var(--gp-sheen), var(--gp-accent-tint);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1);
-}
-.icon-btn.on::after {
-  content: '';
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 4px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--gp-accent-ink);
+  background: var(--lg-tile-hot), var(--gp-accent-tint);
+  box-shadow: inset 0 1.5px 1.5px -0.5px color-mix(in srgb, var(--lg-hi) 60%, transparent), inset 0 0 0 1px var(--gp-line-accent), 0 3px 10px -3px color-mix(in srgb, var(--gp-accent) 60%, transparent);
 }
 button:focus-visible,
 [role='button']:focus-visible,
@@ -282,7 +299,6 @@ a:focus-visible,
 .session-item:focus-visible {
   outline: 2px solid var(--gp-focus);
   outline-offset: 2px;
-  box-shadow: none;
 }
 /* Keys (kit: .gp-kbd). */
 kbd {
@@ -302,21 +318,22 @@ kbd {
 }
 
 /* ============================================================
-   COMMAND BAR
+   CAPSULES AT THE TOP
    ============================================================ */
+/* The bar itself is only a place to grab the window by; what you see are its capsules. */
 .topbar {
-  position: relative;
+  position: absolute;
+  inset: 0 0 auto;
   z-index: 20;
-  flex: 0 0 auto;
   height: var(--shell-bar-h);
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 6px 0 10px;
+  padding: 0 var(--pane-gap);
+  user-select: none;
   -webkit-app-region: drag; /* the bar moves the window; controls opt out */
 }
-html.native-frame .topbar,
-html.native-frame .topbar-drag {
+html.native-frame .topbar {
   -webkit-app-region: no-drag;
 }
 .topbar button,
@@ -326,14 +343,25 @@ html.native-frame .topbar-drag {
 }
 .topbar-drag {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
+}
+.tb-cap,
+.mode {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 12px;
-  overflow: hidden;
-  padding-left: 4px;
+  height: 48px;
+  border-radius: 24px;
+}
+.tb-cap {
+  gap: 2px;
+  padding: 0 6px;
+}
+.tb-cap.tb-id {
+  gap: 10px;
+  padding-right: 9px;
   cursor: default;
-  user-select: none;
 }
 
 /* Wordmark: the mark, then "Ghost-Prime" in italic Bodoni (the kit's pane name). */
@@ -364,7 +392,7 @@ html.native-frame .topbar-drag {
   font-variant-numeric: tabular-nums;
 }
 
-/* Live status pill (the desktop HUD in small): Ready, Working, or You have control. Always worded. */
+/* Live status, sunk into the capsule: Ready, Working, or You have control. Always worded. */
 .status {
   flex: 0 0 auto;
   display: inline-flex;
@@ -373,8 +401,8 @@ html.native-frame .topbar-drag {
   height: 30px;
   padding: 0 12px 0 10px;
   border-radius: var(--gp-r-pill);
-  background: var(--gp-sheen), var(--gp-glass-1);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2);
+  background: var(--lg-well);
+  box-shadow: var(--lg-dent), var(--lg-line);
   color: var(--gp-text-2);
   font: 500 12px/1 var(--gp-ui);
   white-space: nowrap;
@@ -389,8 +417,8 @@ html.native-frame .topbar-drag {
 }
 .status-busy {
   color: var(--gp-text-1);
-  background: var(--gp-sheen), var(--gp-accent-tint);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1);
+  background: var(--gp-accent-tint);
+  box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1);
 }
 .status-busy .gp-live {
   width: 10px;
@@ -407,30 +435,13 @@ html.native-frame .topbar-drag {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-}
-.tb-sep {
-  flex: 0 0 auto;
-  width: 1px;
-  height: 22px;
-  margin: 0 5px;
-  background: var(--gp-line-2);
-}
-.tb-tools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  gap: 8px;
 }
 
-/* Mode badge: PLAN dashed and calm, AUTO a lit crimson pill, FULL AUTO amber with its warning. */
+/* Mode: PLAN calm glass with a dashed edge, AUTO crimson in the glass, FULL AUTO amber with its warning. */
 .mode {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
   gap: 8px;
-  height: 32px;
-  padding: 0 12px 0 11px;
-  border-radius: var(--gp-r-pill);
+  padding: 0 14px 0 15px;
   font: 600 12px/1 var(--gp-ui);
   letter-spacing: 0.06em;
   white-space: nowrap;
@@ -453,21 +464,19 @@ html.native-frame .topbar-drag {
 }
 .mode-plan {
   color: var(--gp-text-1);
-  box-shadow: inset 0 0 0 1px transparent;
-  border: 1px dashed var(--gp-line-3);
+  outline: 1px dashed var(--gp-line-3);
+  outline-offset: -5px;
 }
 .mode-auto {
   color: var(--gp-text-1);
-  background: var(--gp-sheen), var(--gp-accent-tint);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent);
+  --lg-tint: linear-gradient(var(--gp-accent-tint), var(--gp-accent-tint));
 }
 .mode-auto .ic {
   color: var(--gp-accent-ink);
 }
 .mode-full {
-  color: var(--gp-warn);
-  background: color-mix(in srgb, var(--gp-warn) 12%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 48%, transparent), 0 0 14px color-mix(in srgb, var(--gp-warn) 16%, transparent);
+  color: var(--word-warn);
+  --lg-tint: linear-gradient(color-mix(in srgb, var(--gp-warn) 13%, transparent), color-mix(in srgb, var(--gp-warn) 7%, transparent));
 }
 .mode-full .mode-sub {
   color: var(--gp-text-1);
@@ -486,15 +495,6 @@ html.native-frame .topbar-drag {
 }
 
 /* Window buttons (kit: .gp-winbtn). */
-.win-controls {
-  display: flex;
-  align-items: center;
-  gap: 0;
-}
-.win-btn {
-  width: 42px;
-  border-radius: 9px;
-}
 .win-btn .ic {
   width: 16px;
   height: 16px;
@@ -516,9 +516,8 @@ html.native-frame .topbar-drag {
 }
 @container shell (max-width: 920px) {
   .brand-accent { display: none; }
-  .tb-tools { gap: 0; }
-  .icon-btn { width: 34px; }
-  .icon-btn.on::after { left: 11px; right: 11px; }
+  .tb-cap { gap: 0; }
+  .topbar .icon-btn { width: 34px; height: 34px; }
 }
 @container shell (max-width: 760px) {
   .status-label { display: none; }
@@ -528,8 +527,7 @@ html.native-frame .topbar-drag {
 }
 @container shell (max-width: 600px) {
   .brand-word { display: none; }
-  .tb-sep { display: none; }
-  .icon-btn { width: 32px; }
+  .topbar .icon-btn { width: 32px; height: 32px; }
 }
 
 /* ============================================================
@@ -542,36 +540,28 @@ html.native-frame .topbar-drag {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px 10px 10px;
-  border-radius: var(--gp-r-xl);
-  background: var(--pane-bg);
-  box-shadow: var(--pane-shadow);
+  padding: 10px;
 }
 .sidebar-head {
   flex: 0 0 auto;
 }
-/* New chat: a glass button (kit: .gp-btn-glass). */
+/* New chat: a raised tile. */
 .btn-new {
+  --lg-give: 0.97;
   width: 100%;
-  height: 40px;
+  height: 42px;
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 0 8px 0 12px;
+  padding: 0 8px 0 13px;
   border: 0;
-  border-radius: 12px;
-  background: var(--gp-sheen), var(--gp-glass-3);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
   color: var(--gp-text-1);
   font: 600 13.5px/1 var(--gp-ui);
   cursor: pointer;
-  transition: box-shadow var(--gp-d-2), transform var(--gp-d-1) var(--gp-ease-out);
 }
 .btn-new:hover {
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-shadow-1), var(--gp-glow-1);
-}
-.btn-new:active {
-  transform: scale(0.98);
+  background: var(--lg-tile-hot);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg-hi) 40%, transparent), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1);
 }
 .btn-new .ic {
   color: var(--gp-accent-ink);
@@ -588,6 +578,28 @@ html.native-frame .topbar-drag {
   overflow-x: hidden;
   margin: 0 -4px;
   padding: 0 4px;
+  position: relative;
+  isolation: isolate;
+  anchor-scope: --open-chat;
+}
+/* The open chat is one raised tile that glides to the chat you pick (its far edge leaves first). */
+.sidebar-list:has(.session-row.is-active)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  position-anchor: --open-chat;
+  left: anchor(left);
+  right: anchor(right);
+  top: anchor(top);
+  bottom: anchor(bottom);
+  border-radius: 14px;
+  pointer-events: none;
+  background: var(--lg-tile-hot);
+  box-shadow: var(--lg-lip), var(--lg-line), 0 6px 18px -10px color-mix(in srgb, var(--gp-accent) 70%, transparent);
+  transition:
+    top 460ms var(--lg-spring-soft),
+    bottom 380ms var(--lg-spring-soft),
+    left 380ms var(--lg-spring-soft);
 }
 .session-band + .session-band {
   margin-top: 12px;
@@ -611,16 +623,15 @@ html.native-frame .topbar-drag {
   display: flex;
   align-items: center;
   min-height: 48px;
-  border-radius: 10px;
+  border-radius: 14px;
   transition: background var(--gp-d-2) var(--gp-ease-out);
 }
-.session-row:hover {
+.session-row:not(.is-active):hover {
   background: var(--gp-hover);
 }
-/* The open chat: lifted glass with the ember underglow of the kit's active tab. */
+/* Its ember underglow (kit: the active tab) lights up where the tile lands. */
 .session-row.is-active {
-  background: var(--gp-sheen), var(--gp-glass-3);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-1);
+  anchor-name: --open-chat;
 }
 .session-row.is-active::after {
   content: '';
@@ -661,10 +672,17 @@ html.native-frame .topbar-drag {
   font-weight: 600;
 }
 .session-meta {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: 400 11px/1.2 var(--gp-mono);
   color: var(--gp-text-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* The raised tile of the open chat is brighter, and more so with the pointer's light on it. */
+.session-item.active .session-meta {
+  color: var(--gp-text-2);
 }
 .session-twisty,
 .session-twisty-spacer {
@@ -772,8 +790,8 @@ html.native-frame .topbar-drag {
 
 /* Collapsed: a slim rail. */
 .sidebar.collapsed {
-  flex: 0 0 56px;
-  width: 56px;
+  flex: 0 0 58px;
+  width: 58px;
   align-items: center;
   gap: 8px;
   padding: 10px 0;
@@ -784,19 +802,14 @@ html.native-frame .topbar-drag {
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 10px;
-  background: transparent;
   color: var(--gp-text-2);
   cursor: pointer;
 }
-.rail-btn:hover {
-  color: var(--gp-text-1);
-  background: var(--gp-hover);
-}
 .rail-new {
   color: var(--gp-accent-ink);
-  background: var(--gp-sheen), var(--gp-glass-3);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2);
+}
+.rail-new:hover {
+  background: var(--lg-tile-hot);
 }
 .rail-fill {
   flex: 1;
@@ -851,11 +864,9 @@ html.native-frame .topbar-drag {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 6px 6px 6px 14px;
-  border-radius: 14px;
-  background: var(--card-bg);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1), var(--gp-shadow-1);
-  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both;
+  padding: 7px 8px 7px 18px;
+  border-radius: 26px;
+  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) backwards;
 }
 .runbar > .ic {
   color: var(--gp-text-2);
@@ -867,7 +878,13 @@ html.native-frame .topbar-drag {
   font-size: 12px;
 }
 .runbar .gp-btn {
+  border-radius: 999px;
   -webkit-app-region: no-drag;
+}
+/* A tile, not glass on glass. */
+.runbar .gp-btn-glass {
+  background: var(--lg-tile-hot);
+  backdrop-filter: none;
 }
 
 /* ============================================================
@@ -880,24 +897,23 @@ html.native-frame .topbar-drag {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 0 var(--col-inset) 10px;
+  padding: 0 var(--col-inset);
 }
 .composer {
   display: flex;
   align-items: flex-end;
   gap: 8px;
   padding: 8px;
-  border-radius: 20px;
-  background: var(--gp-sheen), var(--gp-glass-3);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-inner-glow), var(--gp-shadow-2);
-  transition: box-shadow var(--gp-d-2) var(--gp-ease-out);
+  border-radius: 30px; /* the round buttons inside are 22px, 8px in */
+  transition: box-shadow var(--gp-d-3) var(--gp-ease-out);
 }
 .composer:focus-within {
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-inner-glow), var(--gp-shadow-2), 0 0 0 4px var(--gp-accent-tint);
+  box-shadow: var(--lg-bevel), inset 0 0 0 1px var(--gp-line-accent), var(--lg-drop), 0 0 0 4px var(--gp-accent-tint);
 }
 /* While listening the whole composer carries the edge, not just the mic. */
-.composer-listening {
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-accent), var(--gp-inner-glow), var(--gp-shadow-2), var(--gp-glow-2);
+.composer-listening,
+.composer-listening:focus-within {
+  box-shadow: var(--lg-bevel), inset 0 0 0 1px var(--gp-accent), var(--lg-drop), var(--gp-glow-2);
 }
 .chat-input textarea {
   flex: 1;
@@ -915,7 +931,7 @@ html.native-frame .topbar-drag {
   scrollbar-width: thin;
 }
 .chat-input textarea::placeholder {
-  color: var(--gp-text-3);
+  color: color-mix(in srgb, var(--gp-text-2) 70%, var(--gp-text-3)); /* there may be a bright picture under the glass */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -925,6 +941,19 @@ html.native-frame .topbar-drag {
 .chat-input textarea:focus-visible {
   outline: none;
   box-shadow: none;
+}
+/* A small window with both side panels open: the buttons go below the words, which would have no room beside them. */
+@container pane (max-width: 440px) {
+  .composer {
+    flex-wrap: wrap;
+  }
+  .chat-input textarea {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .composer textarea + .btn {
+    margin-left: auto;
+  }
 }
 
 .chat-input .btn {
@@ -945,11 +974,11 @@ html.native-frame .topbar-drag {
   white-space: nowrap;
   cursor: pointer;
   transition:
+    transform var(--lg-d-spring) var(--lg-spring),
     border-radius 220ms var(--gp-ease-io),
     background var(--gp-d-3),
     box-shadow var(--gp-d-3),
     color var(--gp-d-3),
-    transform var(--gp-d-1) var(--gp-ease-out),
     filter var(--gp-d-2);
 }
 /* The labels stay for screen readers; the kit's send and stop are icon buttons. */
@@ -962,16 +991,17 @@ html.native-frame .topbar-drag {
   white-space: nowrap;
 }
 .chat-input .btn:active:not(:disabled) {
-  transform: scale(0.92);
+  transform: scale(0.9);
+  transition-duration: var(--lg-d-press), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1);
 }
-/* Mic: a quiet glass circle; listening, it lights up crimson with a ping ring. */
+/* Mic: a quiet drop; listening, it lights up crimson with a ping ring. */
 .chat-input .btn-mic {
-  background: var(--gp-hover);
-  box-shadow: inset 0 0 0 1px var(--gp-line-2);
+  background: var(--lg-tile);
+  box-shadow: var(--lg-lip), var(--lg-line);
   color: var(--gp-text-2);
 }
 .chat-input .btn-mic:hover:not(:disabled) {
-  background: var(--gp-press);
+  background: var(--lg-tile-hot);
   color: var(--gp-text-1);
 }
 .chat-input .btn-mic.mic-listening,
@@ -983,21 +1013,17 @@ html.native-frame .topbar-drag {
 .chat-input .btn-mic:disabled {
   cursor: progress;
 }
-/* Send (kit: .gp-send): a crimson circle. */
-.chat-input .btn-send {
+/* Send: crimson glass (.lg-tinted) once there is something to send, a quiet circle until then. */
+.chat-input .btn-send.lg-tinted {
   color: var(--gp-text-on-accent);
-  background: var(--gp-accent-fill);
-  box-shadow: inset 0 1px 0 rgba(255, 225, 228, 0.5), 0 0 0 1px color-mix(in srgb, var(--gp-accent-2) 80%, #000), 0 6px 16px -6px color-mix(in srgb, var(--gp-accent) 80%, transparent);
 }
 .chat-input .btn-send:hover:not(:disabled) {
-  filter: brightness(1.1);
-  box-shadow: inset 0 1px 0 rgba(255, 225, 228, 0.5), 0 0 0 1px color-mix(in srgb, var(--gp-accent-2) 80%, #000), 0 6px 16px -6px color-mix(in srgb, var(--gp-accent) 80%, transparent), 0 0 18px color-mix(in srgb, var(--gp-accent) 50%, transparent);
+  filter: brightness(1.12);
 }
-/* Nothing to send: a quiet circle, still readable. */
 .chat-input .btn-send:disabled {
   color: var(--gp-text-3);
   background: var(--gp-hover);
-  box-shadow: inset 0 0 0 1px var(--gp-line-1);
+  box-shadow: var(--lg-line);
   cursor: default;
 }
 /* Stop (kit: .gp-send.is-stop): a rounded square with the comet ring running round it. */
@@ -1024,8 +1050,9 @@ html.native-frame .topbar-drag {
   background: color-mix(in srgb, var(--gp-accent) 24%, transparent);
 }
 
-/* Key hints under the box. */
+/* Key hints under the box, on the start screen only. */
 .input-hint {
+  margin-top: 2px;
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
@@ -1040,6 +1067,12 @@ html.native-frame .topbar-drag {
   align-items: center;
   gap: 5px;
 }
+/* No room for them in the lowest windows, where the suggestions reach under the box. */
+@media (max-height: 620px) {
+  .input-hint {
+    display: none;
+  }
+}
 @container pane (max-width: 560px) {
   .input-hint span:nth-child(2),
   .input-hint span:last-child {
@@ -1052,12 +1085,12 @@ html.native-frame .topbar-drag {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px 20px;
-  border-radius: 18px;
-  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--gp-accent) 18%, transparent), transparent 60%), var(--card-bg);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-shadow-2), var(--gp-glow-1);
+  padding: 16px 24px;
+  border-radius: 28px;
+  --lg-tint: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--gp-accent) 24%, transparent), transparent 60%);
+  box-shadow: var(--lg-bevel), inset 0 0 0 1px var(--gp-line-accent), var(--lg-drop), var(--gp-glow-1);
   color: var(--gp-text-1);
-  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both;
+  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) backwards;
 }
 .voice-banner-text {
   display: flex;
@@ -1075,11 +1108,26 @@ html.native-frame .topbar-drag {
   font-size: 21px;
 }
 .voice-banner-note {
-  background: var(--card-bg);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 45%, transparent), var(--gp-shadow-2);
+  --lg-tint: linear-gradient(color-mix(in srgb, var(--gp-warn) 9%, transparent), color-mix(in srgb, var(--gp-warn) 5%, transparent));
+  box-shadow: var(--lg-bevel), inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 45%, transparent), var(--lg-drop);
 }
 .voice-banner-note .voice-banner-text {
   color: var(--gp-text-1);
+}
+/* Live voice: smaller than push-to-talk's card, since it stays up while you work. */
+.voice-banner-live {
+  padding: 10px 20px;
+}
+.voice-banner-live .voice-banner-text {
+  min-width: 0;
+}
+.voice-banner-live .voice-banner-text strong {
+  font-size: 18px;
+}
+.voice-banner-heard {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Recording: the kit's live dot, bigger (ping ring is transform + opacity only). */
 .voice-banner-dot {
@@ -1114,42 +1162,57 @@ html.native-frame .topbar-drag {
   position: absolute;
   left: var(--col-inset);
   right: var(--col-inset);
-  bottom: calc(100% - 2px);
+  bottom: calc(100% + 8px);
   z-index: 30;
+  --lg-from: 50% 100%;
+}
+/* The glass stays put and the list in it scrolls (and stops short of the round corners). */
+.cmd-list {
+  position: relative;
+  isolation: isolate;
+  anchor-scope: --picked;
   max-height: min(440px, 60vh);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 6px;
-  border-radius: 16px;
-  background: var(--gp-sheen), var(--gp-glass-solid);
-  box-shadow: var(--pop-shadow);
-  transform-origin: bottom center;
-  animation: gp-menu-in var(--gp-d-2) var(--gp-ease-out) both;
+  margin: 8px;
 }
 .cmd-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 40px;
-  padding: 6px 10px;
+  min-height: 42px;
+  padding: 6px 12px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 16px;
   background: transparent;
   color: var(--gp-text-1);
   text-align: left;
   font: inherit;
   cursor: pointer;
-  transition: background var(--gp-d-1), box-shadow var(--gp-d-1);
 }
+/* One crimson drop glides along with the arrow keys and the mouse. */
 .cmd-item.sel {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 28%, transparent), color-mix(in srgb, var(--gp-accent-2) 22%, transparent));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 35%, transparent);
+  anchor-name: --picked;
 }
-html.theme-day .cmd-item.sel {
-  background: color-mix(in srgb, var(--gp-accent) 10%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 22%, transparent);
+.cmd-list:has(.cmd-item.sel)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  position-anchor: --picked;
+  left: anchor(left);
+  right: anchor(right);
+  top: anchor(top);
+  bottom: anchor(bottom);
+  border-radius: 16px;
+  pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 34%, transparent), color-mix(in srgb, var(--gp-accent-2) 26%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg-hi) 40%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 42%, transparent);
+  transition: top 260ms var(--lg-spring-soft), bottom 220ms var(--lg-spring-soft);
+}
+html.theme-day .cmd-list:has(.cmd-item.sel)::before {
+  background: color-mix(in srgb, var(--gp-accent) 13%, transparent);
 }
 .cmd-name {
   flex: 0 0 auto;
@@ -1247,11 +1310,9 @@ html.theme-day .cmd-item.sel {
   align-items: center;
   gap: 7px;
   max-width: 240px;
-  height: 32px;
-  padding: 0 4px 0 6px;
-  border-radius: 10px;
-  background: var(--card-bg);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2);
+  height: 34px;
+  padding: 0 5px 0 7px;
+  border-radius: 17px;
   font: 500 12.5px/1 var(--gp-ui);
   color: var(--gp-text-1);
 }
@@ -1261,9 +1322,9 @@ html.theme-day .cmd-item.sel {
   color: var(--gp-text-2);
 }
 .attach-thumb {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
+  width: 24px;
+  height: 24px;
+  border-radius: 10px;
   object-fit: cover;
 }
 .attach-name {
@@ -1278,9 +1339,9 @@ html.theme-day .cmd-item.sel {
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 7px;
+  border-radius: 50%;
   background: transparent;
-  color: var(--gp-text-3);
+  color: var(--gp-text-2);
   cursor: pointer;
 }
 .attach-del:hover {
@@ -1288,11 +1349,10 @@ html.theme-day .cmd-item.sel {
   background: var(--gp-danger-tint);
 }
 .drop-note {
-  margin: 0 var(--col-inset) 6px;
-  padding: 9px 12px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--gp-warn) 10%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 40%, transparent);
+  margin: 0 var(--col-inset) 8px;
+  padding: 10px 18px;
+  border-radius: 20px;
+  --lg-tint: linear-gradient(color-mix(in srgb, var(--gp-warn) 12%, transparent), color-mix(in srgb, var(--gp-warn) 7%, transparent));
   font-size: 13px;
   color: var(--gp-text-1);
 }
@@ -1302,18 +1362,21 @@ html.theme-day .cmd-item.sel {
   z-index: 80;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--gp-void) 70%, transparent);
+  background: color-mix(in srgb, var(--gp-void) 46%, transparent);
   pointer-events: none;
-  animation: fade var(--gp-d-1) var(--gp-ease-out) both;
+  animation: scrim var(--gp-d-2) var(--gp-ease-out);
+}
+@keyframes scrim {
+  from {
+    background-color: transparent;
+  }
 }
 .drop-overlay-inner {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 22px 28px;
-  border-radius: 20px;
-  background: var(--pop-bg);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1.5px var(--gp-line-accent), var(--gp-shadow-3), var(--gp-glow-2);
+  padding: 24px 32px;
+  box-shadow: var(--lg-bevel), inset 0 0 0 1.5px var(--gp-line-accent), var(--lg-drop-far), var(--gp-glow-2);
   color: var(--gp-text-1);
   font-size: 15px;
 }
@@ -1325,4 +1388,24 @@ html.theme-day .cmd-item.sel {
 }
 .status-label::first-letter {
   text-transform: uppercase;
+}
+
+/* ============================================================
+   AT REST — anything that moves has all the glass drawn again, in every frame, all day. So an idle mark
+   floats only while the wallpaper drifts too (liquid-glass.js sets data-lg-flow), a ring that can't be seen
+   doesn't turn, and a task that waits for the internet stands still.
+   ============================================================ */
+.gp-orbit:not(.on)::before,
+.gp-orbit:not(.on)::after,
+:root:not([data-lg-flow]) :is(.gp-mark.is-idle, .gp-halo) {
+  animation-play-state: paused;
+}
+/* Paused, the eyes could stay shut. */
+:root:not([data-lg-flow]) .gp-mark:not(.is-working, .is-thinking, .is-paused) .gp-mark-eyes,
+.is-offline .gp-mark,
+.is-offline .gp-mark .gp-mark-eyes,
+.is-offline .gp-live::after,
+.is-offline .btn-stop::before,
+.is-offline .act-live::before {
+  animation: none;
 }

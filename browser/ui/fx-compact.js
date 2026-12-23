@@ -40,6 +40,7 @@
   shotsLayer.setAttribute("aria-hidden", "true");
   const topBg = document.createElement("div"); // glass behind the title bar and address bar
   topBg.className = "ah-topbg";
+  topBg.dataset.lg = "sheet";
   topBg.setAttribute("aria-hidden", "true");
   document.body.append(shotsLayer, topBg);
 
@@ -112,8 +113,18 @@
 
   // Stays out while the pointer is on it, focus is inside it, or (sidebar) the agent needs the user.
   // By pointer position, not :hover: hiding the page view makes Chromium think the pointer left.
-  const near = (side, x = pointer.x, y = pointer.y) => PARTS[side].panels().filter(Boolean).some((p) => {
-    const r = p.getBoundingClientRect();
+  // On a part means on the place where it is when it's out. It may still be on its way there: asked for where it is now,
+  // it would count as left until its first frame is drawn. On a slow computer that takes longer than LEAVE_MS, and it
+  // closed again, opened again, and so on.
+  const place = (p) => { const r = p.getBoundingClientRect(), t = new DOMMatrixReadOnly(getComputedStyle(p).transform); return new DOMRect(r.x - t.e, r.y - t.f, r.width, r.height); };
+  // The strip that brings it out counts as well where the pointer can't go any further: thrown against the edge of a
+  // maximised window it rests at 0, beside the panel and not on it.
+  let full = false;
+  ipc.on("win:state", (w) => { full = !!w.fullscreen; });
+  const flush = () => full || body.classList.contains("is-maximized");
+  const atEdge = (side, x, y) => flush() && x >= 0 && y >= 0 && (side === "top" ? y < 8 : side === "left" ? x < 8 : x >= innerWidth - 8);
+  const near = (side, x = pointer.x, y = pointer.y) => atEdge(side, x, y) || PARTS[side].panels().filter(Boolean).some((p) => {
+    const r = place(p);
     return r.width && x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8;
   });
   const busy = (side) => {

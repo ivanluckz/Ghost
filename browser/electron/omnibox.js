@@ -2,8 +2,7 @@
 // Split out of main.js. Shared state is S (state.js); helpers that stayed in main.js are imported from it.
 import { net, session } from "electron";
 import { S } from "./state.js";
-import { NEW_TAB_URL, PARTITION, omni, remoteCache, send, settings, warmed } from "./main.js";
-import { accentPayload } from "./appearance.js";
+import { NEW_TAB_URL, PARTITION, omni, overlayLook, remoteCache, send, settings, warmed } from "./main.js";
 
 // Google's suggestion endpoint, without cookies (default session, not the tabs').
 export async function remoteSuggestions(q) {
@@ -66,8 +65,7 @@ export async function omniInput({ text, rect }) {
     omni.items = items;
     const top = items[0];
     if (top) preconnect(top.kind === "search" ? "https://www.google.com" : /^[a-z]+:/i.test(top.text) ? top.text : `https://${top.text}`);
-    const look = accentPayload();
-    S.suggest.show({ rect, items, theme: settings.theme, accent: look.name, accentVars: look.vars, typed: text.trim() });
+    S.suggest.show({ rect, items, look: overlayLook(), typed: text.trim() });
     send("omni:items", items.map((i) => ({ text: i.text, kind: i.kind })));
   };
   show(buildItems(text));

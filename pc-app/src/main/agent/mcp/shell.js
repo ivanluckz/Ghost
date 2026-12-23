@@ -1,6 +1,6 @@
 // Claude brain: the shell tools, as an in-process SDK MCP server (moved out of provider.js).
 import * as shell from '../../tools/shell-sessions.js'
-import { guardTool } from '../claude-guard.js'
+import { getActiveClaudeSignal, guardTool } from '../claude-guard.js'
 
 // Our live multi-session terminals (node-pty), exposed to the agent as an in-process SDK MCP server.
 export const SHELL_SERVER = 'ghost-shell'
@@ -23,6 +23,7 @@ export async function getShellMcpServer() {
   shellMcpServer = createSdkMcpServer({
     name: SHELL_SERVER,
     version: '1.0.0',
+    alwaysLoad: true,
     tools: [
       tool(
         'shell_run',
@@ -36,10 +37,10 @@ export async function getShellMcpServer() {
           'chained one-liners so the live output stays readable.',
         { command: z.string(), terminal: z.string().optional(), background: z.boolean().optional() },
         async ({ command, terminal, background }) => {
-          const r = await shell.runForAgent({ id: terminal, command, background: !!background })
+          const r = await shell.runForAgent({ id: terminal, command, background: !!background, signal: getActiveClaudeSignal() })
           const head = r.background
             ? `[${r.name} · ${r.sessionId}] background — started`
-            : `[${r.name} · ${r.sessionId}] exit ${r.exitCode ?? '?'}${r.timedOut ? ' (timed out)' : ''}`
+            : `[${r.name} · ${r.sessionId}] exit ${r.exitCode ?? '?'}${r.timedOut ? ' (timed out)' : r.stopped ? ' (stopped)' : ''}`
           return { content: [{ type: 'text', text: `${head}\n${r.output || '(no output)'}` }] }
         }
       ),

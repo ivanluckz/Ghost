@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same tile in the accent, for the card that needs a yes. Its icon is gp_text_on_accent. -->
+<drawable xmlns:app="http://schemas.android.com/apk/res-auto" class="com.ghostprime.connector.GlassDrawable" app:gpBody="accent" app:gpRadius="13dp" />

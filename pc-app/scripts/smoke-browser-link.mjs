@@ -17,7 +17,6 @@ const ELECTRON = join(BROWSER, 'node_modules/electron/dist', win ? 'electron.exe
 const display = win ? process.env.GHOST_SMOKE_LINK_VISIBLE === '1' : spawnSync('which', ['xvfb-run']).status === 0
 if (!existsSync(ELECTRON) || !display) {
   console.log(`SKIP: needs the Ghost-Prime Browser installed at ${BROWSER} and ${win ? 'GHOST_SMOKE_LINK_VISIBLE=1 (it opens a window)' : 'xvfb-run'}`)
-  console.log('0 passed')
   process.exit(0)
 }
 
@@ -44,6 +43,7 @@ const page1 = `<!doctype html><title>Link Test</title><h1>Hello link</h1>
 <p id="out"></p><button onclick="document.getElementById('ans').textContent='answer:'+confirm('Really?')">Ask</button><p id="ans"></p><a href="/two">Second page</a><div style="height:3000px"></div><p>bottom text</p>`
 const site = http.createServer((req, res) => {
   res.setHeader('Content-Type', 'text/html')
+  if (req.url === '/endless') return res.end('<title>Endless</title><body style="margin:0"><div style="height:20000px"></div>')
   if (req.url === '/two') return res.end('<title>Two</title><p>second page body</p><iframe src="/frame"></iframe>')
   if (req.url === '/frame') return res.end('<p>inside the iframe there is enough text to count as real frame content here</p><button>Frame button</button>')
   res.end(page1)
@@ -111,7 +111,8 @@ try {
   r = await cmd('scroll', { direction: 'down', amount: 500 })
   check('scroll', !!r)
   r = await cmd('screenshot', { fullPage: true })
-  check('screenshot full page', r.base64?.length > 1000)
+  const high = (b64) => Buffer.from(b64 || '', 'base64').readUInt32BE(20)
+  check('screenshot full page', high(r.base64) > 3000 && !r.note, JSON.stringify([high(r.base64), r.note]))
   // Dialog guard: confirm() during a click is answered and reported.
   await cmd('click', { selector: '#name' })
   await cmd('pressKey', { text: 'xyz', keys: ['Control+A'] }, 30000)
@@ -144,10 +145,20 @@ try {
   const own = r.tabs.find((t) => /\/two$/.test(t.url))
   r = await cmd('getText', { tabId: own.tabId })
   check('tabId pin', /second page/.test(r.text))
+  r = await cmd('getText', { tabId: 9999, target: 'active' }).catch((e) => ({ err: e.message }))
+  check('a pinned tab that was closed is not replaced by the one you look at', /was closed, so nothing was done/.test(r.err || ''), JSON.stringify(r).slice(0, 200))
   r = await cmd('navigate', { url: 'https://blocked.example/', policy: { mode: 'open', block: ['blocked.example'] } }).catch((e) => ({ err: e.message }))
   check('site policy blocks', /blocked-sites/.test(r.err || ''), r.err)
   r = await cmd('navigate', { url: 'http://127.0.0.1:1/' }, 35000).catch((e) => ({ err: e.message }))
   check('navigate failure is reported', /Couldn't open/.test(r.err || ''), r.err)
+  // Its own pages hold buttons like "Remove all passwords", and a file:// page can be any file of yours: the link works on web pages only.
+  r = await cmd('navigate', { url: 'ghost://vault' }).catch((e) => ({ err: e.message }))
+  check("the link won't open the browser's own pages (ghost://)", /own pages or a local file/.test(r.err || ''), r.err)
+  r = await cmd('readPages', { urls: ['file:///etc/hostname'], keepOpen: false }, 60000).catch((e) => ({ err: e.message }))
+  check('…or read local files', /own pages or a local file/.test(r.err || r.pages?.[0]?.error || '') && !r.pages?.[0]?.text, JSON.stringify(r).slice(0, 200))
+  await cmd('navigate', { url: SITE + '/endless' }, 35000)
+  r = await cmd('screenshot', { fullPage: true })
+  check('of a page that is far too long the first 8,000 pixels, and it says so', high(r.base64) === 8000 && /^The page is 20000 pixels long, too much for one picture/.test(r.note || ''), JSON.stringify([high(r.base64), r.note]))
   r = await cmd('closeTab', {}, 15000)
   check('closeTab', r.ok)
   r = await cmd('nope', {}).catch((e) => ({ err: e.message }))

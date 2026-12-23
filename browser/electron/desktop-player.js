@@ -58,6 +58,8 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
   }
 
   // ---------- What the page gets ----------
+  // The browser's accent and colours (ui/overlay-look.js), and nothing else: Chrome's copy gets this over HTTP.
+  const lookOut = () => { const l = look(); return l && { theme: l.theme, accentClass: l.accentClass, vars: l.vars, grad: l.grad }; };
   function stateOut(s = last) {
     if (!s) return null;
     return {
@@ -66,7 +68,7 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
       canSeek: s.canSeek !== false && (s.duration ?? 0) > 0, canPrev: s.canPrev !== false, canNext: s.canNext !== false,
       volume: volumeOf(s, volume), shuffle: s.app ? s.shuffle ?? null : null, loop: s.app ? s.loop ?? null : null,
       app: !!s.app, host: s.host || "", pageTitle: s.pageTitle || "",
-      theme: look()?.theme === "day" ? "day" : "night",
+      theme: look()?.theme === "day" ? "day" : "night", look: lookOut(),
       tint: tint.palette(s.artwork),
       lyricsOn: lyricsShown(s), open, chromeos: ON_CHROMEOS, down: WAYLAND, offset: offsetFor(keyOf(s)),
     };
@@ -172,12 +174,12 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
   screen.on("display-metrics-changed", keepOnScreen);
 
   function hideNow() { clearTimeout(leaveTimer); if (visible()) win.hide(); }
-  // Leaving: the page fades out first.
+  // Leaving: the page puts its glass away first (180 ms: ui/overlay-glass.css).
   function leave() {
     if (!visible()) return;
     send("dp:leave");
     clearTimeout(leaveTimer);
-    leaveTimer = setTimeout(() => { if (visible() && !(lastShow && last?.playing)) win.hide(); }, 170);
+    leaveTimer = setTimeout(() => { if (visible() && (dismissed || !(lastShow && last?.playing))) win.hide(); }, 190);
   }
 
   // ---------- What to show ----------
@@ -218,7 +220,7 @@ export function setupDesktopPlayer({ root, media, settings, saveSettings, openTa
       case "retry": return lyrics.retry();
       case "offset": if (Number.isFinite(arg)) setOffset(keyOf(s), arg); return;
       case "open": return goTo();
-      case "hide": dismissed = keyOf(s) || null; hideNow(); return;
+      case "hide": dismissed = keyOf(s) || null; return dismissed ? leave() : hideNow();
       default: if (mediaAct({ media, volume, s, action, arg })) pushState();
     }
   }

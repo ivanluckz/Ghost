@@ -28,6 +28,7 @@ let resolveAddons;
 const GB = window.GhostBuddy = {
   T, test, fig, clips,
   addonsReady: new Promise((r) => (resolveAddons = r)),
+  hush: () => hideBubble(), // (ui/ghost-drop.js needs the room)
   resetHit: () => { hit = null; }, // the main process set the layer's mouse itself (a drag onto the ghost, electron/ghost-drop.js): resend on the next move
   /** ui/ghost-drop.js: something is dragged near (0..1), or null when it's over. */
   lit(level) { litLevel = level; applyVoice(); },
@@ -133,20 +134,56 @@ function confetti(n, sparkles = false) {
 }
 
 // ---------- The bubble ----------
+// The bubble and the menu come out of the ghost and go back into it (ui/overlay-glass.js); "hidden" follows once that is over.
+const isUp = (el) => !el.hidden && !el.classList.contains("ov-shut");
+const goners = new Map();
+// The layer gets its room only once one of them shows (electron/ghost-buddy.js "ghost:wide"), so it takes its place, and
+// comes out, when the layer has grown.
+function comeOut(el, order) {
+  clearTimeout(goners.get(el));
+  el.classList.remove("ov-shut"); el.classList.add("ov-away");
+  el.hidden = false;
+  let went = false;
+  const go = () => {
+    if (went) return;
+    went = true;
+    removeEventListener("resize", go);
+    if (!isUp(el)) return;
+    const from = place(el);
+    order?.(el.classList.contains("above"));
+    window.GpOverlay.open(el, { from });
+  };
+  if (innerWidth > 300) return go();
+  addEventListener("resize", go);
+  setTimeout(go, 160);
+}
+addEventListener("resize", () => { for (const el of [bubble, menu]) if (isUp(el) && !el.classList.contains("ov-away")) window.GpOverlay.aim(el, place(el)); });
+function goIn(el) {
+  if (!isUp(el)) return;
+  window.GpOverlay.shut(el);
+  goners.set(el, setTimeout(() => { el.hidden = true; }, 185));
+}
+
 function say(text, { kind = "chat", ms = 3800 } = {}) {
-  if (!menu.hidden) return;
+  if (isUp(menu)) return;
   if (pointing && kind !== "point" && kind !== "need") return; // the label stays while it points
   clearTimeout(bubbleTimer);
+  const was = isUp(bubble) ? bubble.getBoundingClientRect() : null;
   bubble.className = kind;
   bubble.querySelector(".t").textContent = text;
-  bubble.hidden = false;
   test.bubble = text;
-  place(bubble);
+  if (!was) comeOut(bubble);
+  else { // new words: the same glass flows around them
+    window.GpOverlay.aim(bubble, place(bubble));
+    const now = bubble.getBoundingClientRect();
+    window.GpOverlay.turn(bubble, { x: was.x - now.x, y: was.y - now.y, w: was.width, h: was.height });
+  }
   if (ms) bubbleTimer = setTimeout(hideBubble, ms);
 }
-function hideBubble() { clearTimeout(bubbleTimer); bubble.hidden = true; test.bubble = ""; }
+function hideBubble() { clearTimeout(bubbleTimer); goIn(bubble); test.bubble = ""; }
 
-// Above the ghost if there's room in the browser window, else below; kept inside it sideways.
+// Above the ghost if there's room in the browser window, else below; kept inside it sideways. → the spot of its edge
+// nearest to the ghost, where it comes out.
 function place(el) {
   const g = ghost.getBoundingClientRect(), W = innerWidth, H = innerHeight;
   const room = T.room ?? { x: 0, y: 0, w: W, h: H };
@@ -157,11 +194,14 @@ function place(el) {
   let above = g.top - lift - h >= ry0 && !T.off && !el.classList.contains("point");
   if (!above && el.classList.contains("point") && g.bottom + 12 + h > ry1) above = true;
   if (!above && !el.classList.contains("point") && g.bottom + 12 + h > ry1 && g.top - lift - h >= 4) above = true;
-  const y = above ? g.top - lift - h : (T.off ? g.top + g.height * 1.25 + 8 : g.bottom + 12);
+  let y = above ? g.top - lift - h : (T.off ? g.top + g.height * 1.25 + 8 : g.bottom + 12);
+  if (y + h > ry1 && !above) { above = !T.off; y = Math.max(ry0, Math.min(g.top - lift - h, ry1 - h)); } // no room on either side: over the ghost's head rather than out of the window
   const x = Math.min(Math.max(cx - w / 2, rx0), Math.max(rx0, rx1 - w));
   el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`;
   el.classList.toggle("above", above); el.classList.toggle("below", !above);
-  el.style.setProperty("--tx", `${Math.round(Math.min(Math.max(cx - x, 14), w - 14))}px`);
+  const tx = Math.round(Math.min(Math.max(cx - x, 18), w - 18));
+  el.style.setProperty("--tx", `${tx}px`);
+  return { x: x + tx, y: above ? y + h : y };
 }
 
 // ---------- Flying and pointing ----------
@@ -207,7 +247,7 @@ bridge.on("ghost:cursor", ({ dx, dy }) => {
 // ---------- Mouse: only the ghost, bubble and menu take it ----------
 const over = (x, y) => !!document.elementFromPoint(x, y)?.closest("#ghost .hit, #menu:not([hidden]), #bubble.need:not([hidden]), [data-gp-hit]:not([hidden])"); // [data-gp-hit]: add-on UI (ui/ghost-drop.js)
 function setHit(on) { if (on !== hit) { hit = on; bridge.send("ghost:hit", on); } }
-addEventListener("mousemove", (e) => { if (!press) setHit(over(e.clientX, e.clientY)); if (!menu.hidden) holdMenu(); }, { passive: true });
+addEventListener("mousemove", (e) => { if (!press) setHit(over(e.clientX, e.clientY)); if (isUp(menu)) holdMenu(); }, { passive: true });
 addEventListener("mouseleave", () => { if (!press) setHit(false); });
 
 let press = null, clickTimer = null, lastClick = 0;
@@ -235,14 +275,14 @@ const release = (e) => {
 hitEl.addEventListener("pointerup", release);
 hitEl.addEventListener("pointercancel", release);
 // Right-click (or the ghost chat's "⋯", electron/ghost-chat.js): the quick menu.
-hitEl.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!menu.hidden) return closeMenu(); clearTimeout(clickTimer); lastClick = 0; openMenu(); });
+hitEl.addEventListener("contextmenu", (e) => { e.preventDefault(); if (isUp(menu)) return closeMenu(); clearTimeout(clickTimer); lastClick = 0; openMenu(); });
 bridge.on("ghost:menu", () => { clearTimeout(clickTimer); openMenu(); });
 
 function click() {
   note(`click ${Date.now()} mood=${T.mood} pointing=${!!pointing}`);
   if (T.mood === "waiting") { hideBubble(); return act("approval"); }
   if (pointing) return act("home");
-  if (!menu.hidden) return closeMenu();
+  if (isUp(menu)) return closeMenu();
   if (T.gaming) return; // tiny and quiet while you play
   // Talk to the ghost (electron/ghost-chat.js): a click opens the chat beside it, unless it's mid-reaction
   // (then the menu, as before). The menu is also on right-click and the chat's "⋯".
@@ -252,14 +292,13 @@ function click() {
 function openMenu() {
   if (T.gaming || T.hidden) return;
   hideBubble();
-  menu.hidden = false;
   test.menu = true;
-  place(menu);
+  comeOut(menu, (up) => { const rows = [...menu.querySelectorAll("button")]; rows.forEach((b, i) => b.style.setProperty("--i", String((up ? rows.length - 1 - i : i) * 3))); }); // the rows appear from the ghost outwards
   play("wake");
   holdMenu();
 }
 function holdMenu() { clearTimeout(menuTimer); menuTimer = setTimeout(closeMenu, 4000); }
-function closeMenu() { clearTimeout(menuTimer); if (menu.hidden) return; menu.hidden = true; test.menu = false; }
+function closeMenu() { clearTimeout(menuTimer); if (!isUp(menu)) return; goIn(menu); test.menu = false; }
 menu.addEventListener("click", (e) => {
   const b = e.target.closest("button[data-act]");
   if (!b || b.disabled) return;

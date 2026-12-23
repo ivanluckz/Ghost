@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getDomain } from "tldts-experimental";
 import { SECRET } from "./memory.js";
+import { writeAtomic } from "../electron/json-file.js";
 
 // Ghost-Prime's memory for each site: SITES.md, next to GHOST.md. One "## site" section per
 // site, holding short notes on how that site works ("Exports are under Reports → Download",
@@ -37,7 +38,7 @@ export class SiteNotes {
   }
 
   write(content) {
-    fs.writeFileSync(this.file, content.replace(/\r\n/g, "\n"));
+    writeAtomic(this.file, content.replace(/\r\n/g, "\n"));
   }
 
   // [{ site, start, end }] for each "## site" section, in file order.

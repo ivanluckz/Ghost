@@ -37,8 +37,8 @@ const HOUR = Number(process.env.GP_GHOST_HOUR_MS) || 3_600_000;
 const SLEEP_S = Number(process.env.GP_GHOST_SLEEP_S) || 10 * 60;
 const TICK_MS = Number(process.env.GP_GHOST_TICK_MS) || 15_000;
 const NUDGE_HOURS = 3;
-const DOCK_W = 340; // the window around the ghost: room for a bubble or the menu above or below it
-const dockH = (S) => Math.round(S * 1.6 + 2 * 150);
+const DOCK_W = 340; // the window around the ghost: room for a bubble, the menu or a result card (ui/ghost-drop.js) above or below it
+const dockH = (S) => Math.round(S * 1.6 + 2 * 184);
 
 const dbg = (...a) => { if (process.env.GP_GHOST_DEBUG) console.log("[ghost]", ...a); };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -87,7 +87,8 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   const S = () => Math.round(size() * (st.gaming ? 0.5 : 1));
   const hidden = () => (settings.ghostBuddy?.hiddenUntil ?? 0) > Date.now();
   const alive = () => !closing && win && !win.isDestroyed();
-  const wanted = () => opts().on && !hidden() && alive() && !actions.locked?.() && win.isVisible() && !win.isMinimized();
+  const watching = () => !!tabs?.fullscreenId && !st.gaming; // a video fills the screen (a game: see home())
+  const wanted = () => opts().on && !hidden() && alive() && !actions.locked?.() && !watching() && win.isVisible() && !win.isMinimized();
   const save = (patch) => { settings.ghostBuddy = { ...(settings.ghostBuddy ?? {}), ...patch }; saveSettings(); };
 
   // ---------- Geometry (all screen DIP) ----------
@@ -338,8 +339,9 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
   const watchTab = (wc) => {
     if (!wc || wc.isDestroyed?.()) return;
     const onGone = (_e, d) => { if (d?.reason !== "clean-exit" && d?.reason !== "killed") browserSay("oops", "A tab crashed. Reload it to bring it back.", "need"); };
-    wc.on("render-process-gone", onGone);
-    unhook.push(() => { if (!wc.isDestroyed?.()) wc.removeListener("render-process-gone", onGone); });
+    const on = { "render-process-gone": onGone, "enter-html-full-screen": syncSoon, "leave-html-full-screen": syncSoon };
+    for (const [ev, fn] of Object.entries(on)) wc.on(ev, fn);
+    unhook.push(() => { if (!wc.isDestroyed?.()) for (const [ev, fn] of Object.entries(on)) wc.removeListener(ev, fn); });
   };
   for (const t of tabs?.tabs?.values?.() ?? []) watchTab(t.wc);
   if (tabs?.on) hook(tabs, "created", watchTab);
@@ -512,6 +514,7 @@ export function setupGhostBuddy({ win, tabs, root, settings, saveSettings, look,
     get state() { return { ...st, mood: mood(), mode, pos, options: opts(), visible: !!gw && !gw.isDestroyed() && gw.isVisible() }; },
     react,
     reset: () => { if (gw && !gw.isDestroyed()) gw.destroy(); gw = null; mode = "rest"; stopAnim(); lastSig = ""; sync(); push(true); },
+    raise: () => { if (gw && !gw.isDestroyed() && gw.isVisible()) gw.raise(); }, // back on top after a tab view is added (main.js)
   };
   ghostLive.buddy = api;
   return api;

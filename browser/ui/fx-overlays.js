@@ -57,6 +57,7 @@
   const divider = el("div", { className: "gp-split-div", role: "separator", ariaLabel: "Resize split view", ariaOrientation: "vertical" },
     el("i", { className: "gp-split-grip" }));
   const exit = el("button", { className: "gp-split-x", type: "button", title: "Close split view (Ctrl+Shift+\\)", ariaLabel: "Close split view" }, icon("x"));
+  exit.dataset.lg = divider.firstElementChild.dataset.lg = "chip"; // glass (ui/liquid-glass.css)
   divider.append(exit);
   const ring = el("div", { className: "gp-split-ring", ariaHidden: "true" });
   document.body.append(ring, divider);
