@@ -638,6 +638,7 @@ class GlassChoice @JvmOverloads constructor(c: Context, a: AttributeSet? = null)
 
     override fun dispatchDraw(canvas: Canvas) {
         if (glide == null || Build.VERSION.SDK_INT < 33 || Glass.tier != GlassTier.FULL || !canvas.isHardwareAccelerated || drop.bounds.isEmpty) return super.dispatchDraw(canvas)
+        Trial.begin(context, "${Trial.GLASS} drop")
         names.setPosition(0, 0, width, height)
         val rec = names.beginRecording(width, height)
         try { super.dispatchDraw(rec) } finally { names.endRecording() }

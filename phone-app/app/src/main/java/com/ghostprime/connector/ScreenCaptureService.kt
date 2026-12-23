@@ -40,6 +40,7 @@ class ScreenCaptureService : Service() {
     private val onProjectionStop = object : MediaProjection.Callback() {
         override fun onStop() {
             teardown()
+            stopSelf() // its notification says "ready"
         }
     }
 

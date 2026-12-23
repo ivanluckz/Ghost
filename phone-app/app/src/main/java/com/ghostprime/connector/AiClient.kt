@@ -1,9 +1,12 @@
 package com.ghostprime.connector
 
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
@@ -55,13 +58,15 @@ object AiClient {
         else -> throw IllegalArgumentException("Pick an AI in the Assistant settings first.") // and never hand its key to another company
     }
 
-    // Busy / overloaded answers are retried with growing waits; key and quota errors are not.
+    // Busy / overloaded answers are retried with growing waits, and a limit per minute as soon as the answer allows it. Key errors
+    // are not, and neither is a limit that a minute doesn't lift.
     private val RETRY_WAITS = longArrayOf(2000, 5000, 10000)
     private val BUSY = setOf(500, 502, 503, 504, 529)
 
     /** The line to the provider. The tests put their own here, so they send nothing. */
     internal var open: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection }
 
+    private val ui = Handler(Looper.getMainLooper())
     private val lines = ConcurrentHashMap<Thread, HttpURLConnection>() // what each thread is waiting for
 
     /** Does [work], which waits for [c], so that [hangUp] can end it. */
@@ -101,7 +106,9 @@ object AiClient {
             c.doOutput = true
             c.setRequestProperty("content-type", "application/json")
             for ((k, v) in headers) c.setRequestProperty(k, v)
-            c.outputStream.use { through = true; it.write(body.toString().toByteArray()) } // this is what connects
+            val all = body.toString().toByteArray()
+            c.setFixedLengthStreamingMode(all.size) // sent as it is written. Android would keep it otherwise, and send it while we wait for the answer.
+            c.outputStream.use { through = true; send(all, it, c) } // this is what connects
             sent = true
             val code = c.responseCode
             // Read to the end and not disconnected: the next step then reuses this connection, which
@@ -118,21 +125,56 @@ object AiClient {
         }
     }
 
+    private const val PIECE = 8 * 1024
+    private const val STUCK = 60_000L
+
+    // Android has no limit for sending (looked up in 11 to 16), and a dead line only shows when TCP gives up, after a quarter of an hour. So we
+    // hang up when a piece doesn't get away for a minute. A line that is only slow has time for the whole of it.
+    private fun send(all: ByteArray, to: OutputStream, c: HttpURLConnection) {
+        val hangUp = Runnable { thread(name = "hang up") { runCatching { c.disconnect() } } } // no network work on the screen's thread
+        try {
+            for (from in all.indices step PIECE) {
+                ui.removeCallbacks(hangUp)
+                ui.postDelayed(hangUp, STUCK)
+                to.write(all, from, minOf(PIECE, all.size - from))
+            }
+            to.flush() // or the last piece would go out while nobody watches
+        } finally { ui.removeCallbacks(hangUp) }
+    }
+
     fun post(url: String, headers: Map<String, String>, body: JSONObject, who: String, wait: (Long, String) -> Unit = { ms, _ -> Thread.sleep(ms) }): JSONObject {
         var attempt = 0
         while (true) {
             val r = once(url, headers, body, who)
             if (r.code in 200..299) return r.body
-            if (r.code in BUSY && attempt < RETRY_WAITS.size) {
-                wait(RETRY_WAITS[attempt++], "$who is busy")
+            val ms = if (r.code == 429) limitEnds(r) else RETRY_WAITS.getOrNull(attempt).takeIf { r.code in BUSY }
+            if (ms != null && attempt++ < RETRY_WAITS.size) {
+                wait(ms, if (r.code == 429) "$who's limit for this minute is reached" else "$who is busy")
                 continue
             }
-            val why = errorText(who, r.code, r.body.optJSONObject("error")?.optString("message"))
-            throw if (r.code == 400) BadRequest(why) else IOException(why)
+            val why = errorText(who, r.code, r.body)
+            throw if (r.code == 400 || r.code == 413) BadRequest(why) else IOException(why)
         }
     }
 
+    // A limit for the whole day, or a model that this key has no free use of at all. Gemini names a time to try again even then.
+    private val USED_UP = Regex("PerDay|limit: 0\\b")
+    private val DELAY = Regex("\"retryDelay\":\"([\\d.]+)s\"")
+
+    /** How long until a limit per minute lets us in again. Null when that is long, when nobody says, and when waiting won't help. */
+    private fun limitEnds(r: Reply): Long? {
+        val said = r.body.toString()
+        if (USED_UP.containsMatchIn(said)) return null
+        val s = (DELAY.find(said)?.groupValues?.get(1) ?: r.line.getHeaderField("retry-after"))?.toDoubleOrNull() // Gemini's way, and Claude's
+        return s?.takeIf { it in 0.0..60.0 }?.let { ((it + 1) * 1000).toLong() } // a second more: they round down
+    }
+
+    /** The AI won't take this conversation as it stands, so asking the same again is no use. */
     class BadRequest(m: String) : IOException(m)
+    /** An answer without a word or a tool in it. It isn't put into the conversation, so it can be asked for again. */
+    class NoAnswer(who: String, val why: String) : IOException("$who gave no answer${if (why.isEmpty()) "" else " ($why)"}, so this isn't finished. Ask me again, or pick another model.")
+    /** Whether [e] would come again with the next message in the same conversation. Anything but an IOException broke off in the middle of a turn. */
+    fun spoils(e: Exception) = e is BadRequest || e is AzureError && e.kind in setOf("filter", "long", "other") || e !is IOException
     /** The request got lost on the way to [url], or its answer did ([sent]: then it is billed all the same). PhoneAgent finds out whether that is the internet. */
     open class NoLine(val url: String, m: String, why: Throwable? = null, val sent: Boolean = false) : IOException(m, why)
     class TooSlow(url: String, m: String) : NoLine(url, m, sent = true)
@@ -140,18 +182,30 @@ object AiClient {
     fun mime(image: String) = if (image.startsWith("/9j/")) "image/jpeg" else "image/png"
 
     // Every request sends the whole conversation again. Old screens are no use once the screen has
-    // changed, and were most of the upload: only the newest picture and the last three lists stay.
+    // changed, and were most of the upload: only the newest picture and the last three lists stay. Your own messages
+    // bring the screen along too, so theirs count like those of the tools.
     const val SCREEN = "\n\nThe screen now:\n" // stands before a list, and nothing comes after it
-    fun slimText(t: String): String = if (hasScreen(t)) t.substringBefore(SCREEN) + " (older screen left out)" else t
-    fun hasScreen(t: String) = SCREEN in t
 
-    // The provider's own message is kept: a 403 can be a disabled API or region, and a 429 can be a
-    // model with no free-tier quota at all ("limit: 0"), which waiting won't fix.
-    private fun errorText(who: String, code: Int, msg: String?): String {
+    /** For a walk through a conversation from its end: the first [keep] lists it is shown stay, and the others leave. */
+    internal class Lists(private val keep: Int) {
+        private var seen = 0
+        /** Whether [key] of [o] was shortened. */
+        fun slim(o: JSONObject, key: String): Boolean {
+            val t = o.optString(key)
+            if (SCREEN !in t || ++seen <= keep) return false
+            o.put(key, t.substringBefore(SCREEN) + " (older screen left out)")
+            return true
+        }
+    }
+
+    // The provider's own message is kept: a 403 can be a disabled API or region.
+    private fun errorText(who: String, code: Int, body: JSONObject): String {
+        val msg = body.optJSONObject("error")?.optString("message")
         val detail = if (!msg.isNullOrBlank()) " ($who said: ${msg.take(300)})" else ""
         return when (code) {
             401, 403 -> "$who rejected the API key. Check it in the Assistant settings.$detail"
-            429 -> "$who says you've hit a rate or quota limit. Wait a minute, or try another model.$detail"
+            429 -> if (USED_UP.containsMatchIn(body.toString())) "$who's limit for this key and model is used up. Pick another model, or try again tomorrow.$detail"
+                else "$who says you've hit a rate or quota limit. Wait a minute, or try another model.$detail"
             404 -> "$who doesn't know that model. Pick another one in the Assistant settings.$detail"
             in BUSY -> "$who is busy right now. Try again in a minute, or pick another model."
             else -> "$who error $code${if (!msg.isNullOrBlank()) ": $msg" else ""}"
@@ -165,9 +219,9 @@ class Anthropic(private val key: String, private val model: String) : Provider {
     private var asked = 0L // when that was
 
     override fun user(text: String, image: String?) {
-        if (SystemClock.elapsedRealtime() - asked > REMEMBERS) slim(1, 3)
         val content: Any = if (image == null) text else JSONArray().put(picture(image)).put(words(text))
         history.put(JSONObject().put("role", "user").put("content", content))
+        if (SystemClock.elapsedRealtime() - asked > REMEMBERS) slim(1, 3)
     }
 
     private fun words(text: String) = JSONObject().put("type", "text").put("text", text)
@@ -181,16 +235,20 @@ class Anthropic(private val key: String, private val model: String) : Provider {
     // and old pictures when there are more than PICTURES: each is 100 KB or more of mobile data in every request.
     // The thinking leaves with them.
     private fun slim(pictures: Int, lists: Int) {
-        var p = 0; var l = 0; var changed = false
+        var p = 0; var changed = false
+        val l = AiClient.Lists(lists)
         for (i in history.length() - 1 downTo 0) {
-            val blocks = history.getJSONObject(i).takeIf { it.optString("role") == "user" }?.optJSONArray("content") ?: continue
+            val m = history.getJSONObject(i).takeIf { it.optString("role") == "user" } ?: continue
+            val blocks = m.optJSONArray("content")
+            if (blocks == null) { if (l.slim(m, "content")) changed = true; continue }
             for (k in blocks.length() - 1 downTo 0) {
                 val b = blocks.getJSONObject(k)
                 when {
                     b.optString("type") == "image" -> if (++p > pictures) { blocks.put(k, words("(older picture left out)")); changed = true }
+                    b.optString("type") == "text" -> if (l.slim(b, "text")) changed = true
                     b.optString("type") != "tool_result" -> {}
                     b.opt("content") is JSONArray -> if (++p > pictures) { b.put("content", "(older screenshot left out)"); changed = true }
-                    else -> b.optString("content").let { if (AiClient.hasScreen(it) && ++l > lists) { b.put("content", AiClient.slimText(it)); changed = true } }
+                    else -> if (l.slim(b, "content")) changed = true
                 }
             }
         }
@@ -233,11 +291,8 @@ class Anthropic(private val key: String, private val model: String) : Provider {
             if (REFUSED.containsMatchIn(e.message ?: "")) { forgetThinking(); send() } else throw e
         }
         asked = SystemClock.elapsedRealtime()
+        if (j.optString("stop_reason") == "refusal") throw AiClient.BadRequest("Claude declined this request.")
         val content = j.optJSONArray("content") ?: JSONArray()
-        // A refusal can come back with no content; an empty assistant turn would make the next request fail.
-        if (content.length() == 0) content.put(words("(no answer)"))
-        history.put(JSONObject().put("role", "assistant").put("content", content))
-        if (j.optString("stop_reason") == "refusal") return Turn("Claude declined this request.", emptyList())
         val text = StringBuilder()
         val calls = mutableListOf<ToolCall>()
         for (i in 0 until content.length()) {
@@ -247,6 +302,9 @@ class Anthropic(private val key: String, private val model: String) : Provider {
                 "tool_use" -> calls += ToolCall(b.getString("id"), b.getString("name"), b.optJSONObject("input") ?: JSONObject())
             }
         }
+        // An empty turn, or one with nothing but thinking in it, would make every later request fail.
+        if (text.isBlank() && calls.isEmpty()) throw AiClient.NoAnswer("Claude", j.optString("stop_reason"))
+        history.put(JSONObject().put("role", "assistant").put("content", content))
         return Turn(text.toString().trim(), calls)
     }
 
@@ -277,29 +335,25 @@ class Gemini(private val key: String, private val model: String) : Provider {
 
     private var quick = true // off for a model that refuses the setting
 
+    // Into the last turn while that is still the user's (what the tools answered, or a request that got no answer): Gemini wants its own turn right after that one.
     override fun user(text: String, image: String?) {
-        val parts = JSONArray().put(JSONObject().put("text", text))
-        if (image != null) parts.put(picture(image))
-        history.put(JSONObject().put("role", "user").put("parts", parts))
-    }
-
-    // Into the same turn as what the tools answered: Gemini wants its own turn right after that one.
-    override fun note(text: String) {
-        val last = history.optJSONObject(history.length() - 1)?.takeIf { it.optString("role") == "user" } ?: return user(text)
-        last.getJSONArray("parts").put(JSONObject().put("text", text))
+        val last = history.optJSONObject(history.length() - 1)?.takeIf { it.optString("role") == "user" }
+            ?: JSONObject().put("role", "user").put("parts", JSONArray()).also { history.put(it) }
+        last.getJSONArray("parts").put(JSONObject().put("text", text)).apply { if (image != null) put(picture(image)) }
     }
 
     private fun picture(image: String) = JSONObject().put("inlineData", JSONObject().put("mimeType", AiClient.mime(image)).put("data", image))
 
     private fun slim() {
-        var pictures = 0; var lists = 0
+        var pictures = 0
+        val lists = AiClient.Lists(3)
         for (i in history.length() - 1 downTo 0) {
             val parts = history.getJSONObject(i).takeIf { it.optString("role") == "user" }?.optJSONArray("parts") ?: continue
             for (k in parts.length() - 1 downTo 0) {
                 val p = parts.getJSONObject(k)
                 if (p.has("inlineData")) { if (++pictures > 1) parts.put(k, JSONObject().put("text", "(older screenshot left out)")) }
-                val r = p.optJSONObject("functionResponse")?.optJSONObject("response") ?: continue
-                r.optString("result").let { if (AiClient.hasScreen(it) && ++lists > 3) r.put("result", AiClient.slimText(it)) }
+                lists.slim(p, "text")
+                p.optJSONObject("functionResponse")?.optJSONObject("response")?.let { lists.slim(it, if (it.has("error")) "error" else "result") }
             }
         }
     }
@@ -339,17 +393,9 @@ class Gemini(private val key: String, private val model: String) : Provider {
             body.remove("generationConfig")
             ask()
         }
+        j.optJSONObject("promptFeedback")?.optString("blockReason")?.takeIf { it.isNotEmpty() }?.let { throw AiClient.BadRequest("Gemini won't answer this ($it). Try other words.") }
         val cand = j.optJSONArray("candidates")?.optJSONObject(0)
-        // A candidate can come back with no parts (e.g. MALFORMED_FUNCTION_CALL); an empty model turn
-        // in the history would make every later request fail, so it's treated as no answer.
-        val parts = cand?.optJSONObject("content")?.optJSONArray("parts")?.takeIf { it.length() > 0 }
-        if (parts == null) {
-            val why = j.optJSONObject("promptFeedback")?.optString("blockReason")?.takeIf { it.isNotEmpty() }
-                ?: cand?.optString("finishReason")?.takeIf { it.isNotEmpty() } ?: "no answer"
-            history.put(JSONObject().put("role", "model").put("parts", JSONArray().put(JSONObject().put("text", "(no answer)"))))
-            return Turn("Gemini didn't answer ($why).", emptyList())
-        }
-        history.put(JSONObject().put("role", "model").put("parts", parts))
+        val parts = cand?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
         val text = StringBuilder()
         val calls = mutableListOf<ToolCall>()
         for (i in 0 until parts.length()) {
@@ -359,6 +405,10 @@ class Gemini(private val key: String, private val model: String) : Provider {
                 calls += ToolCall(fc.optString("id", "c$i"), fc.getString("name"), fc.optJSONObject("args") ?: JSONObject())
             }
         }
+        // A candidate can come back with no parts (e.g. MALFORMED_FUNCTION_CALL); an empty model turn
+        // in the history would make every later request fail.
+        if (text.isBlank() && calls.isEmpty()) throw AiClient.NoAnswer("Gemini", cand?.optString("finishReason").orEmpty())
+        history.put(JSONObject().put("role", "model").put("parts", parts))
         return Turn(text.toString().trim(), calls)
     }
 

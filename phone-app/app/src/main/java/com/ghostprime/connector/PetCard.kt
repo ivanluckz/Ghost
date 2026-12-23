@@ -381,7 +381,7 @@ internal class PetCard(c: Context, private val tapped: Taps) : LinearLayout(c) {
         panel.calls = q?.approval == true
         asked.removeAllViews()
         choices.removeAllViews(); choices.visibility = GONE; small.visibility = GONE
-        val secret = q != null && !q.approval && Regex("password|code|pin|otp", RegexOption.IGNORE_CASE).containsMatchIn(q.text)
+        val secret = q != null && !q.approval && asksSecret(q.text)
         input.inputType = InputType.TYPE_CLASS_TEXT or if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         input.typeface = Typeface.DEFAULT // Android sets passwords in a typewriter's letters, the hint too
         hint()
@@ -419,7 +419,7 @@ internal class PetCard(c: Context, private val tapped: Taps) : LinearLayout(c) {
         val calm = if (wide) small() else small // on its side the phone needs that line for what it is about
         if (calm !== small) choices.addView(calm, LayoutParams(0, -2, 1f).apply { marginEnd = px(12) })
         choices.addView(button("Deny") { Engine.resolve(q, false) }, LayoutParams(0, px(52), 1f).apply { marginEnd = px(8) })
-        val yes = button("Approve", main = true) { Engine.resolve(q, true) }
+        val yes = button("Approve", main = true) { }.apply { onYes { Engine.resolve(q, true) } }
         lead(yes, R.drawable.ic_done)
         choices.addView(yes, LayoutParams(0, px(52), 1.35f))
         choices.visibility = VISIBLE; calm.visibility = VISIBLE

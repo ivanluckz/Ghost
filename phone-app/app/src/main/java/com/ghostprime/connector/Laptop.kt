@@ -12,18 +12,25 @@ object Laptop {
     private const val IT = "(?:laptop|computer|pc|mac ?book|mac|desktop)"
     private const val MY = "(?:my|the|our)"
     private const val DO = "(?:open|play|pause|stop|close|search|find|show|start|turn|set|write|type|take|check|read|go|send|make|create|run|lock|mute|download|remind)"
+    // What can be ordered where the laptop is named as the place: there these are verbs too, and a few words are enough by themselves.
+    private const val ORDER = "(?:(?:$DO|launch|resume|put|switch|install|update|print|save|copy|move|delete|rename|skip|look up|finish|continue|translate|connect|share|record|book|join)\\b.+?|" +
+        "play|pause|resume|continue|skip|louder|quieter|volume (?:up|down)|(?:next|previous) (?:song|track|video|episode|slide|page|tab))"
+    private const val QUESTION = "(?:what|who|when|where|why|how)\\b.+?"
+    private const val PLEASE = "(?:(?:please|hey(?: ghost)?|(?:can|could|would|will) you),? )*"
     private fun rx(s: String) = Regex(s, RegexOption.IGNORE_CASE)
     private val SAID = rx("\\b$MY $IT\\b|^$IT\\b")
     private val PATTERNS = listOf(
-        rx("^(?:on|using) $MY $IT,? (.+)$"),
-        rx("^(?:tell|ask|get|have|make) $MY $IT to (.+)$"),
-        rx("^(?:$MY )?$IT[,:] ?(.+)$"),
-        rx("^$IT ($DO\\b.+)$"), // speech has no comma; the verb keeps "computer science homework" out
-        rx("^(.+?),? (?:on|using|with) $MY $IT(?: please)?[.!?]*$"))
-    private val POWER = rx("^(lock|unlock|mute|unmute|restart|shut ?down|turn off|wake up) $MY $IT(?: please)?[.!]*$")
+        rx("^$PLEASE(?:on|using) $MY $IT,? $PLEASE((?:$ORDER|$QUESTION)[.!?]*)$"), // not "On my laptop the screen is broken"
+        rx("^$PLEASE(?:tell|ask|get|have|make) $MY $IT to ((?!(?:the|an?|my|our|work)\\b).+)$"), // not "Get my laptop to the shop"
+        rx("^(?:$IT,|(?:$MY )?$IT:) ?$PLEASE(.+)$"),
+        rx("^$MY $IT, ?$PLEASE((?:$ORDER|$QUESTION)[.!?]*)$"), // not "My laptop, the one from work, is slow"
+        rx("^$IT $PLEASE((?:turn|$DO(?! (?:up|in|out)\\b))\\b.+)$"), // speech has no comma; the verb keeps "computer science homework" out
+        rx("^$PLEASE($ORDER),? (?:on|using) $MY $IT(?:,? please)?[.!?]*$")) // not "What's on my laptop?"
+    private val POWER = rx("^$PLEASE(lock|unlock|mute|unmute|restart|shut ?down|turn off|wake up) $MY $IT(?:,? please)?[.!?]*$")
     private val ON_THIS_SCREEN = rx("\\b(this|these|here)\\b")
     private val SAID_BEFORE = rx("\\b(it|that|those|them)\\b")
-    private val SEVERAL = rx("\\b(and|then)\\b")
+    // After these "on my laptop" may belong to what is said, not to where it should be done: "Write to Paul about the crack on my laptop".
+    private val MORE = rx("\\b(and|then|how|why|what|when|where|who|which|whether|if|because|while|until|before|after|remind\\w*)\\b|^(write|send)\\b.*\\b(to|mail|email|message|letter)\\b.*\\babout\\b|^take\\b.*\\b(photo|picture|selfie|video)\\b")
 
     /** The user spoke of their laptop. Without that the AI isn't offered the laptop: nothing it reads on a screen can send it there. */
     fun mentioned(text: String) = SAID.containsMatchIn(text.trim())
@@ -31,7 +38,8 @@ object Laptop {
     /**
      * The words for the laptop when the whole request is plainly for it, so it needs no AI on the phone. Null when
      * the phone's AI has to look first: "this" is something on the phone's screen, "it" too unless you were just
-     * [talking] with the laptop, and "set an alarm and open my slides on my laptop" may be one for each.
+     * [talking] with the laptop, and "set an alarm and open my slides on my laptop" may be one for each. A question about
+     * the laptop is for the phone's AI too: it can still hand it over.
      */
     fun direct(text: String, talking: Boolean = false): String? {
         val t = text.trim()
@@ -39,7 +47,7 @@ object Laptop {
         for ((i, p) in PATTERNS.withIndex()) {
             val rest = p.find(t)?.groupValues?.get(1)?.trim() ?: continue
             if (ON_THIS_SCREEN.containsMatchIn(rest) || !talking && SAID_BEFORE.containsMatchIn(rest)) return null
-            if (i == PATTERNS.lastIndex && SEVERAL.containsMatchIn(rest)) return null
+            if (i == PATTERNS.lastIndex && MORE.containsMatchIn(rest)) return null
             return rest.replaceFirstChar { it.uppercase() }
         }
         return null

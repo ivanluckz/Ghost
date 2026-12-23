@@ -127,6 +127,7 @@ light from the pointer, and changes with what lies under it so that its words st
 | Azure client and Azure Speech | `shared/azure.js`, `shared/azure-speech.js` | `scripts/check-shared.mjs` (`--sync` to fix); `Azure.kt` by hand |
 | Waiting for the internet | `shared/internet.js` | `scripts/check-shared.mjs` (`--sync` to fix); `Internet.kt` by hand |
 | The marks around text from outside | `shared/untrusted.js` | `scripts/check-shared.mjs` (`--sync` to fix); the phone's in `PhoneAgent.kt` and the browser's own `src/untrusted.js` by hand |
+| The words on a button that make the phone ask first | `phone-app`'s `Asking.kt` | the same in `pc-app`'s `confirm-gate.js` by hand; the phone's `AskingTest` fails when one is missing there |
 | Claude model ids | `shared/models.json` | `scripts/check-shared.mjs` |
 | In-page click/fill/snapshot code in the browser | `extension/background.js` | `browser/scripts/sync-link-page.js`; CI fails if `link-page.js` drifts |
 

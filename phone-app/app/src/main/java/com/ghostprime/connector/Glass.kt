@@ -83,6 +83,9 @@ object Glass {
     /** What is drawn right now. */
     var tier = GlassTier.SOLID
         private set
+    /** The same without asking what the phone can do. SOLID says that less work is wanted, and not just that this Android is too old for more. */
+    internal var wish = GlassTier.SOLID
+        private set
 
     /** The user picked one of [WORDS]. Everything on screen changes at once. */
     fun choose(c: Context, quality: String) {
@@ -92,13 +95,15 @@ object Glass {
 
     /** Works out the tier again. A backdrop asks for it whenever it comes on screen and when battery saver goes on or off. */
     fun settle(c: Context) {
+        if (Trial.fatal(c, Trial.GLASS)) { Prefs.saveGlass(c, "solid"); Prefs.saveGlassDied(c, told = false) } // until somebody picks another one
         val most = if (shaders) GlassTier.FULL else if (Build.VERSION.SDK_INT >= 31) GlassTier.FROSTED else GlassTier.SOLID
-        val next = minOf(most, when (Prefs.glass(c)) {
+        wish = when (Prefs.glass(c)) {
             "full" -> GlassTier.FULL
             "frosted" -> GlassTier.FROSTED
             "solid" -> GlassTier.SOLID
             else -> minOf(guess(c), Prefs.glassAuto(c) ?: GlassTier.FULL)
-        })
+        }
+        val next = minOf(most, wish)
         val changed = next != tier
         tier = next
         for (v in onScreen.toList()) {
@@ -597,6 +602,8 @@ class GlassPane internal constructor(private val v: View, a: AttributeSet?) {
         // Android would drop the effect without a word.
         if (pw + 2 * margin > canvas.maximumBitmapWidth || ph + 2 * margin > canvas.maximumBitmapHeight) return false
         if (effect == null || effectTier != tier) {
+            // Each cut by itself: when only the settings' sheet is too much for this phone, the app still opens, and that must not count as good.
+            Trial.begin(c, "${Trial.GLASS} $cut")
             effect = GlassCutter.effect(this, tier, w * q, h * q, margin.toFloat(), dp * q, !c.resources.getBoolean(R.bool.gp_light_bars))
             effectTier = tier
             stale = true

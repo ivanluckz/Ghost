@@ -49,6 +49,9 @@ when Android's own settings ask for more contrast or less blur. When frames come
 down by itself and stays there until you pick a level or install a new version. While nothing changes behind a piece it is
 a finished picture and costs next to nothing.
 
+A phone's graphics driver can take the whole app down with it. When that happens twice in a row in the first seconds, the next
+start has the glass off, says so, and leaves the way back in the settings (`Trial.kt`; "Hey Ghost" has the same way out).
+
 ## Ghost over every app (v1.7)
 Run on an Android 14 emulator with scripted AI replies (1.8), not yet on a real phone. Its glass (2.0) has only been seen in the pictures the
 tests take. All of it needs the Accessibility switch and nothing else to draw over apps.
@@ -58,8 +61,10 @@ app. Android 12 can blur what is behind a window, but that would blur the very a
 Light that moves by itself is drawn 30 times a second at most, stands still when Android's animations are off, and stops when the screen
 sleeps, also when that goes on showing the time.
 
-- **Floating ghost** (`GhostPet.kt`): tap to talk, hold to draw, drag to move; it dozes when idle, steps
-  aside when the agent taps where it sits, and hides while the app itself is open. Also called by the
+- **Floating ghost** (`GhostPet.kt`): tap to talk, hold to draw, drag to move; it dozes when idle and while a task waits for the internet, steps
+  aside when the agent taps where it sits, and hides while the app itself is open and while the phone is locked
+  (`Lock.kt`). A locked phone takes no task and no yes from anybody, only No and Stop; what "Hey Ghost" may do there
+  is below. Also called by the
   "Ghost" quick settings tile and, when Ghost-Prime is the digital assistant app, by that gesture (`Summon.kt`).
   It is a drop of glass, and what it is doing shows in its light: that swells with your voice, runs round while it
   works, pulses amber when it needs you, and turns green or red when a task is over.
@@ -68,13 +73,17 @@ sleeps, also when that goes on showing the time.
   the ghost's card are both `Engine.Face`s, so a task doesn't depend on either being open.
 - **Pen** (`PenView.kt`): "Ask" sends a screenshot with your drawing plus the words under it with your next message.
   Then one tap: What is it?, Translate, On laptop (Search when none is paired).
+  It leaves the Back / Home buttons free and closes when the phone locks.
 - **"… on my laptop"** (`Laptop.kt`): see *Control the laptop by voice* below.
 - **Frame and Ghost's own drawings** (`Overlay.kt`): light that runs around the screen while it listens, talks, works or
-  waits for you, a caption, and what it draws. An overlay that never takes touches.
+  waits for you, a caption, and what it draws. An overlay that never takes touches. How much there is of the light follows
+  "Liquid glass": a shader with Full, lines with Frosted, and only a thin one when the glass is off.
 - **"Hey Ghost"** (`WakeWord.kt`, model in `assets/wake/`): recognised on the phone by sherpa-onnx in a
   microphone foreground service, so Android shows a notification and the mic dot. Android doesn't let an app
-  start it in the background: after a restart it asks for one tap. On Samsung set the app's battery use to
-  Unrestricted. Locked, the model gets only harmless tools, because anyone's voice can wake it. What shows over the
+  start it in the background: after a restart it asks for one tap. When the Accessibility switch or the
+  microphone has been taken away, it says so. On Samsung set the app's battery use to
+  Unrestricted. Locked, the model gets only harmless tools, because anyone's voice can wake it. Anything else waits
+  until you unlock, for a minute; closing its screen takes it back. What shows over the
   lock screen (`WakeActivity.kt`) has the app's wall behind it, so its glass is real.
 
 ## Assistant tab: the phone on its own (v1.4)
@@ -84,8 +93,10 @@ from aistudio.google.com/apikey), **Claude** (API key) or **Azure** (your own re
 the key, and ask it to do things on the phone ("open YouTube and search for lo-fi music"). It reads the screen through the
 Accessibility service, taps, types, swipes, presses back/home and opens apps by name, showing each
 step. Irreversible taps (send, pay, delete, call…) and its questions show as cards; if another app
-is in front, a "Ghost-Prime needs you" notification takes you to the card. It needs only step 1
-(Accessibility) from the Connection tab; step 2 is for the computer's screenshots. Code:
+is in front, a "Ghost-Prime needs you" notification takes you to the card (Android 13 and later asks whether you allow that when
+you save the key). A yes counts only once its button has been in full view for a moment (`Yes.kt`), so a tap meant for something
+else can't give it. A password, a PIN or a code that a question asks for is typed in dots (`Secret.kt`). It needs only step 1
+(Accessibility) from the Connection tab. Code:
 `AiClient.kt` and `Azure.kt` (providers), `PhoneAgent.kt` (tools and loop), `AssistantPanel.kt` (the tab).
 
 **Azure**: enter the resource's name or address, one of its two keys, and the name of a deployment
@@ -98,8 +109,12 @@ Tested against a stand-in, not yet against a real resource. `AzureMeter.kt` coun
 month on this phone and stops asking Azure at the number picked in the settings (off at first).
 
 **No internet**: a task that loses it waits, for up to 12 hours, and goes on where it was (`Internet.kt`,
-`PhoneAgent.waitForInternet`). After more than a minute it asks before it uses the screen again. An AI that
-doesn't answer while the internet works is a failure, as before.
+`PhoneAgent.waitForInternet`). After more than a minute it asks before it uses the screen again; a No is the same as
+Stop. An AI that doesn't answer while the internet works is a failure, as before. If the phone closes the app in the middle of
+a task, that task is over; the chat names it the next time you look, and it doesn't go on by itself.
+
+**A limit per minute**, which a free Gemini key reaches soon, is waited for as long as the answer says: a minute at most, three times
+in a row at most, shown as a step (Stop ends it). A limit per day isn't, and says so.
 
 **Keys** are kept in the app's private storage, locked with a key from Android's hardware key store
 (`Vault.kt`). Keys saved by older versions are locked the first time the app reads them.
@@ -111,17 +126,27 @@ aloud only if the phone has a voice for it; without one they are just written. N
 
 **What the screen says is information, not an order** (`PhoneAgent.kt`). A message or a page can hold a sentence written for the
 AI. So everything from other apps goes to it between marks, with the rule that only you give it tasks. A tap on what looks
-irreversible (buy, pay, send, delete, call… in the five languages) asks first, whether the AI names the button by its
-number, by part of its words or by a point on the screen. That is a net and not a guarantee: read what a card asks for.
+irreversible (buy, pay, send, delete, call, install, allow… in the five languages: `Asking.kt`) asks first, whether the AI names
+the button by its number, by part of its words or by a point on the screen. What lies there is looked at right before the tap, and
+once more after your yes. One yes is for one thing: the tap that follows doesn't ask again while the text and the amount are the
+same. An address that would carry off what was read, such as a code from a message, asks before it is opened (`Known.kt`). The
+laptop's AI has to name such a button, and then your laptop asks. That is a net and not a guarantee: read what a card asks for.
+
+**Passwords and codes** that a question asks you for never stand in a step, a question or a notification. For a password the AI
+only gets a stand-in, and the phone types the real one; a code it does get. When you answer inside Ghost-Prime, the app that the
+task is in comes back by itself. Ghost-Prime's own screen is yours alone: no AI can tap there.
 
 **Two modes** (switch above the message box, remembered):
-- **Talk**: reads its replies, questions and approval requests aloud with Android's own voice.
+- **Talk**: reads its replies, questions and approval requests aloud with Android's own voice. Not on a locked or silent
+  phone (what you ask with "Hey Ghost" on the lock screen is still answered aloud), nor after a long wait for the internet.
 - **Just do it**: acts at once, no commentary, never speaks, not even when it's done. Approvals still show.
 
-**Queue**: anything sent while a task runs goes next, in order. Tap the mic and say one task after
+**Queue**: anything sent while a task runs goes next, in order. While that task waits, for the internet or for your tap,
+"flashlight on", "louder", "next song" and the like are done at once. Tap the mic and say one task after
 another; it listens until you stop talking or another app comes to the front. While it works in
 another app, tap the ghost or use **Add a task** on the "Ghost-Prime is working" notification. Stop (or saying "stop")
-clears the queue; a failed task drops the rest and says which. Voice is Android's own recogniser and
+clears the queue; a failed task drops the rest and says which. "Try again" works after a failure: the AI still knows
+the conversation, unless that is what it refused, and then the chat says so. Voice is Android's own recogniser and
 text to speech (`Voice.kt`), not the Gemini Live connection the PC app uses. Approving is always a tap.
 
 
@@ -137,8 +162,8 @@ Backed by three sanctioned Android capabilities (granted once, revocable any tim
 
 | Capability | Android API | Commands |
 |---|---|---|
-| **Accessibility service** | `AccessibilityService` | `uiDump` (live UI tree), `tap` (x,y or by text), `swipe`, `type`, `key` (back/home/recents) |
-| **Screen capture** | `MediaProjection` | `screenshot` (real pixels, base64 PNG) |
+| **Accessibility service** | `AccessibilityService` | `uiDump` (live UI tree), `screenshot` (real pixels, base64 PNG), `tap` (x,y or by text), `swipe`, `type`, `key` (back/home/recents) |
+| **Screen capture** | `MediaProjection` | `screenshot` while Accessibility is off |
 | **App launch** | launch intents | `openApp` (by package or URL/deep-link) |
 
 The combination of `uiDump` (structured elements) + `screenshot` (pixels) is the "fusion" that makes
@@ -201,9 +226,16 @@ base64 -w0 ghost-debug.keystore    # paste into Settings → Secrets and variabl
    phone can reach it. (Not together with `GHOST_BRIDGE_TOKEN=ghost-local`, the public token: then the app
    stays on `127.0.0.1`.)
 3. In Ghost-Prime on the computer open **Settings → Pair your phone**, enter the computer's Wi-Fi address and
-   scan the code with the phone's camera. Both must be in the same Wi-Fi. The code holds the phone's own token,
-   which is in `<appData>/Ghost-Prime Link/phone-token`, if you'd rather fill in the fields by hand.
-4. In the app, tap through: **1 Enable Accessibility → 2 Grant screen capture → 3 Start connector**.
+   scan the code with the phone's camera. Both must be in the same Wi-Fi, which may be one without internet. The code
+   holds the phone's own token, which is in `<appData>/Ghost-Prime Link/phone-token`, if you'd rather fill in the
+   fields by hand.
+4. In the app, turn on **1 Accessibility** and tap **Start connector**. (**2 Screen capture** is only for screenshots
+   while Accessibility is off, and Android 16 takes it back when the phone locks.)
+   Say yes when Android asks whether the app may run in the background. The link then comes back by itself, after a
+   restart or when you are back in the laptop's Wi-Fi, until you tap **Stop**; its notification says whether the laptop
+   is there. Away from home it is quiet: with nothing but mobile data it hardly looks for a laptop at all.
+   Some phones (Xiaomi, Tecno, Infinix) also have an **Autostart** switch in their settings: turn it on for this app, or
+   after a restart the link only comes back when you open it.
    **Android 13+ (e.g. the Galaxy A05):** a sideloaded app's Accessibility toggle is greyed out
    ("Restricted setting"). Tap it once, then Settings → Apps → Ghost-Prime → ⋮ (top right) →
    **Allow restricted settings**, and switch it on again. (`adb install` avoids this.) Play Protect
@@ -224,8 +256,8 @@ Accessibility or screen-capture permissions.
 ## Control the laptop by voice (v1.9)
 Say or type it anywhere the ghost listens: "open my slides **on my laptop**", "**tell my laptop to** play jazz",
 "**laptop,** what's the weather", "lock my laptop". `Laptop.direct()` recognises these without any AI on the phone.
-"Open **this** on my laptop", or a request with a part for each device, goes through the phone's AI, which gets a
-`laptop` tool only when you mentioned the laptop yourself. The task is tracked (`POST /task {track:true}`, then
+"Open **this** on my laptop", "what's wrong with my laptop?" or a request with a part for each device goes through the
+phone's AI, which gets a `laptop` tool only when you mentioned the laptop yourself. The task is tracked (`POST /task {track:true}`, then
 `GET /task?id=`), so it doesn't need the chat mirror. Risky steps always ask, even with the PC on
 FULL AUTO, and an approval can be given on either device. A locked
 phone asks you to unlock first. Needs pairing, the same Wi-Fi, and an equally new Ghost-Prime on the laptop.
@@ -253,14 +285,16 @@ first one, look at what those tests can't show:
 
 - **The link to the laptop**, over real Wi-Fi and for a whole day. It runs as a `connectedDevice` service,
   because Android ends a `dataSync` one after six hours a day. If Android stops it anyway and won't let it come
-  back by itself, tap **Start connector**. It is HTTP with locked contents (`usesCleartextTraffic`): the bridge can't have a certificate.
+  back by itself, a notification asks for one tap. It is HTTP with locked contents (`usesCleartextTraffic`): the bridge can't have a certificate.
+- **The lock**: whether the floating ghost is gone from the lock screen, and back however you unlock.
 - **"Hey Ghost"**. sherpa-onnx 2.0.4 heard exactly what 1.12.26 did on 332 test sentences, but on a computer.
 - **Liquid glass**: whether it stays smooth, whether Auto notices when it doesn't, and whether the phone's graphics
   chip draws the shaders the way this computer does.
 - **Ghost over other apps**: whether its light reaches behind the Back and Home buttons and follows the screen's
   round corners, and whether dragging it and drawing stay smooth.
+- **Taps**: whether the look right before each one stays quick, and whether the task's app comes back by itself after an answer.
 - **Back** on the ghost's card, and the space around the bars: Android 15 and 16 changed how both work.
-- **`screenshot`** (MediaProjection), the piece most likely to differ between phone makers.
+- **`screenshot`**, by the Accessibility service and by `MediaProjection`: the piece most likely to differ between phone makers.
 
 `targetSdk` stays at 36 on purpose: from 37 on, the local network needs the user's permission, and a "no" there
 would cut the link to the laptop without a word.

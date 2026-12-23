@@ -1,5 +1,6 @@
 package com.ghostprime.connector
 
+import android.app.Activity
 import android.app.KeyguardManager
 import android.app.Service
 import android.content.Context
@@ -12,6 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import com.k2fsa.sherpa.onnx.FeatureConfig
@@ -73,9 +75,11 @@ class WakeService : Service() {
         fun allowed(c: Context) = c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
         /** Call with the app on screen. Does nothing unless "Hey Ghost" is switched on. */
-        fun startIfWanted(c: Context) {
-            if (instance == null && Prefs.wake(c) && allowed(c))
-                runCatching { c.startForegroundService(Intent(c, WakeService::class.java).putExtra("fromApp", true)) }
+        fun startIfWanted(a: Activity) {
+            if (Trial.fatal(a, Trial.WAKE)) { Prefs.saveWake(a, false); Engine.note("\"Hey Ghost\" made this app close by itself twice, so I turned it off. You can try it again in Settings.") }
+            if (instance != null || !Prefs.wake(a)) return
+            if (allowed(a)) runCatching { a.startForegroundService(Intent(a, WakeService::class.java).putExtra("fromApp", true)) }
+            else a.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), AssistantPanel.REQ_WAKE) // it was "only this time". A no switches it off
         }
 
         fun stop(c: Context) { c.stopService(Intent(c, WakeService::class.java)) }
@@ -93,6 +97,7 @@ class WakeService : Service() {
     private var busy = false // from "Hey Ghost" until the sentence is dealt with
     private var got = false
     private var asked = "" // waiting for the unlock
+    private var askedAt = 0L
     private var lockedRun: PhoneAgent? = null
     private val earsLazy = lazy { Ears(this, { heard(it) }, { on, partial -> listening(on, partial) }, { problem(it) }) }
     private val ears by earsLazy
@@ -123,6 +128,7 @@ class WakeService : Service() {
         alive = false
         if (instance === this) instance = null
         ui.removeCallbacksAndMessages(null)
+        Lock.forget(opened)
         lockedRun?.stopped = true
         if (earsLazy.isInitialized()) ears.destroy()
         mouth.shutdown()
@@ -133,6 +139,7 @@ class WakeService : Service() {
     }
 
     private fun listen() {
+        Trial.begin(this, Trial.WAKE, last = true) // a library that crashes isn't caught below
         val spotter = try { makeSpotter(this) } catch (e: Throwable) { // also a missing native library
             ui.post { Notifications.wakeAsleep(this, "\"Hey Ghost\" doesn't work on this phone's processor"); stopSelf() }
             return
@@ -180,9 +187,8 @@ class WakeService : Service() {
         hold(this)
         busy = true
         got = false
-        asked = ""
         lockedRun?.stopped = true
-        mouth.hush()
+        drop()
         getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(45, VibrationEffect.DEFAULT_AMPLITUDE))
         set(Scene("Listening…"))
         // Allowed from the background because this app has an accessibility service running.
@@ -217,9 +223,12 @@ class WakeService : Service() {
 
     private fun set(s: Scene) { scene = s; onScene?.invoke(s) }
 
-    private fun deliver(text: String) {
+    private fun deliver(text: String, unlocked: Boolean = false) {
+        if (Engine.heard(text, unlocked)) return
         // It needs something from you first (a key, the Accessibility switch): that takes the real app.
-        if (!Engine.heard(text)) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        // Without that switch Android lets nothing come to the front from here, and doesn't say so. Should the app come up after all, it takes this away.
+        if (!GhostAccessibilityService.isReady() && !MainActivity.front) Engine.missing()?.let { Notifications.attention(this, it) }
     }
 
     // ---------- Locked ----------
@@ -252,6 +261,8 @@ class WakeService : Service() {
 
     private fun needUnlock(text: String) {
         asked = text
+        askedAt = SystemClock.elapsedRealtime()
+        Lock.watch(this, opened)
         if (!locked()) return unlocked()
         set(Scene("Unlock to continue", text, unlock = true))
         if (!Prefs.instant(this)) mouth.say("Unlock your phone and I'll do it.") {}
@@ -262,11 +273,21 @@ class WakeService : Service() {
     /** The fingerprint or PIN was given: what was asked now goes to the full Assistant. */
     fun unlocked() {
         val text = asked
-        asked = ""
-        mouth.hush()
+        drop()
         if (text.isEmpty()) return
         set(Scene("On it", text, over = true))
-        deliver(text)
+        deliver(text, unlocked = true)
+    }
+
+    /** Unlocked in any other way than [WakeActivity] asks for, which Android doesn't tell it. Ghost said it would do it then, and that holds
+     *  for a minute. Later it may have been anybody who asked, so then it takes the "Unlock" beside the words. */
+    private val opened: () -> Unit = { if (!locked() && SystemClock.elapsedRealtime() - askedAt < 60_000) unlocked() }
+
+    /** What waits for the unlock isn't wanted any more. */
+    fun drop() {
+        asked = ""
+        Lock.forget(opened)
+        mouth.hush()
     }
 
     private val lockedUi = object : PhoneAgent.Ui {
@@ -279,10 +300,11 @@ class WakeService : Service() {
 /** "Stop", "cancel that": said, these end the work instead of becoming a task. Also in Kinyarwanda, French, Swahili and German (Spoken). */
 val STOP = Regex("((stop|cancel)( (it|that|everything))?|hagarara|hagarika|arrête|annule|simama|acha|stopp|halt)[.!]?", RegexOption.IGNORE_CASE)
 
-/** After a restart or an update the mic can't start by itself: ask for the one tap it needs. */
+/** After a restart or an update the mic can't start by itself: ask for the one tap it needs. The link to the laptop can. */
 class BootReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action != Intent.ACTION_BOOT_COMPLETED && i.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         if (Prefs.wake(c)) Notifications.wakeAsleep(c)
+        BridgeService.startIfWanted(c)
     }
 }

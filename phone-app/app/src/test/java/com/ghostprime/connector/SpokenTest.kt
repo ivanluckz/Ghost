@@ -20,6 +20,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowSpeechRecognizer
 import org.robolectric.shadows.ShadowTextToSpeech
 import java.util.Locale
@@ -97,6 +100,75 @@ class SpokenTest {
         ShadowTextToSpeech.addLanguageAvailability(Locale.forLanguageTag("rw-RW"))
         assertEquals("Saa yakererewe.", say("Saa yakererewe."))
         assertEquals("rw", shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).currentLanguage.language)
+        mouth.shutdown()
+    }
+
+    /** A speech engine that talks until it is told to stop, or until its app is updated: then every call fails and nobody is told (Android 11 and 15). */
+    @Implements(TextToSpeech::class)
+    class Voice : ShadowTextToSpeech() {
+        var gone = false
+        val said = ArrayList<String>()
+        @Implementation public override fun speak(text: CharSequence?, mode: Int, params: Bundle?, id: String?) =
+            if (gone) TextToSpeech.ERROR else TextToSpeech.SUCCESS.also { said += text.toString() }
+        @Implementation fun isSpeaking() = !gone && said.isNotEmpty()
+        @Implementation public override fun stop() = if (gone) TextToSpeech.ERROR else super.stop()
+        @Implementation public override fun setLanguage(l: Locale?) = if (gone) TextToSpeech.LANG_NOT_SUPPORTED else super.setLanguage(l)
+    }
+
+    private fun engine(): Voice {
+        phone.rest()
+        val v = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()) as Voice
+        if (v.said.isEmpty()) v.onInitListener.onInit(TextToSpeech.SUCCESS)
+        phone.rest()
+        return v
+    }
+
+    // Google's updates itself now and then. From then on nothing was read aloud any more, until the phone started again.
+    @Config(shadows = [Voice::class])
+    @Test fun anUpdateOfTheSpeechEngine() {
+        ShadowTextToSpeech.addLanguageAvailability(Locale.forLanguageTag("rw-RW"))
+        for (picked in listOf("", "rw-RW")) {
+            Prefs.saveSpoken(phone.app, picked)
+            var done = 0
+            val mouth = Mouth(phone.app)
+            mouth.say("One.") { done++ }
+            val old = engine()
+            assertEquals(listOf("One."), old.said)
+            old.gone = true
+            mouth.say("Two.") { done++ }
+            assertEquals(listOf("Two."), engine().said)
+
+            engine().gone = true
+            mouth.say("Three.") { done++ }
+            phone.rest()
+            (shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()) as Voice).run { gone = true; onInitListener.onInit(TextToSpeech.SUCCESS) }
+            phone.rest()
+            assertEquals("a second one that fails is enough", 1, done)
+            mouth.shutdown()
+
+            val first = Mouth(phone.app)
+            first.say("Four.") { done++ }
+            phone.rest()
+            (shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()) as Voice).run { gone = true; onInitListener.onInit(TextToSpeech.SUCCESS) }
+            assertEquals("gone before its first word", listOf("Four."), engine().said)
+            first.shutdown()
+        }
+    }
+
+    // Until then the light stays, the screen stays on, and "Hey Ghost" hears nothing.
+    @Config(shadows = [Voice::class])
+    @Test fun aSentenceThatIsCutOffIsOver() {
+        var done = 0
+        val mouth = Mouth(phone.app)
+        mouth.say("A long story.") { done++ }
+        val v = engine()
+        phone.rest(60_000)
+        assertEquals("it has all the time it needs", 0, done)
+        v.gone = true
+        phone.rest(5000)
+        assertEquals(1, done)
+        phone.rest(60_000)
+        assertEquals("once", 1, done)
         mouth.shutdown()
     }
 

@@ -3,8 +3,10 @@ package com.ghostprime.connector
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.Context
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -45,16 +47,22 @@ object Engine {
     private val log = ArrayDeque<Said>()
     private var provider: Provider? = null // kept across messages: one conversation until "New"
     private var providerFor = ""
+    private var mute = false // the last message got no answer from the AI at all
     @Volatile private var agent: Job? = null
+    private var task = "" // its words
+    private var saved = emptyList<String>() // in Prefs.tasks: this one and the queue
     private var withLaptop = false // the last task went to the laptop, so "close it" means something there
     private var voice: Mouth? = null
     private val mouth get() = voice ?: Mouth(ctx).also { voice = it }
 
+    const val UNLOCK = "Unlock your phone first."
     val queue = ArrayDeque<String>() // said or typed while a task was running; run in order
     var steps = 0; private set
     var question: Question? = null; private set
     /** The task waits for the internet. */
     var offline = false; private set
+    private var since = 0L // it began to wait
+    private var late = false // it waited so long that nobody may be listening any more
     var sketch: Sketch? = null
     /** Said when nothing could show it; the next face takes it. */
     private var unsaid: String? = null
@@ -62,7 +70,18 @@ object Engine {
     val onLaptop get() = agent is LaptopTask
     var makeProvider: (String, String, String, String) -> Provider = AiClient::create
 
-    fun init(c: Context) { if (!::ctx.isInitialized) ctx = c.applicationContext }
+    fun init(c: Context) {
+        if (::ctx.isInitialized) return
+        ctx = c.applicationContext
+        // The phone may have closed the app in the middle of a task. It leaves the notifications standing then, though nobody works or waits any more.
+        Notifications.clearRunning(ctx)
+        Notifications.clearAttention(ctx)
+        saved = Prefs.tasks(ctx)
+        if (saved.isEmpty()) return
+        say(Said.User(saved[0]))
+        say(Said.Note("Ghost-Prime was closed in the middle of this, so it may not be finished. Ask again if you still want it." +
+            if (saved.size > 1) " Not begun: ${saved.drop(1).joinToString(" · ")}" else ""))
+    }
 
     fun attach(f: Face) {
         faces += f
@@ -76,7 +95,11 @@ object Engine {
 
     private fun say(s: Said) { log.addLast(s); while (log.size > 40) log.removeFirst() }
     fun note(text: String) { say(Said.Note(text)); faces.forEach { it.note(text) } }
-    private fun changed() = faces.forEach { it.changed() }
+    private fun changed() {
+        val now = if (running) listOf(task) + queue else emptyList()
+        if (now != saved) { saved = now; Prefs.saveTasks(ctx, now) }
+        faces.forEach { it.changed() }
+    }
 
     var instant: Boolean
         get() = Prefs.instant(ctx)
@@ -85,7 +108,7 @@ object Engine {
             Prefs.saveInstant(ctx, on)
             if (on) mouth.hush()
             note((if (on) "Just do it: no talking, not even when it's done. I still ask before anything that buys, sends or deletes."
-            else "Talk: I read my replies and questions aloud.") + if (running) " The task running now finishes as it started." else "")
+            else "Talk: I read my replies and questions aloud, unless the phone is locked or silent.") + if (running) " The task running now finishes as it started." else "")
             changed()
         }
 
@@ -97,20 +120,35 @@ object Engine {
 
     // ---------- In ----------
 
+    /** Somebody tries to answer a card by voice, in one of Spoken.TAGS. */
+    private val YES_NO = Regex("(yes|yeah|yep|ok|okay|sure|approve|allow|go ahead|do it|no|nope|deny|oui|d['’]accord|vas-y|non|yego|yee|oya|emeza|ndiyo|ndio|sawa|hapana|ja|klar|nein)([ ,]+\\S+){0,2}[.!]?", RegexOption.IGNORE_CASE)
+
     /** Spoken words. False when they can't run yet. */
-    fun heard(text: String): Boolean {
+    fun heard(text: String, unlocked: Boolean = false): Boolean {
         if (STOP.matches(text)) { stopAll(); return true }
         // Consent stays a tap: a misheard word must not approve a purchase.
-        if (question?.approval == true) { note("Tap Approve or Deny. I don't take that by voice."); return true }
-        return submit(text)
+        if (question?.approval == true && YES_NO.matches(text)) { note("Tap Approve or Deny. I don't take that by voice."); return true }
+        return submit(text, unlocked)
     }
 
-    /** Answers the open question, queues behind the running task, or starts. False if it can't run yet. */
-    fun submit(text: String): Boolean {
+    /** Answers the open question, queues behind the running task, or starts. False if it can't run yet. On a locked phone nobody gives it
+     *  anything to do. [unlocked]: the PIN was given this moment, and the lock may not know it yet. */
+    fun submit(text: String, unlocked: Boolean = false): Boolean {
         mouth.hush()
-        question?.let { if (!it.approval) { resolve(it, text); return true } }
+        if (!unlocked && Lock.on(ctx)) {
+            note(UNLOCK)
+            if (faces.isEmpty()) unsaid = text else faces.forEach { it.giveBack(text) }
+            return false
+        }
+        question?.let { if (!it.approval) { resolve(it, text, unlocked); return true } }
         if (running) {
+            // While the task waits, for the internet or for a tap on its card, a switch needn't wait with it: it uses neither.
+            if (offline || question != null) PhoneAgent.switch(text)?.let { action ->
+                note("${text.trim().replaceFirstChar { it.uppercase() }}: ${try { DeviceTools.run(ctx, action) } catch (e: Exception) { e.message ?: "that didn't work." }}")
+                return true
+            }
             queue.addLast(text)
+            if (question != null) note("That comes next. Tap Approve or Deny first.")
             Notifications.running(ctx, queue.size)
             changed()
             return true
@@ -118,11 +156,14 @@ object Engine {
         return start(text)
     }
 
-    fun resolve(q: Question, answer: Any) {
+    /** Whoever holds a locked phone can only say no. */
+    fun resolve(q: Question, answer: Any, unlocked: Boolean = false) {
         if (question !== q) return
+        if (answer != false && !unlocked && Lock.on(ctx)) return note(UNLOCK)
         question = null
         q.answer = answer
         q.latch.countDown()
+        late = false
         mouth.hush()
         Overlay.clear("wait")
         faces.forEach { it.resolved(q, answer) }
@@ -177,6 +218,7 @@ object Engine {
         if (provider == null || providerFor != wanted) {
             provider = makeProvider(p, key, Prefs.aiModel(ctx, p), base)
             providerFor = wanted
+            mute = false
         }
         val drawn = sketch
         sketch = null
@@ -189,24 +231,27 @@ object Engine {
         say(Said.User(text))
         faces.forEach { it.user(text) }
         agent = a
+        task = text
         steps = 0
+        late = false
         Notifications.running(ctx, queue.size)
         Overlay.show("run", Overlay.Mood.WORKING, if (onLaptop) "Over to your laptop" else "On it")
         // The frame means "I'm using this screen". The laptop isn't: a glimpse, then the phone is yours.
         if (onLaptop) ui.postDelayed({ if (agent === a) Overlay.clear("run") }, 2500)
         changed()
         Thread {
-            var failed = false
-            val answer = try { run() } catch (e: Exception) {
-                failed = true
-                e.message ?: e.toString()
+            var e: Exception? = null
+            val answer = try { run() } catch (x: Exception) {
+                e = x
+                x.message ?: x.toString()
             }
-            ui.post { ended(a, answer, failed) }
+            ui.post { ended(a, answer, e) }
         }.start()
     }
 
-    private fun ended(a: Job, answer: String, failed: Boolean) {
-        if (failed && a is PhoneAgent) provider = null // a failed turn can leave a half-finished exchange: start fresh next time
+    private fun ended(a: Job, answer: String, e: Exception?) {
+        val failed = e != null
+        val over = a is PhoneAgent && conversationOver(a, e)
         agent = null
         offline = false
         question?.let { q -> question = null; faces.forEach { it.resolved(q, null) } }
@@ -215,6 +260,7 @@ object Engine {
         Notifications.clearRunning(ctx)
         say(Said.Ghost(answer))
         faces.forEach { it.answer(answer, a.stopped, failed) }
+        if (over) note("The next message starts a new conversation: the AI won't know what is above.")
         if (failed && queue.isNotEmpty()) {
             // The same problem (no key, no quota, no internet) would hit every one of them.
             note("Not run because of that problem: ${queue.joinToString(" · ")}")
@@ -225,10 +271,23 @@ object Engine {
         changed()
     }
 
-    /** Talk mode only. Never over the user, and with the mic off so it doesn't hear itself. */
+    /** After a failure the conversation stays, or "try again" would mean nothing to the AI. A new one begins when it is the conversation that
+     *  went wrong: the AI refuses it, or two messages in a row got no answer at all. By then it can be too long for a limit per minute. */
+    private fun conversationOver(a: PhoneAgent, e: Exception?): Boolean {
+        val quiet = e != null && e !is AiClient.NoLine && !a.answered
+        val over = e != null && AiClient.spoils(e) || quiet && mute
+        mute = quiet
+        if (over) provider = null
+        return over
+    }
+
+    /** Talk mode only. Never over the user, and with the mic off so it doesn't hear itself. Nor where it would surprise: speech goes out
+     *  like music, which a phone set to silent still plays. */
     private fun speak(text: String) {
         val ears = Ears.active
         if (instant || ears?.hearing == true) return
+        if (late || ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+        if (ctx.getSystemService(AudioManager::class.java).ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         if (ears != null) { ears.cancel(); Ears.resume = ears }
         mouth.say(text) { Ears.resume?.let { Ears.resume = null; it.start() } }
     }
@@ -257,12 +316,16 @@ object Engine {
         override fun offline(on: Boolean) {
             ui.post {
                 offline = on
+                val now = SystemClock.elapsedRealtime()
+                if (on) since = now else if (now - since > 60_000) late = true
                 // The screen is the user's meanwhile: no frame around it, and it may lock itself.
                 if (on) Overlay.clear("run") else Overlay.show("run", Overlay.Mood.WORKING, "Back online")
                 Notifications.running(ctx, queue.size)
                 changed()
             }
         }
+
+        override fun stop() { ui.post { stopAll() } } // before ended(), so that the queue goes too
 
         override fun approve(action: String, details: String) = wait(Question(true, action, details)) as? Boolean ?: false
         override fun approveWhile(action: String, details: String, open: () -> Boolean) = wait(Question(true, action, details), open) as? Boolean ?: false

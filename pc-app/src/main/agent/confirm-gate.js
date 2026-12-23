@@ -8,7 +8,7 @@
 //
 // Only things that are hard to take back are gated. Moving or writing files, volume, brightness and
 // the like have undo (file-undo.js) or are harmless; an assistant that asks before everything is one
-// nobody uses. A click or a tap at a point ({ x, y }) isn't judged: nothing here knows what is under it.
+// nobody uses. A click at a point ({ x, y }) isn't judged: nothing here knows what is under it. The phone does (PHONE_LABEL).
 //
 // PLAN mode never reaches this (plan-gate.js blocks the call first); FULL AUTO skips it on purpose.
 //
@@ -22,6 +22,52 @@ export const CONFIRM_TIMEOUT_MS = 90_000
 // the model is about to click (from the last page snapshot).
 const RISKY_LABEL =
   /\b(send|pay|pay now|buy|buy now|purchase|place (?:your )?order|checkout|check out|confirm (?:payment|order|purchase)|donate|transfer|delete|remove account|post|publish|tweet|subscribe)\b/i
+
+// The same for the buttons on the phone, in the languages its app speaks (English, French, Kinyarwanda, Swahili,
+// German). They are WORDS in the phone app's Asking.kt, and a test there compares the two. The phone refuses a tap at
+// a point, or by half a name, when one of these is on the button: then it comes back by the whole name, and asks here.
+const PHONE_LABEL = new RegExp(
+  `(?<!\\p{L})(?:${[
+    'send|submit|post|publish|repost|retweet|tweet|share now|your story|(share|post) to (\\p{L}+ )?story|go live',
+    'envoyer|soumettre|publier|poster|tweeter|partager maintenant|votre story|(partager|publier) (en|dans|à) (\\p{L}+ )?story',
+    'k?ohereza|(gu)?tangaza',
+    'tuma|wasilisha|chapisha',
+    '(ab|ver)?senden|(ab|ver)?schicken|posten|twittern|veröffentlichen|einreichen|jetzt teilen|deine story|in (\\p{L}+ )?story teilen',
+    'buy|pay|pay ?bill|purchase|check ?out(?! (time|date|our|my|this|these|the|what|how|more) ?)|order now|(?<!\\p{L} )order$|place (\\p{L}+ )?(order|bid)|complete (\\p{L}+ )?(order|purchase|payment|booking)|(make|proceed to|continue to) (\\p{L}+ )?payment|book now|reserve|donate|transfer|withdraw|cash ?out|top ?up|recharge(?! \\p{L})|(un)?subscribe|start ([\\p{L}\\d-]+ )*trial|(order|request) (an? )?(ride|taxi|cab|money|uber\\p{L}*|bolt)',
+    "acheter|(?<!à )payer|commander|(passer|valider|finaliser) (la |ma |une )?commande|passer à la caisse|(procéder|passer) au paiement|réserver|demander une course|faire un don|transférer (de l'|des )?(argent|fonds)|(faire|effectuer) (un|le) (paiement|virement|transfert)|recharger (\\p{L}+ )?(compte|crédit|forfait)|(s'|se dés)abonner|abonnez-vous|se désinscrire",
+    'k?ugura|gura|(kw)?ishyura|(ku)?bikuza',
+    'nunua|lipa|lipia|agiza|hamisha|toa pesa|changia',
+    'kaufen|(?<!zu )(be)?zahlen|zur kasse|(kauf|bestellung|abo) abschließen|bestellung (aufgeben|abschicken)|bestellen|buchen|reservieren|fahrt anfordern|spenden|überweisen|überweisung ausführen|auszahlen|abheben|aufladen|abonnieren|abbestellen',
+    'delete|remove|uninstall|erase|discard|wipe|clear (\\p{L}+ )?(chats?|messages|conversations?|history|data|storage)|empty (the )?(recycle )?(trash|bin|spam)|format (\\p{L}+ )*(card|storage|drive)|(move|send) to (the )?(trash|bin)|factory (data )?reset|reset (phone|all settings|network settings)|cancel (\\p{L}+ )?(order|booking|reservation|subscription|membership|ride|trip)|(close|deactivate) (\\p{L}+ )?account|unfriend|(exit|leave) (the )?(group|channel|community)',
+    "supprimer|effacer(?= \\p{L})|formater|désinstaller|retirer|vider (la |le |les )?(corbeille|discussions?|messages|historique)|(mettre|déplacer) (à|dans|vers) la corbeille|réinitialiser|résilier|annuler (la |ma |l')?(commande|réservation|abonnement|course)|quitter (le groupe|la communauté|la chaîne)",
+    '(gu)?siba|(gu)?kuraho',
+    'futa|ondoa|sanidua|(toka|ondoka) kwenye kikundi',
+    'löschen|entfernen|deinstallieren|(papierkorb|verlauf|chats?) leeren|in den papierkorb|zurücksetzen|formatieren|verwerfen|kündigen|stornieren|(gruppe|community|kanal) verlassen',
+    'call|dial|redial|answer',
+    "(?<!me )(r)?appeler|appel (vocal|vidéo|audio)|décrocher|répondre à l'appel",
+    '(gu)?hamagara|(kw)?itaba',
+    'piga(?! \\p{L})|piga simu|pokea simu|simu ya (video|sauti)',
+    'anrufen|(sprach|video)anruf',
+    'install|allow|grant|authori[sz]e|while using the app|only this time|activate this device admin\\p{L}*',
+    "installer|autoriser|lorsque vous utilisez l'appli(cation)?|uniquement cette fois(-ci)?",
+    '(kw)?emerera',
+    'sakinisha|ruhusu',
+    'installieren|zulassen|erlauben|(während der|bei) nutzung der app|nur dieses mal',
+    'confirm|approve|accept',
+    "confirmer|valider|approuver|j'accepte|accepter",
+    '(kw)?emeza|(kw)?emera',
+    'thibitisha|idhinisha|kubali',
+    'bestätigen|genehmigen|akzeptieren|annehmen'
+  ].join('|')})(?!\\p{L})`,
+  'iu'
+)
+// A button says little. A row of a list has other people's words in it: "Mom · Please call me when you get home · 10:42".
+const isRiskyOnPhone = (text) => {
+  const said = String(text ?? '').normalize().replace(/’/g, "'")
+  const pieces = said.split(/\s[·•|]\s|\n/)
+  const [parts, most] = pieces.length > 2 ? [pieces, 4] : [[said], 10]
+  return parts.some((p) => (p.match(/\p{L}+/gu) || []).length <= most && PHONE_LABEL.test(p))
+}
 
 // Message boxes: filling one and pressing Enter sends the message.
 const MESSAGE_FIELD = /\b(message|reply|comment|chat|tweet|post|write something)\b/i
@@ -110,7 +156,7 @@ export function confirmationFor(name, args = {}, { lookupRef = () => '', field =
       return RISKY_LABEL.test(label) ? { title: `Click "${short(label, 60)}"`, detail: 'This may send, pay or delete something.' } : null
     }
     case 'phone_tap':
-      return RISKY_LABEL.test(a.text) ? { title: `Tap "${short(a.text, 60)}" on the phone`, detail: 'This may send, pay or delete something.' } : null
+      return isRiskyOnPhone(a.text) ? { title: `Tap "${short(a.text, 60)}" on the phone`, detail: 'This may send, pay or delete something.' } : null
     case 'browser_fill': {
       if (!a.pressEnter) return null
       return MESSAGE_FIELD.test(labelOf(a, lookupRef)) ? { title: 'Send a message', detail: short(a.value, 240) } : null

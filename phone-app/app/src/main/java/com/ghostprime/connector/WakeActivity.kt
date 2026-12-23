@@ -47,7 +47,7 @@ class WakeActivity : AppCompatActivity() {
             textSize = 16f
             setBackgroundResource(R.drawable.glass_primary)
             Glass.give(this)
-            setOnClickListener { askUnlock() }
+            setOnClickListener { asking = false; askUnlock() } // who presses it sees no PIN pad, whatever became of the last one
         }
         val words = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -119,7 +119,9 @@ class WakeActivity : AppCompatActivity() {
 
     private fun render(s: WakeService.Scene) {
         val new = s.title != scene.title
+        val opened = scene.unlock && s.over
         scene = s
+        if (opened) return finish() // it is about the phone itself now
         title.text = s.title
         title.textSize = if (s.title.length > 60) 18f else 23f // the answer has your question above it
         body.text = s.text
@@ -133,7 +135,7 @@ class WakeActivity : AppCompatActivity() {
         unlock.visibility = if (s.unlock) View.VISIBLE else View.GONE
         Overlay.stage?.let { if (it === feel) feel(Overlay.mood, 0f) }
         if (new) { Motion.enter(title); Motion.enter(body); if (s.over || s.unlock) ghost.hop() }
-        if (s.unlock) askUnlock()
+        if (s.unlock && Lock.on(this)) askUnlock()
         stay()
     }
 
@@ -166,8 +168,15 @@ class WakeActivity : AppCompatActivity() {
         getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() { asking = false; WakeService.instance?.unlocked(); finish() }
             override fun onDismissCancelled() { asking = false }
-            override fun onDismissError() { asking = false }
+            /** Also what it says when there is nothing left to unlock. */
+            override fun onDismissError() { if (Lock.on(this@WakeActivity)) asking = false else onDismissSucceeded() }
         })
+    }
+
+    /** Closed by hand while it asks for the unlock, with Back or a tap beside the button: that is a no. */
+    override fun finish() {
+        if (scene.unlock) WakeService.instance?.drop()
+        super.finish()
     }
 
     override fun onDestroy() {

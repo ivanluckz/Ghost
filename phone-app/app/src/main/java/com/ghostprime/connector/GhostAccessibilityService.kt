@@ -26,7 +26,6 @@ class GhostAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: GhostAccessibilityService? = null
         fun isReady() = instance != null
-        private val SEARCHY = Regex("search|find|url|address|omnibox|query|where|filter", RegexOption.IGNORE_CASE)
     }
 
     override fun onServiceConnected() {
@@ -37,6 +36,7 @@ class GhostAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event != null && event.packageName != packageName) lastChange = SystemClock.uptimeMillis()
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) Lock.look()
     }
     override fun onInterrupt() {}
 
@@ -98,10 +98,22 @@ class GhostAccessibilityService : AccessibilityService() {
     }
 
     /** True when Enter in the focused field only searches or opens something, rather than sending it. */
-    fun fieldSearches(): Boolean {
-        val f = field() ?: return false
-        return SEARCHY.containsMatchIn(listOf(f.hintText, f.viewIdResourceName?.substringAfterLast('/'), f.contentDescription).joinToString(" ") { it?.toString() ?: "" })
+    fun fieldSearches(): Boolean = searches(field() ?: return false)
+    private fun searches(f: AccessibilityNodeInfo) = Asking.searches(listOf(f.hintText, id(f), f.contentDescription).joinToString(" ") { it?.toString() ?: "" })
+
+    /** The focused field shows dots. null = there is no field. */
+    fun fieldHides(): Boolean? = field()?.isPassword
+
+    /** What is written in the boxes of this screen that don't search, a password left out. null = there is no such box. */
+    fun drafts(): List<String>? = boxes().takeIf { it.isNotEmpty() }?.mapNotNull(::written)
+    private fun boxes() = ArrayList<AccessibilityNodeInfo>().also { all -> root()?.let { fields(it, all) } }.filter { it.refresh() && !searches(it) } // what was typed just now counts
+    private fun fields(n: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>) {
+        if (!n.isVisibleToUser) return
+        if (n.isEditable) out += n
+        kids(n).forEach { fields(it, out) }
     }
+    // An empty box says its hint.
+    private fun written(f: AccessibilityNodeInfo) = f.text?.toString()?.trim()?.takeIf { it.isNotEmpty() && !f.isShowingHintText && it != f.hintText?.toString()?.trim() && !f.isPassword }
 
     /** The keyboard's Enter / Search / Go key. */
     fun enter(): Boolean = field()?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) == true
@@ -115,20 +127,147 @@ class GhostAccessibilityService : AccessibilityService() {
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    /** What a tap on [text] presses, and the words on it: first what says exactly that, then what has it somewhere in its words. */
-    private fun named(text: String): Pair<AccessibilityNodeInfo, String>? {
-        fun words(n: AccessibilityNodeInfo) = listOf(n.text, n.contentDescription).mapNotNull { it?.toString()?.trim() }.filter { it.isNotEmpty() }.distinct()
-        val found = root()?.findAccessibilityNodeInfosByText(text).orEmpty().sortedBy { n -> words(n).none { it.equals(text.trim(), ignoreCase = true) } }
-        for (n in found) {
-            val button = generateSequence(n) { it.parent }.take(6).firstOrNull { it.isClickable } ?: continue
-            val on = words(button).ifEmpty { listOf(StringBuilder().also { gather(button, it) }.toString()) }
-            return button to (on + words(n).filter { w -> on.none { w in it } }).joinToString(" · ")
-        }
-        return null
+    private fun kids(n: AccessibilityNodeInfo) = (0 until n.childCount).mapNotNull(n::getChild)
+    private fun box(n: AccessibilityNodeInfo) = Rect().also(n::getBoundsInScreen)
+    private fun size(r: Rect) = r.width().toLong() * r.height()
+    private fun words(n: AccessibilityNodeInfo) = listOf(n.text, n.contentDescription).mapNotNull { it?.toString()?.trim() }.filter { it.isNotEmpty() }.distinct()
+    private fun takesTaps(n: AccessibilityNodeInfo) = n.isClickable || n.isLongClickable || n.isEditable || n.isCheckable
+    /** What its app calls it, in words: "btnSend" and "btn_send" are "btn Send" and "btn send". */
+    private fun id(n: AccessibilityNodeInfo) = n.viewIdResourceName?.substringAfterLast('/')?.replace('_', ' ')?.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
+
+    // ---------- What a tap presses ----------
+
+    /** What a tap presses, and what is said about it and about whatever else lies there. Without a [finger] it is pressed by itself. */
+    class Target(val node: AccessibilityNodeInfo?, val x: Float, val y: Float, val finger: Boolean, private val buttons: List<Button>) {
+        val name get() = buttons.firstOrNull()?.name.orEmpty()
+        val question get() = buttons.firstNotNullOfOrNull(Asking::question)
+        val covered get() = buttons.size > 1
     }
 
-    fun wordsOn(text: String): String? = named(text)?.second
-    fun clickByText(text: String): Boolean = named(text)?.first?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+    fun press(t: Target, hold: Boolean = false): Boolean =
+        if (t.finger) tap(t.x, t.y, holdMs = if (hold) 700 else 60) else t.node?.performAction(if (hold) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK) == true
+
+    /** What a finger at this point presses. */
+    fun at(x: Float, y: Float): Target {
+        val all = hits(x, y)
+        return target(all.firstOrNull(::takesTaps) ?: all.firstOrNull() ?: return Target(null, x, y, true, emptyList()), all, x, y)
+    }
+
+    /** What a tap on [text] presses: first what says exactly that, then what has it somewhere in its words, then what is called so in the list. */
+    fun named(text: String, hold: Boolean = false): Target? {
+        fun says(w: String) = w.equals(text.trim(), ignoreCase = true)
+        val found = root()?.findAccessibilityNodeInfosByText(text.trim()).orEmpty().sortedBy { n -> (if (n.isVisibleToUser) 0 else 2) + if (words(n).any(::says)) 0 else 1 }
+        val (f, n) = found.firstNotNullOfOrNull { f -> generateSequence(f) { it.parent }.take(6).toList().run { firstOrNull { hold && it.isLongClickable } ?: firstOrNull { it.isClickable } }?.let { f to it } }
+            ?: everything().firstOrNull { (n, line) -> n.isClickable && says(label(line)) }?.let { (n, _) -> n to n } ?: return null
+        return if (hold && !n.isLongClickable) again(line(n, box(n))) else target(n, listOf(f), box(n).exactCenterX(), box(n).exactCenterY(), finger = false)
+    }
+
+    /** The thing that stood in the list as [was], where it is now: at its place, or where it has moved to. null = it is gone. */
+    fun again(was: JSONObject): Target? {
+        val b = was.getJSONArray("bounds")
+        val x = (b.getInt(0) + b.getInt(2)) / 2f
+        val y = (b.getInt(1) + b.getInt(3)) / 2f
+        val here = hits(x, y)
+        // A bar at the bottom, or a button of its own in the middle of a row, would get the finger: then what was meant is pressed by itself.
+        fun meant(n: AccessibilityNodeInfo, all: List<AccessibilityNodeInfo>, x: Float, y: Float) =
+            target(n, all, x, y).let { if (it.covered && it.node?.isClickable == true) target(n, listOf(n), x, y, finger = false) else it }
+        fun atPlace(how: Int) = here.firstOrNull { it.refresh() && sure(was, line(it, box(it)), true) == how }?.let { meant(it, here, x, y) }
+        atPlace(0)?.let { return it }
+        val now = everything().groupBy({ (_, line) -> sure(was, line, false) }, { (n, _) -> n })
+        if (0 !in now) atPlace(1)?.let { return it }
+        val how = (0..2).firstOrNull { it in now } ?: return null
+        val n = now.getValue(how).first()
+        val r = box(n)
+        if (now.getValue(how).any { !Rect.intersects(r, box(it)) } || !n.refresh()) return null // which of them was meant?
+        val there = hits(r.exactCenterX(), r.exactCenterY())
+        // Another window can lie over it, such as the keyboard or a call that comes in: a finger would press that.
+        val free = there.any { box(it) == r && sure(was, line(it, r), false) == how }
+        return if (free) meant(n, there, r.exactCenterX(), r.exactCenterY()) else target(n, listOf(n), r.exactCenterX(), r.exactCenterY(), finger = false)
+    }
+
+    private fun label(n: JSONObject) = n.optString("text").ifEmpty { n.optString("desc") }
+    /** Whether this line of a list is about what [was] is about. 0 = it says the same, 1 = but for a clock or a counter, 2 = the same row with another message in it, null = no. */
+    private fun sure(was: JSONObject, now: JSONObject, here: Boolean): Int? {
+        val field = was.optBoolean("editable")
+        if (field != now.optBoolean("editable") || !here && was.optBoolean("clickable") != now.optBoolean("clickable")) return null
+        fun hint(n: JSONObject) = n.optString("hint").ifEmpty { n.optString("text") }
+        if (field) return if (here || hint(was) == hint(now)) 0 else null // what is written in it changes
+        val a = label(was)
+        val b = label(now)
+        return when {
+            a == b -> if (a.isNotEmpty() || here && was.optString("role") == now.optString("role")) 0 else null
+            Asking.calm(a) == Asking.calm(b) -> 1
+            Asking.first(a).let { it != null && it == Asking.first(b) } -> 2
+            else -> null
+        }
+    }
+
+    /** All that can stand in a list of this screen, and what stands there about it. */
+    private fun everything(): List<Pair<AccessibilityNodeInfo, JSONObject>> {
+        val lines = JSONArray()
+        return ArrayList<AccessibilityNodeInfo>().also { walk(root(), lines, 1500, false, it) }.mapIndexed { i, n -> n to lines.getJSONObject(i) }
+    }
+
+    /** What lies at this point, from the top down, in the topmost window that has something there. */
+    private fun hits(x: Float, y: Float): List<AccessibilityNodeInfo> {
+        fun Rect.has() = contains(x.toInt(), y.toInt())
+        fun AccessibilityNodeInfo?.all(out: MutableList<AccessibilityNodeInfo> = ArrayList()): List<AccessibilityNodeInfo> {
+            if (this == null || !isVisibleToUser) return out
+            kids(this).sortedBy { it.drawingOrder }.asReversed().forEach { it.all(out) } // what is drawn last lies on top
+            if (box(this).has() && (takesTaps(this) || words(this).isNotEmpty())) out += this
+            return out
+        }
+        // One that only runs along the edges has the whole screen for its box, and nothing in the middle: then the next one counts.
+        return runCatching { windows }.getOrNull().orEmpty().asSequence().filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && Rect().also(it::getBoundsInScreen).has() }
+            .map { it.root.all() }.firstOrNull { it.isNotEmpty() } ?: root().all()
+    }
+
+    /** [all]: what lies under the finger from the top down, or without a finger the words that this was found by. */
+    private fun target(n: AccessibilityNodeInfo, all: List<AccessibilityNodeInfo>, x: Float, y: Float, finger: Boolean = true): Target {
+        // Plain text takes no tap: what it stands in does, or what lies over it.
+        val main = generateSequence(n) { it.parent }.take(8).firstOrNull(::takesTaps) ?: all.firstOrNull(::takesTaps) ?: n
+        val r = box(main)
+        // What lies on top of it gets the finger. A web page doesn't say what that is.
+        val top = if (!finger) emptyList() else (if (main.drawingOrder == 0) all else all.takeWhile { box(it) != r }).filter { takesTaps(it) && !box(it).contains(r) }
+        val texts = all.filterNot(::takesTaps).flatMap(::words)
+        val boxes = boxes()
+        return Target(main, x, y, finger, (listOf(main) + top).map { button(it, texts, boxes) })
+    }
+
+    private fun button(n: AccessibilityNodeInfo, texts: List<String>, boxes: List<AccessibilityNodeInfo>): Button {
+        val r = box(n)
+        val inside = if (words(n).isEmpty()) pieces(n) else emptyList()
+        // With that much in it, it is a page and not a button: only what is written under the finger counts.
+        val own = words(n) + if (inside.size > 8) texts else listOf(inside.joinToString("\n")).filter(String::isNotEmpty)
+        // An icon can be described by the box it sits in, if that is hardly larger.
+        val outside = generateSequence(n.parent) { it.parent }.take(3).takeWhile { size(box(it)) <= 3 * size(r) }.flatMap(::words)
+        return Button(own + outside, id(n).orEmpty(), n.className?.endsWith("Button") == true, n.isEditable, n.isCheckable,
+            boxes.takeIf { it.isNotEmpty() }?.mapNotNull(::written), boxes.any { written(it) != null && nextTo(r, box(it)) }) { around(n) }
+    }
+
+    /** To the side of the box with room for two other icons between them, or right below it. */
+    private fun nextTo(r: Rect, f: Rect) = r.centerY() in f.top..f.bottom && maxOf(r.left - f.right, f.left - r.right) <= 3 * r.width() ||
+        r.top - f.bottom in -r.height()..r.height() && r.centerX() in f.left..f.right
+
+    /** The words above and around it: those of the smallest part of the screen that holds it and says more than a word. */
+    private fun around(n: AccessibilityNodeInfo): String {
+        var said = emptyList<String>()
+        for (p in generateSequence(n.parent) { it.parent }.take(6)) {
+            said = pieces(p, links = true)
+            if (said.any { ' ' in it }) break
+        }
+        return said.joinToString(" ").take(600)
+    }
+
+    /** The words inside something, piece by piece; stops at the next button, which speaks for itself. [links]: a long text with a link in it is none. */
+    private fun pieces(n: AccessibilityNodeInfo, links: Boolean = false, out: MutableList<String> = ArrayList()): List<String> {
+        for (k in kids(n)) {
+            if (out.size >= 30 || !k.isVisibleToUser || k.isClickable && !(links && (k.text?.length ?: 0) > 40)) continue
+            words(k).firstOrNull()?.let { out += it }
+            pieces(k, links, out)
+        }
+        return out
+    }
 
     private fun firstEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         if (node == null) return null
@@ -180,8 +319,10 @@ class GhostAccessibilityService : AccessibilityService() {
     /** A picture of the screen as the AI gets it: small enough to send quickly on mobile data. */
     class Shot(val data: String, val scale: Float)
 
+    fun shot(): Shot = small(screen())
+
     /** Needs no screen capture permission (Android 11+). Call off the main thread. */
-    fun shot(): Shot {
+    fun screen(): Bitmap {
         var error = 0
         repeat(3) {
             val latch = CountDownLatch(1)
@@ -195,7 +336,7 @@ class GhostAccessibilityService : AccessibilityService() {
                 override fun onFailure(code: Int) { error = code; latch.countDown() }
             })
             latch.await(4, TimeUnit.SECONDS)
-            bmp?.let { return small(it) }
+            bmp?.let { return it }
             Thread.sleep(400) // Android allows only a few a second
         }
         throw IllegalStateException(if (error == ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) "This app doesn't allow screenshots." else "Couldn't take a screenshot (code $error).")
@@ -229,45 +370,41 @@ class GhostAccessibilityService : AccessibilityService() {
 
     // [told]: a button above already carries these words, so plain text below it is left out. Without
     // this every list row came as one nameless button plus loose texts: long, and hard to tap right.
-    private fun walk(node: AccessibilityNodeInfo?, out: JSONArray, max: Int, told: Boolean) {
+    private fun walk(node: AccessibilityNodeInfo?, out: JSONArray, max: Int, told: Boolean, nodes: MutableList<AccessibilityNodeInfo>? = null) {
         if (node == null || out.length() >= max || !node.isVisibleToUser) return
-        val text = node.text?.toString()?.trim()
-        val desc = node.contentDescription?.toString()?.trim()
-        val control = node.isClickable || node.isEditable || node.isCheckable
+        val says = words(node).isNotEmpty()
         var below = told
-        if (control || !told && (!text.isNullOrEmpty() || !desc.isNullOrEmpty())) {
-            val r = Rect()
-            node.getBoundsInScreen(r)
+        if (control(node) || !told && says) {
+            val r = box(node)
             if (r.width() > 0 && r.height() > 0) {
-                val o = JSONObject()
-                if (!text.isNullOrEmpty()) o.put("text", text.take(120))
-                if (!desc.isNullOrEmpty()) o.put("desc", desc.take(120))
-                if (control && text.isNullOrEmpty() && desc.isNullOrEmpty()) {
-                    val inside = StringBuilder()
-                    gather(node, inside)
-                    if (inside.isNotEmpty()) { o.put("text", inside.toString().take(120)); below = true }
-                    else node.viewIdResourceName?.substringAfterLast('/')?.let { o.put("desc", it.replace('_', ' ')) }
-                }
-                if (node.isEditable) node.hintText?.toString()?.let { if (it != text) o.put("hint", it.take(60)) }
-                node.className?.toString()?.substringAfterLast('.')?.let { if (it.isNotEmpty()) o.put("role", it) }
-                o.put("bounds", JSONArray(listOf(r.left, r.top, r.right, r.bottom)))
-                if (node.isClickable) o.put("clickable", true)
-                if (node.isEditable) o.put("editable", true)
-                if (node.isCheckable) o.put("checked", node.isChecked)
+                val o = line(node, r)
+                if (!says && o.has("text")) below = true
                 out.put(o)
+                nodes?.add(node)
             }
         }
-        for (i in 0 until node.childCount) walk(node.getChild(i), out, max, below)
+        for (i in 0 until node.childCount) walk(node.getChild(i), out, max, below, nodes)
     }
 
-    // The words inside a button that has none itself; stops at the next button, which speaks for itself.
-    private fun gather(node: AccessibilityNodeInfo, sb: StringBuilder) {
-        for (i in 0 until node.childCount) {
-            val k = node.getChild(i) ?: continue
-            if (sb.length > 120 || k.isClickable || !k.isVisibleToUser) continue
-            val t = k.text?.toString()?.trim().orEmpty().ifEmpty { k.contentDescription?.toString()?.trim().orEmpty() }
-            if (t.isNotEmpty()) { if (sb.isNotEmpty()) sb.append(" · "); sb.append(t) }
-            gather(k, sb)
+    private fun control(n: AccessibilityNodeInfo) = n.isClickable || n.isEditable || n.isCheckable
+
+    private fun line(node: AccessibilityNodeInfo, r: Rect): JSONObject {
+        val o = JSONObject()
+        val text = node.text?.toString()?.trim()
+        val desc = node.contentDescription?.toString()?.trim()
+        if (!text.isNullOrEmpty() && (desc.isNullOrEmpty() || text.any(Char::isLetterOrDigit))) o.put("text", text.take(120)) // an arrow that is described as "Send" says "Send"
+        if (!desc.isNullOrEmpty()) o.put("desc", desc.take(120))
+        if (control(node) && text.isNullOrEmpty() && desc.isNullOrEmpty()) {
+            val inside = pieces(node).joinToString(" · ")
+            if (inside.isNotEmpty()) o.put("text", inside.take(120))
+            else id(node)?.let { o.put("desc", it) }
         }
+        if (node.isEditable) node.hintText?.toString()?.let { if (it != text) o.put("hint", it.take(60)) }
+        node.className?.toString()?.substringAfterLast('.')?.let { if (it.isNotEmpty()) o.put("role", it) }
+        o.put("bounds", JSONArray(listOf(r.left, r.top, r.right, r.bottom)))
+        if (node.isClickable) o.put("clickable", true)
+        if (node.isEditable) o.put("editable", true)
+        if (node.isCheckable) o.put("checked", node.isChecked)
+        return o
     }
 }

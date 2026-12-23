@@ -1,7 +1,10 @@
 package com.ghostprime.connector
 
+import android.Manifest
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
@@ -17,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -51,11 +55,15 @@ class WakeScreenTest {
         WakeService.makeSpotter = spotter
     }
 
-    /** Says "Hey Ghost" and does [then] with the screen that comes. */
-    private fun hey(then: (WakeActivity) -> Unit) {
+    private fun call() {
         service = Robolectric.buildService(WakeService::class.java, Intent().putExtra("fromApp", true)).create().startCommand(0, 1)
         wake.wake()
         phone.rest(100)
+    }
+
+    /** Says "Hey Ghost" and does [then] with the screen that comes. */
+    private fun hey(then: (WakeActivity) -> Unit) {
+        call()
         assertEquals(WakeActivity::class.java.name, shadowOf(phone.app).nextStartedActivity.component!!.className)
         ActivityScenario.launch(WakeActivity::class.java).use { s -> s.onActivity { then(it) } }
     }
@@ -112,6 +120,130 @@ class WakeScreenTest {
 
     @Test fun somethingBehindTheLockByNight() = somethingBehindTheLock("night")
     @Test fun somethingBehindTheLockByDay() { phone.look(night = false); somethingBehindTheLock("day") }
+
+    // ---------- "Unlock your phone and I'll do it" ----------
+
+    private val late = "Write to Mum that I am late"
+
+    /** Says something that takes the whole phone. Comes back with what the Assistant is given from then on. */
+    private fun asksForMore(): List<String> {
+        val whole = FakeAi(Turn("Written.", emptyList())); phone.ai(whole)
+        val harmless = FakeAi(Turn("", listOf(use("unlock_phone")))); wake.makeProvider = { _, _ -> harmless }
+        phone.says(late, end = true)
+        phone.until("it to ask for the unlock") { wake.scene.unlock }
+        phone.rest(300)
+        return whole.given
+    }
+    private fun List<String>.begun() = any { late in it }
+    private fun nothing(given: List<String>, why: String) { phone.rest(3000); assertEquals(why, emptyList<String>(), given.toList()); assertFalse(why, Engine.running) }
+    private fun done(given: List<String>) { phone.until("what was asked to begin") { given.begun() }; phone.until("its end") { !Engine.running } }
+
+    /** The PIN pad is left with Back or goes dark, and then you unlock as always. Android tells the screen that asked for the PIN nothing about that. */
+    @Test fun unlockedWithTheFinger() = hey { a ->
+        val given = asksForMore()
+        phone.off(); phone.rest(20_000); phone.on()
+        nothing(given, "still locked")
+        assertFalse(a.isFinishing)
+        phone.unlock()
+        done(given)
+        assertTrue("its screen isn't in the way", a.isFinishing)
+    }
+
+    /** By then it may have been anybody who asked. But whoever reads it there and presses "Unlock" means it. */
+    @Test fun unlockedMuchLater() = hey { a ->
+        val given = asksForMore()
+        phone.off(); phone.rest(61_000); phone.on(); phone.unlock()
+        wake.onScene!!(wake.scene) // what it shows when the phone is turned and its screen made anew
+        nothing(given, "too late to go on by itself")
+        assertFalse(a.isFinishing)
+        a.root.button("Unlock").performClick()
+        done(given)
+        assertTrue(a.isFinishing)
+    }
+
+    /** It isn't wanted any more, or somebody else has asked. */
+    @Test fun closedWithATap() = closed { a ->
+        val at = a.root.all().filterIsInstance<TextView>().first { it.text == "Unlock to continue" }.place()
+        tap(a, at.exactCenterX(), at.exactCenterY())
+    }
+    /** This is what Back comes down to in Android 11 to 16. Robolectric's own Back goes past the app's finish(). */
+    @Test fun closedWithBack() = closed { a -> a.finishAfterTransition(); phone.rest(100) }
+
+    private fun closed(how: (WakeActivity) -> Unit) = hey { a ->
+        val given = asksForMore()
+        how(a)
+        assertTrue(a.isFinishing)
+        phone.off(); phone.on(); phone.unlock()
+        nothing(given, "taken back")
+    }
+
+    @Test fun somethingElseIsSaid() = hey { a ->
+        val given = asksForMore()
+        wake.wake(); phone.rest(300)
+        assertEquals(listOf("Listening…"), a.words)
+        phone.unlock()
+        nothing(given, "the new words count")
+    }
+
+    /** Some makers let no app open a screen over the lock. Then there is only the voice, and the finger. */
+    @Test fun withoutAScreenOverTheLock() {
+        call()
+        val given = asksForMore()
+        phone.off(); phone.on(); phone.unlock()
+        done(given)
+    }
+
+    // ---------- What it needs is gone ----------
+
+    private val notes get() = shadowOf(phone.app.getSystemService(NotificationManager::class.java)).allNotifications.map { it.extras.getString("android.text") }
+    private val header get() = phone.activity.findViewById<TextView>(R.id.headerStatus).text.toString()
+
+    /** Whoever stops the app, the cleaner of some phones for one, takes the Accessibility switch with it (looked up in Android 11 to 16). Without
+     *  it Android lets nobody open the app from here, and doesn't say so. */
+    @Test fun withoutTheAccessibilitySwitch() {
+        lock.setKeyguardLocked(false)
+        phone.ai(FakeAi())
+        call()
+        phone.says("Open", end = false)
+        GhostAccessibilityService.instance = null; GhostPet.refresh()
+        phone.says("Open WhatsApp", end = true); phone.rest(300)
+        assertTrue("$notes", notes.any { "Turn on the Accessibility switch" in it.orEmpty() })
+        phone.open()
+        assertEquals("Turn on Accessibility", header)
+        assertFalse("it has taken you there", notes.any { "Accessibility" in it.orEmpty() })
+        phone.accessibility(); phone.rest(1100)
+        assertTrue(header, header.startsWith("Ready"))
+    }
+
+    /** It was allowed "only this time", and that time is over. */
+    @Test fun withoutTheMicrophone() {
+        lock.setKeyguardLocked(false)
+        val mic = Manifest.permission.RECORD_AUDIO
+        shadowOf(phone.app).denyPermissions(mic)
+        Prefs.saveWake(phone.app, true)
+        phone.open()
+        val question = shadowOf(phone.activity).lastRequestedPermission
+        assertEquals("it asks for it", AssistantPanel.REQ_WAKE to listOf(mic), question?.requestCode to question?.requestedPermissions?.toList())
+        fun answer(vararg given: Int) = phone.activity.onRequestPermissionsResult(AssistantPanel.REQ_WAKE, Array(given.size) { mic }, given)
+        answer()
+        assertTrue("another question was open: nobody said no", Prefs.wake(phone.app))
+
+        shadowOf(phone.app).grantPermissions(mic)
+        while (shadowOf(phone.app).nextStartedActivity != null) { /* the app itself */ }
+        answer(PackageManager.PERMISSION_GRANTED)
+        phone.leave(); phone.comeBack()
+        assertEquals(WakeService::class.java.name, shadowOf(phone.app).nextStartedService?.component?.className)
+        assertNull("that is all: it was set up before", shadowOf(phone.app).nextStartedActivity)
+
+        shadowOf(phone.app).denyPermissions(mic)
+        phone.leave(); phone.comeBack()
+        answer(PackageManager.PERMISSION_DENIED); phone.rest()
+        assertFalse("its switch doesn't say that it listens", Prefs.wake(phone.app))
+        assertTrue("${phone.front.words()}", "\"Hey Ghost\" is off: it needs the microphone." in phone.front.words())
+        val last = shadowOf(phone.activity).lastRequestedPermission
+        phone.leave(); phone.comeBack()
+        assertSame("a no is a no", last, shadowOf(phone.activity).lastRequestedPermission)
+    }
 
     private fun tap(a: WakeActivity, x: Float, y: Float) {
         val t = android.os.SystemClock.uptimeMillis()
@@ -188,7 +320,9 @@ class WakeScreenTest {
             a.finish()
         }
         phone.rest(700)
-        assertNotNull(phone.ghost)
         assertNull(Overlay.stage)
+        assertEquals("the phone is still locked", emptyList<View>(), phone.windows)
+        phone.unlock(); phone.rest(700)
+        assertNotNull(phone.ghost)
     }
 }

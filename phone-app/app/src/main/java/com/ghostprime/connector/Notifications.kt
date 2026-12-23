@@ -25,7 +25,7 @@ class TaskReceiver : BroadcastReceiver() {
         }
         Engine.init(c)
         if (i.action == Notifications.ACTION_STOP) Engine.stopAll()
-        else RemoteInput.getResultsFromIntent(i)?.getCharSequence(Notifications.KEY_TASK)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { Engine.submit(it) }
+        else RemoteInput.getResultsFromIntent(i)?.getCharSequence(Notifications.KEY_TASK)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { if (!Engine.submit(it) && Lock.on(c)) Notifications.attention(c, Engine.UNLOCK) }
         // Posting again is what ends the reply field's spinner.
         if (Engine.running) Notifications.running(c, Engine.queue.size) else Notifications.clearRunning(c)
     }
@@ -64,9 +64,26 @@ object Notifications {
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_stat_ghost)
             .setColor(c.getColor(R.color.gp_accent))
+            .setContentIntent(openApp(c))
             .setOngoing(true)
             .build()
     }
+
+    private const val LINK_OFF_ID = 1020
+
+    /** The notification of the link to the laptop says what it is doing now. */
+    fun link(c: Context) = (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(BRIDGE_ID, build(c, BridgeService.words))
+    fun clearLink(c: Context) = (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(BRIDGE_ID)
+
+    /** The link should be on, but Android didn't let it start from the background. Opening the app starts it. */
+    fun linkOff(c: Context) {
+        ensureChannel(c)
+        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(LINK_OFF_ID, Notification.Builder(c, CHANNEL)
+            .setContentTitle("The link to your laptop is off").setContentText("Tap to turn it back on").setSmallIcon(R.drawable.ic_stat_ghost)
+            .setColor(c.getColor(R.color.gp_accent)).setContentIntent(openApp(c)).setAutoCancel(true).build())
+    }
+
+    fun clearLinkOff(c: Context) = (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(LINK_OFF_ID)
 
     private const val ATTENTION_CHANNEL = "ghost_attention"
     private const val ATTENTION_ID = 1003
@@ -157,7 +174,7 @@ object Notifications {
     fun startForeground(service: Service, kind: NotificationKind) {
         if (kind == NotificationKind.WAKE) return service.startForeground(WAKE_ID, wake(service), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         val (id, text, type) = when (kind) {
-            NotificationKind.BRIDGE -> Triple(BRIDGE_ID, "Connected to Ghost-Prime", ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            NotificationKind.BRIDGE -> Triple(BRIDGE_ID, BridgeService.words, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             NotificationKind.SCREEN -> Triple(SCREEN_ID, "Screen capture ready", ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             NotificationKind.WAKE -> return // above
         }

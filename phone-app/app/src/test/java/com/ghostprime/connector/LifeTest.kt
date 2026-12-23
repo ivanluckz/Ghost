@@ -44,6 +44,8 @@ class LifeTest {
         assertEquals(Service.START_NOT_STICKY, link.get().onStartCommand(null, 0, 1))
         assertTrue(shadowOf(link.get() as Service).isStoppedBySelf)
         assertTrue(!BridgeService.active)
+        val asks = shadowOf(phone.app.getSystemService(android.app.NotificationManager::class.java)).allNotifications.map { it.extras.getString("android.title") }
+        assertTrue("it says so: $asks", "The link to your laptop is off" in asks)
         link.destroy()
     }
 

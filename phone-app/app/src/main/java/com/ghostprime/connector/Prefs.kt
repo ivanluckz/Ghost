@@ -2,6 +2,7 @@ package com.ghostprime.connector
 
 import android.content.Context
 import android.os.Build
+import org.json.JSONArray
 import java.util.UUID
 
 // Connection settings + a stable per-install device identity (so this phone is recognizable as a
@@ -17,6 +18,10 @@ object Prefs {
     fun save(c: Context, host: String, port: Int, token: String) {
         sp(c).edit().putString("host", host).putInt("port", port).putString("token", token).apply()
     }
+
+    // The link to the laptop was switched on, by pairing or with Start connector. Until Stop it comes back by itself.
+    fun link(c: Context): Boolean = sp(c).getBoolean("link", false)
+    fun saveLink(c: Context, on: Boolean) = sp(c).edit().putBoolean("link", on).apply()
 
     // The Assistant tab: which AI, its key and model. Keys stay in this app's private storage, locked (Vault).
     fun provider(c: Context): String = sp(c).getString("ai_provider", "gemini") ?: "gemini"
@@ -43,6 +48,10 @@ object Prefs {
     fun instant(c: Context): Boolean = sp(c).getString("ai_style", "talk") == "instant"
     fun saveInstant(c: Context, on: Boolean) = sp(c).edit().putString("ai_style", if (on) "instant" else "talk").apply()
 
+    // What the Assistant is at, and what comes after it. Empty when nothing runs: whatever is here at the start was cut off.
+    fun tasks(c: Context): List<String> = JSONArray(sp(c).getString("tasks", null) ?: "[]").let { a -> List(a.length()) { a.getString(it) } }
+    fun saveTasks(c: Context, tasks: List<String>) = sp(c).edit().putString("tasks", JSONArray(tasks).toString()).apply()
+
     // The language spoken to Ghost-Prime, such as "rw-RW". Empty: the phone's own.
     fun spoken(c: Context): String = sp(c).getString("spoken", "") ?: ""
     fun saveSpoken(c: Context, tag: String) = sp(c).edit().putString("spoken", tag).apply()
@@ -59,7 +68,10 @@ object Prefs {
 
     // The setting "Liquid glass": auto, full, frosted or solid (Glass.kt).
     fun glass(c: Context): String = sp(c).getString("glass", "auto") ?: "auto"
-    fun saveGlass(c: Context, quality: String) = sp(c).edit().putString("glass", quality).remove("glass_auto").apply()
+    fun saveGlass(c: Context, quality: String) = sp(c).edit().putString("glass", quality).remove("glass_auto").remove("glass_died").apply()
+    /** It went off by itself because the app had died of it ([Trial]), and whether the user has been told. Null when it didn't. */
+    fun glassDied(c: Context): Boolean? = sp(c).run { if (contains("glass_died")) getBoolean("glass_died", false) else null }
+    fun saveGlassDied(c: Context, told: Boolean) = sp(c).edit().putBoolean("glass_died", told).apply()
     /** What Auto came down to because more was too slow on this phone. A new version of the app gets a new chance. */
     fun glassAuto(c: Context): GlassTier? = sp(c).getString("glass_auto", null)?.split(':')?.takeIf { it[0] == version(c) }?.let { (_, t) -> GlassTier.entries.firstOrNull { it.name == t } }
     fun saveGlassAuto(c: Context, tier: GlassTier) = sp(c).edit().putString("glass_auto", "${version(c)}:$tier").apply()

@@ -1,9 +1,12 @@
 package com.ghostprime.connector
 
 import android.app.NotificationManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -16,9 +19,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowCameraCharacteristics
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.SocketException
 import java.net.SocketTimeoutException
@@ -40,11 +45,12 @@ class InternetTest(private val who: String) {
 
     @get:Rule val phone = Phone()
 
-    private enum class Trouble { NONE, NO_INTERNET, SILENT, AI_GONE, AI_DEAF, AI_SLOW, HALF, SLOW_LINE, HANGS, LOOK_HANGS }
+    private enum class Trouble { NONE, NO_INTERNET, SILENT, AI_GONE, AI_DEAF, AI_SLOW, HALF, SLOW_LINE, HANGS, LOOK_HANGS, STUCK, CRAWLS }
     @Volatile private var trouble = Trouble.NONE
     private val sent = CopyOnWriteArrayList<JSONObject>() // what reached the AI
     private val looks = CopyOnWriteArrayList<String>() // who was asked whether there is internet
     @Volatile private var tries = 0 // requests that got lost
+    @Volatile private var stuck = false // the last one, on its way out
     private var onSent: (Int) -> Unit = {}
 
     private inner class Line(to: String) : HttpURLConnection(URL(to)) {
@@ -61,13 +67,25 @@ class InternetTest(private val who: String) {
                 Trouble.SILENT -> if (check) throw SocketTimeoutException("failed to connect to ${url.host} after 6000ms")
                 Trouble.AI_GONE -> if (url.host != "www.gstatic.com") throw java.net.ConnectException("Failed to connect to ${url.host}")
                 Trouble.AI_DEAF -> if (!check) throw SocketTimeoutException("failed to connect to ${url.host} after 15000ms")
-                Trouble.AI_SLOW, Trouble.HALF, Trouble.HANGS -> {}
+                Trouble.AI_SLOW, Trouble.HALF, Trouble.HANGS, Trouble.CRAWLS -> {}
+                Trouble.STUCK -> if (check) throw SocketTimeoutException("failed to connect to ${url.host} after 20000ms")
                 Trouble.SLOW_LINE -> if (if (check) connectTimeout < 12_000 else tries == 1) throw SocketTimeoutException("failed to connect to ${url.host} after ${connectTimeout}ms")
                 Trouble.LOOK_HANGS -> if (check) hang() else throw UnknownHostException("Unable to resolve host \"${url.host}\"")
             }
         }
         override fun setRequestProperty(k: String, v: String) { if (check) assertFalse("a look must not carry the key", v.contains("key")) }
-        override fun getOutputStream() = body.also { through() }
+        override fun getOutputStream(): OutputStream {
+            through()
+            return object : OutputStream() {
+                override fun write(b: Int) = body.write(b)
+                override fun write(b: ByteArray, from: Int, n: Int) {
+                    if (trouble == Trouble.STUCK) { stuck = true; cut.await(); throw SocketException("Socket closed") } // for ever, if nobody hangs up
+                    val until = SystemClock.elapsedRealtime() + if (trouble == Trouble.CRAWLS) 20_000 else 0
+                    while (SystemClock.elapsedRealtime() < until) if (cut.await(2, TimeUnit.MILLISECONDS)) throw SocketException("Socket closed")
+                    body.write(b, from, n)
+                }
+            }
+        }
         override fun getResponseCode(): Int {
             if (check) { through(); return if (url.host == "www.gstatic.com") 204 else 404 }
             if (trouble == Trouble.SILENT || trouble == Trouble.AI_SLOW) throw SocketTimeoutException("timeout")
@@ -106,9 +124,12 @@ class InternetTest(private val who: String) {
     }
 
     private val said = CopyOnWriteArrayList<String>()
+    private var wasStopped = false // the last task, by the user
+    private val notes = ArrayList<String>()
     private val steps = LinkedHashMap<Int, String>()
     private val face = object : Engine.Face {
-        override fun answer(text: String, stopped: Boolean, failed: Boolean) { said += if (failed) "FAILED: $text" else text }
+        override fun answer(text: String, stopped: Boolean, failed: Boolean) { said += if (failed) "FAILED: $text" else text; wasStopped = stopped }
+        override fun note(text: String) { notes += text }
         override fun step(id: Int, label: String) { steps[id] = "… $label" }
         override fun stepDone(id: Int, ok: Boolean, err: String?) { steps[id] = (if (ok) "✓ " else "✗ ") + steps[id]!!.drop(2) }
     }
@@ -179,6 +200,81 @@ class InternetTest(private val who: String) {
         assertEquals(2, sent.size)
     }
 
+    // The internet comes back in the middle of a lesson. The card, or the notification, is enough.
+    @Test fun afterALongWaitItKeepsQuiet() {
+        trouble = Trouble.NO_INTERNET
+        Engine.submit("Make it louder and tell me")
+        phone.until("the wait") { waiting }
+        phone.rest(3 * 60_000)
+        trouble = Trouble.NONE
+        phone.until("the question") { Engine.question != null }
+        assertNull(phone.aloud())
+        Engine.resolve(Engine.question!!, true) // you are there again
+        phone.until("the end") { said.isNotEmpty() }
+        assertEquals("All done.", phone.aloud())
+
+        trouble = Trouble.NO_INTERNET
+        Engine.submit("Do it again")
+        phone.until("the wait") { waiting }
+        phone.rest(20_000)
+        trouble = Trouble.NONE
+        phone.until("the end") { said.size == 2 }
+        assertEquals("a short one changes nothing", "All done.", phone.aloud())
+    }
+
+    // Whoever doesn't want their screen taken now doesn't want the next task on it either.
+    @Test fun aNoAfterTheWaitIsAStop() {
+        trouble = Trouble.NO_INTERNET
+        Engine.submit("Make it louder and tell me")
+        phone.until("the wait") { waiting }
+        Engine.submit("Open the maps")
+        phone.rest(3 * 60_000)
+        trouble = Trouble.NONE
+        phone.until("the question") { Engine.question != null }
+        assertEquals(listOf("Open the maps"), Engine.queue)
+        Engine.resolve(Engine.question!!, false)
+        phone.until("the end") { said.isNotEmpty() }
+        phone.rest(5000)
+        assertEquals("not Done, and nothing after it", listOf("Stopped."), said)
+        assertTrue(wasStopped)
+        assertTrue("${Engine.queue}", Engine.queue.isEmpty() && !Engine.running)
+        assertEquals(0, sent.size)
+
+        // What is asked for after a Stop isn't part of it.
+        said.clear()
+        trouble = Trouble.NO_INTERNET
+        Engine.submit("Make it louder and tell me")
+        phone.until("the wait") { waiting }
+        phone.rest(3 * 60_000)
+        trouble = Trouble.NONE
+        phone.until("the question") { Engine.question != null }
+        Engine.stopAll()
+        Engine.submit("Something else")
+        phone.until("the end") { said.size == 2 }
+        assertEquals(listOf("Stopped.", "All done."), said)
+    }
+
+    // Hours later, in the middle of the night, is not when anybody wants their flashlight on.
+    @Test fun aSwitchDoesNotWaitWithTheTask() {
+        val cameras = shadowOf(phone.app.getSystemService(CameraManager::class.java))
+        cameras.addCamera("0", ShadowCameraCharacteristics.newCameraCharacteristics().also { shadowOf(it).set(CameraCharacteristics.FLASH_INFO_AVAILABLE, true) })
+        trouble = Trouble.NO_INTERNET
+        Engine.submit("Make it louder and tell me")
+        phone.until("the wait") { waiting && Engine.offline }
+        assertTrue(Engine.submit("flashlight on please"))
+        assertTrue("at once", cameras.getTorchMode("0"))
+        assertTrue("and the task still waits: ${Engine.queue}", Engine.offline && Engine.queue.isEmpty())
+        Engine.heard("flashlight off")
+        assertFalse(cameras.getTorchMode("0"))
+        assertEquals(listOf("Flashlight on please: Done.", "Flashlight off: Done."), notes)
+
+        Engine.submit("Play some music") // this needs the AI
+        assertEquals(listOf("Play some music"), Engine.queue)
+        trouble = Trouble.NONE
+        phone.until("the end") { said.size == 2 }
+        assertEquals(listOf("All done.", "All done."), said)
+    }
+
     @Test fun stopEndsTheWait() {
         trouble = Trouble.NO_INTERNET
         Engine.submit("Make it louder and tell me")
@@ -233,6 +329,35 @@ class InternetTest(private val who: String) {
         trouble = Trouble.NONE
         phone.until("the end") { said.isNotEmpty() }
         assertEquals(listOf("All done."), said)
+    }
+
+    // Android sets no limit for sending. With one bar, a request with a picture in it could stand there for a quarter of an hour.
+    @Test fun anUploadThatIsStuckIsNoticed() {
+        trouble = Trouble.STUCK
+        Engine.submit("Make it louder and tell me")
+        phone.until("the upload") { stuck }
+        phone.rest(50_000)
+        assertTrue("$steps $said", steps.isEmpty() && said.isEmpty())
+        phone.rest(15_000)
+        phone.until("the wait") { waiting }
+        trouble = Trouble.NONE
+        phone.until("the end") { said.isNotEmpty() }
+        assertEquals(listOf("All done."), said)
+        assertEquals(1, tries)
+    }
+
+    @Test fun anUploadThatCrawlsGetsThrough() {
+        trouble = Trouble.CRAWLS
+        onSent = { trouble = Trouble.NONE } // the next one is quick again
+        Engine.submit("Make it louder and tell me. " + "This is a long story. ".repeat(1000))
+        phone.until("the upload") { tries == 1 }
+        val from = SystemClock.elapsedRealtime()
+        while (sent.isEmpty() && SystemClock.elapsedRealtime() - from < 600_000) { phone.rest(1000); Thread.sleep(10) }
+        assertTrue("${SystemClock.elapsedRealtime() - from} ms", SystemClock.elapsedRealtime() - from > 80_000)
+        phone.until("the end") { said.isNotEmpty() }
+        assertEquals(listOf("All done."), said)
+        assertEquals("in one go", 1, tries)
+        assertTrue(last(), last().split("This is a long story.").size == 1001)
     }
 
     @Test fun whenOnlyTheAiIsGoneItSaysSo() {

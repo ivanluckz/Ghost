@@ -28,7 +28,7 @@ class PairingTest {
     /** Someone taps the link: in the camera, in a message, on a web page. */
     private fun link(to: String, then: () -> Unit) {
         ShadowDialog.reset()
-        ActivityScenario.launch<MainActivity>(Intent(Intent.ACTION_VIEW, Uri.parse(to), phone.app, MainActivity::class.java)).use { phone.rest(); then(); phone.rest() }
+        ActivityScenario.launch<MainActivity>(Intent(Intent.ACTION_VIEW, Uri.parse(to), phone.app, MainActivity::class.java)).use { phone.rest(); then(); question?.dismiss(); phone.rest() } // real Android takes an open one away with its screen
     }
 
     private fun words(d: AlertDialog) = ArrayList<View>().also { d.window!!.decorView.findViewsWithText(it, " ", View.FIND_VIEWS_WITH_TEXT) }.joinToString("\n") { (it as TextView).text }
@@ -46,6 +46,7 @@ class PairingTest {
             val q = question!!
             assertFalse(words(q), "not in your own network" in words(q))
             assertEquals(before, saved)
+            phone.seen(q.window!!.decorView, 1700) // it wants to be read first: YesTest
             q.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         }
         assertEquals(listOf("192.168.1.20", "8731", "abc"), saved)

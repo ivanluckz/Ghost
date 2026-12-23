@@ -5,8 +5,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +30,9 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : AppCompatActivity() {
     companion object {
         @Volatile var front = false; private set
+        @Volatile private var open: MainActivity? = null
+        /** Makes room for the app that was in front before this one. */
+        fun stepBack() { open?.run { runOnUiThread { moveTaskToBack(true) } } }
 
         // The tabs, from the left.
         private const val ASSISTANT = 0
@@ -114,13 +119,20 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.stop).setOnClickListener { stopConnector() }
 
         showTab(savedInstanceState?.getInt("tab") ?: ASSISTANT)
-        if (savedInstanceState == null) applyPairing(intent?.data) // opened from the pairing QR (not again on rotate)
+        savedInstanceState?.getString("words")?.let { assistant.words = it }
+        (lastCustomNonConfigurationInstance as? AssistantPanel.Typed)?.let { assistant.restore(it) }
+        // Opened from the pairing QR (not again on rotate), and pairing asks by itself. Otherwise whoever has a key but never got to answer is asked here.
+        if (savedInstanceState == null && !applyPairing(intent?.data)) assistant.allowNotifications()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt("tab", tab)
+        outState.putString("words", assistant.words)
     }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRetainCustomNonConfigurationInstance(): Any = assistant.typed()
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -173,9 +185,10 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Connect to $h?")
             .setMessage("That computer will be able to see this phone's screen and use the phone. Connect only if you just scanned the code that Ghost-Prime shows on your own laptop." +
                 if (NEARBY.matches(h)) "" else "\n\nCareful: this address is not in your own network.")
-            .setPositiveButton("Connect") { _, _ -> pair(h, p, t) }
+            .setPositiveButton("Connect", null)
             .setNegativeButton("Not now", null)
-            .show().getButton(AlertDialog.BUTTON_POSITIVE).run {
+            .show().also { d -> d.getButton(AlertDialog.BUTTON_POSITIVE).onYes(1500) { d.dismiss(); pair(h, p, t) } } // a web page may have had you tapping
+            .getButton(AlertDialog.BUTTON_POSITIVE).run {
                 if (NEARBY.matches(h)) return@run
                 setBackgroundResource(R.drawable.glass_button) // the red button is the one to press, and here it shouldn't be this one
                 setTextColor(ContextCompat.getColorStateList(context, R.color.text_button))
@@ -198,17 +211,20 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         front = true
+        open = this
         GhostPet.refresh() // it steps aside while the app itself is open
         Motion.resumeLoops()
         Notifications.clearAttention(this)
         tick()
         control.start()
         WakeService.startIfWanted(this) // Android only allows it from here, with the app on screen
+        BridgeService.startIfWanted(this)
     }
 
     override fun onPause() {
         super.onPause()
         front = false
+        open = null
         GhostPet.refresh()
         assistant.stopListening()
         Motion.pauseLoops()
@@ -263,8 +279,8 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.accessibility).text = if (a11y) "Settings" else "Turn on"
         findViewById<TextView>(R.id.screenStatus).apply {
-            text = if (screen) "Granted" else "Not granted · no screenshots"
-            setTextColor(ContextCompat.getColor(this@MainActivity, if (screen) R.color.gp_success else R.color.gp_warn_ink))
+            text = if (screen) "Granted" else if (a11y) "Not needed while Accessibility is on" else "Not granted · no screenshots"
+            setTextColor(ContextCompat.getColor(this@MainActivity, if (screen || a11y) R.color.gp_success else R.color.gp_warn_ink))
         }
         findViewById<Button>(R.id.screen).text = if (screen) "Again" else "Grant"
         findViewById<TextView>(R.id.deviceLine).text = "This phone: ${Prefs.deviceName()} · v$version"
@@ -284,7 +300,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun requestScreenCapture() {
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE)
+        // From Android 14 on it would also offer one app alone, and then the laptop sees that one and nothing else.
+        startActivityForResult(if (Build.VERSION.SDK_INT >= 34) mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) else mpm.createScreenCaptureIntent(), REQ_CAPTURE)
     }
 
     @Deprecated("Deprecated in Java")
@@ -301,8 +318,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == AssistantPanel.REQ_WAKE) {
-            assistant.onWakePermission(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
+        if (requestCode == AssistantPanel.REQ_WAKE && grantResults.isNotEmpty()) { // empty: nobody has answered
+            assistant.onWakePermission(grantResults[0] == PackageManager.PERMISSION_GRANTED)
         }
         if (requestCode == Ears.REQ_MIC) {
             assistant.onMicPermission(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
@@ -319,10 +336,11 @@ class MainActivity : AppCompatActivity() {
         }
         Notifications.ensurePermission(this)
         Prefs.save(this, host.text.toString().trim(), port.text.toString().toIntOrNull() ?: 8731, token.text.toString().trim())
-        ContextCompat.startForegroundService(this, Intent(this, BridgeService::class.java))
+        BridgeService.start(this)
     }
 
     private fun stopConnector() {
+        Prefs.saveLink(this, false)
         stopService(Intent(this, BridgeService::class.java))
         stopService(Intent(this, ScreenCaptureService::class.java))
     }
@@ -330,7 +348,7 @@ class MainActivity : AppCompatActivity() {
     private fun restartBridge() {
         stopService(Intent(this, BridgeService::class.java))
         if (host.text.toString().isNotBlank()) {
-            ContextCompat.startForegroundService(this, Intent(this, BridgeService::class.java))
+            BridgeService.start(this)
         }
     }
 }

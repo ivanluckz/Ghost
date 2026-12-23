@@ -87,23 +87,24 @@ class Azure(private val key: String, private val model: String, private val base
         .put("image_url", JSONObject().put("url", "data:${AiClient.mime(image)};base64,$image"))
 
     private fun slim() {
-        var pictures = 0; var lists = 0
+        var pictures = 0
+        val lists = AiClient.Lists(3)
         for (i in history.length() - 1 downTo 0) {
-            val m = history.getJSONObject(i)
-            if (m.optString("role") == "tool") m.optString("content").let { if (AiClient.hasScreen(it) && ++lists > 3) m.put("content", AiClient.slimText(it)) }
-            val parts = m.optJSONArray("content") ?: continue
-            for (k in parts.length() - 1 downTo 0)
+            val m = history.getJSONObject(i).takeIf { it.optString("role") != "assistant" } ?: continue
+            val parts = m.optJSONArray("content")
+            if (parts == null) { lists.slim(m, "content"); continue }
+            for (k in parts.length() - 1 downTo 0) {
                 if (parts.getJSONObject(k).has("image_url") && ++pictures > 1) parts.put(k, words("(older screenshot left out)"))
+                lists.slim(parts.getJSONObject(k), "text")
+            }
         }
     }
 
     override fun call(system: String, tools: List<ToolDef>, wait: (Long, String) -> Unit): Turn {
         slim()
         val a = ask(system, tools, wait)
-        if (a.calls.length() == 0 && a.text.isEmpty()) {
-            history.put(JSONObject().put("role", "assistant").put("content", "(no answer)"))
-            return Turn(if (a.why == "content_filter") "Azure's content filter stopped the answer. Try other words." else "Azure didn't answer (${a.why.ifEmpty { "no reason given" }}).", emptyList())
-        }
+        if (a.calls.length() == 0 && a.text.isEmpty())
+            throw if (a.why == "content_filter") AzureError("filter", "Azure's content filter stopped the answer. Try other words.") else AiClient.NoAnswer("Azure", a.why)
         history.put(JSONObject().put("role", "assistant").put("content", a.text.ifEmpty { JSONObject.NULL }).apply { if (a.calls.length() > 0) put("tool_calls", a.calls) })
         return Turn(a.text, a.calls.objects().map {
             val f = it.getJSONObject("function")
@@ -305,6 +306,7 @@ class Azure(private val key: String, private val model: String, private val base
             return try {
                 ai.call("Answer in one word.", listOf(ToolDef("ready", "Say that everything works."))) { _, _ -> throw AzureError("busy", "Azure is busy right now.") }
                 null
+            } catch (e: AiClient.NoAnswer) { null // it did answer
             } catch (e: AzureError) { if (e.kind == "busy") "${e.message} It couldn't be tested just now." else throw e }
         }
     }

@@ -160,15 +160,21 @@ class Mouth(private val ctx: Context) {
     private var ready = false
     private var waiting: String? = null
     private var after: () -> Unit = {}
+    private var renewed = false // for this text
+    /** An engine that is gone never says that a sentence is over: the light would stay, and "Hey Ghost" deaf. */
+    private val watch = object : Runnable { override fun run() { if (tts?.isSpeaking == true) ui.postDelayed(this, 3000) else finished() } }
 
     fun say(text: String, done: () -> Unit) {
         val t = text.replace(Regex("[*`#_]+"), "").trim().take(600)
         after = done
+        renewed = false
         if (t.isEmpty()) return finished()
-        if (tts == null) {
-            waiting = t
-            tts = TextToSpeech(ctx) { status -> ui.post { started(status) } }
-        } else if (ready) speak(t) else waiting = t
+        if (tts == null) begin(t) else if (ready) speak(t) else waiting = t
+    }
+
+    private fun begin(t: String) {
+        waiting = t
+        tts = TextToSpeech(ctx) { status -> ui.post { started(status) } }
     }
 
     private fun started(status: Int) {
@@ -184,8 +190,7 @@ class Mouth(private val ctx: Context) {
             @Deprecated("Deprecated in Java")
             override fun onError(id: String?) { ui.post { finished() } }
         })
-        waiting?.let { speak(it) }
-        waiting = null
+        waiting?.let { waiting = null; speak(it) } // which may put it there again
     }
 
     /** False when nobody could understand it: answers come in the language you speak, and this phone has no voice for that one. */
@@ -199,13 +204,22 @@ class Mouth(private val ctx: Context) {
     }
 
     private fun speak(t: String) {
+        // An update of its app takes the engine away for good, and Android doesn't tell. Any call shows it.
+        if (tts?.stop() != TextToSpeech.SUCCESS && !renewed) {
+            renewed = true
+            ready = false
+            tts?.shutdown()
+            return begin(t)
+        }
         if (!voice()) return finished() // the text is on screen
         WakeService.hold(this) // or it would wake itself
         Overlay.show("mouth", Overlay.Mood.TALKING, t)
-        if (tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "ghost") != TextToSpeech.SUCCESS) finished()
+        if (tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "ghost") != TextToSpeech.SUCCESS) return finished()
+        ui.removeCallbacks(watch)
+        ui.postDelayed(watch, 3000)
     }
 
-    private fun quiet() { WakeService.release(this); Overlay.clear("mouth") }
+    private fun quiet() { ui.removeCallbacks(watch); WakeService.release(this); Overlay.clear("mouth") }
 
     private fun finished() { quiet(); val f = after; after = {}; f() }
 
