@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Send turned Stop (.gp-send.is-stop): a square drop with the accent in it. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:color="@color/ripple">
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <corners android:radius="17dp" />
+            <solid android:color="#FFFFFF" />
+        </shape>
+    </item>
+    <item><drawable class="com.ghostprime.connector.GlassDrawable" app:gpBody="hot" app:gpRadius="17dp" app:gpTint="@color/gp_accent" /></item>
+</ripple>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A round button on a bar: nothing until it is touched, and a drop of the accent while what it opened is there. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:color="@color/ripple">
+    <item android:id="@android:id/mask">
+        <shape android:shape="oval">
+            <solid android:color="#FFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <selector>
+            <item android:state_selected="true"><drawable class="com.ghostprime.connector.GlassDrawable" app:gpBody="hot" app:gpRadius="99dp" app:gpTint="@color/gp_accent" /></item>
+            <item android:drawable="@android:color/transparent" />
+        </selector>
+    </item>
+</ripple>

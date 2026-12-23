@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the glass (Glass.kt, GlassKit.kt) can be told in XML. In a layout or a drawable:
+     xmlns:app="http://schemas.android.com/apk/res-auto" and app:gpRadius="26dp". -->
+<resources>
+    <!-- Corner radius. More than half the height makes a capsule. -->
+    <attr name="gpRadius" format="dimension" />
+    <!-- A state's colour, laid into the glass. -->
+    <attr name="gpTint" format="color" />
+    <!-- Painted glass: what it is made of (GlassBody). On a piece of glass it also turns the lens off. -->
+    <attr name="gpBody" format="enum">
+        <enum name="clear" value="0" />
+        <enum name="deep" value="1" />
+        <enum name="solid" value="2" />
+        <enum name="tile" value="3" />
+        <enum name="hot" value="4" />
+        <enum name="well" value="5" />
+        <enum name="cover" value="6" />
+        <enum name="accent" value="7" />
+    </attr>
+    <!-- How a piece is cut (Cut). -->
+    <attr name="gpCut" format="enum">
+        <enum name="bar" value="0" />
+        <enum name="panel" value="1" />
+        <enum name="sheet" value="2" />
+        <enum name="chip" value="3" />
+    </attr>
+    <!-- Glass thinner than its view: this much is left out above and below, so a slim chip keeps a 48dp target. -->
+    <attr name="gpTrim" format="dimension" />
+    <!-- The whole piece gives under the finger. -->
+    <attr name="gpGive" format="boolean" />
+    <!-- false: a backdrop without a wall of its own. -->
+    <attr name="gpWall" format="boolean" />
+
+    <declare-styleable name="GlassDrawable">
+        <attr name="gpRadius" />
+        <attr name="gpBody" />
+        <attr name="gpTint" />
+    </declare-styleable>
+    <declare-styleable name="GlassPane">
+        <attr name="gpCut" />
+        <attr name="gpRadius" />
+        <attr name="gpBody" />
+        <attr name="gpTint" />
+        <attr name="gpTrim" />
+        <attr name="gpGive" />
+        <attr name="android:elevation" />
+    </declare-styleable>
+    <declare-styleable name="GlassBackdrop">
+        <attr name="gpWall" />
+    </declare-styleable>
+</resources>

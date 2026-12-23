@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lists that open over the page in a window of their own, where glass has nothing to look through (GlassKit.kt). -->
+<drawable xmlns:app="http://schemas.android.com/apk/res-auto" class="com.ghostprime.connector.GlassDrawable" app:gpBody="cover" app:gpRadius="18dp" />

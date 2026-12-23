@@ -340,7 +340,7 @@ class AzureFormTest(private val look: String) {
         az.install()
         phone.open()
         phone.tap(R.id.headSettings)
-        window.all().filterIsInstance<Spinner>().first { it.isShown }.setSelection(AiClient.PROVIDERS.keys.indexOf("azure"))
+        window.list("AI").setSelection(AiClient.PROVIDERS.keys.indexOf("azure"))
         phone.rest()
     }
 
@@ -402,6 +402,7 @@ class AzureFormTest(private val look: String) {
         AzureMeter.count(phone.app, 1_234_567)
         form()
         val stop = window.all().filterIsInstance<Spinner>().first { it.isShown && it.selectedItem == "Never" }
+        assertEquals("a screen reader can say what it is for", stop, window.all().filterIsInstance<TextView>().first { it.labelFor == stop.id }.let { window.list(it.text.toString()) })
         assertTrue(window.words().toString(), shown("1,234,567 tokens used on this phone this month"))
         assertNull("no limit, no stop", AzureMeter.stop(phone.app))
         stop.setSelection(1)
@@ -413,7 +414,7 @@ class AzureFormTest(private val look: String) {
         phone.rest()
         phone.picture("settings-azure-stop-$look")
         assertEquals("cut off", emptyList<String>(), window.cut())
-        window.all().filterIsInstance<Spinner>().first { it.isShown && it !== stop }.setSelection(0)
+        window.list("AI").setSelection(0)
         phone.rest()
         assertFalse("only Azure has one", stop.isShown)
         phone.app.getSharedPreferences("azure_meter", 0).edit().putString("month", "2026-01").commit()

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The knob: 24dp in the middle of a track that is 30dp high. Not an inset: SwitchCompat would move the track by it. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:gravity="center" android:width="25dp" android:height="25dp" android:top="1.5dp">
+        <shape android:shape="oval">
+            <solid android:color="#30000000" />
+        </shape>
+    </item>
+    <item android:gravity="center" android:width="24dp" android:height="24dp">
+        <shape android:shape="oval">
+            <gradient android:angle="270" android:startColor="#FFFFFF" android:endColor="#F1E6E9" />
+        </shape>
+    </item>
+</layer-list>

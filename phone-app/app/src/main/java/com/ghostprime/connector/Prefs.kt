@@ -57,6 +57,14 @@ object Prefs {
     fun wake(c: Context): Boolean = sp(c).getBoolean("wake_word", false)
     fun saveWake(c: Context, on: Boolean) = sp(c).edit().putBoolean("wake_word", on).apply()
 
+    // The setting "Liquid glass": auto, full, frosted or solid (Glass.kt).
+    fun glass(c: Context): String = sp(c).getString("glass", "auto") ?: "auto"
+    fun saveGlass(c: Context, quality: String) = sp(c).edit().putString("glass", quality).remove("glass_auto").apply()
+    /** What Auto came down to because more was too slow on this phone. A new version of the app gets a new chance. */
+    fun glassAuto(c: Context): GlassTier? = sp(c).getString("glass_auto", null)?.split(':')?.takeIf { it[0] == version(c) }?.let { (_, t) -> GlassTier.entries.firstOrNull { it.name == t } }
+    fun saveGlassAuto(c: Context, tier: GlassTier) = sp(c).edit().putString("glass_auto", "${version(c)}:$tier").apply()
+    private fun version(c: Context) = c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode.toString()
+
     fun deviceId(c: Context): String {
         val sp = sp(c)
         var id = sp.getString("device_id", null)

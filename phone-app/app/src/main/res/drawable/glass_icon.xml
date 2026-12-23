@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small raised tile under an icon. -->
+<drawable xmlns:app="http://schemas.android.com/apk/res-auto" class="com.ghostprime.connector.GlassDrawable" app:gpBody="hot" app:gpRadius="13dp" />

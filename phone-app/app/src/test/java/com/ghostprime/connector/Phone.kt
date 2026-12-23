@@ -1,5 +1,7 @@
 package com.ghostprime.connector
 
+import android.animation.ValueAnimator
+import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
@@ -18,11 +20,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.AnimationUtils
 import android.view.inspector.WindowInspector
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONArray
@@ -31,6 +38,7 @@ import org.junit.rules.ExternalResource
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.shadows.ShadowChoreographer
 import java.io.File
@@ -55,6 +63,7 @@ import kotlin.math.max
 class Phone(private val night: Boolean = true) : ExternalResource() {
     private var screen: ActivityScenario<MainActivity>? = null
     private var helper: ServiceController<GhostAccessibilityService>? = null
+    private var empty: ActivityController<Activity>? = null
 
     val app: Application get() = ApplicationProvider.getApplicationContext()
     /** The one on screen now: a new one after [look]. */
@@ -63,8 +72,11 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
     val service: GhostAccessibilityService get() = helper!!.get()
 
     override fun before() {
+        // Every test starts its clock at zero again. Android's clock for animations never goes back by itself, only when it is asked for
+        // outside a frame. Without this a glide would begin when the longest test so far ended.
+        AnimationUtils.currentAnimationTimeMillis()
         look(night)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16)) // a real screen's pace; the default draws 1000 a second
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME)) // a real screen's pace; the default draws 1000 a second
         bars(gestures = true)
         // Android 16 asks an app that targets it for a callback on Back and sends no key any more. The pretend one leaves that off.
         if (Build.VERSION.SDK_INT >= 36) ApplicationInfo::class.java.getMethod("setEnableOnBackInvokedCallback", Boolean::class.java).invoke(app.applicationInfo, true)
@@ -72,6 +84,9 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
         field("ctx").set(Engine, app)
         field("voice").set(Engine, null)
         Motion.loops.clear()
+        Glass.canBlur = true // a good phone, so that the pictures show the whole glass
+        Glass.canShade = null
+        Glass.settle(app)
         BridgeService.active = false
         BridgeService.connected = false
         BridgeService.lastError = ""
@@ -84,6 +99,8 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
         until("the task to end") { !Engine.running }
         Engine.newChat()
         close()
+        animations(true)
+        ShadowChoreographer.setPaused(false)
         for (who in listOf("run", "wait", "ears", "mouth")) Overlay.clear(who)
         helper?.destroy() // takes the floating ghost away
         rest()
@@ -104,7 +121,16 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
     // ---------- Time ----------
 
     /** Lets [ms] pass, so animations end and posted work runs. */
-    fun rest(ms: Long = 700) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    fun rest(ms: Long = 700) {
+        val main = shadowOf(Looper.getMainLooper())
+        if (!ShadowChoreographer.isPaused()) return main.idleFor(Duration.ofMillis(ms))
+        repeat((ms / FRAME).toInt()) { main.idleFor(Duration.ofMillis(FRAME)); main.idle() }
+        main.idle()
+    }
+
+    /** From now on one frame comes every 16 ms, so that a test can look at an animation while it runs. Without this the first [rest]
+     *  runs all of it, however short. */
+    fun slowly() = ShadowChoreographer.setPaused(true)
 
     /** Lets time pass, for the app and for its own threads, until [ready]. */
     fun until(what: String, ready: () -> Boolean) {
@@ -125,6 +151,9 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
         while (touched < all.size) all[touched++].let { it.callback()?.onCompleted(it.description()) }
     }
 
+    /** Settings → Accessibility → Remove animations. */
+    fun animations(on: Boolean) { ValueAnimator::class.java.getMethod("setDurationScale", Float::class.java).invoke(null, if (on) 1f else 0f) }
+
     // ---------- The app ----------
 
     fun open(): MainActivity {
@@ -144,7 +173,28 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
         rest()
     }
 
-    fun close() { screen?.close(); screen = null; rest() }
+    /** A screen in the app's look with nothing but [view] on it, for trying one part by itself. */
+    fun show(view: View): Activity {
+        val c = Robolectric.buildActivity(Activity::class.java)
+        empty = c
+        c.get().setTheme(R.style.Theme_GhostConnector)
+        c.create()
+        WindowCompat.enableEdgeToEdge(c.get().window)
+        c.get().setContentView(view)
+        c.start().postCreate(null).resume().visible().topActivityResumed(true)
+        rest()
+        return c.get()
+    }
+
+    /** Another app comes to the front, and this one stays where it was behind it. */
+    fun leave() { screen!!.moveToState(Lifecycle.State.CREATED); rest() }
+    fun comeBack() { screen!!.moveToState(Lifecycle.State.RESUMED); rest() }
+
+    fun close() {
+        screen?.close(); screen = null
+        empty?.pause()?.stop()?.destroy(); empty = null
+        rest()
+    }
 
     fun tap(id: Int) { activity.findViewById<View>(id).performClick(); rest() }
 
@@ -165,21 +215,30 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
 
     fun pair(laptop: FakeLaptop) = Prefs.save(app, "127.0.0.1", laptop.port, "test")
 
+    /** The other app's buttons that were pressed by name, in turn. */
+    val pressed = CopyOnWriteArrayList<String>()
+
     /** Installs another app and puts it in front for the agent: element 1 is a search field, [items] are the buttons after it. */
     fun otherApp(name: String, pkg: String, vararg items: String) {
         val main = ActivityInfo().apply { packageName = pkg; this.name = "$pkg.Main"; nonLocalizedLabel = name; exported = true }
         shadowOf(app.packageManager).addOrUpdateActivity(main)
         shadowOf(app.packageManager).addIntentFilterForActivity(ComponentName(pkg, main.name),
             IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
-        fun node(top: Int, set: AccessibilityNodeInfo.() -> Unit) = AccessibilityNodeInfo().apply {
-            packageName = pkg; isVisibleToUser = true; setBoundsInScreen(Rect(0, top, 1000, top + 100)); set()
-        }
-        val root = node(0) {}
+        fun AccessibilityNodeInfo.at(top: Int) = apply { packageName = pkg; isVisibleToUser = true; setBoundsInScreen(Rect(0, top, 1000, top + 100)) }
+        fun node(top: Int, set: AccessibilityNodeInfo.() -> Unit) = AccessibilityNodeInfo().at(top).apply(set)
+        // Robolectric has nobody to ask for words, so its answer is always none. Android finds them inside others too, in any case.
+        val root = object : AccessibilityNodeInfo() {
+            override fun findAccessibilityNodeInfosByText(text: String) = (0 until childCount).map { getChild(it)!! }.filter { text.lowercase() in (it.text ?: "").toString().lowercase() }
+        }.at(0)
         val field = node(100) { isEditable = true; isClickable = true; hintText = "Search $name" }
         val all = listOf(field) + items.mapIndexed { i, words -> node(300 + 200 * i) { text = words; isClickable = true } }
         // What Android hands out is sealed, and only that can be acted on.
         val seal = AccessibilityNodeInfo::class.java.getMethod("setSealed", Boolean::class.java)
-        for (n in all) { seal.invoke(n, true); shadowOf(root).addChild(n) }
+        for (n in all) {
+            shadowOf(n).setOnPerformActionListener { action, _ -> if (action == AccessibilityNodeInfo.ACTION_CLICK) pressed += n.text.toString(); true }
+            seal.invoke(n, true)
+            shadowOf(root).addChild(n)
+        }
         seal.invoke(root, true)
         shadowOf(service).setRootInActiveWindow(root)
     }
@@ -208,24 +267,65 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
 
     /** What a window shows now, saved as app/build/screens/[name].png. Drawn by the graphics card's path, so blur and
      *  shaders are in it (view.draw(canvas) leaves them out). Before Android 14 only the app's own window can be had this way. */
-    fun picture(name: String, window: View = activity.window.decorView): Bitmap {
+    fun picture(name: String, window: View = front): Bitmap = shot(window).also { b ->
+        val out = File("build/screens/$name.png")
+        out.parentFile!!.mkdirs()
+        out.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    val front get() = (empty?.get() ?: activity).window.decorView
+
+    /** The same without keeping it. */
+    fun shot(window: View = front): Bitmap {
         val b = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
         var code = -1
         val all = Rect(0, 0, window.width, window.height)
         if (Build.VERSION.SDK_INT >= 34)
             PixelCopy.request(PixelCopy.Request.Builder.ofWindow(window).setSourceRect(all).setDestinationBitmap(b).build(), Runnable::run) { code = it.status }
         else {
-            require(window === activity.window.decorView) { "Only the app's own window, on this Android" }
-            PixelCopy.request(activity.window, all, b, { code = it }, Handler(Looper.getMainLooper()))
+            val own = (empty?.get() ?: activity).window
+            require(window === own.decorView) { "Only the app's own window, on this Android" }
+            PixelCopy.request(own, all, b, { code = it }, Handler(Looper.getMainLooper()))
         }
         rest(0)
-        check(code == PixelCopy.SUCCESS) { "No picture of $name (PixelCopy says $code)" }
-        val out = File("build/screens/$name.png")
-        out.parentFile!!.mkdirs()
-        out.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        check(code == PixelCopy.SUCCESS) { "No picture (PixelCopy says $code)" }
         return b
     }
+
+    /** Words in [parts] of a window that are hard to read: less than [least] to 1 between them and the worst spot behind them, wherever that
+     *  comes from. 4.5 is what WCAG AA asks for. The words are taken away for one picture, so that it shows what is behind them. */
+    fun faint(vararg parts: View, least: Double = 4.5): List<String> {
+        val words = parts.flatMap { it.all() }.filterIsInstance<TextView>()
+            .filter { it.isShown && it.isEnabled && it.layout != null && (it.text.isNotEmpty() || !it.hint.isNullOrEmpty()) }
+        val colours = words.map { if (it.text.isEmpty()) it.currentHintTextColor else it.currentTextColor }
+        val kept = words.map { it.textColors to it.hintTextColors }
+        for (t in words) { t.setTextColor(0); t.setHintTextColor(0) }
+        rest(0)
+        val b = shot(parts.first().rootView)
+        val all = b.pixels()
+        for ((t, k) in words.zip(kept)) { t.setTextColor(k.first); t.setHintTextColor(k.second) }
+        rest(0)
+        return words.zip(colours).mapNotNull { (t, colour) ->
+            val at = t.place()
+            val x = at.left + t.totalPaddingLeft - t.scrollX; val y = at.top + t.totalPaddingTop - t.scrollY
+            var worst = 21.0
+            for (i in 0 until t.layout.lineCount) {
+                val feet = y + t.layout.getLineBaseline(i) // letters reach three quarters of their size above it, and a fifth below
+                val line = Rect(x + t.layout.getLineLeft(i).toInt(), feet - (t.textSize * .75f).toInt(), x + t.layout.getLineRight(i).toInt(), feet + (t.textSize * .2f).toInt())
+                if (!line.intersect(at) || !line.intersect(0, 0, b.width, b.height)) continue
+                val seen = HashSet<Int>()
+                for (py in line.top until line.bottom step 2) for (px in line.left until line.right step 2) seen += all[py * b.width + px]
+                for (p in seen) worst = minOf(worst, ColorUtils.calculateContrast(ColorUtils.compositeColors(colour, p), p))
+            }
+            if (worst < least) "${t.name()}: %.2f".format(worst) else null
+        }
+    }
 }
+
+private const val FRAME = 16L
+
+/** Every pixel, row by row. Much faster than asking for one at a time. */
+fun Bitmap.pixels() = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
 
 /** This view and everything in it. */
 fun View.all(): Sequence<View> = sequence {
@@ -235,6 +335,9 @@ fun View.all(): Sequence<View> = sequence {
 
 /** The words on it that can be seen now. */
 fun View.words(): List<String> = all().filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.filter { it.isNotEmpty() }.toList()
+
+/** The list a label stands over. A screen reader finds it the same way. */
+fun View.list(label: String): Spinner = findViewById(all().filterIsInstance<TextView>().first { it.isShown && it.text.toString() == label }.labelFor)
 
 /** Where it is in its window. */
 fun View.place() = IntArray(2).also { getLocationInWindow(it) }.let { (x, y) -> Rect(x, y, x + width, y + height) }
@@ -255,6 +358,13 @@ fun View.covered(free: Rect): List<String> {
             if (bottom > free.bottom) "the end of ${s.name()}, at $bottom" else null
         }
 }
+
+/** What can be tapped, but is smaller than the 48 dp of a fingertip or has no name for TalkBack. (A text you can only select isn't meant.) */
+fun View.awkward(): List<String> = all().filter { it.isShown && it.isClickable && it.isEnabled && it.width > 0 && it.height > 0 && (it as? TextView)?.isTextSelectable != true }.filter { v ->
+    val least = (48 * v.resources.displayMetrics.density).toInt()
+    val words = v.contentDescription ?: (v as? TextView)?.run { text.ifEmpty { hint } } ?: v.words().joinToString()
+    v.width < least || v.height < least || words.isNullOrBlank()
+}.map { it.name() }.toList()
 
 /** Texts that don't fit: shortened with "…", larger than their view, or cut off by what is around them. */
 fun View.cut(): List<String> = all().filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() && it.layout != null }.filter { t ->
@@ -281,10 +391,14 @@ class FakeAi(vararg turns: Turn) : Provider {
 fun use(tool: String, vararg args: Pair<String, Any>) = ToolCall("t${System.nanoTime()}", tool, JSONObject(args.toMap()))
 
 /** Answers like Ghost-Prime on a laptop (pc-app, tools/browser-bridge.js) with a chat and its open questions, on this computer only. */
-class FakeLaptop(private val chat: List<Pair<String, String>>, private val asks: List<Pair<String, String>> = emptyList()) : AutoCloseable {
+class FakeLaptop(private val chat: List<Pair<String, String>>, asks: List<Pair<String, String>> = emptyList(), private val mirroring: Boolean = true) : AutoCloseable {
     private val door = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     private val guests = CopyOnWriteArrayList<Socket>()
+    private val open = CopyOnWriteArrayList(asks.mapIndexed { i, (title, detail) -> JSONObject().put("id", i + 1).put("title", title).put("detail", detail) })
     val port get() = door.localPort
+
+    /** What it does after it has written down its open questions, and before it sends them. */
+    @Volatile var dawdle: () -> Unit = {}
 
     init { serve { while (true) { val guest = door.accept(); guests += guest; serve { answer(guest) } } } }
 
@@ -292,10 +406,16 @@ class FakeLaptop(private val chat: List<Pair<String, String>>, private val asks:
     private fun serve(work: () -> Unit) { thread(isDaemon = true) { try { work() } catch (_: IOException) {} } }
 
     private fun answer(s: Socket) {
-        val asked = s.getInputStream().bufferedReader().readLine() ?: return // GET /chat?token=…&since=-1 HTTP/1.1
+        val from = s.getInputStream().bufferedReader()
+        val asked = from.readLine() ?: return // GET /chat?token=…&since=-1 HTTP/1.1
+        // It listens to the end: hanging up with something unread can cut off its reply.
+        val size = generateSequence { from.readLine() }.takeWhile { it.isNotEmpty() }.toList().find { it.startsWith("Content-Length:", true) }?.substringAfter(':')?.trim()?.toInt() ?: 0
+        val said = String(CharArray(size).also { if (size > 0) from.read(it) })
         val reply = when {
-            "/confirm" in asked -> JSONObject().put("pending", JSONArray(asks.mapIndexed { i, (title, detail) -> JSONObject().put("id", i + 1).put("title", title).put("detail", detail) }))
-            "since=-1" in asked -> JSONObject().put("seq", 1).put("mirroring", true)
+            // Like the real one it first forgets the question, and then says that it has the answer.
+            asked.startsWith("POST /confirm") -> { val id = JSONObject(said).getInt("id"); open.removeIf { it.getInt("id") == id }; JSONObject().put("ok", true) }
+            "/confirm" in asked -> JSONObject().put("pending", JSONArray(open)).also { dawdle() }
+            "since=-1" in asked -> JSONObject().put("seq", 1).put("mirroring", mirroring)
                 .put("messages", JSONArray(chat.map { (role, words) -> JSONObject().put("role", role).put("content", words) }))
             else -> return // nothing newer: like the real one it holds the line, until close()
         }.toString().toByteArray()

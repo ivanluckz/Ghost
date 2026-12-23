@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What floats over other apps, DAY. The light keeps its colours; only what is nearly white gets some, or it would be lost on a white app. -->
+<resources>
+    <color name="gp_fl_drop_lit">#F0FFFFFF</color>
+    <color name="gp_fl_drop">#E0FFF1F3</color>
+    <color name="gp_fl_drop_deep">#EBF7CDD4</color>
+    <color name="gp_fl_drop_wall">#38A3001A</color>
+    <color name="gp_fl_gather">#B3FF6B80</color>
+    <color name="gp_fl_gloss">#FFFFFFFF</color>
+    <color name="gp_fl_back">#D9FFFFFF</color>
+    <color name="gp_fl_shadow">#4D4C0209</color>
+    <color name="gp_fl_mark_1">#FF6A45</color>
+    <color name="gp_fl_mark_2">#E8112F</color>
+    <color name="gp_fl_mark_3">#A30018</color>
+    <color name="gp_fl_eye">#FFF8F8</color>
+    <color name="gp_fl_bloom_1">#66FFA3B0</color>
+    <color name="gp_fl_bloom_2">#73FFC2C4</color>
+    <color name="gp_fl_done">#14D08C</color>
+    <color name="gp_fl_failed">#FF2448</color>
+    <array name="gp_fl_waiting">
+        <item>#FFA726</item>
+        <item>#FF7A2E</item>
+        <item>#FFC65C</item>
+        <item>#FF8F2A</item>
+    </array>
+    <array name="gp_fl_listening">
+        <item>#FF1A3C</item>
+        <item>#FF6FB5</item>
+        <item>#8B5CFF</item>
+        <item>#FF4D2E</item>
+    </array>
+    <array name="gp_fl_talking">
+        <item>#FFB3BF</item>
+        <item>#FF1A3C</item>
+        <item>#FF8A5C</item>
+        <item>#FF1A3C</item>
+    </array>
+    <array name="gp_fl_working">
+        <item>#B80A22</item>
+        <item>#FF1A3C</item>
+        <item>#B80A22</item>
+        <item>#FF4D2E</item>
+    </array>
+</resources>
