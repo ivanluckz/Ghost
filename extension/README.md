@@ -11,10 +11,12 @@ panel belongs to.
 Steps show as it goes; anything irreversible (buying, sending, posting, deleting) shows an
 **Approve / Deny** card first (Esc denies), and so does a page's own "Are you sure?". It goes by the
 words on the button, in English, German, French and Kinyarwanda. Questions (a code, a choice) show as
-a card you answer. **Take over** pauses it (its next browser action waits until **Resume**); the square
-button or Esc **stops** the task; **New chat** starts a fresh conversation. If you close the tab it
-works in, it says so instead of going on in another one. The key stays in the extension's local
-storage and only goes to that provider.
+a card you answer. What a page says goes to the AI marked as the page's words, not yours. Once it has
+read something, an address that would carry a longer piece of text to a site you didn't name is shown
+to you before it is opened (searches and links of the page aren't). **Take over** pauses it (its next
+browser action waits until **Resume**); the square button or Esc **stops** the task; **New chat**
+starts a fresh conversation. If you close the tab it works in, it says so instead of going on in
+another one. The key stays in the extension's local storage and only goes to that provider.
 
 **Azure** answers with a model on your own Azure resource, billed by Azure. It needs three things: the
 resource's address (its name is enough, and a deployment's whole Target URI fills in the deployment
@@ -28,8 +30,11 @@ Save asks Chrome for that one address. So far this has only been tested against 
 not a real resource.
 
 The toolbar popup shows what the panel's agent is doing in that window (status, last steps,
-Take over / Stop) and a per-site switch: turning a site off makes the panel's agent refuse to act
-there (stored as `blockedSites` in extension storage; the PC app keeps its own site rules).
+Take over / Stop) and a per-site switch. Where a site is off, Ghost-Prime neither reads nor acts in
+this browser, whether the panel's agent asks or the PC app: not on its pages, not in its frames on
+other pages (the rest of such a page is read, with a note that a part was left out), and not after a
+redirect. The switch counts for everything below the site too and is stored as `blockedSites` in
+extension storage; the PC app's own site rules come on top of it.
 While it acts, the page gets the design's red energy edge and an agent cursor with a
 "Ghost-Prime · clicking" tag at the target (same "glow" option as before in the bridge settings).
 
@@ -49,15 +54,15 @@ keeps trying for five minutes. After that, as after **Stop**, it still knows the
 The agent code is `agent.js` (providers, tools, loop) and `sidepanel.js` (chat, settings, cards);
 `azure.js` is a copy of `shared/azure.js` (keep it identical) and does the talking to Azure;
 the popup is `popup.js`; the browser actions are the same commands the PC app uses, in `background.js`.
-Test: `node ../extension/test/agent-check.mjs` from the `browser/` folder (fake providers and a
-stand-in for Azure; nothing leaves the computer).
+Test: `node ../extension/test/agent-check.mjs` from the `browser/` folder (fake providers and
+stand-ins for Azure and the PC app; nothing leaves the computer).
 
 ## With the Ghost-Prime PC app
 
 Choose **The Ghost-Prime PC app** in Settings to mirror the app's chat instead, and tick **Let the
 Ghost-Prime PC app control this browser** for the bridge below. A copy deployed by the app (it has
-a `bridge-config.json`) starts in that mode.
-
+a `bridge-config.json`) starts in that mode. If the app isn't running, or refuses because its token is
+another one, the panel says so and your message stays in the box.
 
 Lets Ghost-Prime drive your **real, already-open Chrome** — the one inside the Crostini Linux
 container — instead of launching a separate Playwright browser. No profile lock, full access to
@@ -145,6 +150,10 @@ it before Chrome when it's installed next to the app.
 ## Notes & limits (v1)
 
 - Acts on your **active tab**. Click prefers visible text (e.g. "Log In") and searches iframes.
+- Right-click → *Ask Ghost about this* sends the app what you clicked on (a selection, a link, an image or
+  the page) apart from the request, so that a page can't give orders in your name.
+- The app and the panel's agent take turns: commands for the same tab wait for each other, other tabs
+  go on. One that took too long, or that you stopped, isn't done later.
 - Uses ordinary DOM events (`.click()`, input events). Works on the vast majority of sites; a few
   that demand OS-level "trusted" events may need the future `chrome.debugger` mode.
 - It cannot be on the Web Store, so it loads unpacked (developer mode). That's expected.

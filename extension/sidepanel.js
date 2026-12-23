@@ -10,8 +10,7 @@ import { PROVIDERS, runTask, listGeminiModels } from './agent.js'
 import { azureAddress, azureCheck } from './azure.js'
 import { icon, mark, h } from './icons.js'
 
-const DEFAULTS = { host: '127.0.0.1', port: 8731, token: 'ghost-local' }
-let cfg = { ...DEFAULTS }
+let cfg = {} // where the PC app's bridge is, and its token
 let seq = -1
 let stopped = false
 let localSent = false // user has sent from this panel while mirroring is off — keep their bubble
@@ -38,19 +37,23 @@ new ResizeObserver(() => {
   if (atEnd) logEl.scrollTop = logEl.scrollHeight
 }).observe(dockEl)
 
+// The service worker reads it (the app's own file first, see loadCfg in background.js), so that both always use the same.
 async function loadCfg() {
-  try {
-    cfg = await chrome.storage.sync.get(DEFAULTS)
-  } catch {
-    cfg = { ...DEFAULTS }
-  }
+  cfg = (await chrome.runtime.sendMessage({ type: 'ghost:cfg' }).catch(() => null)) || cfg
 }
 
-let connected = null // PC-app mode: null until the first poll answers or fails
+let connected = null // PC-app mode: null until the first poll answers or fails, then true, false or 'refused'
 function setConnected(on) {
-  if (connected === !!on) return
-  connected = !!on
+  if (connected === on) return
+  connected = on
   refresh()
+}
+
+/** What is wrong when the PC app doesn't do what it was asked, and what helps. (r: its answer, null when there was none) */
+function problemWith(r) {
+  if (!r) return "The PC app doesn't answer. Start Ghost-Prime on this computer: this panel then connects by itself."
+  if (r.status === 403) return "The PC app is running but refused this extension: it has another token. Restart the app, it writes the right one next to the extension. If that doesn't help, type the app's token into Bridge settings (in Settings)."
+  return `The PC app answered with an error (${r.status}). Restart it and try again.`
 }
 
 // Render message text WITHOUT innerHTML (stays XSS-proof): plain text nodes, with http(s) URLs
@@ -148,17 +151,21 @@ function render(state) {
 
 async function poll() {
   while (!stopped && brain === 'app') {
-    try {
-      const r = await fetch(url('/chat', `&since=${seq}`))
-      if (!r.ok) throw new Error('chat ' + r.status)
-      const state = await r.json()
+    const r = await fetch(url('/chat', `&since=${seq}`)).catch(() => null)
+    const state = r?.ok ? await r.json().catch(() => null) : null
+    if (state) {
       setConnected(true)
       if (typeof state.seq === 'number') seq = state.seq
       render(state)
-    } catch {
-      setConnected(false)
-      await new Promise((res) => setTimeout(res, 2000))
+      continue
     }
+    if (stopped || brain !== 'app') return
+    setConnected(r?.status === 403 ? 'refused' : false)
+    if (!emptyEl.hidden) emptyMsg.textContent = problemWith(r)
+    else if (!hintEl.textContent.startsWith('Not sent.')) hintEl.textContent = problemWith(r)
+    await new Promise((res) => setTimeout(res, 2000))
+    await loadCfg() // a restarted app can have another token
+    seq = -1 // and counts its chat from the start again
   }
 }
 
@@ -167,22 +174,29 @@ async function send() {
   const text = boxEl.value.trim()
   if (!text) return
   boxEl.value = ''
+  hintEl.textContent = ''
   autoGrow()
+  const sentBefore = localSent
   localSent = true
   // Optimistic echo so it feels instant even before the app mirrors it back. Built the same way as
   // server bubbles so the reconcile in render() adopts it (no duplicate) once the app mirrors it.
+  const wasEmpty = !emptyEl.hidden
   showEmpty(false)
-  logEl.appendChild(buildMsg('user', text))
+  const bubble = logEl.appendChild(buildMsg('user', text))
   logEl.scrollTop = logEl.scrollHeight
-  try {
-    await fetch(url('/task'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: text })
-    })
-  } catch {
-    hintEl.textContent = "Couldn't reach the Ghost-Prime app — is it running?"
-  }
+  const r = await fetch(url('/task'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: text })
+  }).catch(() => null)
+  if (r?.ok) return
+  // It didn't get there: back into the box with it, in front of what was typed meanwhile.
+  localSent = sentBefore
+  bubble.remove()
+  if (wasEmpty && !logEl.querySelector('.msg')) showEmpty(true)
+  boxEl.value = [text, boxEl.value].filter(Boolean).join('\n')
+  autoGrow()
+  hintEl.textContent = `Not sent. ${problemWith(r)}`
 }
 
 function autoGrow() {
@@ -433,6 +447,9 @@ $('save').onclick = async () => {
 let history = [] // provider-native conversation, kept until "New"
 let historyFor = null // provider the history was built with (formats differ)
 let running = null // AbortController of the task in flight
+let task = null // its id: with it the service worker drops what this task still has on its way there
+const drop = (waiting) => task && chrome.runtime.sendMessage({ type: 'ghost:drop', task, waiting }).catch(() => {})
+addEventListener('pagehide', () => drop())
 let paused = false // the user took over: the agent's next browser command waits
 let waiting = null // 'approve' | 'ask' while a card waits for the user
 let pendingDeny = null // denies the open approval card (Esc)
@@ -688,7 +705,8 @@ let held = [] // the actions that wait
 function setPaused(on, cancel) {
   if (!running && on) return
   paused = !!on
-  if (!paused) for (const go of held.splice(0)) go()
+  if (paused) drop(true) // what still waits for its turn in the tab must not begin now; it goes out again after Resume
+  else for (const go of held.splice(0)) go()
   document.documentElement.classList.toggle('is-paused', paused)
   if (running && !cancel) append(h('div', { class: 'gp-note-line tx' }, paused ? icon('takeOver') : icon('resume'), paused ? `You took over at ${time()}` : `Ghost-Prime resumed at ${time()}`))
   refresh()
@@ -698,6 +716,7 @@ $('takeover').onclick = () => setPaused(!paused)
 function stopTask() {
   if (!running) return
   running.abort()
+  drop()
   if (paused) setPaused(false, true)
 }
 
@@ -713,8 +732,8 @@ function refresh() {
   let state = 'idle'
   let text = 'Ready'
   if (brain === 'app') {
-    state = connected ? 'idle' : 'paused'
-    text = connected == null ? 'Connecting…' : connected ? 'Connected to the PC app' : 'Waiting for the PC app…'
+    state = connected === true ? 'idle' : 'paused'
+    text = connected == null ? 'Connecting…' : connected === 'refused' ? 'The PC app refused this extension' : connected ? 'Connected to the PC app' : 'Waiting for the PC app…'
   } else if (!local[`${brain}Key`]) {
     text = 'Add your API key in Settings'
   }
@@ -807,6 +826,7 @@ async function sendLocal() {
   hintEl.textContent = ''
   append(buildMsg('user', text))
   running = new AbortController()
+  task = crypto.randomUUID()
   stepNo = 0
   stepLabelNow = ''
   recentSteps = []
@@ -818,7 +838,7 @@ async function sendLocal() {
     taskTab = await panelTab()
     const answer = await runTask({
       provider: brain, key, model: local[`${brain}Model`] || p.defaultModel, base: brain === 'azure' ? local.azureBase : local.apiBase || undefined,
-      history, prompt: text, tabId: taskTab, signal: running.signal,
+      history, prompt: text, tabId: taskTab, signal: running.signal, task,
       ui: {
         step: addStep,
         approve: (action, details) => card('approve', action, details),
@@ -843,6 +863,7 @@ async function sendLocal() {
   } finally {
     if (paused) setPaused(false, true)
     running = null
+    task = null
     taskTab = null
     updateCtx()
     waiting = null

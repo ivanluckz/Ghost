@@ -16,7 +16,7 @@ let hasKey = false
 const hostOf = (u) => {
   try {
     const x = new URL(u)
-    return /^https?:$/.test(x.protocol) ? x.hostname.replace(/^www\./, '') : ''
+    return /^https?:$/.test(x.protocol) ? x.hostname.replace(/^www\./, '').replace(/\.$/, '') : ''
   } catch {
     return ''
   }
@@ -82,6 +82,9 @@ function render() {
       : 'Open the side panel and ask Ghost-Prime to do something on this page.'
 }
 
+// Off for a site is off for everything below it too (siteCheck in background.js).
+const isUnder = (host) => (site) => host === site || host.endsWith(`.${site}`)
+
 async function renderPerm() {
   const host = hostOf(tab?.url || '')
   const label = $('perm')
@@ -94,20 +97,21 @@ async function renderPerm() {
     return
   }
   const { blockedSites = [] } = await chrome.storage.local.get({ blockedSites: [] })
-  const on = !blockedSites.includes(host)
+  const off = blockedSites.find(isUnder(host))
+  const on = !off
   input.disabled = false
   input.checked = on
   label.className = `ex-perm${on ? '' : ' is-off'}`
   $('permText').replaceChildren(...(on
     ? ['Can act on ', h('b', { text: host }), ' · asks before buying']
-    : ['Off for ', h('b', { text: host }), ' · won\'t act here']))
+    : ['Off for ', h('b', { text: off }), ' · won\'t read or act here']))
 }
 
 $('permOn').addEventListener('change', async () => {
   const host = hostOf(tab?.url || '')
   if (!host) return
   const { blockedSites = [] } = await chrome.storage.local.get({ blockedSites: [] })
-  const next = $('permOn').checked ? blockedSites.filter((x) => x !== host) : [...new Set([...blockedSites, host])]
+  const next = $('permOn').checked ? blockedSites.filter((site) => !isUnder(host)(site)) : [...new Set([...blockedSites, host])]
   await chrome.storage.local.set({ blockedSites: next })
   renderPerm()
 })

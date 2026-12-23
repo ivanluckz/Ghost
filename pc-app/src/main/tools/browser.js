@@ -738,7 +738,7 @@ export async function browserScreenshot({ fullPage, annotate } = {}) {
     const r = await bridge.sendBrowserCommand('screenshot', { fullPage: !!fullPage, annotate: !!annotate, ...meta() })
     if (annotate && Array.isArray(r?.refs)) {
       rememberExtensionRefs(r.refs.map((it) => ({ ...it, refSelector: it.selector })))
-      return { base64: r.base64, url: r.url, marks: r.marks || [] }
+      return { base64: r.base64, url: r.url, marks: r.marks || [], note: r.note }
     }
     // An older extension build that can't draw marks: say so (the brains append r.note to the tool
     // output) instead of silently returning a plain image.
