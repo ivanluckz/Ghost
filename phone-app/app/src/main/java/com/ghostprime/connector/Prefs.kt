@@ -18,14 +18,25 @@ object Prefs {
         sp(c).edit().putString("host", host).putInt("port", port).putString("token", token).apply()
     }
 
-    // The Assistant tab: which AI, its key and model. Keys stay in this app's private storage.
+    // The Assistant tab: which AI, its key and model. Keys stay in this app's private storage, locked (Vault).
     fun provider(c: Context): String = sp(c).getString("ai_provider", "gemini") ?: "gemini"
-    fun aiKey(c: Context, provider: String): String = sp(c).getString("ai_key_$provider", "") ?: ""
+    fun aiKey(c: Context, provider: String): String {
+        val sp = sp(c)
+        sp.getString("ai_key_locked_$provider", null)?.let { return Vault.unlock(it) }
+        // Saved in the open by version 1.9 or older: locked now.
+        val key = sp.getString("ai_key_$provider", "") ?: ""
+        if (key.isNotEmpty()) Vault.lock(key)?.let { sp.edit().putString("ai_key_locked_$provider", it).remove("ai_key_$provider").apply() }
+        return key
+    }
     fun aiModel(c: Context, provider: String): String =
-        sp(c).getString("ai_model_$provider", null) ?: AiClient.MODELS.getValue(provider).first()
+        sp(c).getString("ai_model_$provider", null) ?: AiClient.MODELS[provider]?.first() ?: "" // an Azure deployment has whatever name its owner gave it
+    /** Where the user's own Azure resource is called; empty for everyone else. */
+    fun aiBase(c: Context, provider: String): String = sp(c).getString("ai_base_$provider", "") ?: ""
 
-    fun saveAi(c: Context, provider: String, key: String, model: String) {
-        sp(c).edit().putString("ai_provider", provider).putString("ai_key_$provider", key).putString("ai_model_$provider", model).apply()
+    fun saveAi(c: Context, provider: String, key: String, model: String, base: String = "") {
+        val locked = if (key.isEmpty()) null else Vault.lock(key)
+        sp(c).edit().putString("ai_provider", provider).putString("ai_model_$provider", model).putString("ai_base_$provider", base)
+            .putString("ai_key_locked_$provider", locked).putString("ai_key_$provider", if (locked == null) key else null).apply() // null takes it out
     }
 
     // Assistant mode: "talk" (reads replies aloud) or "instant" (just does it, never speaks).

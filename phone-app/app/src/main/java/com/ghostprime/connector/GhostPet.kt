@@ -6,9 +6,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.AnimatedVectorDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.ContextThemeWrapper
@@ -30,6 +32,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -49,7 +54,7 @@ object GhostPet {
     fun refresh() { ui.post {
         val s = GhostAccessibilityService.instance
         val want = s != null && Prefs.pet(s) && !MainActivity.front
-        if (pet != null && pet?.service !== s) { pet?.destroy(); pet = null }
+        if (pet?.let { it.service !== s || it.stale() } == true) { pet?.destroy(); pet = null }
         if (s != null && pet == null) pet = runCatching { Pet(s) }.getOrNull()
         pet?.show(want)
         visible = want && pet != null
@@ -87,6 +92,12 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
     private fun px(v: Int) = Gp.px(c, v)
     private fun color(id: Int) = Gp.color(c, id)
     private val screen get() = wm.currentWindowMetrics.bounds
+    private fun night() = service.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+    private val builtFor = night()
+
+    /** Views keep the colours they were made with, so after a Night/Day switch the ghost has to be made again:
+     *  once nothing of it is in use, never in the middle of a sentence, a message or a drawing. */
+    fun stale() = night() != builtFor && !cardUp && pen == null && input.text.isEmpty()
 
     // ---------- The ghost ----------
 
@@ -118,6 +129,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
     private val send = round(R.drawable.ic_send, "Send") { onSend() }
     private val modeBtn = Button(c, null, 0, R.style.Ghost_Chip).apply { textSize = 12.5f; setOnClickListener { Engine.instant = !Engine.instant } }
     private val card = object : LinearLayout(c) {
+        // Up to Android 15. From 16 on Back is no longer a key press, see catchBack().
         override fun dispatchKeyEvent(e: KeyEvent): Boolean {
             if (e.keyCode == KeyEvent.KEYCODE_BACK) { if (e.action == KeyEvent.ACTION_UP) close(); return true }
             return super.dispatchKeyEvent(e)
@@ -314,6 +326,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
         if (!cardUp) {
             focusable(false)
             cardUp = runCatching { wm.addView(card, cardAt) }.isSuccess
+            catchBack(true)
             if (Motion.on()) { card.alpha = 0f; card.translationY = Gp.dp(c, 40f); card.animate().alpha(1f).translationY(0f).setDuration(200).setInterpolator(Motion.easeOut).start() }
         }
         changed()
@@ -332,9 +345,21 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
         if (!cardUp) return
         if (!Engine.running) dropSketch() // closed without asking: it must not tag along with a later question
         typing(false)
+        catchBack(false)
         cardUp = false
         card.animate().cancel()
         runCatching { wm.removeViewImmediate(card) } // at once: the agent may be about to touch what's under it
+        if (stale()) GhostPet.refresh()
+    }
+
+    @get:RequiresApi(33) private val onBack by lazy { OnBackInvokedCallback { close() } }
+
+    /** Back closes the card while it has the focus, like any other window. Only while it is on screen: the callback belongs to its window. */
+    private fun catchBack(on: Boolean) {
+        if (Build.VERSION.SDK_INT < 33) return
+        val back = card.findOnBackInvokedDispatcher() ?: return
+        if (on) back.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, onBack)
+        else back.unregisterOnBackInvokedCallback(onBack)
     }
 
     private fun focusable(on: Boolean) {
@@ -469,9 +494,11 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face {
     }
 
     private fun closePen() {
-        pen?.let { runCatching { wm.removeView(it) } }
+        val p = pen ?: return
+        runCatching { wm.removeView(p) }
         pen = null
         ghost.visibility = View.VISIBLE
+        if (stale()) GhostPet.refresh()
     }
 
     // "Ask": a picture of the screen with the drawing on it, plus what lies under it, goes with your next words.

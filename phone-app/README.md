@@ -41,13 +41,24 @@ Run on an Android 14 emulator with scripted AI replies (1.8), not yet on a real 
 ## Assistant tab: the phone on its own (v1.4)
 
 The **Assistant** tab works without the laptop: open its **Settings**, pick **Gemini** (free key
-from aistudio.google.com/apikey) or **Claude** (API key), paste the key, and ask it to do things on
-the phone ("open YouTube and search for lo-fi music"). It reads the screen through the
+from aistudio.google.com/apikey), **Claude** (API key) or **Azure** (your own resource, below), paste
+the key, and ask it to do things on the phone ("open YouTube and search for lo-fi music"). It reads the screen through the
 Accessibility service, taps, types, swipes, presses back/home and opens apps by name, showing each
 step. Irreversible taps (send, pay, delete, call…) and its questions show as cards; if another app
 is in front, a "Ghost-Prime needs you" notification takes you to the card. It needs only step 1
 (Accessibility) from the Connection tab; step 2 is for the computer's screenshots. Code:
-`AiClient.kt` (providers), `PhoneAgent.kt` (tools and loop), `AssistantPanel.kt` (the tab).
+`AiClient.kt` and `Azure.kt` (providers), `PhoneAgent.kt` (tools and loop), `AssistantPanel.kt` (the tab).
+
+**Azure**: enter the resource's name or address, one of its two keys, and the name of a deployment
+(not of the model). Azure bills your own account. Saving sends one tiny test message, so a wrong
+address, key or name shows there and not in the middle of a task. `Azure.kt` follows `shared/azure.js`:
+it learns what each deployment accepts, uses the Responses API where a model takes tools only there,
+waits as long as Azure asks when its limit for the minute is reached (Stop ends the wait), never
+follows a redirect with the key, and asks before the key goes to an address that isn't Microsoft's.
+Tested against a stand-in, not yet against a real resource.
+
+**Keys** are kept in the app's private storage, locked with a key from Android's hardware key store
+(`Vault.kt`). Keys saved by older versions are locked the first time the app reads them.
 
 **Two modes** (switch above the message box, remembered):
 - **Talk**: reads its replies, questions and approval requests aloud with Android's own voice.
@@ -80,24 +91,44 @@ The combination of `uiDump` (structured elements) + `screenshot` (pixels) is the
 taps reliable instead of pixel-guesswork.
 
 ## Build
-Needs JDK 17+ and the Android SDK (platform-34, build-tools 34). From this folder:
+Needs JDK 21 and the Android SDK with `platforms;android-37.0` and `build-tools;36.0.0` (the names
+`sdkmanager` knows them by). From this folder:
 
 ```bash
 # point to your SDK (this file is gitignored)
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 
-./gradlew assembleDebug         # or: gradle assembleDebug
+./gradlew assembleDebug
 # → app/build/outputs/apk/debug/app-debug.apk
 ```
 
-(The CI/dev box here builds with `~/tools/gradle-8.9/bin/gradle assembleDebug`, `JAVA_HOME` →
-the JDK 21 install, `ANDROID_HOME` → `~/Android/Sdk`.)
+`./gradlew` downloads Gradle 9.9.4 the first time and checks its SHA-256. Where that download stalls
+(it did on the school link), get `gradle-9.9.4-bin.zip` another way, unpack it and run its `bin/gradle`
+instead. Gradle 8.9, used before, is too old for this project now.
+
+### Tests
+```bash
+./gradlew testDebugUnitTest
+# → app/build/screens/*.png, app/build/reports/tests/testDebugUnitTest/index.html
+```
+
+They open the real app on the computer, on Robolectric's copy of Android 16 (and 11, for the system bars
+and Back), and need no phone and no key: the AI and the laptop are stand-ins, and nothing they do goes over
+the internet. They check that every screen has its parts, that no text is cut off, that nothing sits under
+a system bar, a camera cutout or the keyboard, that Back closes the ghost's card, and what Gemini and
+Claude are sent. They also save what each screen looks like by Night and by Day in `app/build/screens`:
+look at those after changing the look. A new test starts from `Phone.kt`, a phone with a fresh install.
+
+The first run downloads the two Androids from Maven Central, about 350 MB. Where it can't, put the two
+`android-all-instrumented` jars in a folder yourself and add
+`-Drobolectric.offline=true -Drobolectric.dependency.dir=<that folder>`.
 
 ### Build on GitHub
 Every push builds the APK and puts it on one fixed release, so this link is always the newest build:
 **https://github.com/ivanluckz/Ghost/releases/download/phone-app-latest/ghost-prime.apk**
 (workflow **Build phone-app APK**; a push to any branch replaces the file, and the release notes say which one).
-Each run also keeps its own copy as the `ghost-phone-app-debug` artifact.
+Each run also keeps its own copy as the `ghost-phone-app-debug` artifact. The tests run first, and when one
+fails nothing is published; their pictures and report are the `ghost-phone-app-screens` artifact.
 
 Each run signs with a new key unless the repo secret `PHONE_DEBUG_KEYSTORE_B64` is set, and Android
 refuses to update an app signed with a different key ("App not installed"): uninstall the old one
@@ -152,15 +183,16 @@ own Wi-Fi, gated by the shared token) uses them. Turn off the Accessibility togg
 revoke all control.
 
 ## Status
-**v1.2, built 5 Oct on the Chromebook** (`/home/lol/tools/gradle-8.9/bin/gradle assembleDebug --offline`; the
-`./gradlew` wrapper tries to download Gradle, which stalls on the school link). It includes the
-overnight 25 Sep fixes, which were written without an Android SDK and are compiled here for the
-first time: plain-HTTP to the Chromebook is now allowed (`usesCleartextTraffic`; without it Android 9+
-refused every poll, so no earlier build could ever connect), a second screenshot of an unchanged
-screen returns the last frame instead of failing, Stop/re-pair no longer flips the status back to
-"Connected", a wrong token says so, rotating the phone no longer re-applies the QR pairing, and
-openApp fails clearly when Accessibility is off.
+For Android 11 and up (`minSdk` 30, `targetSdk` 36, `compileSdk` 37); the version is in `app/build.gradle.kts`.
+It has been built and its screens drawn in the tests above. **It has never run on a real phone.** On the
+first one, look at what those tests can't show:
 
-v1 (`versionCode 1`). The accessibility actions (`uiDump`/`tap`/`type`/`key`) and `openApp` are
-straightforward; `screenshot` (MediaProjection) is the piece most likely to want on-device tuning
-across OEM skins. The agent-side `phone_*` tools that call these are the next step in the main app.
+- **The link to the laptop**, over real Wi-Fi and for a whole day. It runs as a `connectedDevice` service,
+  because Android ends a `dataSync` one after six hours a day. If Android stops it anyway and won't let it come
+  back by itself, tap **Start connector**. It is plain HTTP (`usesCleartextTraffic`): the bridge has no certificate.
+- **"Hey Ghost"**. sherpa-onnx 2.0.4 heard exactly what 1.12.26 did on 332 test sentences, but on a computer.
+- **Back** on the ghost's card, and the space around the bars: Android 15 and 16 changed how both work.
+- **`screenshot`** (MediaProjection), the piece most likely to differ between phone makers.
+
+`targetSdk` stays at 36 on purpose: from 37 on, the local network needs the user's permission, and a "no" there
+would cut the link to the laptop without a word.

@@ -1,13 +1,14 @@
 package com.ghostprime.connector
 
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-// The phone's own AI, for the Assistant tab: Gemini or Claude, called directly with the user's
-// API key (no laptop). Same shapes as the browser extension's agent.js. Each provider keeps its
+// The phone's own AI, for the Assistant tab: Gemini, Claude or the user's own Azure resource (Azure.kt),
+// called directly with the user's API key (no laptop). Same shapes as the browser extension's agent.js. Each provider keeps its
 // conversation in its own native format, and model turns go back unchanged (Gemini's thought
 // signatures and Claude's thinking blocks must be returned as they came).
 data class ToolCall(val id: String, val name: String, val args: JSONObject)
@@ -19,65 +20,91 @@ interface Provider {
     val history: JSONArray
     /** [image]: base64 JPEG or PNG. */
     fun user(text: String, image: String? = null)
-    fun call(system: String, tools: List<ToolDef>): Turn
+    /** [wait]: what to do while a busy AI needs time (how long, and why); it throws [Halted] when the task is stopped meanwhile. */
+    fun call(system: String, tools: List<ToolDef>, wait: (Long, String) -> Unit = { ms, _ -> Thread.sleep(ms) }): Turn
     fun results(results: List<ToolResult>)
 }
+
+class Halted : IOException("Stopped.")
 
 object AiClient {
     val PROVIDERS = linkedMapOf(
         "gemini" to "Gemini (Google)",
-        "anthropic" to "Claude (Anthropic)"
+        "anthropic" to "Claude (Anthropic)",
+        "azure" to "Azure (Microsoft)"
     )
     val MODELS = mapOf(
         "gemini" to listOf("gemini-3.8-flash", "gemini-flash-latest", "gemini-pro-latest"),
-        "anthropic" to listOf("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1")
+        "anthropic" to listOf("claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2")
     )
     val KEY_HINT = mapOf(
         "gemini" to "Free key from aistudio.google.com/apikey",
-        "anthropic" to "API key from console.anthropic.com (billed to the key)"
+        "anthropic" to "API key from console.anthropic.com (billed to the key)",
+        "azure" to "Key 1 or Key 2 of that resource, from the Azure portal. Azure bills your own account for what you use. Saving sends one tiny test message (a fraction of a cent)."
     )
 
-    fun create(provider: String, key: String, model: String): Provider = when (provider) {
+    /** [base]: only Azure's address is the user's own. */
+    fun create(provider: String, key: String, model: String, base: String = ""): Provider = when (provider) {
+        "gemini" -> Gemini(key, model)
         "anthropic" -> Anthropic(key, model)
-        else -> Gemini(key, model)
+        "azure" -> Azure(key, model, base)
+        else -> throw IllegalArgumentException("Pick an AI in the Assistant settings first.") // and never hand its key to another company
     }
 
     // Busy / overloaded answers are retried with growing waits; key and quota errors are not.
     private val RETRY_WAITS = longArrayOf(2000, 5000, 10000)
     private val BUSY = setOf(500, 502, 503, 504, 529)
 
-    fun post(url: String, headers: Map<String, String>, body: JSONObject, who: String): JSONObject {
+    /** The line to the provider. The tests put their own here, so they send nothing. */
+    internal var open: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection }
+
+    class Reply(val code: Int, val body: JSONObject, val line: HttpURLConnection)
+
+    // Copied from a field that shows dots, or with an invisible space from a web page. Android refuses to send
+    // it, and its own message about that would show the whole key in the chat.
+    const val NOT_A_KEY = "That can't be the key: it has characters in it that no key has. Copy it again."
+    fun canBeKey(k: String) = k.all { it in '!'..'~' }
+
+    /** One request and its whole answer, good or bad. [follow]: off for an address the user typed, or Java sends the key along to wherever it redirects. */
+    internal fun once(url: String, headers: Map<String, String>, body: JSONObject, who: String, follow: Boolean = true): Reply {
+        if (!headers.values.all(::canBeKey)) throw IOException(NOT_A_KEY)
+        val c = open(url)
+        try {
+            c.requestMethod = "POST"
+            c.instanceFollowRedirects = follow
+            c.connectTimeout = 15000
+            c.readTimeout = 90000
+            c.doOutput = true
+            c.setRequestProperty("content-type", "application/json")
+            for ((k, v) in headers) c.setRequestProperty(k, v)
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            // Read to the end and not disconnected: the next step then reuses this connection, which
+            // saves a whole TLS handshake per step (most of a second on a slow line).
+            val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            return Reply(code, runCatching { JSONObject(text) }.getOrDefault(JSONObject()), c)
+        } catch (e: java.net.SocketTimeoutException) {
+            c.disconnect()
+            throw TooSlow("$who didn't answer within 90 seconds. It may be overloaded: try again, or pick another model.")
+        }
+    }
+
+    fun post(url: String, headers: Map<String, String>, body: JSONObject, who: String, wait: (Long, String) -> Unit = { ms, _ -> Thread.sleep(ms) }): JSONObject {
         var attempt = 0
         while (true) {
-            val c = URL(url).openConnection() as HttpURLConnection
-            try {
-                c.requestMethod = "POST"
-                c.connectTimeout = 15000
-                c.readTimeout = 90000
-                c.doOutput = true
-                c.setRequestProperty("content-type", "application/json")
-                for ((k, v) in headers) c.setRequestProperty(k, v)
-                c.outputStream.use { it.write(body.toString().toByteArray()) }
-                val code = c.responseCode
-                // Read to the end and not disconnected: the next step then reuses this connection, which
-                // saves a whole TLS handshake per step (most of a second on a slow line).
-                val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-                val j = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
-                if (code in 200..299) return j
-                if (code in BUSY && attempt < RETRY_WAITS.size) {
-                    Thread.sleep(RETRY_WAITS[attempt++])
-                    continue
-                }
-                if (code == 400) throw BadRequest(errorText(who, code, j.optJSONObject("error")?.optString("message")))
-                throw IOException(errorText(who, code, j.optJSONObject("error")?.optString("message")))
-            } catch (e: java.net.SocketTimeoutException) {
-                c.disconnect()
-                throw IOException("$who didn't answer within 90 seconds. It may be overloaded: try again, or pick another model.")
+            val r = once(url, headers, body, who)
+            if (r.code in 200..299) return r.body
+            if (r.code in BUSY && attempt < RETRY_WAITS.size) {
+                wait(RETRY_WAITS[attempt++], "$who is busy")
+                continue
             }
+            val why = errorText(who, r.code, r.body.optJSONObject("error")?.optString("message"))
+            throw if (r.code == 400) BadRequest(why) else IOException(why)
         }
     }
 
     class BadRequest(m: String) : IOException(m)
+    class TooSlow(m: String) : IOException(m)
 
     fun mime(image: String) = if (image.startsWith("/9j/")) "image/jpeg" else "image/png"
 
@@ -106,43 +133,81 @@ object AiClient {
 
 class Anthropic(private val key: String, private val model: String) : Provider {
     override val history = JSONArray()
+    private var frame = "" // the instructions and tools the last request went out with
+    private var asked = 0L // when that was
 
     override fun user(text: String, image: String?) {
-        val content: Any = if (image == null) text else JSONArray().put(picture(image)).put(JSONObject().put("type", "text").put("text", text))
+        if (SystemClock.elapsedRealtime() - asked > REMEMBERS) slim(1, 3)
+        val content: Any = if (image == null) text else JSONArray().put(picture(image)).put(words(text))
         history.put(JSONObject().put("role", "user").put("content", content))
     }
 
+    private fun words(text: String) = JSONObject().put("type", "text").put("text", text)
     private fun picture(image: String) = JSONObject().put("type", "image").put("source",
         JSONObject().put("type", "base64").put("media_type", AiClient.mime(image)).put("data", image))
 
-    private fun slim() {
-        var pictures = 0; var lists = 0
+    // Claude checks that a conversation comes back as it was. After a change to the instructions, the tools or
+    // an earlier message it refuses its own thinking from before (Opus 5.6 always, others on some accounts), and
+    // the request fails. So nothing is edited while a task runs, which also lets Claude read what it already
+    // knows from its cache, at a twentieth of the price. Old screens leave when that cache has gone cold anyway,
+    // and old pictures when there are more than PICTURES: each is 100 KB or more of mobile data in every request.
+    // The thinking leaves with them.
+    private fun slim(pictures: Int, lists: Int) {
+        var p = 0; var l = 0; var changed = false
         for (i in history.length() - 1 downTo 0) {
             val blocks = history.getJSONObject(i).takeIf { it.optString("role") == "user" }?.optJSONArray("content") ?: continue
             for (k in blocks.length() - 1 downTo 0) {
-                val r = blocks.getJSONObject(k).takeIf { it.optString("type") == "tool_result" } ?: continue
-                if (r.opt("content") is JSONArray) { if (++pictures > 1) r.put("content", "(older screenshot left out)") }
-                else r.optString("content").let { if (AiClient.hasScreen(it) && ++lists > 3) r.put("content", AiClient.slimText(it)) }
+                val b = blocks.getJSONObject(k)
+                when {
+                    b.optString("type") == "image" -> if (++p > pictures) { blocks.put(k, words("(older picture left out)")); changed = true }
+                    b.optString("type") != "tool_result" -> {}
+                    b.opt("content") is JSONArray -> if (++p > pictures) { b.put("content", "(older screenshot left out)"); changed = true }
+                    else -> b.optString("content").let { if (AiClient.hasScreen(it) && ++l > lists) { b.put("content", AiClient.slimText(it)); changed = true } }
+                }
             }
+        }
+        if (changed) forgetThinking()
+    }
+
+    private fun forgetThinking() {
+        for (i in 0 until history.length()) {
+            val blocks = history.getJSONObject(i).takeIf { it.optString("role") == "assistant" }?.optJSONArray("content") ?: continue
+            for (k in blocks.length() - 1 downTo 0) if (blocks.getJSONObject(k).optString("type") in THINKING) blocks.remove(k)
+            if (blocks.length() == 0) blocks.put(words("(no answer)"))
         }
     }
 
-    override fun call(system: String, tools: List<ToolDef>): Turn {
-        slim()
+    private fun pictures(): Int = (0 until history.length()).sumOf { i ->
+        val blocks = history.getJSONObject(i).takeIf { it.optString("role") == "user" }?.optJSONArray("content") ?: return@sumOf 0
+        (0 until blocks.length()).count { k -> blocks.getJSONObject(k).let { it.optString("type") == "image" || it.opt("content") is JSONArray } }
+    }
+
+    override fun call(system: String, tools: List<ToolDef>, wait: (Long, String) -> Unit): Turn {
+        if (pictures() > PICTURES) slim(1, Int.MAX_VALUE)
+        val toolbox = JSONArray(tools.map {
+            JSONObject().put("name", it.name).put("description", it.description)
+                .put("input_schema", JSONObject().put("type", "object").put("properties", it.params).put("required", JSONArray(it.required)))
+        })
+        // Talk or Just do it, a paired laptop, a locked phone: each comes with its own instructions or tools.
+        val now = "$system\n$toolbox"
+        if (now != frame) { if (frame.isNotEmpty()) forgetThinking(); frame = now }
         val body = JSONObject()
             .put("model", model)
             .put("max_tokens", 16000)
+            .put("cache_control", JSONObject().put("type", "ephemeral"))
             .put("system", system)
-            .put("tools", JSONArray(tools.map {
-                JSONObject().put("name", it.name).put("description", it.description)
-                    .put("input_schema", JSONObject().put("type", "object").put("properties", it.params).put("required", JSONArray(it.required)))
-            }))
+            .put("tools", toolbox)
             .put("messages", history)
-        val j = AiClient.post("https://api.anthropic.com/v1/messages",
-            mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"), body, "Claude")
+        fun send() = AiClient.post("https://api.anthropic.com/v1/messages",
+            mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"), body, "Claude", wait)
+        val j = try { send() } catch (e: IOException) {
+            // The one refusal that can be put right from here: go on without the thinking it no longer accepts.
+            if (REFUSED.containsMatchIn(e.message ?: "")) { forgetThinking(); send() } else throw e
+        }
+        asked = SystemClock.elapsedRealtime()
         val content = j.optJSONArray("content") ?: JSONArray()
         // A refusal can come back with no content; an empty assistant turn would make the next request fail.
-        if (content.length() == 0) content.put(JSONObject().put("type", "text").put("text", "(no answer)"))
+        if (content.length() == 0) content.put(words("(no answer)"))
         history.put(JSONObject().put("role", "assistant").put("content", content))
         if (j.optString("stop_reason") == "refusal") return Turn("Claude declined this request.", emptyList())
         val text = StringBuilder()
@@ -155,6 +220,13 @@ class Anthropic(private val key: String, private val model: String) : Provider {
             }
         }
         return Turn(text.toString().trim(), calls)
+    }
+
+    private companion object {
+        const val REMEMBERS = 5 * 60_000L // Claude's cache lasts five minutes after its last use
+        const val PICTURES = 4
+        val THINKING = setOf("thinking", "redacted_thinking")
+        val REFUSED = Regex("signature.*thinking|thinking.*signature", RegexOption.IGNORE_CASE)
     }
 
     override fun results(results: List<ToolResult>) {
@@ -212,7 +284,7 @@ class Gemini(private val key: String, private val model: String) : Provider {
         return out
     }
 
-    override fun call(system: String, tools: List<ToolDef>): Turn {
+    override fun call(system: String, tools: List<ToolDef>, wait: (Long, String) -> Unit): Turn {
         val decls = JSONArray(tools.map {
             val d = JSONObject().put("name", it.name).put("description", it.description)
             if (it.params.length() > 0) d.put("parameters", schema(JSONObject().put("type", "object").put("properties", it.params).put("required", JSONArray(it.required))))
@@ -226,7 +298,7 @@ class Gemini(private val key: String, private val model: String) : Provider {
         // Tapping through an app needs little thought, and thinking is most of the wait.
         if (quick) body.put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingLevel", "LOW")))
         fun ask() = AiClient.post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
-            mapOf("x-goog-api-key" to key), body, "Gemini")
+            mapOf("x-goog-api-key" to key), body, "Gemini", wait)
         val j = try { ask() } catch (e: AiClient.BadRequest) {
             if (!quick || e.message?.contains("think", true) != true) throw e
             quick = false

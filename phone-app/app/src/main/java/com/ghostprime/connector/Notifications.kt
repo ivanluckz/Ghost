@@ -157,7 +157,7 @@ object Notifications {
     fun startForeground(service: Service, kind: NotificationKind) {
         if (kind == NotificationKind.WAKE) return service.startForeground(WAKE_ID, wake(service), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         val (id, text, type) = when (kind) {
-            NotificationKind.BRIDGE -> Triple(BRIDGE_ID, "Connected to Ghost-Prime", ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            NotificationKind.BRIDGE -> Triple(BRIDGE_ID, "Connected to Ghost-Prime", ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             NotificationKind.SCREEN -> Triple(SCREEN_ID, "Screen capture ready", ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             NotificationKind.WAKE -> return // above
         }
