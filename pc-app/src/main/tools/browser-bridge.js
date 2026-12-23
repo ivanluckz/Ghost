@@ -3,7 +3,8 @@ import http from 'node:http'
 import { writeBridgeConfig, writeBridgeConfigs } from './ext-config.js'
 import { bridgeToken } from './bridge-token.js'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
-import { watch, cpSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { watch, cpSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { listConfirmations, resolveConfirmationRemote } from '../agent/confirm-gate.js'
 
 // Local bridge between Ghost-Prime and its executor clients — your real Chrome (via the extension)
@@ -319,6 +320,7 @@ export const sendPhoneCommand = (cmd, args = {}, timeoutMs = 25000, deviceId = n
 function broadcast(cmd, args = {}, kind = null) {
   for (const d of devices.values()) {
     if (!kindMatches(d, kind)) continue
+    if (d.queue.some((c) => c.cmd === cmd)) continue // it was away or busy: one is enough when it is back
     d.queue.push({ id: 'fire', cmd, args, ts: Date.now() })
     deliverNext(d)
   }
@@ -346,11 +348,27 @@ export function watchExtensionForReload(dir, deployDir = null) {
   }
   mirror() // initial sync on launch
   if (deployDir) log.info(`[ghost] mirroring extension → ${deployDir}`)
+  // An event alone is not an edit: mirror() writes bridge-config.json into this very folder, and on Windows reading a
+  // file can count as well. Each reload would bring the next one, for ever.
+  let known = ''
+  const edited = () => {
+    const before = known
+    try {
+      known = readdirSync(dir, { recursive: true })
+        .map((name) => [name, statSync(join(dir, name), { throwIfNoEntry: false })])
+        .filter(([name, s]) => s?.isFile() && name !== 'bridge-config.json')
+        .map(([name, s]) => `${name} ${s.size} ${s.mtimeMs}`)
+        .join('\n')
+    } catch {} // the folder is gone: Chrome could not load it again
+    return known !== before
+  }
+  edited()
   let timer = null
   try {
     watch(dir, () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
+        if (!edited()) return
         mirror() // keep the shared copy in sync FIRST, then reload (Chrome re-reads where it loaded)
         if (bridgeConnected(null, KIND_BROWSER)) {
           log.info('[ghost] extension changed → reloading it in Chrome')

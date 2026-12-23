@@ -1,9 +1,11 @@
 // The bridge token: .env wins, then a private random token saved on first run, then the public default.
 // Uses a temporary folder as "appData", so nothing touches the real home. Run:
 //   node scripts/smoke-bridge-token.mjs
-import { mkdtempSync, readFileSync, statSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, readFileSync, statSync, rmSync, writeFileSync, mkdirSync, cpSync, symlinkSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { bridgeToken, tokenFile, readPersistedToken, appDataDir, DEFAULT_TOKEN } from '../src/main/tools/bridge-token.js'
 import { bridgeConfigForExtension } from '../src/main/tools/ext-config.js'
 
@@ -23,6 +25,27 @@ check('the same token is returned next time', t2 === t1)
 check('it is saved in "Ghost-Prime Link/bridge-token"', readFileSync(tokenFile(dir), 'utf8').trim() === t1)
 if (process.platform !== 'win32') check('the file is readable only by this user (0600)', (statSync(tokenFile(dir)).mode & 0o777) === 0o600, (statSync(tokenFile(dir)).mode & 0o777).toString(8))
 check('the extension config and the bridge agree on it', bridgeConfigForExtension({ GHOST_BRIDGE_TOKEN: t1 }).token === t1)
+
+// `npm run ext:deploy` runs under plain Node, where the public default is used: the extension it copied could never
+// connect. It is run in a copy of the project, because it writes a bridge-config.json into extension/ as well.
+{
+  const pc = join(dirname(fileURLToPath(import.meta.url)), '..')
+  const copy = join(dir, 'project', 'pc-app')
+  const home = join(dir, 'home')
+  mkdirSync(join(copy, '..', 'extension'), { recursive: true })
+  writeFileSync(join(copy, '..', 'extension', 'manifest.json'), '{}')
+  for (const f of ['scripts/deploy-extension.mjs', 'src/main/tools/ext-config.js', 'src/main/tools/bridge-token.js', 'package.json']) cpSync(join(pc, f), join(copy, f))
+  symlinkSync(join(pc, 'node_modules'), join(copy, 'node_modules'), 'junction')
+  const env = { ...process.env, GHOST_BRIDGE_TOKEN: '', GHOST_EXT_DEPLOY: join(dir, 'deployed'), HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, 'cfg'), APPDATA: join(home, 'cfg') }
+  const deploy = () => {
+    execFileSync(process.execPath, ['scripts/deploy-extension.mjs'], { cwd: copy, env })
+    return JSON.parse(readFileSync(join(dir, 'deployed', 'bridge-config.json'), 'utf8')).token
+  }
+  const token = deploy()
+  const appToken = bridgeToken({}, { persist: true, dir: appDataDir(env) })
+  check('npm run ext:deploy gives the extension the token this app will use', token === appToken && token !== DEFAULT_TOKEN, token === DEFAULT_TOKEN ? 'the public default' : '')
+  check('…and the same one the next time', deploy() === appToken)
+}
 
 // A damaged file (too short) is replaced rather than trusted.
 writeFileSync(tokenFile(dir), 'abc\n')

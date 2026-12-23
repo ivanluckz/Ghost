@@ -793,7 +793,10 @@ const ALL_TOOL_SPECS = [
     type: 'function',
     function: {
       name: 'process_list',
-      description: 'List the top running processes, sorted by CPU usage. Optionally filter by name.',
+      description:
+        process.platform === 'win32'
+          ? 'List the running programs that use the most memory. Optionally filter by name.'
+          : 'List the top running processes, sorted by CPU usage. Optionally filter by name.',
       parameters: {
         type: 'object',
         properties: {
@@ -1195,7 +1198,8 @@ export async function executeTool(name, args = {}, { signal } = {}) {
       case 'process_list': {
         const res = await extras.processList(args)
         if (res.error) return { output: res.error, isError: true }
-        const lines = (res.processes || []).map((p) => `[${p.pid}] ${p.user} cpu:${p.cpu}% mem:${p.mem}% ${p.command}`)
+        // Windows' list has no user and no cpu.
+        const lines = (res.processes || []).map((p) => `[${p.pid}] ${p.cpu == null ? '' : `${p.user} cpu:${p.cpu}% `}mem:${p.mem}% ${p.command}`)
         return { output: lines.join('\n') || 'No processes found.' }
       }
       case 'process_kill': {

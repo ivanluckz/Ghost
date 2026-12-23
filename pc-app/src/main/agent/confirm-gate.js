@@ -50,6 +50,10 @@ const isRisky = (cmd) => [RISKY_COMMAND, PIPE_TO_SHELL, EMPTIES_FILE, CODE_DELET
 // Programs that run whatever they are given: shells and interpreters, terminal emulators (-e runs a
 // command), and wrappers that start another program. Also the app_launch names that map to a terminal.
 const INTERPRETER = /^(?:.*[\\/])?(?:(?:ba|z|da|k|fi|c|tc)?sh|cmd|powershell|pwsh|python[0-9.]*|node|deno|bun|perl|ruby|php|lua|tclsh|awk|gawk|mawk|busybox|osascript|wscript|cscript|mshta|rundll32|regsvr32|env|xargs|nohup|setsid|sudo|doas|pkexec|su|terminal|xterm|uxterm|gnome-terminal|konsole|x-terminal-emulator|xfce4-terminal|lxterminal|mate-terminal|terminator|tilix|alacritty|kitty|wezterm|foot|wt|conhost)(?:\.exe)?$/i
+// What Windows only shows when app_launch opens it. Of anything else it may run what is in it, and it has too many kinds
+// of programs (.scr, .hta, .lnk, .reg …) to list them. "\\server\file" asks as well: Windows signs in there.
+const WINDOWS_SHOWS =
+  /^(?:https?:\/\/.*|(?:[a-z]:|~|\.\.?)(?:[\\/](?:.*[\\/])?(?:[^\\/:.]*|[^\\/:]+\.(?:pdf|txt|md|csv|rtf|html?|docx?|xlsx?|pptx?|od[tsp]|zip|png|jpe?g|gif|webp|bmp|heic|svg|mp3|m4a|wav|flac|ogg|mp4|m4v|mkv|mov|avi|webm)))?)$/i
 // A bare program name (discord, gtk-launch discord), with nothing else on the line.
 const PLAIN_APP = /^(?:gtk-launch\s+)?[\w.+-]+$/i
 
@@ -92,10 +96,11 @@ export function confirmationFor(name, args = {}, { lookupRef = () => '', field =
     case 'app_launch': {
       const app = String(a.app || '').trim()
       const args = Array.isArray(a.args) ? a.args.map(String) : []
-      // One file, folder or link, opened with its default app (xdg-open); not a script or a launcher file.
-      const opensOne = /^([/~.]|https?:)/i.test(app) && !args.length && !INTERPRETER.test(app)
-        && !/\.(desktop|sh|bash|zsh|py|pl|rb|php|js|mjs|jar|exe|com|bat|cmd|ps1|vbs|msi|appimage|run|bin|command)$/i.test(app)
-      const plain = !args.length && /^[\w.+ -]+$/.test(app) && !INTERPRETER.test(app) && !isRisky(app)
+      // One file, folder or link, opened with its default app (xdg-open); not a script or a launcher file. (On Windows
+      // "x.bat\" opens x.bat: a slash at the end doesn't make a folder of it.)
+      const opensOne = !args.length && (process.platform === 'win32' ? WINDOWS_SHOWS.test(app.replace(/(?<![\\/])[\\/]+$/, '')) : /^([/~.]|https?:)/i.test(app) && !INTERPRETER.test(app)
+        && !/\.(desktop|sh|bash|zsh|py|pl|rb|php|js|mjs|jar|exe|com|bat|cmd|ps1|vbs|msi|appimage|run|bin|command)$/i.test(app))
+      const plain = !args.length && /^[\w+-][\w.+ -]*$/.test(app) && !INTERPRETER.test(app) && !isRisky(app)
       return opensOne || plain ? null : { title: 'Run a program', detail: short([app, ...args].join(' '), 300) }
     }
     case 'browser_click': {

@@ -3,6 +3,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { childEnv } from '../env.js'
+import { appLaunch } from './extras.js'
 
 // EXPERIMENTAL desktop control for native Linux apps (e.g. the Discord desktop app) — screenshot +
 // keyboard/mouse, beyond the browser. Off unless GHOST_SCREEN_TOOLS=1.
@@ -89,6 +90,11 @@ export async function screenClick({ x, y } = {}) {
 // Launch any installed Linux app (works regardless of the above — just a process spawn).
 export async function launchApp({ command } = {}) {
   if (!command || !String(command).trim()) throw new Error('launch_app needs a command, e.g. "discord" or "gtk-launch discord"')
+  if (process.platform === 'win32') {
+    const { error } = await appLaunch({ app: String(command).replace(/^\s*gtk-launch\s+/i, '') })
+    if (error) throw new Error(error)
+    return { ok: true, launched: String(command) }
+  }
   spawn('sh', ['-c', String(command)], { env: childEnv(), detached: true, stdio: 'ignore' }).unref()
   return { ok: true, launched: String(command) }
 }

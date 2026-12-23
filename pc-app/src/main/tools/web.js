@@ -67,7 +67,7 @@ export async function webSearch({ query, num_results = 5, signal } = {}) {
     const snippetRegex = /<a class="result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>/g
 
     let match
-    const cleanText = (s) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim()
+    const cleanText = (s) => decodeEntities(s.replace(/<[^>]+>/g, '')).trim()
 
     // Each result's snippet is looked for only between its own title and the next result's title:
     // pairing the two lists by position put every later snippet under the wrong link as soon as one
@@ -102,6 +102,55 @@ export async function webSearch({ query, num_results = 5, signal } = {}) {
   }
 }
 
+// The words of a page without its markup. Every end is looked for once, never again from each "<" through the whole rest
+// of the page: that took minutes on a page full of them, and the app stood still.
+function pageText(html) {
+  // Scripts, styles and comments go first, with all that is in them.
+  const start = /<(?:(script|style)\b|!--)/gi
+  const ends = { script: /<\/script(?=[\s/>])/gi, style: /<\/style(?=[\s/>])/gi, comment: /--!?(?=>)/g }
+  let text = ''
+  let at = 0
+  for (let m; (m = start.exec(html)); ) {
+    const kind = m[1]?.toLowerCase() || 'comment'
+    if (!ends[kind]) continue
+    ends[kind].lastIndex = m.index + 2
+    const end = ends[kind].exec(html)
+    if (!end) {
+      ends[kind] = null // nor for any later one
+      continue
+    }
+    text += html.slice(at, m.index) + (m[1] ? '' : ' ')
+    at = start.lastIndex = html.indexOf('>', end.index) + 1 || html.length
+  }
+  text += html.slice(at)
+  // Then the tags, up to the last ">": a "<" behind that has no end.
+  const last = text.lastIndexOf('>') + 1
+  text = text.slice(0, last).replace(/<[^>]+>/g, ' ') + text.slice(last)
+  return decodeEntities(text).replace(/\s+/g, ' ').trim()
+}
+
+const ENTITIES = {
+  __proto__: null, // so that "&toString;" isn't found
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', shy: '', hellip: '…', ndash: '–', mdash: '—', bull: '•', middot: '·',
+  lsquo: '‘', rsquo: '’', sbquo: '‚', ldquo: '“', rdquo: '”', bdquo: '„', laquo: '«', raquo: '»', copy: '©', reg: '®', trade: '™',
+  euro: '€', pound: '£', cent: '¢', yen: '¥', sect: '§', deg: '°', plusmn: '±', times: '×', divide: '÷', frac12: '½', frac14: '¼',
+  szlig: 'ß', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', oslash: 'ø', Oslash: 'Ø', rarr: '→', larr: '←'
+}
+// é is written &eacute; and ü &uuml;: a letter and the name of its accent.
+const ACCENTS = { __proto__: null, grave: '\u0300', acute: '\u0301', circ: '\u0302', tilde: '\u0303', uml: '\u0308', ring: '\u030a', caron: '\u030c', cedil: '\u0327' }
+
+// Each one once: "&amp;lt;" is how a page shows "&lt;". What isn't known stays as it is.
+function decodeEntities(text) {
+  return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z][a-z\d]{1,9}));/gi, (whole, decimal, hex, name) => {
+    if (name) {
+      const accent = ACCENTS[name.slice(1)]
+      return ENTITIES[name] ?? (accent ? (name[0] + accent).normalize('NFC') : whole)
+    }
+    const code = decimal ? parseInt(decimal, 10) : parseInt(hex, 16)
+    return code && code <= 0x10ffff ? String.fromCodePoint(code).toWellFormed() : whole
+  })
+}
+
 export async function webFetch({ url, signal } = {}) {
   try {
     if (!url) return { error: 'URL is required' }
@@ -112,13 +161,7 @@ export async function webFetch({ url, signal } = {}) {
     const { text, finalUrl, truncatedBody } = await fetchText(url, signal)
     const after = checkUrl(finalUrl || url)
     if (!after.ok) return { error: `Not fetched: it redirected to ${finalUrl}. ${after.reason}` }
-    // Strip script and style tags, return readable text
-    const clean = text
-      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-      .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
+    const clean = pageText(text)
     // A page built by JavaScript (many apps, some news sites) has almost no text in its HTML. Say so,
     // or the model reads an empty result as "the page is empty".
     const note =

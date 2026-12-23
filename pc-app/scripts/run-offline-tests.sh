@@ -18,7 +18,7 @@ ONLY="${1:-}"
 # GHOST_TEST_SKIP="a b c": suite names to skip (CI skips the three that need a real Chrome).
 SKIP=" ${GHOST_TEST_SKIP:-} "
 LOGS="$(mktemp -d "${TMPDIR:-/tmp}/ghost-tests-XXXXXX")"
-export GHOST_BROWSER_HEADLESS=1 GHOST_BROWSER_CHANNEL= GHOST_BROWSER_BACKEND=playwright
+export GHOST_BROWSER_HEADLESS=1 GHOST_BROWSER_CHANNEL= GHOST_BROWSER_BACKEND=playwright DISCORD_BOT_TOKEN=
 # Auto-launch tests use a fake Chrome: never let them open the real Ghost-Prime Browser instead.
 export GHOST_PRIME_BROWSER_BIN=
 E="--import ./scripts/lib/register-electron-stub.mjs"
@@ -27,6 +27,7 @@ O="--import ./scripts/lib/register-offline-stubs.mjs"
 
 # name | node flags | script
 SUITES=(
+  "test-runners||smoke-test-runners.mjs"
   "markdown||smoke-markdown.mjs"
   "window-ui||smoke-window-ui.mjs"
   "friendly-errors||smoke-friendly-errors.mjs"
@@ -56,7 +57,10 @@ SUITES=(
   "browser-native-open|$O|smoke-browser-native-open.mjs"
   "web-search||smoke-web-search.mjs"
   "terminal|$E|smoke-terminal.mjs"
+  "terminal-output|$E|smoke-terminal-output.mjs"
   "terminal-win|$E|smoke-terminal-win.mjs"
+  "file-search|$E|smoke-file-search.mjs"
+  "windows-tools|$O|smoke-windows-tools.mjs"
   "win32-paths|$O|smoke-win32-paths.mjs"
   "ozone||smoke-ozone.mjs"
   "clipboard|$O|smoke-clipboard.mjs"
@@ -88,14 +92,22 @@ SUITES=(
 suites=0
 bad=0
 checks=0
+skipped=0
+skip() {
+  skipped=$((skipped + 1))
+  printf '  [SKIP] %-18s %s\n' "$name" "$1"
+}
 for row in "${SUITES[@]}"; do
   IFS='|' read -r name flags file <<<"$row"
   [ -n "$ONLY" ] && [[ "$name" != *"$ONLY"* ]] && continue
-  [[ "$SKIP" == *" $name "* ]] && continue
+  [[ "$SKIP" == *" $name "* ]] && skip 'named in GHOST_TEST_SKIP' && continue
   profile="$(mktemp -d "$LOGS/profile-XXXX")"
   # shellcheck disable=SC2086
   GHOST_BROWSER_PROFILE="$profile" timeout 600 node $flags "scripts/$file" >"$LOGS/$name.log" 2>&1
   code=$?
+  # A suite that can't run here prints "SKIP: why" and ends with 0. It checked nothing, so it isn't counted as OK.
+  why="$(grep -am1 '^SKIP: ' "$LOGS/$name.log" | tr -d '\r')"
+  [ "$code" -eq 0 ] && [ -n "$why" ] && skip "${why#SKIP: }" && continue
   # Suites report "N passed", "…: N checks passed", or one "✓ / ok / PASS" line per check.
   n="$(grep -aoE '(^|: )[0-9]+ (checks )?passed' "$LOGS/$name.log" | tail -1 | grep -oE '[0-9]+')"
   [ -z "$n" ] && n="$(grep -acE '^(✓|ok |PASS )' "$LOGS/$name.log")"
@@ -110,5 +122,5 @@ for row in "${SUITES[@]}"; do
   fi
 done
 echo
-echo "$suites suites, $checks checks, $bad failed. Logs: $LOGS"
+echo "$suites suites, $checks checks, $bad failed, $skipped skipped. Logs: $LOGS"
 [ "$bad" -eq 0 ]
