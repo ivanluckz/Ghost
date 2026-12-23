@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { IconMic, IconLive, IconStop, IconSend, IconCheck } from '../icons.jsx'
+import ModelPicker, { MODELS } from './ModelPicker.jsx'
 
 const COMMANDS = [
   ['/instant', 'just do it: acts at once, never talks'],
@@ -28,14 +29,6 @@ const COMMANDS = [
   ['/mcp', 'show Ghost-Prime MCP server info'],
 ]
 // The /model picker, like Claude Code's: typing "/model" lists these, Enter switches straight away.
-// '' means no override: the .env CLAUDE_AGENT_MODEL, else Sonnet.
-export const MODELS = [
-  ['', 'Default (recommended)', 'CLAUDE_AGENT_MODEL from .env, else Sonnet'],
-  ['opus', 'Opus 5.6', 'for hard tasks · uses the allowance faster'],
-  ['sonnet', 'Sonnet 5.6', 'balanced, reliable with the browser and tools'],
-  ['haiku', 'Haiku 5.5', 'fastest, for quick answers · weaker at using tools'],
-  ['fable', 'Fable 5.2', 'most capable, slower · uses the allowance fastest'],
-]
 const NEEDS_ARG = ['/model', '/brain', '/effort', '/thinking', '/mode', '/voice', '/tab', '/mirror', '/site', '/theme', '/live']
 
 // Why voice input failed, in words you can act on (the raw reason stays in the console).
@@ -56,7 +49,7 @@ export function voiceProblem(error) {
 // `hasAttachments` lets an attachment-only message go out (Main.send substitutes a default prompt).
 // `onStop` stops the running task (and anything queued). Shown whenever a task runs, so it is also
 // there when the Activity panel (with its own ■ buttons) is closed.
-export default function ChatInput({ onSend, onStop, busy, hasAttachments = false, model = '', onVoiceState, live = { state: 'off', heard: '' }, instant = false, onToggleLive, hints = false }) {
+export default function ChatInput({ onSend, onStop, busy, hasAttachments = false, agent = {}, onPickModel, onSetupAzure, onVoiceState, live = { state: 'off', heard: '' }, instant = false, onToggleLive, hints = false }) {
   const [value, setValue] = useState('')
   const [voiceState, setVoiceState] = useState('idle') // idle | listening | transcribing
   const [voiceNote, setVoiceNote] = useState('') // a failed / empty recording, shown for a few seconds
@@ -64,6 +57,7 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
   const noteTimer = useRef(null)
   const taRef = useRef(null)
   const menuRef = useRef(null)
+  const formRef = useRef(null)
 
   const showVoiceNote = (text) => {
     clearTimeout(noteTimer.current)
@@ -157,7 +151,7 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
         ? COMMANDS.filter(([c]) => c.startsWith(v.toLowerCase()))
         : []
   const menuOpen = matches.length > 0
-  const current = (model || '').toLowerCase()
+  const current = (agent.model || '').toLowerCase()
   const pick = (c, id) => {
     if (modelQuery !== null) {
       onSend(id ? `/model ${id}` : '/model default')
@@ -182,7 +176,7 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
   }, [sel, menuOpen])
 
   return (
-    <form className="chat-input" onSubmit={submit}>
+    <form className="chat-input" onSubmit={submit} ref={formRef}>
       {menuOpen && modelQuery !== null && (
         <div className="cmd-menu lg-pop" data-lg="sheet">
           <div className="cmd-list model-menu" ref={menuRef} role="listbox" aria-label="Choose a model">
@@ -315,6 +309,7 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
             <IconLive size={20} />
           </button>
         )}
+        {onPickModel && <ModelPicker agent={agent} onPick={onPickModel} onSetup={onSetupAzure} host={formRef} />}
         <textarea
           ref={taRef}
           value={value}

@@ -83,7 +83,7 @@ check(!unknown.length, 'every model offered is in shared/models.json', unknown.j
 // What the window writes: the picker's names ("Opus 5.6") and the ids in the /model help are typed by hand,
 // and stayed behind when the short names moved on to newer models.
 const src = (f) => readFileSync(new URL(`../src/renderer/${f}`, import.meta.url), 'utf8')
-const picker = [...src('components/chat/ChatInput.jsx').matchAll(/\['(opus|sonnet|haiku|fable)', '(\w+ [\d.]+)',/g)]
+const picker = [...src('components/chat/ModelPicker.jsx').matchAll(/\['(opus|sonnet|haiku|fable)', '(\w+ [\d.]+)',/g)]
 const wrong = picker.filter(([, id, name]) => resolveModel(id) !== `claude-${name.toLowerCase().replace(/[ .]/g, '-')}`)
 check(picker.length === 4 && !wrong.length, 'the /model picker names the model you get', wrong.map(([, id, name]) => `${id}: "${name}" is ${resolveModel(id)}`).join(', ') || `${picker.length} names found`)
 const typed = [...`${src('components/chat/ChatInput.jsx')}${src('screens/Main.jsx')}`.matchAll(/claude-(opus|sonnet|haiku|fable|mythos)-[\d-]+/g)]

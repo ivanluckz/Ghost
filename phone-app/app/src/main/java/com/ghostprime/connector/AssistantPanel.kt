@@ -35,6 +35,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.core.view.doOnPreDraw
+import androidx.core.widget.doAfterTextChanged
 
 // The "Assistant" tab: the phone on its own. Chat with Gemini, Claude or Azure (the user's API key), and
 // PhoneAgent does the task on this phone through the accessibility service. Built in code: what scrolls is in [page], and [pane]
@@ -95,6 +96,14 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
     private val providerSpin = Spinner(act)
     private val keyField = EditText(act, null, 0, R.style.Glass_Input)
     private val modelField = EditText(act, null, 0, R.style.Glass_Input)
+    // Which model. What counts is what stands in modelField; it shows only for a name that isn't in the list.
+    private val modelSpin = Spinner(act)
+    private val modelRows = ArrayAdapter<String>(act, R.layout.item_select, android.R.id.text1, ArrayList())
+    private val modelNote = Gp.text(act, R.style.Glass_Small)
+    private var models = emptyList<Models.Model>()
+    private var typing = false
+    private var asking: String? = null // the AI and key whose list is on its way or here
+    private val askModels = Runnable { loadModels() }
     private val keyHint = Gp.text(act, R.style.Glass_Small)
     private var filledFor = ""
     // Only for Azure: whose resource, a yes for an address that isn't Microsoft's, and what the test message found.
@@ -119,6 +128,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         providerSpin.setSelection(AiClient.PROVIDERS.keys.indexOf(t.provider))
         fillFor(t.provider)
         for ((f, words) in fields.zip(t.fields)) f.setText(words)
+        renderModels()
         if (t.open && !open) { toggleSettings(); form.doOnPreDraw { it.scrollTo(0, t.at) } }
         if (Engine.question === t.asked) reply?.setText(t.reply)
     }
@@ -416,6 +426,32 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
             }, LinearLayout.LayoutParams(px(48), px(48)).apply { marginEnd = px(-6) })
         })
 
+        settings.addView(label("AI").apply { labelFor = providerSpin.id })
+        settings.addView(providerSpin, LinearLayout.LayoutParams(-1, -2))
+        settings.addView(baseLabel)
+        settings.addView(baseField, LinearLayout.LayoutParams(-1, -2))
+        settings.addView(label("API key"))
+        settings.addView(keyField, LinearLayout.LayoutParams(-1, -2))
+        settings.addView(keyHint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
+        settings.addView(modelLabel)
+        opens(modelSpin, modelRows, 0, ::pickModel)
+        settings.addView(modelSpin, LinearLayout.LayoutParams(-1, -2))
+        settings.addView(modelNote, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6); bottomMargin = px(6) })
+        settings.addView(modelField, LinearLayout.LayoutParams(-1, -2))
+        keyField.doAfterTextChanged { settings.removeCallbacks(askModels); settings.postDelayed(askModels, 600) } // a pasted key: its list right away
+        settings.addView(verdict, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+        settings.addView(trust, LinearLayout.LayoutParams(-1, -2))
+        saveButton.text = "Save"
+        Gp.lead(saveButton, R.drawable.ic_done, 16)
+        saveButton.setOnClickListener { save(ids[providerSpin.selectedItemPosition]) }
+        settings.addView(saveButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
+        opens(limitSpin, AzureMeter.LIMITS.map { if (it == 0L) "Never" else "${AzureMeter.words(it)} tokens" }, AzureMeter.LIMITS.indexOf(AzureMeter.limit(ctx))) { AzureMeter.saveLimit(ctx, AzureMeter.LIMITS[it]) }
+        limitLabel.labelFor = limitSpin.id
+        settings.addView(limitLabel)
+        settings.addView(limitSpin, LinearLayout.LayoutParams(-1, -2))
+        settings.addView(limitNote, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
+        divide()
+
         // What it does shows at once: the sheet itself is of this glass.
         settings.addView(label("Liquid glass").apply { setPadding(0, px(8), 0, px(6)) })
         level.set("Auto", "Full", "Frosted", "Off")
@@ -447,27 +483,6 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
                     .onFailure { tell("Open the phone's Settings and search for \"Digital assistant app\".", this) }
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
-        divide()
-        settings.addView(label("AI").apply { labelFor = providerSpin.id })
-        settings.addView(providerSpin, LinearLayout.LayoutParams(-1, -2))
-        settings.addView(baseLabel)
-        settings.addView(baseField, LinearLayout.LayoutParams(-1, -2))
-        settings.addView(label("API key"))
-        settings.addView(keyField, LinearLayout.LayoutParams(-1, -2))
-        settings.addView(keyHint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
-        settings.addView(modelLabel)
-        settings.addView(modelField, LinearLayout.LayoutParams(-1, -2))
-        settings.addView(verdict, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
-        settings.addView(trust, LinearLayout.LayoutParams(-1, -2))
-        saveButton.text = "Save"
-        Gp.lead(saveButton, R.drawable.ic_done, 16)
-        saveButton.setOnClickListener { save(ids[providerSpin.selectedItemPosition]) }
-        settings.addView(saveButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
-        opens(limitSpin, AzureMeter.LIMITS.map { if (it == 0L) "Never" else "${AzureMeter.words(it)} tokens" }, AzureMeter.LIMITS.indexOf(AzureMeter.limit(ctx))) { AzureMeter.saveLimit(ctx, AzureMeter.LIMITS[it]) }
-        limitLabel.labelFor = limitSpin.id
-        settings.addView(limitLabel)
-        settings.addView(limitSpin, LinearLayout.LayoutParams(-1, -2))
-        settings.addView(limitNote, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
         fillFor(Prefs.provider(ctx))
         renderLevel()
     }
@@ -486,10 +501,12 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         LinearLayout.LayoutParams(-1, px(1)).apply { topMargin = px(16); bottomMargin = px(6) })
 
     /** Makes [s] a field that opens a list of [words]. Android calls [then] for the one it begins [at], too. */
-    private fun opens(s: Spinner, words: List<String>, at: Int, then: (Int) -> Unit) {
+    private fun opens(s: Spinner, words: List<String>, at: Int, then: (Int) -> Unit) = opens(s, ArrayAdapter(act, R.layout.item_select, android.R.id.text1, words), at, then)
+
+    private fun opens(s: Spinner, rows: ArrayAdapter<String>, at: Int, then: (Int) -> Unit) {
         s.id = View.generateViewId() // so that its label can name it to a screen reader
         s.isSaveEnabled = false // what is picked is in the settings; for the AI, only after Save
-        s.adapter = ArrayAdapter(act, R.layout.item_select, android.R.id.text1, words)
+        s.adapter = rows
         s.setSelection(at.coerceAtLeast(0))
         s.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = then(pos)
@@ -531,8 +548,12 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         baseLabel.visibility = if (azure) View.VISIBLE else View.GONE
         baseField.visibility = baseLabel.visibility
         modelLabel.text = if (azure) "Deployment" else "Model"
-        modelField.hint = if (azure) "Its name in Azure, such as gpt-6-luna" else "Model"
-        keyHint.text = AiClient.KEY_HINT[p] + (AiClient.MODELS[p]?.let { "\nModels: ${it.joinToString(", ")}" } ?: "")
+        modelField.hint = if (azure) "Its name in Azure, such as gpt-6-luna" else "The model's exact name"
+        keyHint.text = AiClient.KEY_HINT[p]
+        typing = false
+        modelNote.text = if (azure) "The deployments you have used on this phone." else "The usual ones. With a key saved you see all that it can use."
+        renderModels()
+        if (open) askModels.run()
         trust.visibility = View.GONE
         verdict.visibility = View.GONE
         for (v in listOf(limitLabel, limitSpin, limitNote)) v.visibility = baseLabel.visibility
@@ -540,12 +561,74 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         limitNote.text = "${AzureMeter.words(AzureMeter.used(ctx))} tokens used on this phone this month. Azure bills you for them, and its own budgets only send a warning. At the number you pick I stop asking it until next month, also in the middle of a task."
     }
 
+    /** The list, with what stands in the field picked in it. */
+    private fun renderModels() {
+        val now = modelField.text.toString().trim()
+        val list = Models.of(ctx, filledFor)
+        models = if (typing || now.isEmpty() || list.any { it.id == now }) list else listOf(Models.Model(now, now)) + list
+        val rows = models.map { it.words } + if (filledFor == "azure") "Another deployment…" else "Another model…"
+        if (List(modelRows.count) { modelRows.getItem(it) } != rows) { modelRows.clear(); modelRows.addAll(rows) }
+        val at = models.indexOfFirst { it.id == now }
+        val written = typing || at < 0
+        modelSpin.setSelection(if (written) models.size else at)
+        modelSpin.visibility = if (models.isEmpty()) View.GONE else View.VISIBLE // Azure's first deployment: there is only its name to type
+        modelNote.visibility = modelSpin.visibility
+        modelField.visibility = if (written) View.VISIBLE else View.GONE
+        modelLabel.labelFor = if (models.isEmpty()) View.NO_ID else modelSpin.id
+    }
+
+    /** Android calls this for what is picked already, too. */
+    private fun pickModel(at: Int) {
+        val now = modelField.text.toString().trim()
+        val m = models.getOrNull(at)
+        if (m == null) {
+            if (typing || modelField.visibility == View.VISIBLE) return
+            typing = true
+            modelField.setText("")
+            modelField.visibility = View.VISIBLE
+            modelField.requestFocus()
+            return
+        }
+        if (m.id == now && !typing) return
+        typing = false
+        modelField.setText(m.id)
+        modelField.visibility = View.GONE
+        // Nothing else to save, so it counts at once. Azure is asked first, and a new key comes with Save.
+        val p = filledFor
+        val key = Prefs.aiKey(ctx, p)
+        if (p == "azure" || p != Prefs.provider(ctx) || key.isEmpty() || keyField.text.toString().trim() != key) return
+        if (m.id == Prefs.aiModel(ctx, p)) return
+        Prefs.saveModel(ctx, p, m.id)
+        updateMode()
+        tell("Saved. Your next message goes to ${m.words.substringBefore(" · ")}, as a new conversation.", null, R.color.gp_text_1)
+    }
+
+    /** Which models the key in the field can use, from the AI itself. */
+    private fun loadModels() {
+        val p = filledFor
+        val key = keyField.text.toString().trim()
+        if (!open || p == "azure" || key.length < 20 || !AiClient.canBeKey(key) || asking == "$p $key") return
+        asking = "$p $key"
+        Thread {
+            val got = runCatching { Models.ask(ctx, p, key) }
+            act.runOnUiThread {
+                if (asking != "$p $key") return@runOnUiThread
+                if (got.isFailure) asking = null // the next time the settings open it is asked again
+                if (filledFor != p) return@runOnUiThread
+                modelNote.text = got.fold({ "All that your key can use." }, { "I couldn't get the list for your key. ${it.message}" })
+                renderModels()
+            }
+        }.start()
+    }
+
     private fun save(p: String) {
         val key = keyField.text.toString().trim()
         val model = modelField.text.toString().trim()
         if (!AiClient.canBeKey(key)) return tell(AiClient.NOT_A_KEY, keyField)
         if (p == "azure" && (key.isNotEmpty() || Prefs.aiKey(ctx, p).isEmpty())) return saveAzure(key, model)
-        Prefs.saveAi(ctx, p, key, model.ifEmpty { AiClient.MODELS[p]?.first() ?: "" }, if (key.isEmpty()) "" else Prefs.aiBase(ctx, p))
+        Prefs.saveAi(ctx, p, key, model.ifEmpty { Models.first(p) }, if (key.isEmpty()) "" else Prefs.aiBase(ctx, p))
+        if (key.isEmpty()) Models.forget(ctx, p)
+        fillFor(p)
         saved(if (key.isEmpty()) "${AiClient.PROVIDERS[p]}: the key is gone from this phone." else "Saved. The key stays locked on this phone and is only sent to ${AiClient.PROVIDERS[p]}.")
     }
 
@@ -585,8 +668,11 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
                 saveButton.isEnabled = true
                 providerSpin.isEnabled = true
                 found.onFailure { tell(it.message ?: it.toString(), null) }.onSuccess { busy ->
+                    Models.deployed(ctx, name, Prefs.aiBase(ctx, "azure") == at.base)
                     Prefs.saveAi(ctx, "azure", key, name, at.base)
                     baseField.setText(at.base)
+                    typing = false
+                    renderModels()
                     verdict.visibility = View.GONE
                     saved("Saved${if (busy == null) " and tested." else ". $busy"} The key stays locked on this phone and is only sent to ${at.host}.")
                 }
@@ -640,7 +726,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         gear?.isSelected = open
         petSwitch.isChecked = Prefs.pet(ctx)
         wakeSwitch.isChecked = Prefs.wake(ctx) // the notification can switch it off too
-        if (open) { renderLevel(); form.scrollTo(0, 0) }
+        if (open) { renderLevel(); form.scrollTo(0, 0); askModels.run() }
         else WindowCompat.getInsetsController(act.window, pane).hide(WindowInsetsCompat.Type.ime())
         // It swells out of the button that opens it, and takes the place of what stands at the bottom. The page steps back.
         Glass.swell(sheet, open, .94f, 0f)

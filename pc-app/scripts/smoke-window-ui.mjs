@@ -527,6 +527,47 @@ try {
   await emit('tool', { kind: 'take_back', length: 29 })
   check(await until(async () => (await p.locator('.msg-assistant').count()) === before - 1), 'and a bubble with nothing left in it goes')
   await p.context().close()
+  // Who answers is picked from a list, not typed.
+  p = await open({ query: '&azure=saved', glass: 'full' })
+  await p.evaluate(() => {
+    window.__how = []
+    window.ghost.sendMessage = (_m, _mode, how) => `pick_${window.__how.push(how)}`
+  })
+  const who = p.locator('.btn-model')
+  const rows = p.locator('.model-menu [role="option"]')
+  const pick = async (name) => {
+    await who.click()
+    await rows.filter({ hasText: name }).first().click()
+    await until(async () => (await rows.count()) === 0)
+  }
+  const ask = async () => {
+    const n = await p.evaluate(() => window.__how.length)
+    await say(p, 'hello')
+    await until(() => p.evaluate((k) => window.__how.length > k, n))
+    await p.evaluate((k) => window.__ghostEmit('done', { requestId: `pick_${k}` }), n + 1)
+    return p.evaluate(() => { const { brain, model, geminiModel } = window.__how.at(-1); return [brain, model, geminiModel].map((x) => x || '-').join(' ') })
+  }
+  check(/Automatic/.test(await who.innerText()), 'the message box says who answers', await who.innerText())
+  await who.click()
+  await until(async () => (await rows.count()) > 6)
+  check(/Automatic.*Opus 5\.6.*Fable 5\.2.*Gemini 3\.8 Flash.*gpt-6-luna/s.test((await rows.allInnerTexts()).join('|')), 'the list has all three', await rows.allInnerTexts())
+  check(!(await blind(p)).length, 'and its glass sees the page', await blind(p))
+  await p.keyboard.press('ArrowDown')
+  check(/Opus/.test(await p.evaluate(() => document.activeElement.innerText)), 'the arrow keys move in it')
+  await p.keyboard.press('Escape')
+  check((await rows.count()) === 0 && (await p.evaluate(() => document.activeElement.className)).includes('btn-model'), 'Escape closes it')
+  await pick('Opus 5.6')
+  check((await ask()) === 'claude opus -', 'Opus answers', await p.evaluate(() => window.__how.at(-1)))
+  await pick('Gemini 3.8 Flash')
+  check((await ask()) === 'gemini opus gemini-3.8-flash', 'Gemini 3.8 answers', await p.evaluate(() => window.__how.at(-1)))
+  await p.reload()
+  await p.waitForSelector('.btn-model')
+  check(/gemini 3\.8 flash/i.test(await who.innerText()), 'and still does after a restart', await who.innerText())
+  await pick('gpt-6-luna')
+  check(/Azure/.test(await who.innerText()) && /billed by Azure/.test(await p.locator('.messages').innerText()), 'Azure says that it costs', await who.innerText())
+  await pick('Automatic')
+  check(/Automatic/.test(await who.innerText()) && !(await p.evaluate(() => localStorage.getItem('ghost.brain'))), 'and back to Automatic')
+  await p.context().close()
 } catch (e) {
   check(false, 'the checks ran to the end', e.message)
 } finally {

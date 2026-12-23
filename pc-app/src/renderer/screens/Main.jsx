@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import MessageList from '../components/chat/MessageList.jsx'
 import ChatInput from '../components/chat/ChatInput.jsx'
+import { pickedName } from '../components/chat/ModelPicker.jsx'
 import SessionSidebar from '../components/SessionSidebar.jsx'
 import PlanGo from '../components/PlanGo.jsx'
 import SettingsPanel from '../components/SettingsPanel.jsx'
@@ -78,7 +79,9 @@ export default function Main() {
     try {
       const m = localStorage.getItem('ghost.model')
       const cap = localStorage.getItem('ghost.capMinutes')
-      return { ...(m ? { model: m } : {}), ...(cap != null && cap !== '' ? { capMinutes: Number(cap) } : {}) }
+      const brain = localStorage.getItem('ghost.brain')
+      const geminiModel = localStorage.getItem('ghost.geminiModel')
+      return { ...(m ? { model: m } : {}), ...(brain ? { brain } : {}), ...(geminiModel ? { geminiModel } : {}), ...(cap != null && cap !== '' ? { capMinutes: Number(cap) } : {}) }
     } catch {
       return {}
     }
@@ -89,6 +92,12 @@ export default function Main() {
       else localStorage.removeItem('ghost.model')
     } catch {}
   }, [agent.model])
+  // Who answers is kept too: the button in the message box always says who it is.
+  useEffect(() => {
+    try {
+      for (const [k, v] of [['ghost.brain', agent.brain === 'auto' ? '' : agent.brain], ['ghost.geminiModel', agent.geminiModel]]) v ? localStorage.setItem(k, v) : localStorage.removeItem(k)
+    } catch {}
+  }, [agent.brain, agent.geminiModel])
   useEffect(() => {
     try {
       if (Number.isFinite(agent.capMinutes)) localStorage.setItem('ghost.capMinutes', String(agent.capMinutes))
@@ -665,6 +674,13 @@ export default function Main() {
     setMessages((prev) => [...prev, { role: 'system', content }])
   }
 
+  // The model button in the message box. It counts from the next message on, and is saved.
+  function pickModel(choice) {
+    const next = { ...agent, ...choice }
+    setAgent((a) => ({ ...a, ...choice }))
+    note(`✓ ${pickedName(next)}${next.brain === 'auto' ? ': Gemini for quick asks, Claude for the rest' : ' answers from now on'}${next.brain === 'azure' ? ', billed by Azure' : ''} (saved)`)
+  }
+
   // Handle a "/" command locally (model / effort / thinking / mode / voice). Returns true if the
   // text was a command and therefore should NOT be sent to the agent.
   function runCommand(text) {
@@ -686,9 +702,9 @@ export default function Main() {
           window.ghost.azure.get().then((az) => {
             if (az.problem) return note(`${az.problem} The brain stays ${agent.brain || 'auto'}.`)
             setAgent((a) => ({ ...a, brain: arg }))
-            note(`✓ Brain → azure (your deployment ${az.deployment}, billed by Azure)`)
+            note(`✓ Brain → azure (your deployment ${az.deployment}, billed by Azure) (saved)`)
           })
-        else { setAgent((a) => ({ ...a, brain: arg })); note(`✓ Brain → ${arg}${arg === 'auto' ? ' (routing by task)' : ''}`) }
+        else { setAgent((a) => ({ ...a, brain: arg })); note(`✓ Brain → ${arg}${arg === 'auto' ? ' (routing by task)' : ''} (saved)`) }
         return true
       case 'cap': {
         // Per-task time cap (main/agent/run-cap.js). Saved with the other agent settings.
@@ -1206,7 +1222,7 @@ export default function Main() {
             onTakeOver={takeOver}
             onDismiss={() => setTookOver(null)}
           />
-          <ChatInput onSend={send} onStop={takeOver} busy={busy} hasAttachments={attachments.length > 0} model={agent.model} onVoiceState={setVoiceState}
+          <ChatInput onSend={send} onStop={takeOver} busy={busy} hasAttachments={attachments.length > 0} agent={agent} onPickModel={pickModel} onSetupAzure={() => setSettingsOpen(true)} onVoiceState={setVoiceState}
             live={live} instant={style === 'instant'} onToggleLive={() => (live.state === 'off' ? startLive() : stopLive())} hints={messages.length === 0} />
         </div>
       </div>

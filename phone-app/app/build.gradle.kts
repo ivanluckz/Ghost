@@ -12,8 +12,8 @@ android {
         applicationId = "com.ghostprime.connector"
         minSdk = 30 // Android 11 — clean foreground-service types, broad device coverage
         targetSdk = 36 // not 37: that puts the local network behind a permission, and a "no" there would cut the laptop link without a word
-        versionCode = 11
-        versionName = "2.0"
+        versionCode = 12
+        versionName = "2.1"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } // real phones only; the wake word library is big
     }
 

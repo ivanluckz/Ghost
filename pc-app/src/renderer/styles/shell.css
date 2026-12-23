@@ -1013,6 +1013,47 @@ html.native-frame .topbar {
 .chat-input .btn-mic:disabled {
   cursor: progress;
 }
+/* Who answers: a drop as wide as the name in it, up to a limit. */
+.model-pick {
+  flex: 0 0 auto;
+  display: flex;
+}
+.chat-input .btn-model {
+  width: auto;
+  max-width: 168px;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 22px;
+  background: var(--lg-tile);
+  box-shadow: var(--lg-lip), var(--lg-line);
+  color: var(--gp-text-2);
+  font-weight: 500;
+}
+.chat-input .btn-model:hover,
+.chat-input .btn-model[aria-expanded='true'] {
+  background: var(--lg-tile-hot);
+  color: var(--gp-text-1);
+}
+.chat-input .btn-model svg {
+  flex: 0 0 auto;
+}
+.btn-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.cmd-list .model-item {
+  flex: 0 0 auto;
+}
+.model-menu .model-item:not(.sel):hover,
+.model-menu .model-item:focus-visible {
+  background: var(--lg-tile-hot);
+}
+.model-wait {
+  padding: 4px 12px 8px;
+  font-size: 12.5px;
+  color: var(--gp-text-2);
+}
 /* Send: crimson glass (.lg-tinted) once there is something to send, a quiet circle until then. */
 .chat-input .btn-send.lg-tinted {
   color: var(--gp-text-on-accent);
