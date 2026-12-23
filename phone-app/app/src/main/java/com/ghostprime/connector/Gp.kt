@@ -3,6 +3,7 @@ package com.ghostprime.connector
 import android.animation.Animator
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.BlurMaskFilter
@@ -23,6 +24,10 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsCompat.Type
 
 // The Ghost-Prime UI kit in code: Motion board timings, the conic "energy" ring, the live dot and
 // a few view builders shared by the three tabs. Colours always come from res/values(-notnight).
@@ -47,6 +52,18 @@ object Gp {
         d.setBounds(0, 0, s, s)
         tv.setCompoundDrawablesRelative(d, null, null, null)
     }
+
+    /** Lets the window reach behind the see-through system bars (Android 15 and later insist on it) and keeps
+     *  what is in [v], its root, clear of them, of a camera cutout and of the keyboard. */
+    fun edgeToEdge(act: Activity, v: View) {
+        WindowCompat.enableEdgeToEdge(act.window)
+        val l = v.paddingLeft; val t = v.paddingTop; val r = v.paddingRight; val b = v.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(v) { _, all ->
+            val i = all.getInsets(Type.systemBars() or Type.displayCutout() or Type.ime())
+            v.setPadding(l + i.left, t + i.top, r + i.right, b + i.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+    }
 }
 
 // Motion board: short decisive ease-outs; only the agent loops. Everything here is an Animator,
@@ -59,7 +76,8 @@ object Motion {
 
     fun on(): Boolean = ValueAnimator.areAnimatorsEnabled()
 
-    private val loops = ArrayList<Animator>()
+    /** The ones running now. Whoever starts one ends it when its screen goes, or both stay in memory for good. */
+    internal val loops = ArrayList<Animator>()
 
     /** Messages, rows, notes: opacity 0→1, y 8→0, 240 ms ease-out. */
     fun enter(v: View, delay: Long = 0) {

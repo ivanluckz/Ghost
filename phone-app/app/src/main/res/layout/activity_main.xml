@@ -4,6 +4,7 @@
      task box, mic, quick actions). Styled after design/Phone.dc.html and the kit's components;
      the window background (bg_window) is the aurora. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 

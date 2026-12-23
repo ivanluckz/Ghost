@@ -58,7 +58,7 @@ object Engine {
     private var unsaid: String? = null
     val running get() = agent != null
     val onLaptop get() = agent is LaptopTask
-    var makeProvider: (String, String, String) -> Provider = AiClient::create
+    var makeProvider: (String, String, String, String) -> Provider = AiClient::create
 
     fun init(c: Context) { if (!::ctx.isInitialized) ctx = c.applicationContext }
 
@@ -169,10 +169,11 @@ object Engine {
         }
         val p = Prefs.provider(ctx)
         val key = Prefs.aiKey(ctx, p)
+        val base = Prefs.aiBase(ctx, p)
         // The key is part of the identity too, so a corrected key takes effect without a new chat.
-        val wanted = "$p:${Prefs.aiModel(ctx, p)}:${key.hashCode()}"
+        val wanted = "$p:${Prefs.aiModel(ctx, p)}:$base:${key.hashCode()}"
         if (provider == null || providerFor != wanted) {
-            provider = makeProvider(p, key, Prefs.aiModel(ctx, p))
+            provider = makeProvider(p, key, Prefs.aiModel(ctx, p), base)
             providerFor = wanted
         }
         val drawn = sketch

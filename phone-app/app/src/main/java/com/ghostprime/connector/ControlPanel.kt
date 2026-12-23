@@ -108,6 +108,8 @@ class ControlPanel(private val act: AppCompatActivity, private val root: View) {
         stop()
         recognizer?.destroy()
         recognizer = null
+        rings.forEach { it.stop() }
+        rings.clear()
     }
 
     // --- chat -----------------------------------------------------------------------------------
@@ -291,6 +293,7 @@ class ControlPanel(private val act: AppCompatActivity, private val root: View) {
     }
 
     private fun renderConfirms(pending: List<LaptopApi.Confirm>) {
+        if (act.isDestroyed) return // the laptop's reply to an answer can arrive after this screen was replaced
         onConfirmCount(pending.size)
         if (pending == shownConfirms) return
         shownConfirms = pending

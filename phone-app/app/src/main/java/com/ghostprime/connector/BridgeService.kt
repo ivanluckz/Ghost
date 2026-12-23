@@ -31,7 +31,12 @@ class BridgeService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        Notifications.startForeground(this, NotificationKind.BRIDGE)
+        // Android brings the service back after it had to free memory, and can then refuse to let it run as a
+        // foreground service (12 and later). Stay off instead of crashing: Start connector works as always.
+        if (runCatching { Notifications.startForeground(this, NotificationKind.BRIDGE) }.isFailure) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         active = true
         if (!running) {
             running = true

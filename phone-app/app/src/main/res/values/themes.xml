@@ -12,8 +12,9 @@
         <item name="colorControlActivated">@color/gp_accent</item>
         <item name="colorControlHighlight">@color/ripple</item>
         <item name="android:windowBackground">@drawable/bg_window</item>
-        <item name="android:statusBarColor">@color/gp_void</item>
-        <item name="android:navigationBarColor">@color/gp_void</item>
+        <!-- The app draws behind the system bars (Gp.edgeToEdge). -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">@bool/gp_light_bars</item>
         <item name="android:windowLightNavigationBar">@bool/gp_light_bars</item>
         <item name="android:textColorPrimary">@color/gp_text_1</item>

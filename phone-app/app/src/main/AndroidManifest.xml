@@ -4,7 +4,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- The laptop link runs as a "connected device" service, and Android also asks such an app for one permission
+         that reaches a device: this is the one that fits a network link. Both are granted without a question. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- "Hey Ghost": the mic with the screen off, the buzz, and the reminder after a restart. -->
@@ -101,11 +104,12 @@
             </intent-filter>
         </receiver>
 
-        <!-- Long-poll bridge client (network sync). -->
+        <!-- Long-poll bridge client: the laptop is its connected device. (Android stops a "dataSync" service
+             after 6 hours a day, which would cut the link.) -->
         <service
             android:name=".BridgeService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="connectedDevice" />
 
         <!-- Holds the MediaProjection session and grabs frames on demand. -->
         <service

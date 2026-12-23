@@ -257,7 +257,7 @@ class WakeService : Service() {
         if (!Prefs.instant(this)) mouth.say("Unlock your phone and I'll do it.") {}
     }
 
-    var makeProvider: (String, String) -> Provider = { p, key -> AiClient.create(p, key, Prefs.aiModel(this, p)) }
+    var makeProvider: (String, String) -> Provider = { p, key -> AiClient.create(p, key, Prefs.aiModel(this, p), Prefs.aiBase(this, p)) }
 
     /** The fingerprint or PIN was given: what was asked now goes to the full Assistant. */
     fun unlocked() {

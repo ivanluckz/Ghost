@@ -1,6 +1,8 @@
 package com.ghostprime.connector
 
 import android.animation.Animator
+import android.content.res.ColorStateList
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.os.Handler
@@ -17,6 +19,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -28,6 +31,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnPreDraw
 
 // The "Assistant" tab: the phone on its own. Chat with Gemini or Claude (the user's API key), and
 // PhoneAgent does the task on this phone through the accessibility service. Built in code into the
@@ -74,6 +78,13 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
     private val keyField = EditText(act, null, 0, R.style.Ghost_Input)
     private val modelField = EditText(act, null, 0, R.style.Ghost_Input)
     private val keyHint = Gp.text(act, R.style.Ghost_Small)
+    // Only for Azure: whose resource, a yes for an address that isn't Microsoft's, and what the test message found.
+    private val baseLabel = label("Address")
+    private val baseField = EditText(act, null, 0, R.style.Ghost_Input)
+    private val modelLabel = label("Model")
+    private val trust = CheckBox(act)
+    private val verdict = Gp.text(act, R.style.Ghost_Small)
+    private val saveButton = Button(act, null, 0, R.style.Ghost_Button_Primary)
 
     // The Engine's events, drawn as this tab's bubbles, steps and cards.
     private val face = object : Engine.Face {
@@ -199,7 +210,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         setMark(false)
         Engine.attach(face)
         if (hello.visibility == View.VISIBLE) note(if (Prefs.aiKey(ctx, Prefs.provider(ctx)).isEmpty())
-            "Open Settings (top right) and paste a Gemini (free) or Claude API key to start. Ghost-Prime also needs the Accessibility switch from the Connection tab."
+            "Open Settings (top right) and paste a Gemini (free), Claude or Azure API key to start. Ghost-Prime also needs the Accessibility switch from the Connection tab."
         else "Ask me to do something, or leave this app and tap the floating ghost: it works over every app.")
     }
 
@@ -236,6 +247,11 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         Engine.detach(face) // a running task goes on: the floating ghost shows it
         stopListening()
         ears.destroy()
+        // A switch between Night and Day builds a new screen: nothing may go on turning in this one.
+        Motion.end(markFloat)
+        rows.values.forEach { it.still() }
+        cards.values.forEach { (it.foreground as? GlowRing)?.stop() }
+        island.still()
     }
 
     // ---------- Header status + mark ----------
@@ -328,7 +344,13 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         }
         keyField.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         keyField.hint = "API key"
-        modelField.hint = "Model"
+        baseField.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        baseField.hint = "my-resource, or its whole address"
+        modelField.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS // a name must not be "corrected"
+        trust.setTextAppearance(R.style.Ghost_Body)
+        trust.buttonTintList = ColorStateList.valueOf(color(R.color.gp_accent_ink))
+        trust.minHeight = px(48)
+        verdict.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         settings.addView(Gp.text(act, R.style.Ghost_Kicker, "Settings"))
         wakeSwitch.text = "“Hey Ghost”"
         wakeSwitch.setTextAppearance(R.style.Ghost_Body)
@@ -351,29 +373,98 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
         settings.addView(label("AI"))
         settings.addView(providerSpin, LinearLayout.LayoutParams(-1, -2))
+        settings.addView(baseLabel)
+        settings.addView(baseField, LinearLayout.LayoutParams(-1, -2))
         settings.addView(label("API key"))
         settings.addView(keyField, LinearLayout.LayoutParams(-1, -2))
         settings.addView(keyHint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
-        settings.addView(label("Model"))
+        settings.addView(modelLabel)
         settings.addView(modelField, LinearLayout.LayoutParams(-1, -2))
-        settings.addView(Button(act, null, 0, R.style.Ghost_Button_Primary).apply {
-            text = "Save"
-            Gp.lead(this, R.drawable.ic_done, 16)
-            setOnClickListener {
-                val p = ids[providerSpin.selectedItemPosition]
-                Prefs.saveAi(ctx, p, keyField.text.toString().trim(), modelField.text.toString().trim().ifEmpty { AiClient.MODELS.getValue(p).first() })
-                updateMode()
-                toggleSettings()
-                note("Saved. The key stays on this phone and is only sent to ${AiClient.PROVIDERS[p]}.")
-            }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
+        settings.addView(verdict, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+        settings.addView(trust, LinearLayout.LayoutParams(-1, -2))
+        saveButton.text = "Save"
+        Gp.lead(saveButton, R.drawable.ic_done, 16)
+        saveButton.setOnClickListener { save(ids[providerSpin.selectedItemPosition]) }
+        settings.addView(saveButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
         fillFor(Prefs.provider(ctx))
     }
 
     private fun fillFor(p: String) {
+        val azure = p == "azure"
         keyField.setText(Prefs.aiKey(ctx, p))
         modelField.setText(Prefs.aiModel(ctx, p))
-        keyHint.text = "${AiClient.KEY_HINT[p]}\nModels: ${AiClient.MODELS.getValue(p).joinToString(", ")}"
+        baseField.setText(Prefs.aiBase(ctx, p))
+        baseLabel.visibility = if (azure) View.VISIBLE else View.GONE
+        baseField.visibility = baseLabel.visibility
+        modelLabel.text = if (azure) "Deployment" else "Model"
+        modelField.hint = if (azure) "Its name in Azure, such as gpt-6-luna" else "Model"
+        keyHint.text = AiClient.KEY_HINT[p] + (AiClient.MODELS[p]?.let { "\nModels: ${it.joinToString(", ")}" } ?: "")
+        trust.visibility = View.GONE
+        verdict.visibility = View.GONE
+    }
+
+    private fun save(p: String) {
+        val key = keyField.text.toString().trim()
+        val model = modelField.text.toString().trim()
+        if (!AiClient.canBeKey(key)) return tell(AiClient.NOT_A_KEY, keyField)
+        if (p == "azure" && (key.isNotEmpty() || Prefs.aiKey(ctx, p).isEmpty())) return saveAzure(key, model)
+        Prefs.saveAi(ctx, p, key, model.ifEmpty { AiClient.MODELS[p]?.first() ?: "" }, if (key.isEmpty()) "" else Prefs.aiBase(ctx, p))
+        saved(if (key.isEmpty()) "${AiClient.PROVIDERS[p]}: the key is gone from this phone." else "Saved. The key stays locked on this phone and is only sent to ${AiClient.PROVIDERS[p]}.")
+    }
+
+    private fun saved(words: String) {
+        updateMode()
+        if (settings.visibility == View.VISIBLE) toggleSettings()
+        note(words)
+    }
+
+    /** Checks what was typed, then asks Azure itself: a wrong address, key or name shows here, and not in the middle of a task. */
+    private fun saveAzure(key: String, model: String) {
+        val at = try { AzureAddress.parse(baseField.text.toString()) } catch (e: IllegalArgumentException) { return tell(e.message!!, baseField) }
+        val name = model.ifEmpty { at.deployment }
+        if (key.isEmpty()) return tell("Paste the key too: Key 1 or Key 2 of that resource.", keyField)
+        if (name.isEmpty()) return tell("Enter the deployment's name, as it is called in Azure.", modelField)
+        val agreed = at.known || Prefs.aiBase(ctx, "azure").startsWith("https://${at.host}/") || trust.isChecked && trust.tag == at.host
+        if (!agreed) {
+            trust.tag = at.host
+            trust.isChecked = false
+            trust.text = "Use this address anyway"
+            trust.visibility = View.VISIBLE
+            return tell("${at.host} isn't one of Microsoft's addresses, and it would get your key. Tick the box only if you know whose it is.", null)
+        }
+        modelField.setText(name)
+        trust.visibility = View.GONE
+        tell("Asking Azure…", null, R.color.gp_text_2)
+        saveButton.isEnabled = false
+        providerSpin.isEnabled = false
+        Thread {
+            val found = runCatching { Azure.check(key, name, at.base) }
+            act.runOnUiThread {
+                saveButton.isEnabled = true
+                providerSpin.isEnabled = true
+                found.onFailure { tell(it.message ?: it.toString(), null) }.onSuccess { busy ->
+                    Prefs.saveAi(ctx, "azure", key, name, at.base)
+                    baseField.setText(at.base)
+                    verdict.visibility = View.GONE
+                    saved("Saved${if (busy == null) " and tested." else ". $busy"} The key stays locked on this phone and is only sent to ${at.host}.")
+                }
+            }
+        }.start()
+    }
+
+    /** One line right under the field it is about, or above Save when it is about all of them. */
+    private fun tell(words: String, field: EditText?, colour: Int = R.color.gp_warn) {
+        val under = settings.indexOfChild(verdict) - 1
+        if (settings.getChildAt(under) !== (field ?: modelField)) {
+            settings.removeView(verdict)
+            settings.addView(verdict, settings.indexOfChild(field ?: modelField) + 1)
+        }
+        verdict.text = words
+        verdict.setTextColor(color(colour))
+        verdict.visibility = View.VISIBLE
+        field?.requestFocus()
+        // Once it has its size: into view, with the box to tick when there is one.
+        verdict.doOnPreDraw { it.requestRectangleOnScreen(Rect(0, 0, it.width, it.height + if (trust.isShown) trust.height else 0)) }
     }
 
     private fun setWake(on: Boolean) {
@@ -487,8 +578,10 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             view.contentDescription = "Running: $label"
         }
 
+        fun still() = Motion.end(spin)
+
         fun finish(ok: Boolean, err: String?) {
-            Motion.end(spin)
+            still()
             st.removeAllViews()
             st.background = ContextCompat.getDrawable(act, if (ok) R.drawable.bg_st_done else R.drawable.bg_st_fail)
             val ic = Gp.icon(act, if (ok) R.drawable.ic_done else R.drawable.ic_close, 11, if (ok) R.color.gp_success else R.color.gp_danger)
@@ -766,9 +859,13 @@ class AssistantPanel(private val act: AppCompatActivity, private val pane: Frame
             action.setOnClickListener { hide() }
         }
 
-        fun hide() {
+        fun still() {
             orbiting(false)
             live.live(false)
+        }
+
+        fun hide() {
+            still()
             Motion.fade(view, false, 240)
         }
     }

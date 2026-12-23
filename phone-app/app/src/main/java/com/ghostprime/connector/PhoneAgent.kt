@@ -119,6 +119,15 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
     }
 
     /** Runs one request to completion and returns the answer. */
+    /** The AI is busy. A wait you would notice is shown as a step, and Stop ends it. */
+    private fun pause(ms: Long, why: String) {
+        val done = if (ms >= 4000) ui.step("$why. Going on in ${ms / 1000} s") else null
+        val end = System.currentTimeMillis() + ms
+        while (!stopped && System.currentTimeMillis() < end) Thread.sleep(50)
+        done?.invoke(true, null)
+        if (stopped) throw Halted()
+    }
+
     fun run(prompt: String, sketch: Sketch? = null): String {
         if (sketch == null) quick(prompt)?.let { return it }
         // The screen the user is looking at, so "this" means something and the first look costs no round trip.
@@ -140,7 +149,7 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
         var started = false
         repeat(MAX_STEPS) {
             if (stopped) return "Stopped."
-            val turn = provider.call(system, tools)
+            val turn = try { provider.call(system, tools, ::pause) } catch (e: Halted) { return "Stopped." }
             if (turn.calls.isEmpty()) return turn.text.ifBlank { "(done)" }
             if (!started) { started = true; ui.beforeStart() }
             val results = mutableListOf<ToolResult>()

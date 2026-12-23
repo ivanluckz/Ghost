@@ -2,6 +2,7 @@ package com.ghostprime.connector
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
@@ -38,6 +39,11 @@ class GhostAccessibilityService : AccessibilityService() {
         if (event != null && event.packageName != packageName) lastChange = SystemClock.uptimeMillis()
     }
     override fun onInterrupt() {}
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        GhostPet.refresh() // Night or Day: the ghost and its card take on the new colours
+    }
 
     override fun onDestroy() {
         instance = null

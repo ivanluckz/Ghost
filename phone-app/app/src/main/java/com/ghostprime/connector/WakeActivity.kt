@@ -42,6 +42,7 @@ class WakeActivity : AppCompatActivity() {
             addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Gp.px(context, 12) })
             addView(unlock, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Gp.px(context, 24) })
             setOnClickListener { finish() }
+            Gp.edgeToEdge(this@WakeActivity, this)
         })
         val s = WakeService.instance ?: return finish()
         s.onScene = show

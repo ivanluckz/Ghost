@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Engine.init(this)
         setContentView(R.layout.activity_main)
+        Gp.edgeToEdge(this, findViewById(R.id.root))
         host = findViewById(R.id.host)
         port = findViewById(R.id.port)
         token = findViewById(R.id.token)
