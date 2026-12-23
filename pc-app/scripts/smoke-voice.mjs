@@ -18,6 +18,7 @@ fake('aplay', `cat >/dev/null; echo aplay >> "${LOG}"`)
 fake('espeak-ng', `shift 3; echo "espeak $*" >> "${LOG}"`) // args: -s 160 -- <text>
 fake('arecord', 'sleep 30')
 process.env.PATH = `${bin}:${process.env.PATH}`
+process.env.TMPDIR = bin // the app records into one fixed file in the temp folder, which another suite would delete
 process.env.GEMINI_API_KEY = 'test-key'
 process.env.GHOST_VOICE_PROVIDER = 'gemini'
 
