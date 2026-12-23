@@ -3,12 +3,12 @@
 import { createBrowserServer } from "../src/tools.js";
 import { typingDelay } from "../src/typing-speed.js";
 import { BrowserSession } from "../src/browser.js";
-import { fastModel, isProvider } from "../src/providers.js";
+import { fastModel, isAzure, isProvider } from "../src/providers.js";
 import { FAST_MODE_MODEL, HAIKU_MODEL, TOP_MODEL, VISUAL_MODEL } from "../src/llm-stream.js";
 import { randomUUID } from "node:crypto";
 import { runGemini } from "../src/gemini-runner.js";
 import { runOpenAI } from "../src/openai-runner.js";
-import { runAgent } from "../src/runner.js";
+import { claudeProblem, runAgent } from "../src/runner.js";
 import { complete } from "../src/llm.js";
 import { streamSee } from "../src/llm-stream.js";
 import { completeSee } from "../src/llm-vision.js";
@@ -25,7 +25,7 @@ export function toolsFor(session, tabsAdapter, { askUser, requestApproval, contr
   const src = source ?? (job ? "background task" : "sidebar");
   return Object.assign(createBrowserServer(session, {
     tabs: tabsAdapter, control: ctl, askUser, requestApproval, onInjection, // onInjection: a page tried to instruct the AI (src/untrusted.js)
-    memory: S.memory, siteNotes: S.siteNotes, skills: S.skills, plan,
+    memory: S.memory, siteNotes: job?.meta?.app ? null : S.siteNotes, skills: S.skills, plan, // the user's notes on a site aren't for an app's task
     typingDelay: (url) => typingDelay(settings.typing, url), stopped,
     permissions: gate ?? S.permissions?.gate({ source: src }),
     tasks: tasksApi,
@@ -252,19 +252,22 @@ export async function mcpTools() {
   return mcpSet.tools;
 }
 
-export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null, model = null }) { // pinned: the AI a fallback runs on (runTask) · model: a Claude model for this run only (hard tasks: Fable 5.2)
+// pinned: the AI a fallback runs on (runTask) · model: a Claude model for this run only (hard tasks: Fable 5.2) · taint: what a run before this one had read
+// alone: a mini app's task, which gets neither the user's memory (GHOST.md) nor their connectors
+export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null, model = null, taint = null, alone = false }) {
   const own = !!pinned && authReady(pinned);
   const auth = own ? pinned : currentAuth();
-  t.newTask();
+  t.newTask({ prompt, taint }); // a prompt quoting a selected passage, a page or an email starts the run tainted
+  const memory = alone ? null : agentMemory();
   if (isProvider(auth)) {
     // Gemini, OpenAI, OpenRouter, Groq…: same tools and events, our own loop.
     const rt = S.aiProviders.runtime(auth);
-    if (!providerConvs.has(sid)) sid = `mem:${randomUUID()}`;
+    if (!providerConvs.has(sid) || !sid.startsWith(`mem:${auth}:`)) sid = `mem:${auth}:${randomUUID()}`; // each AI keeps its own: another one couldn't read it
     const history = providerConvs.get(sid) ?? [];
     providerConvs.set(sid, history);
     const run = rt.kind === "gemini" ? runGemini : runOpenAI;
-    await run({ prompt, history, tools: t.tools, abortController: ac, onEvent, memory: agentMemory(),
-      key: rt.key, base: rt.base, model: rt.model, label: rt.label, headers: rt.headers, vision: rt.vision, extraBody: rt.extraBody });
+    await run({ prompt, history, tools: t.tools, abortController: ac, onEvent, memory,
+      id: rt.id, key: rt.key, base: rt.base, model: rt.model, label: rt.label, headers: rt.headers, vision: rt.vision, extraBody: rt.extraBody });
     return sid;
   }
   if (sid?.startsWith("mem:")) sid = undefined; // a provider's conversation can't continue on Claude
@@ -275,22 +278,16 @@ export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEv
     onEvent: (e) => {
       // Turn API failures into something actionable instead of a chat message.
       if (e.type === "api_error") {
-        const rejected = { key: "Ghost-Prime's API key was rejected. Update it under Memory & account (app menu).",
-          token: "Ghost-Prime's Claude login token was rejected or expired. Run `claude setup-token` again and paste the new token under Memory & account (app menu).",
-          login: "Your Claude Code login was rejected. Run `claude` in a terminal to sign in again." }[auth];
-        const fix = { authentication_failed: rejected,
-          billing_error: "The Anthropic account for Ghost-Prime's key has a billing problem (check credits at console.anthropic.com).",
-          rate_limit: "Ghost-Prime's key hit a rate limit. Try again in a moment.", overloaded: "Anthropic is overloaded right now. Try again shortly." }[e.code];
-        if (fix) onEvent({ type: "error", message: fix });
+        onEvent({ type: "error", message: claudeProblem(e, auth) });
         return;
       }
       onEvent(e);
     },
     env: envFor(auth),
     requireAuth: auth === "login" ? null : auth,
-    memory: agentMemory(),
+    memory,
     // The user's MCP servers (ghost://connectors); their calls wait for this run's approval card.
-    connectors: S.connectors?.forRun({ requestApproval: t.connectorApproval ?? (async () => false), source: t.connectorSource,
+    connectors: alone ? null : S.connectors?.forRun({ requestApproval: t.connectorApproval ?? (async () => false), source: t.connectorSource,
       record: (entry) => S.permissions?.record(entry) }) ?? null,
   });
 }
@@ -350,17 +347,18 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
         if (e.type === "tool_start") steps.push(`${e.name} ${JSON.stringify(e.input ?? {}).slice(0, 160)}`);
         if (e.type === "error" && !last) { failure ??= e.message; return; } // held: the next AI may take over
         if (e.type === "result" && failure) return; // not a finish
-        if (e.type === "result" && e.subtype !== "stopped") S.usage?.add(who, aiLabel(who), e); // the monthly usage meter
+        if (e.type === "result" && e.subtype !== "stopped") S.usage?.add(who, aiLabel(who), who === "azure" ? {} : e); // the monthly usage meter (Azure's tokens are counted request by request)
         onEvent(e);
       };
       try {
         // This tab's conversation continues (its own session id); other tabs' chats have their own.
         const sid = await runOnce({ prompt: i ? continuePrompt(first, steps) : first, sid: i ? undefined : slot.sessionId,
-          tools, abortController: ac, onEvent: tap, auth: step?.escalate ? null : step, model: step?.escalate ? TOP_MODEL : null });
+          tools, abortController: ac, onEvent: tap, auth: step?.escalate ? null : step, model: step?.escalate ? TOP_MODEL : null, taint: i ? tools.taint() : null }); // the next AI goes on where this one was
         if (!failure && i === 0) { slot.sessionId = sid; S.chats.setSession(slot.sessionId, auth, slot); }
       } catch (err) {
         if (ac.signal.aborted) break;
-        if (last) throw err;
+        // What a content filter blocked isn't handed to another AI, and without internet no other one answers either.
+        if (last || err.kind === "filter" || err.kind === "offline") throw err;
         failure = err.message;
       }
       if (!failure || ac.signal.aborted) break;
@@ -382,13 +380,14 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
 }
 
 // Which AIs a task may fall back to, in order: the user's own order if they set one, else
-// Claude (if set up) and then every connected provider. At most three.
+// Claude (if set up) and then every connected provider. At most three. Azure only when that
+// order names it: it is billed, so it never steps in unasked.
 export function fallbackChain(auth) {
   if (!settings.fallback) return [];
   const claude = claudeAuth();
   const all = [...(claude ? [claude] : []), ...S.aiProviders.list().filter((p) => p.connected).map((p) => p.id)];
   const order = (settings.fallbackOrder ?? []).map((id) => (id === "claude" ? claude : id)).filter((id) => all.includes(id));
-  const chain = [...new Set([...order, ...all])].filter((id) => id && id !== auth && authReady(id));
+  const chain = [...new Set([...order, ...all.filter((id) => id !== "azure")])].filter((id) => id && id !== auth && authReady(id));
   return chain.slice(0, 3);
 }
 
@@ -405,10 +404,10 @@ export async function runJob(job, { tabs: jobTabs, abortController: ac, askUser,
   // A mini app's task (electron/app-agent.js): approvals name the app, irreversible steps always ask, only its declared sites.
   const fromApp = job.meta?.app ? S.miniApps?.agent?.guard(job, { requestApproval, onEvent, abortController: ac }) : null;
   if (job.meta?.app && !fromApp) throw new Error("Apps can't run the agent right now.");
-  if (fromApp) ({ requestApproval, onEvent } = fromApp);
+  if (fromApp) { ({ requestApproval, onEvent } = fromApp); jobTabs = fromApp.tabs(jobTabs); }
   await ensureBrowser();
   const session = S.browser.withTabs(jobTabs);
-  await runOnce({ prompt: fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt, sid: undefined,
+  await runOnce({ prompt: fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt, sid: undefined, taint: job.taint, alone: !!fromApp,
     tools: toolsFor(session, jobTabs, { askUser, requestApproval, job, stopped: () => ac.signal.aborted, gate: fromApp?.gate, plan: job.plan?.length ? S.plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
 }
 
@@ -436,7 +435,8 @@ export async function llmStream(opts) {
   const auth = currentAuth();
   if (!authReady(auth)) throw new Error("Connect Ghost-Prime to an AI first (Memory & account in the app menu).");
   // auto on Gemini/OpenRouter: a fast Flash (or Haiku) from the provider's list (src/providers.js fastModel); GP_VISUAL_MODEL or settings.visualModelId override it.
-  if (isProvider(auth)) { const rt = S.aiProviders.runtime(auth); if (settings.visualModel !== "main") rt.model = process.env.GP_VISUAL_MODEL || settings.visualModelId || fastModel(auth, S.aiProviders.models(auth), rt.model); return streamSee({ ...opts, provider: rt }); }
+  // Azure only knows the names of its own deployments, so there it stays the chosen one.
+  if (isProvider(auth)) { const rt = S.aiProviders.runtime(auth); if (settings.visualModel !== "main" && !isAzure(rt)) rt.model = process.env.GP_VISUAL_MODEL || settings.visualModelId || fastModel(auth, S.aiProviders.models(auth), rt.model); return streamSee({ ...opts, provider: rt }); }
   return streamSee({ ...opts, auth, apiKey: auth === "key" ? S.account.getKey() : null, env: envFor(auth), ...visualClaude() });
 }
 

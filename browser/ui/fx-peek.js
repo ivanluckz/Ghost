@@ -96,7 +96,9 @@
     closeTimer = null;
     if (state === "closing") { clearTimeout(foldTimer); body.classList.add("vt-peek"); state = "open"; }
   }
-  const away = () => { if (!closeTimer) closeTimer = setTimeout(() => { closeTimer = null; fold(); }, CLOSE_DELAY); };
+  // (Not while a name is being typed in it: the menu that asks for one lies beside the rail, and so does the pointer then.)
+  const typing = () => !!rail.querySelector(".gp-tab-rename, .gp-tgroup-input");
+  const away = () => { if (!closeTimer) closeTimer = setTimeout(() => { closeTimer = null; if (typing()) away(); else fold(); }, CLOSE_DELAY); };
 
   rail.addEventListener("mouseenter", () => {
     back();
@@ -124,6 +126,8 @@
     if (state !== "closed" && activeAtOpen != null && activeId !== activeAtOpen) closeNow();
   });
   ipc.on("vt:peek-end", closeNow);
+  for (const ask of ["tab:rename", "group:rename"]) ipc.on(ask, () => { back(); open(); }); // a folded rail has no room for the field
+  rail.addEventListener("focusout", (e) => { if (state !== "closed" && !inRail() && e.target.matches(".gp-tab-rename, .gp-tgroup-input")) away(); });
   addEventListener("resize", closeNow);
   addEventListener("blur", () => { clearTimeout(openTimer); });
   // Pinned open, turned off, or focus mode: no more peek.

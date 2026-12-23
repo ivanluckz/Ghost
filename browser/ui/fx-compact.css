@@ -7,17 +7,16 @@
 
 /* ---------- Compact: vertical tabs ---------- */
 .gp.tabs-vertical { --gp-tabs-h: 30px; --gp-toolbar-h: 38px; }
-.gp.tabs-vertical .gp-tabs { gap: 4px; }
-.gp.tabs-vertical .gp-appbtn { width: 26px; height: 24px; }
+.gp.tabs-vertical .gp-tabs { gap: 6px; }
+.gp.tabs-vertical .gp-appbtn { width: 26px; height: 26px; }
 .gp.tabs-vertical .gp-appbtn .gp-mark { width: 16px; height: 16px; }
-.gp.tabs-vertical .gp-winbtn { height: 30px; width: 38px; }
-.gp.tabs-vertical .gp-profile { width: 22px; height: 22px; margin: 0 4px; }
+.gp.tabs-vertical .gp-winbtn { width: 34px; }
+.gp.tabs-vertical .gp-winbtn.close { width: 39px; }
+.gp.tabs-vertical .gp-profile { width: 20px; height: 20px; margin: 0 2px 0 3px; font-size: 10.5px; }
+.gp.tabs-vertical .gp-toolbar .gp-cap { height: 32px; }
 .gp.tabs-vertical .gp-toolbar .gp-ibtn { width: 28px; height: 28px; }
-.gp.tabs-vertical #omni { height: 30px; }
+.gp.tabs-vertical #omni { height: 32px; }
 .gp.tabs-vertical .gp-vtabs-head { min-height: 30px; padding-block: 2px; }
-
-/* The island lives in its own floating layer now (electron/now-playing.js): not in the title bar. */
-.gp.np-float #island { display: none !important; }
 
 /* ---------- Auto-hide ---------- */
 .ah-hot { position: absolute; z-index: 50; display: none; }
@@ -48,11 +47,13 @@
 
 /* Top: the title bar and the address bar slide down over the page, on glass. */
 .ah-topbg { display: none; }
-.gp.ah .ah-topbg { display: block; position: absolute; z-index: 4; top: 0; left: 0; right: 0; height: calc(var(--gp-tabs-h) + var(--gp-toolbar-h) + 4px); pointer-events: none;
-  background: var(--gp-sheen), var(--gp-glass-solid); box-shadow: inset 0 -1px 0 var(--gp-line-2), var(--gp-shadow-2); border-radius: 0 0 14px 14px; }
-.gp.ah .gp-tabs, .gp.ah .gp-toolbar, .gp.ah .ah-topbg { transition: transform var(--gp-d-3) var(--gp-ease-out), opacity var(--gp-d-3) var(--gp-ease-out); }
+/* Its upper corners stay above the window, so the sheet comes down like a blade with two round corners. */
+.gp.ah .ah-topbg { display: block; position: absolute; z-index: 4; top: -30px; left: 0; right: 0; height: calc(var(--gp-tabs-h) + var(--gp-toolbar-h) + 36px); pointer-events: none; border-radius: 22px; }
+/* (Slid, never faded: glass goes blind inside anything see-through. Each part switches off at the end of its way out.) */
+.gp.ah .gp-tabs, .gp.ah .gp-toolbar, .gp.ah .ah-topbg { transition: transform var(--gp-d-3) var(--gp-ease-out), opacity 0s; }
 .gp.ah:not(.ah-top) .gp-tabs, .gp.ah:not(.ah-top) .gp-toolbar, .gp.ah:not(.ah-top) .ah-topbg {
-  transform: translateY(calc(-1 * (var(--gp-tabs-h) + var(--gp-toolbar-h) + 12px))); opacity: 0; pointer-events: none; }
+  transform: translateY(calc(-1 * (var(--gp-tabs-h) + var(--gp-toolbar-h) + 12px))); opacity: 0; pointer-events: none;
+  transition: transform var(--gp-d-3) var(--gp-ease-in), opacity 0s linear var(--gp-d-3); }
 .gp.ah:not(.ah-top) .ah-topbg { pointer-events: none; }
 /* The address bar spans the window unless the tab panel / sidebar is out beside it. */
 .gp.ah .gp-toolbar { right: var(--gp-gutter); }
@@ -60,12 +61,14 @@
 .gp.ah.ah-right:not(.sb-closed) .gp-toolbar { right: calc(var(--gp-sb-w) + var(--gp-gutter) * 2); }
 
 /* Left: the vertical tab panel slides in over the page. */
-.gp.ah.tabs-vertical .gp-vtabs { animation: none; z-index: 5; box-shadow: var(--gp-shadow-2); transition: transform var(--gp-d-3) var(--gp-ease-out), opacity var(--gp-d-3) var(--gp-ease-out); }
-.gp.ah.tabs-vertical:not(.ah-left) .gp-vtabs { transform: translateX(calc(-100% - 20px)); opacity: 0; pointer-events: none; }
+.gp.ah.tabs-vertical .gp-vtabs { animation: none; z-index: 5; transition: transform var(--gp-d-3) var(--gp-ease-out), opacity 0s; }
+.gp.ah.tabs-vertical:not(.ah-left) .gp-vtabs { transform: translateX(calc(-100% - 20px)); opacity: 0; pointer-events: none;
+  transition: transform var(--gp-d-3) var(--gp-ease-in), opacity 0s linear var(--gp-d-3); }
 
 /* Right: an open sidebar slides in over the page. */
 .gp.ah:not(.sb-closed) .gp-sbslot { z-index: 5; }
-.gp.ah:not(.sb-closed):not(.ah-right) .gp-sbslot { transform: translateX(calc(100% + 16px)); opacity: 0; pointer-events: none; }
+.gp.ah:not(.sb-closed):not(.ah-right) .gp-sbslot { transform: translateX(calc(100% + 16px)); opacity: 0; pointer-events: none;
+  transition: transform var(--gp-d-3) var(--gp-ease-in), opacity 0s linear var(--gp-d-3); }
 
 /* The pin in the address bar: "show all the bars" (or back to auto-hide). */
 #ah-pin[aria-pressed="true"] { color: var(--gp-accent); }

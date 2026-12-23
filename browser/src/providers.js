@@ -2,6 +2,7 @@
 // (src/gemini-runner.js); every other one speaks the OpenAI Chat Completions API with tool
 // calls, so one runner covers them all (src/openai-runner.js). Model lists come from each
 // provider's own /models endpoint when you connect; `prefer` picks the default from it.
+import { AZURE_HOST, azureAddress, azureChat } from "./azure.js";
 
 export const PROVIDERS = {
   gemini: {
@@ -49,10 +50,16 @@ export const PROVIDERS = {
     prefer: [/^deepseek-chat$/], vision: false,
     note: "Low-cost models. No screenshots, so it works from page text.",
   },
+  azure: { // its rules are in src/azure.js; the "model" is the name of a deployment, which no list can tell us
+    label: "Azure OpenAI", kind: "openai", short: "Azure", editBase: true, needsBase: true,
+    keyHint: "Key 1 or Key 2 of the resource", keyUrl: "https://ai.azure.com",
+    baseHint: "https://my-resource.openai.azure.com", modelHint: "Deployment name, e.g. gpt-6-luna",
+    note: "Models in your own Azure OpenAI or AI Foundry resource, billed by Azure. It never steps in for another AI by itself. Saving sends one tiny test message (a fraction of a cent).",
+  },
   custom: {
     label: "Custom (OpenAI-compatible)", kind: "openai", short: "Custom",
-    keyHint: "API key (optional)", optionalKey: true, editBase: true, needsBase: true,
-    note: "Any server with an OpenAI-style /chat/completions: vLLM, Together, Azure…",
+    keyHint: "API key (optional)", optionalKey: true, editBase: true, needsBase: true, baseHint: "http://localhost:1234/v1",
+    note: "Any server with an OpenAI-style /chat/completions: vLLM, Together…",
   },
 };
 
@@ -75,6 +82,70 @@ export function chatModels(id, json) {
 
 /** The output limit, for a chat completions body: OpenAI's own API refuses max_tokens on its reasoning models (gpt-5, o-series). */
 export const maxTokens = (base, n) => (/\/\/api\.openai\.com\//.test(base ?? "") ? { max_completion_tokens: n } : { max_tokens: n });
+
+/** Azure's rules go for the Azure provider, and for a custom server at one of Microsoft's addresses. */
+export function isAzure(p) {
+  if (p?.id === "azure") return true;
+  try { return AZURE_HOST.test(new URL(p.base).hostname); } catch { return false; }
+}
+
+// Azure bills every request, and its own budgets only send a warning. So the app can put a meter here, where all of them
+// pass, the agent's and the small jobs': stop() says why this one isn't sent (the user's stop for the month), or "", and
+// count({ input, output }) hears what it used. The numbers are kept by electron/usage.js.
+let azureMeter = null;
+export const meterAzure = (meter) => { azureMeter = meter; };
+
+/** What a request used: the answer says it. When it doesn't (some gateways, and a stream stopped halfway), about four characters make a token. */
+async function tokensOf(r, asked) {
+  let all = "";
+  try { for await (const part of r.body.pipeThrough(new TextDecoderStream())) all += part; } catch {}
+  const parts = (/event-stream/.test(r.headers.get("content-type") ?? "") ? all.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)) : [all])
+    .map((json) => { try { return JSON.parse(json) ?? {}; } catch { return {}; } });
+  const used = parts.findLast((j) => j.usage)?.usage;
+  const words = parts.map((j) => { const m = j.choices?.[0]?.delta ?? j.choices?.[0]?.message; return (m?.content ?? "") + (m?.tool_calls ? JSON.stringify(m.tool_calls) : ""); }).join("");
+  return {
+    input: used?.prompt_tokens ?? Math.ceil(JSON.stringify(asked).replace(/data:image[^"]+/g, " ".repeat(4000)).length / 4), // a picture is about a thousand
+    output: used?.completion_tokens ?? Math.ceil(words.length / 4),
+  };
+}
+
+/**
+ * Sends one chat completions request → its Response. How the key travels, what the output limit is called and where
+ * tools are taken differ per provider: that is decided here, for the agent's runner and the small jobs alike.
+ * p: { id, base, key, headers } · limit: the most tokens to write (none in the agent's loop) · quick: a small job,
+ * so Azure's models think only a little · onWait(ms, why): told about each pause Azure asks for.
+ * What Azure refuses is thrown in plain words, with a .kind (src/azure.js).
+ */
+export async function chatPost(p, body, { signal, limit, quick = false, onWait } = {}) {
+  const base = p.base.replace(/\/+$/, ""), key = p.key ?? "", headers = p.headers ?? {};
+  if (isAzure(p)) {
+    const meter = p.id === "azure" ? azureMeter : null, stop = meter?.stop();
+    if (stop) throw Object.assign(new Error(stop), { kind: "quota" });
+    const r = await azureChat({ base: p.id === "azure" ? base : azureAddress(base).base, key, headers, body, limit, quick, onWait, signal,
+      retries: quick ? 1 : 3 }); // a small job has a deadline: better to hear that Azure is busy than to wait it out
+    if (meter) tokensOf(r.clone(), body).then(meter.count);
+    return r;
+  }
+  // OpenAI's newest models take tools on its Responses API only, the rule Azure has for them too, so they share the
+  // sender. A refusal goes back as the answer it was: the runner has its own words and waits for those.
+  if (body.tools?.length && (p.id === "openai" || /\/\/api\.openai\.com\//.test(p.base))) {
+    return azureChat({ base, key, headers, body, signal, bearer: true, retries: 0 }).catch((err) => {
+      if (!err.kind) throw err; // stopped, or out of time
+      if (!err.status) throw err.cause ?? err; // never reached it
+      return Response.json({ error: { message: err.said } }, { status: err.status });
+    });
+  }
+  return fetch(`${base}/chat/completions`, {
+    method: "POST", signal,
+    headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}), ...headers },
+    body: JSON.stringify({ ...body, ...(limit ? maxTokens(p.base, limit) : {}) }),
+  });
+}
+
+/** What to say when a provider's content filter ended an answer. */
+export const filterText = (label) => `${label ?? "The AI"}'s content filter stopped this answer.`;
+/** The same as an error, for a small job that got nothing. */
+export const filterStop = (label) => Object.assign(new Error(filterText(label)), { kind: "filter" });
 
 // The small jobs (src/llm*.js) call providers with fetch, which waits forever by default: a slow
 // or stuck provider left "Planning…" and the like spinning with no way out. Every such request

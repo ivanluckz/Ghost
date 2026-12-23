@@ -6,9 +6,10 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const root = document.querySelector(".nt");
-  const theme = /(^|[^a-z])day([^a-z]|$)/i.test(location.hash) ? "day" : "night";
-  document.documentElement.dataset.theme = theme;
-  root.classList.toggle("theme-day", theme === "day");
+
+  // ---------- The look, all of it from the address ----------
+
+  let theme = "night";
   // An accent other than crimson follows the theme: #night.violet (ui/fx-accent.css), or a
   // colour taken from the wallpaper, #night.c3366ff, whose tokens ui/accent-palette.js derives.
   function applyAccent(a) {
@@ -21,36 +22,42 @@
       for (const [k, v] of Object.entries(p.vars)) root.style.setProperty(k, v);
     } else if (/^(sage|violet|cyan|mint|amber|rose)$/.test(a?.name ?? "")) root.classList.add(`accent-${a.name}`);
   }
-  const hashHex = /\.c([0-9a-f]{6})\b/.exec(location.hash)?.[1];
-  applyAccent({ name: /\.(sage|violet|cyan|mint|amber|rose)\b/.exec(location.hash)?.[1], hex: hashHex ? `#${hashHex}` : null });
-  // The browser gradient, from the hash's .g… part (ui/gradient-theme.js): its tokens on the page, and
-  // the accent it suggests. The app pushes changes in place (window.__gpGrad, electron/browser-colours.js).
   const GT = window.gpGradientTheme;
-  if (GT) {
-    const g = GT.look(GT.fromHash(location.hash) ?? {});
-    GT.apply(root, g, { accent: false });
-    if (g.accent) applyAccent(g.accent);
+  function readLook() {
+    const hash = location.hash;
+    theme = /(^|[^a-z])day([^a-z]|$)/i.test(hash) ? "day" : "night";
+    document.documentElement.dataset.theme = theme;
+    root.classList.toggle("theme-day", theme === "day");
+    const hex = /\.c([0-9a-f]{6})\b/.exec(hash)?.[1];
+    applyAccent({ name: /\.(sage|violet|cyan|mint|amber|rose)\b/.exec(hash)?.[1], hex: hex ? `#${hex}` : null });
+    // The browser gradient, from the hash's .g… part (ui/gradient-theme.js): its tokens on the page, and
+    // the accent it suggests. The app pushes changes in place (window.__gpGrad, electron/browser-colours.js).
+    if (GT) {
+      const g = GT.look(GT.fromHash(hash) ?? {});
+      GT.apply(root, g, { accent: false });
+      if (g.accent) applyAccent(g.accent);
+    }
+    // How much liquid glass to draw (.lg-frosted), or nothing when the page may find out by itself
+    // (liquid-glass.js). Glass is cut for its theme, so a page that changes theme in place cuts it again.
+    window.GpGlass?.start({ quality: /\.lg-(full|frosted|solid)\b/.exec(hash)?.[1] ?? "auto" });
+    window.GpGlass?.refresh();
   }
+  readLook();
   window.__gpGrad = (m) => {
     root.classList.toggle("gp-grad-anim", !!m?.anim);
     if (m?.grad) GT?.apply(root, m.grad, { accent: false });
     if (m?.accent) applyAccent(m.accent);
   };
+  // A new theme, accent or glass quality reaches an open page as a new hash, without a reload
+  // (reskinPages in electron/appearance.js), so it is put on in place.
+  addEventListener("hashchange", () => { readLook(); redrawWallpaper(); });
   // The system's reduced-motion setting (fx-motion.css styles .gp-rm).
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   root.classList.toggle("gp-rm", reduced);
 
-  // The design's web fonts, added here rather than in the page head: a stylesheet there would hold every
-  // script back until Google answered (offline, the clock never started). The entrance waits a moment for them.
-  const fontsIn = new Promise((resolve) => {
-    const l = document.createElement("link");
-    l.rel = "stylesheet";
-    l.href = "https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&family=Geist:wght@100..700&family=Geist+Mono:wght@400..600&display=swap";
-    l.onload = () => document.fonts.ready.then(resolve, resolve);
-    l.onerror = resolve;
-    document.head.prepend(l);
-    setTimeout(resolve, 450);
-  });
+  // The faces the page opens with, read from disk (ui/fonts): the entrance waits for them, so the clock
+  // never shows in a stand-in font first.
+  const fontsIn = Promise.all(['200 100px "Geist"', '500 13px "Geist"', 'italic 400 40px "Bodoni Moda"'].map((f) => document.fonts.load(f))).catch(() => {});
 
   const key = new URLSearchParams(location.search).get("k");
   const api = (action, params = {}) => {
@@ -60,6 +67,7 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const X_ICON = '<svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg>';
   const asleep = () => document.hidden || !!window.__gpAsleep;
+  const spring = getComputedStyle(root).getPropertyValue("--lg-spring-soft").trim() || "ease-out"; // for movement started here
 
   // ---------- Look settings (Customize; newtab.json "prefs") ----------
 
@@ -74,6 +82,8 @@
   }
   function applyPrefs() {
     root.dataset.clock = prefs.clockStyle;
+    // The analog clock's face is a round piece of glass; the digits stand on the wallpaper itself.
+    if (prefs.clockStyle === "analog") $("nt-time").dataset.lg = "lens"; else delete $("nt-time").dataset.lg;
     document.querySelector(".nt-greet").classList.toggle("is-off", !prefs.greeting);
     $("nt-sec").hidden = !prefs.seconds || prefs.clockStyle === "analog";
     root.classList.toggle("has-seconds", !!prefs.seconds);
@@ -290,7 +300,9 @@
     a.title = `${site.title}\n${site.url}`;
     a.style.setProperty("--i", i);
     if (glowCache.has(site.host)) a.style.setProperty("--glow", glowCache.get(site.host));
-    a.append(icon(site), el("span", "nt-label", siteName(site)),
+    const box = icon(site);
+    box.dataset.lg = "chip"; // a small piece of glass, tinted by the site's own colour (newtab.css)
+    a.append(box, el("span", "nt-label", siteName(site)),
       xButton(site.pinned ? `Remove ${site.host}` : `Don't show ${site.host}`, () => (site.pinned ? unpin(site, a) : hide(site, a))));
     return a;
   }
@@ -306,19 +318,46 @@
     return b;
   }
 
+  // Tiles that stay keep their element, and with it their glass (a new one shows plain frost until its
+  // lens is cut), and glide to their new place when one before them goes or comes.
   let tilesDrawn = false;
   function renderTiles(sites) {
-    $("nt-tiles").classList.toggle("is-settled", tilesDrawn);
-    tilesDrawn = true;
-    const list = sites.map(tile);
-    if (sites.length < 10) list.push(addTile(sites.length));
-    $("nt-tiles").replaceChildren(...list);
+    const box = $("nt-tiles");
+    const old = new Map([...box.children].filter((n) => !n.classList.contains("is-leaving")).map((n) => [n.dataset.key, n]));
+    const was = new Map([...old].map(([k, n]) => [k, n.getBoundingClientRect()]));
+    const list = sites.map((site, i) => {
+      const k = JSON.stringify([site.url, site.title, site.icon, !!site.pinned]);
+      const n = old.get(k) ?? tile(site, i);
+      n.dataset.key = k;
+      n.style.setProperty("--i", i);
+      return n;
+    });
+    if (sites.length < 10) {
+      const n = old.get("add") ?? addTile(sites.length);
+      n.dataset.key = "add";
+      n.style.setProperty("--i", sites.length);
+      list.push(n);
+    }
     $("nt-tiles-empty").hidden = sites.length > 0;
+    if (list.length === box.childElementCount && list.every((n, i) => n === box.children[i])) return;
+    box.classList.toggle("is-settled", tilesDrawn);
+    tilesDrawn = true;
+    box.replaceChildren(...list);
+    if (reduced || !was.size) return;
+    for (const [k, r] of was) {
+      const n = old.get(k);
+      if (!n.isConnected) continue;
+      const b = n.getBoundingClientRect(), dx = r.left - b.left, dy = r.top - b.top;
+      if (Math.abs(dx) + Math.abs(dy) > 1) n.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 520, easing: spring });
+    }
   }
 
   function openAdd() {
     const f = $("nt-add-form");
+    f.classList.remove("is-above");
     f.hidden = false;
+    // No room under the shortcuts: it opens upwards, over the bar.
+    f.classList.toggle("is-above", $("nt-tiles").getBoundingClientRect().bottom + f.offsetHeight + 20 > innerHeight);
     $("nt-add-url").value = "";
     $("nt-add-name").value = "";
     $("nt-add-url").focus();
@@ -371,17 +410,25 @@
 
   let glance = null;
   const fmtLeft = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`; };
-  function glanceCard(kind, label, value, extra) {
-    const c = el("div", `nt-gl nt-glass nt-gl-${kind}`);
-    const ic = el("span", "nt-gl-icon");
-    ic.innerHTML = {
-      timer: '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="15"></circle><circle class="arc" cx="18" cy="18" r="15" pathLength="100"></circle></svg>',
-      media: '<span class="nt-eq"><i></i><i></i><i></i></span>',
-    }[kind];
-    const text = el("span", "nt-gl-text");
-    text.append(el("span", "nt-gl-label", label), el("span", "nt-gl-value", value));
-    c.append(ic, text);
-    if (extra) c.append(extra);
+  const GLANCE_ICON = {
+    timer: '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="15"></circle><circle class="arc" cx="18" cy="18" r="15" pathLength="100"></circle></svg>',
+    media: '<span class="nt-eq"><i></i><i></i><i></i></span>',
+  };
+  // Each kind has one card, made when it is first needed and updated from then on: a new element would
+  // have to have its glass cut again every time.
+  function glanceCard(kind, label, value) {
+    let c = $("nt-glance").querySelector(`.nt-gl-${kind}`);
+    if (!c) {
+      c = el("div", `nt-gl nt-gl-${kind}`);
+      c.dataset.lg = "bar";
+      const ic = el("span", "nt-gl-icon");
+      ic.innerHTML = GLANCE_ICON[kind];
+      const text = el("span", "nt-gl-text");
+      text.append(el("span", "nt-gl-label"), el("span", "nt-gl-value"));
+      c.append(ic, text);
+    }
+    c.querySelector(".nt-gl-label").textContent = label;
+    c.querySelector(".nt-gl-value").textContent = value;
     return c;
   }
   function renderGlance() {
@@ -400,7 +447,8 @@
       c.classList.toggle("is-paused", !g.media.playing);
       cards.push(c);
     }
-    box.replaceChildren(...cards);
+    for (const c of [...box.children]) if (!cards.includes(c)) c.remove();
+    cards.forEach((c, i) => { c.style.setProperty("--i", i); if (box.children[i] !== c) box.insertBefore(c, box.children[i] ?? null); });
     box.hidden = !on || !cards.length;
   }
   function tickGlance() {
@@ -589,6 +637,22 @@
 
   // ---------- Customize: clock styles (live previews), format, greeting, motion ----------
 
+  // A row of choices (.lg-seg). Its buttons are made once and only their state changes, so the lens under
+  // the chosen one can glide over (liquid-glass.css).
+  function choices(box, list, value, pick) {
+    if (!box.childElementCount) {
+      box.replaceChildren(...list.map(([v, label]) => {
+        const b = el("button", null, label);
+        b.type = "button";
+        b.dataset.v = v;
+        b.setAttribute("role", "radio");
+        b.onclick = () => pick(v);
+        return b;
+      }));
+    }
+    for (const b of box.children) b.setAttribute("aria-checked", String(b.dataset.v === value));
+  }
+
   const previews = new Map();
   function renderClockOptions() {
     const box = $("nt-clock-styles");
@@ -608,15 +672,7 @@
       }));
     }
     for (const b of box.children) b.setAttribute("aria-checked", String(b.dataset.style === prefs.clockStyle));
-    $("nt-hours").replaceChildren(...[["auto", "Auto"], ["12", "12-hour"], ["24", "24-hour"]].map(([v, label]) => {
-      const b = el("button", null, label);
-      b.type = "button";
-      b.dataset.v = v;
-      b.setAttribute("role", "radio");
-      b.setAttribute("aria-checked", String(prefs.hours === v));
-      b.onclick = () => setPrefs({ hours: v });
-      return b;
-    }));
+    choices($("nt-hours"), [["auto", "Auto"], ["12", "12-hour"], ["24", "24-hour"]], prefs.hours, (v) => setPrefs({ hours: v }));
     $("nt-opt-seconds").checked = !!prefs.seconds;
     $("nt-opt-greeting").checked = !!prefs.greeting;
     $("nt-opt-parallax").checked = !!prefs.parallax;
@@ -665,7 +721,11 @@
       b.title = w.label;
       b.setAttribute("aria-label", `Wallpaper: ${w.label}`);
       b.classList.toggle("is-on", w.id === currentWall);
-      if (w.gradient) {
+      if (w.id === "ghost") { // the silk itself, small
+        const g = el("span", "lg-wall");
+        g.append(el("i", "w1"), el("i", "w2"));
+        b.append(g);
+      } else if (w.gradient) {
         const g = el("span", "gp-wall");
         window.gpGradient.apply(g, w.gradient, { day: theme === "day" });
         b.append(g);
@@ -715,6 +775,9 @@
     $("nt-grad-angle-row").hidden = draft.style !== "linear";
     $("nt-grad-angle-out").textContent = `${draft.angle}°`;
     $("nt-grad-int-out").textContent = `${Math.round(draft.intensity * 100)}%`;
+    // How far each slider's well is filled with the accent (newtab.css).
+    $("nt-grad-angle").style.setProperty("--v", draft.angle / 360);
+    $("nt-grad-int").style.setProperty("--v", (draft.intensity * 100 - 30) / 70);
   }
 
   function renderColors() {
@@ -750,14 +813,7 @@
   }
 
   function renderStyle() {
-    $("nt-grad-style").replaceChildren(...GSTYLES.map(([id, label]) => {
-      const b = el("button", null, label);
-      b.type = "button";
-      b.setAttribute("role", "radio");
-      b.setAttribute("aria-checked", String(draft.style === id));
-      b.onclick = () => { draft.style = id; renderStyle(); preview(); };
-      return b;
-    }));
+    choices($("nt-grad-style"), GSTYLES, draft.style, (id) => { draft.style = id; renderStyle(); preview(); });
   }
 
   $("nt-grad-palettes").replaceChildren(...PALETTES.map(([name, colors]) => {
@@ -819,39 +875,38 @@
   };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("nt-grad").hidden) closeEditor(true); });
 
-  // ---------- Glass: a highlight follows the pointer, cards tilt a touch ----------
+  // ---------- Dashboard cards tilt a touch towards the pointer ----------
+  // (The light that follows it is the material's own, liquid-glass.js.)
 
-  for (const g of document.querySelectorAll(".nt-glass")) {
-    g.addEventListener("pointermove", (e) => {
-      const r = g.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width;
-      const y = (e.clientY - r.top) / r.height;
-      g.style.setProperty("--mx", `${x * 100}%`);
-      g.style.setProperty("--my", `${y * 100}%`);
-      g.classList.add("is-lit");
-      if (!reduced && g.classList.contains("nt-card")) {
-        g.classList.add("is-tilting");
-        g.style.setProperty("--ry", `${(x - 0.5) * 4}deg`);
-        g.style.setProperty("--rx", `${(0.5 - y) * 3}deg`);
-      }
+  for (const c of cards) {
+    c.addEventListener("pointermove", (e) => {
+      if (reduced) return;
+      const r = c.getBoundingClientRect();
+      c.classList.add("is-tilting");
+      c.style.setProperty("--ry", `${((e.clientX - r.left) / r.width - 0.5) * 4}deg`);
+      c.style.setProperty("--rx", `${(0.5 - (e.clientY - r.top) / r.height) * 3}deg`);
     });
-    g.addEventListener("pointerleave", () => {
-      g.classList.remove("is-lit", "is-tilting");
-      g.style.setProperty("--rx", "0deg");
-      g.style.setProperty("--ry", "0deg");
+    c.addEventListener("pointerleave", () => {
+      c.classList.remove("is-tilting");
+      c.style.setProperty("--rx", "0deg");
+      c.style.setProperty("--ry", "0deg");
     });
   }
 
   // ---------- Parallax: the wallpaper and the clock drift a few pixels with the pointer ----------
 
-  let px = 0, py = 0, tx = 0, ty = 0, pRaf = 0, parallaxOn = false;
-  function parallaxFrame() {
+  // --px and --py are written on each thing that moves and are not inherited (newtab.css): inherited from the
+  // page, they made every element work out its style anew for every frame.
+  const movers = [root, ...root.querySelectorAll(":scope > .gp-wall, :scope > .lg-wall, .nt-hero")];
+  let px = 0, py = 0, tx = 0, ty = 0, pRaf = 0, pAt = 0, parallaxOn = false;
+  function parallaxFrame(t) {
     pRaf = 0;
-    px += (tx - px) * 0.08;
-    py += (ty - py) * 0.08;
-    root.style.setProperty("--px", px.toFixed(4));
-    root.style.setProperty("--py", py.toFixed(4));
-    if (Math.abs(tx - px) > 0.001 || Math.abs(ty - py) > 0.001) pRaf = requestAnimationFrame(parallaxFrame);
+    const part = 1 - 0.92 ** Math.min(3, (t - pAt) / 16.7); // the same pace on a 60 Hz and a 144 Hz screen
+    pAt = t;
+    px += (tx - px) * part;
+    py += (ty - py) * part;
+    for (const el of movers) { el.style.setProperty("--px", px.toFixed(4)); el.style.setProperty("--py", py.toFixed(4)); }
+    if (Math.abs(tx - px) > 0.004 || Math.abs(ty - py) > 0.004) pRaf = requestAnimationFrame(parallaxFrame); // (less is under a tenth of a pixel)
   }
   document.addEventListener("pointermove", (e) => {
     if (!parallaxOn || asleep()) return;
@@ -862,7 +917,7 @@
   function setParallax(on) {
     parallaxOn = on;
     root.classList.toggle("is-parallax", on);
-    if (!on) { tx = ty = px = py = 0; root.style.removeProperty("--px"); root.style.removeProperty("--py"); }
+    if (!on) { tx = ty = px = py = 0; for (const el of movers) { el.style.removeProperty("--px"); el.style.removeProperty("--py"); } }
   }
 
   // ---------- Ambient particles (off by default): a few slow motes in the accent colour ----------
@@ -909,33 +964,77 @@
 
   const lumOf = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   const hexLum = (hex) => { const n = parseInt(String(hex).slice(1), 16); return lumOf((n >> 16) & 255, (n >> 8) & 255, n & 255); };
-  let toneToken = 0;
-  function setTone(L, source) {
+  // Perceived lightness (0..1) instead of linear luminance, so mid greys land mid-way.
+  const lightness = (L) => (L <= 0.008856 ? L * 9.033 : 1.16 * Math.cbrt(L) - 0.16);
+  const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let toneToken = 0, liveTimer = 0; // a new token for every wallpaper: what is still being measured then no longer counts
+  let shownNeeds = [0, 0, 0, 0];
+  const needOf = (l) => (theme === "day" ? ease(0.72, 0.3, l) : ease(0.3, 0.78, l));
+  // parts: the same for the row of shortcuts and for the foot of the page, whose small words lie on the
+  // wallpaper itself. A landscape is bright above and dark below; one number can't speak for both.
+  function setTone(L, source, busy = 0, parts = {}) {
     if (!Number.isFinite(L)) return;
-    // Perceived lightness (0..1) instead of linear luminance, so mid greys land mid-way.
-    const l = L <= 0.008856 ? L * 9.033 : 1.16 * Math.cbrt(L) - 0.16;
-    const s = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-    const need = theme === "day" ? s(0.72, 0.3, l) : s(0.38, 0.85, l);
-    root.style.setProperty("--nt-need", need.toFixed(3));
+    const l = lightness(L);
+    // (Detail alone asks for some help too, however well the brightness suits.)
+    const need = Math.max(needOf(l), busy * 0.6), needs = [need, ...["mid", "low"].map((at) => Math.max(need, needOf(lightness(parts[at] ?? L)))), busy];
+    // (What moves is read again and again: a hair more or less isn't worth drawing the page anew.)
+    if ((source === "live" || source === "video") && source === root.dataset.toneSource && needs.every((v, i) => Math.abs(v - shownNeeds[i]) < 0.04)) return;
+    shownNeeds = needs;
+    ["--nt-need", "--nt-need-mid", "--nt-need-low", "--nt-busy"].forEach((name, i) => root.style.setProperty(name, needs[i].toFixed(3)));
     root.classList.toggle("is-contrast", need > 0.45);
+    root.classList.toggle("is-busy", busy > 0.05);
     root.dataset.tone = l > 0.6 ? "light" : l < 0.35 ? "dark" : "mid";
     root.dataset.toneSource = source;
     window.__gpNewTabTone = { lightness: +l.toFixed(3), need: +need.toFixed(3), source };
   }
+  // A picture in 48 x 27 spots: how bright it is where the words are, and how much detail it has there.
+  // Null while nothing is drawn yet.
+  async function readPicture(picture) {
+    const bmp = await createImageBitmap(picture, { resizeWidth: 48, resizeHeight: 27, resizeQuality: "low" });
+    const c = document.createElement("canvas"); c.width = 48; c.height = 27;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(bmp, 0, 0);
+    const part = (left, top, w, h) => {
+      const d = x.getImageData(left, top, w, h).data;
+      const all = Array.from({ length: w * h }, (_, i) => lumOf(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])), sorted = [...all].sort((a, b) => a - b);
+      // Lean towards the spots that hurt: one bright cloud behind a digit at Night, dark woods by Day.
+      const worst = sorted[Math.floor(all.length * (theme === "day" ? 0.08 : 0.92))];
+      return { all, drawn: d[3] > 0, L: (all.reduce((a, b) => a + b, 0) / all.length) * 0.65 + worst * 0.35 };
+    };
+    // Where the clock, greeting and search sit: the middle, upper two thirds.
+    const w = 28, h = 17, { all, drawn, L } = part(10, 2, w, h);
+    if (!drawn) return null;
+    // Detail: how much one spot differs from the next (0.03 is a sky or a beach, 0.15 a wall of posters).
+    let diff = 0, n = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (x + 1 < w) { diff += Math.abs(lightness(all[i]) - lightness(all[i + 1])); n++; }
+      if (y + 1 < h) { diff += Math.abs(lightness(all[i]) - lightness(all[i + w])); n++; }
+    }
+    return { L, detail: diff / n, parts: { mid: part(8, 15, 32, 5).L, low: part(15, 23, 18, 4).L } };
+  }
   function toneFromImage(url) {
-    const my = ++toneToken;
-    fetch(url).then((r) => r.blob()).then((b) => createImageBitmap(b, { resizeWidth: 48, resizeHeight: 27, resizeQuality: "low" })).then((bmp) => {
+    const my = toneToken;
+    fetch(url).then((r) => r.blob()).then(readPicture).then((p) => {
       if (my !== toneToken) return;
-      const c = document.createElement("canvas"); c.width = 48; c.height = 27;
-      const x = c.getContext("2d", { willReadFrequently: true });
-      x.drawImage(bmp, 0, 0);
-      // Where the clock, greeting and search sit: the middle, upper two thirds.
-      const d = x.getImageData(10, 2, 28, 17).data;
-      let sum = 0, max = 0, n = 0;
-      for (let i = 0; i < d.length; i += 4) { const L = lumOf(d[i], d[i + 1], d[i + 2]); sum += L; max = Math.max(max, L); n++; }
-      // Lean towards the bright parts: one bright cloud behind a digit is what hurts.
-      setTone(n ? sum / n * 0.7 + max * 0.3 : NaN, "image");
-    }).catch(() => setTone(theme === "day" ? 0.7 : 0.2, "image"));
+      if (!p) throw new Error("an empty picture");
+      setTone(p.L, "image", ease(0.05, 0.13, p.detail), p.parts);
+      window.__gpNewTabTone.detail = +p.detail.toFixed(3);
+    }).catch(() => { if (my === toneToken) setTone(theme === "day" ? 0.7 : 0.2, "image"); });
+  }
+  // A live wallpaper draws itself (ui/fx-live.js) in colours of its own: a starry sky is dark by Day too, and
+  // the hills are bright at noon in the Night theme. So its picture is read like a photo: as soon as it has
+  // one, and again every minute, because the hills follow the time of day. (Its detail moves about and is
+  // soft, so it asks for nothing: blurring a picture that never rests would cost too much.)
+  function toneFromLive() {
+    clearTimeout(liveTimer);
+    const my = toneToken, canvas = wall.querySelector("canvas.gp-live");
+    if (!canvas || document.hidden) return; // another wallpaper took its place, or nobody is looking (then it goes on when somebody does)
+    readPicture(canvas).then((p) => {
+      if (my !== toneToken) return;
+      if (p) setTone(p.L, "live", 0, p.parts);
+      liveTimer = setTimeout(toneFromLive, p ? 60000 : 60);
+    }).catch(() => {});
   }
   function toneFromGradient(g) {
     const ls = (g.colors ?? []).map(hexLum);
@@ -943,41 +1042,64 @@
     // fx-gradient.js pulls Night towards black and Day towards white.
     setTone(theme === "day" ? 0.55 + avg * 0.45 : avg * (g.intensity ?? 0.85) * 0.55, "gradient");
   }
-  function toneFromColours(colors) {
-    if (!colors?.length) return;
-    const w = [0.55, 0.25, 0.12, 0.08];
-    let L = 0, tw = 0;
-    colors.slice(0, 4).forEach((c, i) => { L += hexLum(c) * w[i]; tw += w[i]; });
-    setTone(L / tw, "video");
+  // A video is read like a photo as well. That works only right after a frame was drawn (a WebGL canvas is
+  // empty again later), which is when the wall calls this.
+  function toneFromVideo() {
+    const my = toneToken, canvas = vwall?.canvas;
+    if (canvas) readPicture(canvas).then((p) => { if (p && my === toneToken) setTone(p.L, "video", ease(0.05, 0.13, p.detail), p.parts); }).catch(() => {});
   }
 
   // ---------- Wallpaper ----------
 
+  // "ghost" is the silk (.lg-wall); everything else is drawn in .gp-wall, over it.
+  // Which one it is comes from the app a moment after the page opens. Until then the page goes by what it
+  // showed last: the silk, or the plain base colour, so a photo never follows a flash of red silk.
   const wall = root.querySelector(".gp-wall");
-  let shownWall = null;
-  let vwall = null, currentVideo = null;
+  const LAST = "nt-wall";
+  const lastWall = () => { try { return localStorage.getItem(LAST) ?? "ghost"; } catch { return "ghost"; } };
+  function showSilk(on) { root.classList.toggle("is-silk", on); }
+  showSilk(lastWall() === "ghost");
+  let shownWall = null, wallNow = null;
+  // The same wallpaper in another theme: gradients and the readability scrim are drawn differently.
+  function redrawWallpaper() {
+    if (!wallNow) return;
+    shownWall = null;
+    applyWallpaper({ ...wallNow, accent: null }); // (the accent came with the address)
+    if (!$("nt-panel").hidden) renderWalls();
+  }
+  let vwall = null, currentVideo = null, videoTimer = 0;
   function showVideo(v) {
     currentVideo = v?.id ?? null;
     root.classList.toggle("gp-vw-live", !!v);
+    clearInterval(videoTimer);
     if (!v) { if (vwall) { vwall.destroy(); vwall = null; } return; }
     if (!window.gpVideoWall) return;
     window.gpLive?.unmount(wall);
+    toneToken++;
     wall.style.backgroundImage = "";
     delete wall.dataset.motion;
     wall.dataset.wp = "video";
-    // Its colours (sampled every few seconds) say how bright it is behind the clock.
-    vwall ??= window.gpVideoWall.create(wall, { maxWidth: v.maxWidth ?? 1280, fps: v.fps ?? 30, sampleMs: 4000, onColours: (c) => toneFromColours(c.colors) });
-    vwall.set(v);
+    // How bright it is behind the clock: told whenever its main colour changes, and asked for now and then,
+    // because a black-and-white film goes from a bright scene to a dark one without any change of colour.
+    // (v.pickup only says whether the accent follows the video; the words need to know either way.)
+    vwall ??= window.gpVideoWall.create(wall, { maxWidth: v.maxWidth ?? 1280, fps: v.fps ?? 30, sampleMs: 4000, onColours: toneFromVideo });
+    vwall.set({ ...v, pickup: true });
+    vwall.sampleNow(); // another effect or another theme: what helped before may not help now
+    videoTimer = setInterval(() => { if (!document.hidden) vwall?.sampleNow(); }, 10000);
     wall.classList.add("is-on");
     if (root.dataset.toneSource !== "video") setTone(theme === "day" ? 0.45 : 0.25, "video");
   }
   // Pushed by the app (electron/video-wallpaper.js): a new effect or pause state, or a colour from the video.
   window.__gpVW = (m) => {
     if (m?.accent) applyAccent(m.accent);
-    if (m && m.video !== undefined) { if (m.video) { showVideo(m.video); shownWall = `video|${m.video.src}`; } else if (vwall) { showVideo(null); shownWall = null; load(); } }
+    if (m && m.video !== undefined) { if (m.video) { showVideo(m.video); shownWall = `video|${m.video.src}`; wallNow = { ...wallNow, id: "video", video: m.video }; } else if (vwall) { showVideo(null); shownWall = null; load(); } }
   };
   window.gpNewTabVideo = () => ({ on: !!vwall, state: vwall?.state ?? null, canvas: !!wall.querySelector("canvas.gp-vw") });
   function applyWallpaper(w) {
+    wallNow = w ?? { id: "ghost" };
+    const silk = (w?.id ?? "ghost") === "ghost";
+    showSilk(silk);
+    try { if (lastWall() !== (silk ? "ghost" : "other")) localStorage.setItem(LAST, silk ? "ghost" : "other"); } catch {}
     if (w?.accent) applyAccent(w.accent); // "Match wallpaper": the accent changes with it
     // A video wallpaper (ui/fx-video-wall.js): full strength here; its effect and pausing update in place.
     if (w?.id === "video" && w.video) { showVideo(w.video); shownWall = `video|${w.video.src}`; return; }
@@ -985,12 +1107,13 @@
     const sig = `${w?.id}|${w?.image ?? ""}|${JSON.stringify(w?.gradient ?? null)}`;
     if (sig === shownWall) return;
     shownWall = sig;
+    toneToken++;
     const id = w?.id ?? "ghost";
     wall.dataset.wp = id;
     delete wall.dataset.motion;
     window.gpLive?.unmount(wall);
     if (w?.gradient) { window.gpGradient?.apply(wall, w.gradient, { day: theme === "day" }); wall.classList.add("is-on"); toneFromGradient(w.gradient); return; }
-    if (id.startsWith("live-")) { wall.style.backgroundImage = ""; wall.classList.add("is-on"); window.gpLive?.mount(wall, id); setTone(theme === "day" ? 0.5 : 0.08, "live"); return; }
+    if (id.startsWith("live-")) { wall.style.backgroundImage = ""; wall.classList.add("is-on"); window.gpLive?.mount(wall, id); setTone(theme === "day" ? 0.5 : 0.08, "live"); toneFromLive(); return; }
     if (id === "ghost") { wall.classList.remove("is-on"); wall.style.backgroundImage = ""; setTone(theme === "day" ? 0.85 : 0.04, "ghost"); return; }
     if (id !== "image") { wall.style.backgroundImage = ""; wall.classList.add("is-on"); setTone(theme === "day" ? 0.82 : 0.06, "gradient"); return; }
     // Fade in only once the image has loaded, so there's no half-drawn flash.
@@ -1004,7 +1127,7 @@
 
   let first = true;
   function load() {
-    if (!key) return;
+    if (!key) return dataIn();
     api("data").then((d) => {
       greetWords = d.greeting ?? "";
       if (d.prefs) prefs = { ...prefs, ...d.prefs };
@@ -1025,22 +1148,25 @@
       if (first || city !== d.city) { city = d.city; loadWeather(); }
       first = false;
       root.classList.add("is-ready");
-    }).catch(() => root.classList.add("is-ready"));
+    }).catch(() => root.classList.add("is-ready")).finally(dataIn);
   }
+  let dataIn;
+  const filled = new Promise((r) => { dataIn = r; });
   applyPrefs();
   schedule();
   load();
   // Opened from the app menu's "Create gradient…": go straight to the editor.
   if (/\.gradient\b/.test(location.hash)) setTimeout(() => openEditor(null), 300);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { tick(true); load(); } });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { tick(true); load(); toneFromLive(); } });
 
   // ---------- Entrance ----------
-  // The hero settles in (fade, a touch of scale and blur), then the bar and the tiles one after another.
-  // Plays on load, and again if the page first shows after being laid out at zero size (the window's
-  // startup animation holds the page view back).
+  // The clock settles in, then the bar and the tiles one after another. It starts once the page is complete
+  // (its data, its fonts), so nothing moves aside for something that comes later, and after 450 ms whatever
+  // happens. Plays on load, and again if the page first shows after being laid out at zero size (the
+  // window's startup animation holds the page view back).
   document.querySelectorAll(".nt-stage .nt-enter, .nt-main > .nt-hint").forEach((n, i) => n.style.setProperty("--i", i));
   const enter = () => { root.classList.remove("is-in"); void root.offsetWidth; root.classList.add("is-in"); };
-  fontsIn.then(() => {
+  Promise.race([Promise.all([fontsIn, filled]), new Promise((r) => setTimeout(r, 450))]).then(() => {
     if (innerWidth < 40) {
       addEventListener("resize", function once() { if (innerWidth >= 40) { removeEventListener("resize", once); enter(); } });
     } else enter();

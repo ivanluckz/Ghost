@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Under an icon on glass that has no shape of its own: only what a finger or a keyboard does. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ripple" android:radius="22dp">
+    <item android:drawable="@drawable/glass_focus" />
+</ripple>

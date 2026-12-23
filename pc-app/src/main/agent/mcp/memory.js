@@ -21,6 +21,7 @@ export async function getMemoryMcpServer() {
   memoryMcpServer = createSdkMcpServer({
     name: MEMORY_SERVER,
     version: '1.0.0',
+    alwaysLoad: true,
     tools: [
       tool(
         'memory_save',

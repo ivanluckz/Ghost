@@ -5,8 +5,8 @@
 (() => {
   const ov = window.overlay;
   const $ = (id) => document.getElementById(id);
-  const panel = $("panel");
-  let st = null, raf = 0, dragging = false;
+  const panel = $("panel"), scroll = $("scroll");
+  let st = null, raf = 0, dragging = false, shown = "";
   const act = (action, arg) => ov.send("island:act", { action, arg });
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null && k !== false)); return e; };
   const fmt = (s) => { if (!Number.isFinite(s)) return "–:––"; s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -22,9 +22,14 @@
   function tick() {
     const m = st?.media, p = now();
     if (m && p != null && !dragging) {
-      $("scrub").value = String(Math.round((p / m.duration) * 1000));
-      $("scrub").style.setProperty("--fill", `${(p / m.duration) * 100}%`);
-      $("pos").textContent = fmt(p);
+      // Only when it shows: every repaint here also draws the glass under it again.
+      const at = Math.round((p / m.duration) * 1000), what = `${at} ${fmt(p)}`;
+      if (what !== shown) {
+        shown = what;
+        $("scrub").value = String(at);
+        $("scrub").style.setProperty("--fill", `${at / 10}%`);
+        $("pos").textContent = fmt(p);
+      }
     }
     raf = m?.playing ? requestAnimationFrame(tick) : 0;
   }
@@ -53,6 +58,7 @@
   let lastArt = null;
   function render(s) {
     st = s;
+    shown = "";
     cancelAnimationFrame(raf);
     const m = s.media;
     $("media").hidden = !m;
@@ -116,11 +122,15 @@
   // Tell the main process how tall the card wants to be (up to MAX; past that it scrolls inside),
   // so the view covers only it. Also used by the section scripts when they change size.
   const MAX = 640;
-  window.ipSize = () => requestAnimationFrame(() => {
+  let told = 0;
+  const size = () => {
     // Live folds away when none of its groups (here, meeting notes) has anything.
     $("live").hidden = ![...$("live").querySelectorAll(":scope > [id]")].some((g) => !g.hidden);
-    ov.send("island:size", Math.ceil(Math.min(MAX, panel.scrollHeight) + 30));
-  });
+    const h = Math.ceil(Math.min(MAX, scroll.scrollHeight) + 30);
+    if (h !== told) ov.send("island:size", told = h);
+  };
+  // At once, so the glass opens in its own size, and again with the next frame (a section may still have changed).
+  window.ipSize = () => { size(); requestAnimationFrame(size); };
   $("q-gaming").onclick = () => act("gaming-toggle");
 
   // ---------- Timer and focus sessions (electron/island-timer.js) ----------
@@ -199,6 +209,7 @@
   });
 
   ov.on("island:state", (s) => { if (s?.look) window.applyLook(s.look); render(s); });
-  ov.on("island:leave", () => panel.classList.add("is-leaving"));
-  ov.on("island:enter", () => { panel.classList.remove("is-leaving"); panel.style.animation = "none"; void panel.offsetWidth; panel.style.animation = ""; });
+  // Out of the pill (above the middle of this view) and back into it; main hides the view 190 ms after "leave".
+  ov.on("island:leave", () => window.GpOverlay.shut(panel));
+  ov.on("island:enter", () => { scroll.scrollTop = 0; window.GpOverlay.open(panel, { from: { x: innerWidth / 2, y: 0 }, list: scroll }); });
 })();

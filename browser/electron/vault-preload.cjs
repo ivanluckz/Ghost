@@ -164,7 +164,7 @@ function onFocus(e) {
 }
 
 function onKey(e) {
-  if (!menu.host || e.target !== menu.field) return;
+  if (!e.isTrusted || !menu.host || e.target !== menu.field) return; // a page's synthetic keydown must not fill a password
   const n = menu.items.length;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();

@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { parseJson } from "../src/llm.js";
+import { passThrough } from "./lazy-view.js";
 import { readThree } from "./three-files.js";
 import { SYSTEM, buildPrompt, buildScreenPrompt, normalize, describe } from "./showme-ai.js";
 import { WORLD, INSTALL, KEY_TOKEN, call } from "./showme-page.js";
@@ -36,6 +37,7 @@ import { GR, GRS_SYSTEM, GRS_SCREEN_NOTE, buildGrsPrompt, buildGrsScreenPrompt, 
 
 const PARTITION = "gp-showme"; // in memory: nothing kept on disk
 const HOLD_MS = 320; // a shorter press is a tap: type instead of talk
+const CLOSING = 190; // ms the pieces need to go (ui/overlay-glass.css), and a frame
 const MAX_TURNS = 4;
 const MAX_MODEL = 30_000_000;
 const require = createRequire(import.meta.url);
@@ -71,6 +73,8 @@ export function setupShowMe({ win, tabs, root, llmSee, aiReady, providers, setti
     wc.setWindowOpenHandler(() => ({ action: "deny" }));
     wc.on("before-input-event", (e, input) => keys(e, input));
     wc.loadFile(path.join(root, "ui/showme.html"));
+    // The view has room around its pieces for their shadows; there, and while they leave, the page keeps the mouse.
+    passThrough(win, stage, (x, y) => !!S?.box && (S.solid ?? []).some((r) => x >= r.x - S.box.x && y >= r.y - S.box.y && x < r.x + r.w - S.box.x && y < r.y + r.h - S.box.y));
     win.contentView.addChildView(stage);
     return stage;
   }
@@ -94,7 +98,7 @@ export function setupShowMe({ win, tabs, root, llmSee, aiReady, providers, setti
   function setPhase(phase, extra = {}) {
     if (!S) return;
     S.phase = phase;
-    toStage("showme:state", { phase, area: area(), cursor: S.cursor, voice: !!transcriber(), voiceFirst: voiceFirst(), muted: !!settings.showMeMuted, look: look(), style: settings.showMeStyle === "notebook" ? "notebook" : "glass",
+    toStage("showme:state", { phase, over: "page", area: area(), cursor: S.cursor, voice: !!transcriber(), voiceFirst: voiceFirst(), muted: !!settings.showMeMuted, look: look(), style: settings.showMeStyle === "notebook" ? "notebook" : "glass",
       followUp: S.turns.length > 0, ...extra });
     if (phase === "typing") setTimeout(() => { if (S?.phase === "typing" && stage) stage.webContents.focus(); }, 40);
   }
@@ -141,6 +145,8 @@ ${code}` : code }]);
   }
 
   function press() {
+    // Listening (started from the box's mic button, which is hidden while it listens): Alt+S stops and sends.
+    if (S?.phase === "listening" && !holding) { toStage("showme:record", { cmd: "stop" }); setPhase("transcribing"); return; }
     const voice = voiceFirst();
     if (!begin("key")) return;
     if (!aiReady()) return;
@@ -750,7 +756,8 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
     if (stage && !stage.webContents.isDestroyed()) {
       stage.webContents.send("showme:record", { cmd: "cancel" });
       stage.webContents.send("showme:clear");
-      stage.setVisible(false);
+      if (look().reduced) stage.setVisible(false);
+      else setTimeout(() => { if (!S && !win.isDestroyed() && !stage.webContents.isDestroyed()) stage.setVisible(false); }, CLOSING);
     }
     const t = tabs.tabs.get(s.tabId);
     if (t && tabs.activeId === s.tabId && !t.wc.isDestroyed()) t.wc.focus();
@@ -784,6 +791,7 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
     if (!fromStage(e) || !S) return;
     S.box = b?.box ?? null;
     S.group = b?.group ?? null;
+    S.solid = Array.isArray(b?.solid) ? b.solid : null;
     place();
     // The dashed line from the element a card is about to the card.
     if (S.linkSpec && S.group && !S.wc.isDestroyed()) {
@@ -888,7 +896,7 @@ Explain only "${label}", briefly: one or two short spoken sentences and 1–3 sm
 ${screenPrompt}`;
     const { text: out } = await llmSee({ system, prompt: buildScreenPrompt(base), blindPrompt: buildScreenPrompt({ ...base, capture: null }), image: capture?.image ?? null, maxTokens: 8000, signal });
     try { return normalize(parseJson(out), { screen: true }); }
-    catch { return { speech: String(out ?? "").replace(/s+/g, " ").trim().slice(0, 600), mode: "replace", visuals: [] }; }
+    catch { return { speech: String(out ?? "").replace(/\s+/g, " ").trim().slice(0, 600), mode: "replace", visuals: [] }; }
   }
   const setScreenMode = (on) => {
     settings.screenMode = !!on;

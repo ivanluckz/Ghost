@@ -41,7 +41,7 @@ check((p.allowedTools || []).includes('mcp__ghost-browser__browser_get_page'), '
 const all = claudeToolNames({ screen: false })
 const leaked = all.filter((n) => WRITERS.test(n) && !(p.disallowedTools || []).includes(n))
 check(leaked.length === 0, 'PLAN: every state-changing tool is removed (disallowedTools)', leaked.join(', '))
-check((p.disallowedTools || []).includes('mcp__canva'), 'PLAN: Canva is removed')
+check((p.disallowedTools || []).includes('mcp__canva') && !p.mcpServers.canva, 'PLAN: Canva is removed, and its server not started for nothing')
 check(typeof p.canUseTool === 'function', 'PLAN: a permission check decides the rest')
 if (typeof p.canUseTool === 'function') {
   const ask = (n, input) => p.canUseTool(n, input, { signal: new AbortController().signal })
@@ -58,6 +58,7 @@ for (const mode of ['auto', 'full']) {
   const { o } = await optionsFor(mode)
   check((o.allowedTools || []).includes('mcp__ghost-files__file_delete') && !o.disallowedTools && !o.canUseTool, `${mode.toUpperCase()}: unchanged (all tools allowed, no extra gate)`)
   check(!/PLAN mode is ON/.test(o.systemPrompt || ''), `${mode.toUpperCase()}: no PLAN note in the prompt`)
+  check(o.tools?.includes('Read') && o.tools.includes('ToolSearch') && !o.tools.includes('Bash'), `${mode.toUpperCase()}: of the CLI's own tools only the ones the app names, and the search that finds Canva's`, String(o.tools))
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

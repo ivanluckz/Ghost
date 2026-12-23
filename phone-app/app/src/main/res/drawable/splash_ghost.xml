@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android 12 and later show while the app starts, on the colour of the wall: the mark by itself. Android cuts a circle out
+     of it, two thirds of its width. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/ic_ghost" android:inset="32%" />

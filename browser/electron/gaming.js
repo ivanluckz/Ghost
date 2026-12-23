@@ -108,7 +108,7 @@ export class GamingMode extends EventEmitter {
       if (wc.isDestroyed()) continue;
       const front = t.id === active || split.includes(t.id);
       const spare = front || agentBusy || wc.isCurrentlyAudible() || this.keep(t);
-      if (o.freezeTabs && !spare) await this.#freeze(wc);
+      if (o.freezeTabs && !spare) await this.#freeze(wc, () => this.isOn && t.id !== this.tabs.activeId && ![this.tabs.split?.left, this.tabs.split?.right].includes(t.id));
       else await this.#thaw(wc);
       if (o.muteOthers && !front && !wc.audioMuted) { wc.setAudioMuted(true); this.#muted.add(t.id); }
       if (front && this.#muted.has(t.id)) { wc.setAudioMuted(false); this.#muted.delete(t.id); }
@@ -127,12 +127,16 @@ export class GamingMode extends EventEmitter {
     return allWebContents.getAllWebContents().some((o) => o !== wc && !o.isDestroyed() && o.getOSProcessId() === pid && !this.#paused.has(o));
   }
 
-  async #freeze(wc) {
+  // still(): whether it is still meant to be frozen. That takes a moment, and a new tab loads (and counts as one in the
+  // background) before it is activated: it would be held just when it has come to the front, and #thaw was already here.
+  async #freeze(wc, still = () => true) {
     if (this.#frozen.has(wc)) return;
     try {
       if (!wc.debugger.isAttached()) wc.debugger.attach("1.3");
       await wc.debugger.sendCommand("Page.setWebLifecycleState", { state: "frozen" });
-      if (await this.#answers(wc)) {
+      const runs = await this.#answers(wc);
+      if (!still()) return void (await wc.debugger.sendCommand("Page.setWebLifecycleState", { state: "active" }));
+      if (runs) {
         if (this.#sharesProcess(wc)) return; // can't hold it without holding others: leave it running
         await wc.debugger.sendCommand("Debugger.enable");
         await wc.debugger.sendCommand("Debugger.pause");
@@ -141,6 +145,7 @@ export class GamingMode extends EventEmitter {
       if (process.env.GP_PERF === "1") console.log("[gaming] froze", wc.getURL());
       this.#frozen.add(wc);
       wc.once("destroyed", () => this.#frozen.delete(wc));
+      if (!still()) await this.#thaw(wc);
     } catch (err) { if (process.env.GP_PERF === "1") console.warn("[gaming] freeze:", err.message); } // DevTools open on it, or a page that can't be frozen
   }
 
@@ -174,7 +179,7 @@ export class GamingMode extends EventEmitter {
   get frozenCount() { return this.#frozen.size; }
 
   // Resource limits (resource-limits.js) borrow the same freeze for background tabs over the CPU limit.
-  freeze(wc) { return this.#freeze(wc); }
+  freeze(wc, still) { return this.#freeze(wc, still); }
   thaw(wc) { return this.#thaw(wc); }
   isFrozen(wc) { return this.#frozen.has(wc); }
   reassert(wc) { if (this.#frozen.has(wc) && !this.#paused.has(wc)) return this.#assertFrozen(wc); }

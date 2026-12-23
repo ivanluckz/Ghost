@@ -28,12 +28,15 @@
 
 import { BrowserWindow, ipcMain, session as electronSession } from "electron";
 import { InAppLayer } from "./in-app-layer.js";
+import { keepKeys, passThrough } from "./lazy-view.js";
 import path from "node:path";
 import { GHOST_SIZES, ghostOptions } from "./ghost-buddy-settings.js";
 import { MODES } from "./voice-input.js"; // the conversation presets' hints, for spoken requests
 
 const PARTITION = "gp-ghost-chat"; // in memory, no network
-const W = 344;
+const EDGE = { top: 6, side: 16, bottom: 20 }; // around the panel in its layer, for the shadow and the drop beside it (ui/ghost-chat.css)
+const W = 332 + EDGE.side * 2;
+const CLOSING = 190; // ms the panel needs to go (ui/overlay-glass.css)
 const KEEP = 40, SHOW = 10;
 const SHOW_RE = /^(?:(?:hey|ok|okay)\s+ghost[\s,.!:-]*)?(?:show\s+me|explain|where(?:'s|\s+is|\s+are|\s+do\s+i)|point\s+(?:to|at|out)|highlight|which\s+(?:button|link|one|part)|what(?:'s|\s+is|\s+are|\s+does)\s+(?:this|that|these|those|here))\b/i;
 const HEY_RE = /^(?:hey|hi|hello|ok|okay|yo)[\s,]+ghost\b[\s,.!:-]*/i;
@@ -72,6 +75,8 @@ export function setupGhostChat(ctx) {
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     ready = new Promise((r) => w.webContents.once("did-finish-load", r));
     w.loadFile(path.join(root, "ui/ghost-chat.html"));
+    // Around the panel, and while it goes, the mouse belongs to the ghost and the page.
+    passThrough(win, w.view, (x, y) => { const b = w.getBounds(); return open && x >= EDGE.side && x < b.width - EDGE.side && y >= EDGE.top && y < b.height - EDGE.bottom; });
     // A click elsewhere in the browser collapses it (not a click on another app: it waits there).
     w.on("blur", () => setTimeout(() => { if (open && pw === w && !w.isDestroyed() && !w.isFocused() && BrowserWindow.getFocusedWindow() === win) close("blur"); }, 160));
     w.on("closed", () => { if (pw === w) { pw = null; open = false; stopFollow(); } });
@@ -96,15 +101,15 @@ export function setupGhostChat(ctx) {
     if (!pw || pw.isDestroyed()) return;
     const g = ghostAt();
     const room = win.getContentBounds(); // a layer inside the browser window (electron/in-app-layer.js)
-    const gap = g.s * 0.5 + 10;
-    const fitsR = g.x + gap + W <= room.x + room.width - 6, fitsL = g.x - gap - W >= room.x + 6;
+    const gap = g.s * 0.5 + 16 - EDGE.side; // the panel itself starts 16 px from the ghost
+    const fitsR = g.x + gap + W - EDGE.side <= room.x + room.width - 12, fitsL = g.x - gap - W + EDGE.side >= room.x + 12;
     // Keep the side it's on while it fits (no flapping while dragged), else whichever fits / has more room.
     side = side === "right" ? (fitsR || !fitsL ? (fitsR || (room.x + room.width - g.x) >= (g.x - room.x) ? "right" : "left") : "left")
       : (fitsL || !fitsR ? (fitsL || (g.x - room.x) > (room.x + room.width - g.x) ? "left" : "right") : "right");
     const h = Math.min(H, Math.max(120, room.height - 12));
     let x = side === "right" ? g.x + gap : g.x - gap - W;
-    x = Math.min(Math.max(x, room.x + 4), room.x + room.width - W - 4);
-    const y = Math.min(Math.max(g.y + g.s * 0.55 - h, room.y + 6), room.y + room.height - h - 6); // bottoms line up
+    x = Math.min(Math.max(x, room.x + 10 - EDGE.side), room.x + room.width - W - 10 + EDGE.side);
+    const y = Math.min(Math.max(g.y + g.s * 0.55 - 6 + EDGE.bottom - h, room.y + 6), room.y + room.height - h - 12 + EDGE.bottom); // bottoms line up
     const b = { x: Math.round(x), y: Math.round(y), width: W, height: Math.round(h) };
     const sig = JSON.stringify(b);
     if (sig !== lastAt) { lastAt = sig; pw.setBounds(b); toPanel("gchat:side", side); toPanel("gchat:at", { x: b.x, y: b.y }); } // at: the layer's screen spot (its screenX is the whole window's)
@@ -125,6 +130,7 @@ export function setupGhostChat(ctx) {
       if (!open || w.isDestroyed()) return;
       if (focus) { w.show(); w.focus(); w.webContents.focus(); toPanel("gchat:focus"); } else w.showInactive();
     });
+    if (focus) keepKeys(win, w.webContents, [...tabs.tabs.values()].map((t) => t.wc), () => open && pw === w);
     return true;
   }
   function close(why = "") {
@@ -133,7 +139,10 @@ export function setupGhostChat(ctx) {
     if (why === "blur") closedAt = Date.now();
     stopFollow();
     toPanel("gchat:closing");
-    if (pw && !pw.isDestroyed()) pw.hide();
+    const w = pw;
+    if (!w || w.isDestroyed()) return;
+    if (look?.()?.reduced) w.hide();
+    else setTimeout(() => { if (!open && !w.isDestroyed()) w.hide(); }, CLOSING);
   }
   // A click on the ghost: open, or close if it's open (a blur that just closed it counts as open).
   function toggle() {
@@ -247,7 +256,7 @@ export function setupGhostChat(ctx) {
     try {
       if (inPage || !so) r = await showme.askFrom(q);
       else {
-        await new Promise((res) => setTimeout(res, 120)); // the panel is gone before the screen is captured
+        await new Promise((res) => setTimeout(res, CLOSING + 120)); // the panel is gone before the screen is captured
         if (!so.isOpen) await so.toggle();
         await so.ask(q);
         r = { speech: "" };

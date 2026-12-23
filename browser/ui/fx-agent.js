@@ -13,8 +13,8 @@
 
   // ---------- Energy frame ----------
   const energy = q(".gp-energy");
-  if (energy) energy.append(Object.assign(document.createElement("i"), { className: "fx-edge" }),
-    Object.assign(document.createElement("i"), { className: "fx-flash" }));
+  if (energy) energy.append(Object.assign(document.createElement("i"), { className: "fx-breath" }),
+    Object.assign(document.createElement("i"), { className: "fx-flare" }));
   let hitTimer = null;
   function flare() {
     if (!energy || reduced()) return;

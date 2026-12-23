@@ -34,6 +34,7 @@ const ICONS = {
   chev: '<path d="M9 6l6 6-6 6"></path>',
   up: '<path d="M6 15l6-6 6 6"></path>',
   down: '<path d="M6 9l6 6 6-6"></path>',
+  plus: '<path d="M12 5v14M5 12h14"></path>',
   download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"></path>',
   bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"></path><path d="M10 20.5a2 2 0 0 0 4 0"></path>',
 };
@@ -50,7 +51,7 @@ let paused = false;
 let queued = false; // the shown chat waits for a free place (electron/tab-chats.js MAX_RUNS)
 let statusTab = null; // the tab the last agent:status was about
 let tabChats = new Map(); // tab id -> { state: running | waiting | paused | queued, attention: approval | ask | done }: every tab's sidebar chat
-let addressEditing = false;
+let addressEditing = document.activeElement?.id === "address"; // someone can be typing before this script runs
 
 const isNewTab = (url) => !!newTabBase && url.startsWith(newTabBase);
 const activeTab = () => tabList.find((t) => t.active);
@@ -78,7 +79,7 @@ const follow = (ms = 1600) => {
   if (start) (function tick() { reportLayout(); if (performance.now() < followUntil) requestAnimationFrame(tick); else followUntil = 0; })();
 };
 new MutationObserver(() => follow()).observe(body, { attributes: true, attributeFilter: ["class", "style"] });
-const small = (t) => t instanceof Element && !!t.closest("button, a, svg, input, .gp-tab, .gp-island, .gp-chip"); // hover effects can't move #page
+const small = (t) => t instanceof Element && !!t.closest("button, a, svg, input, .gp-tab, .gp-island, .gp-chip, [data-lg]"); // hover effects and moving glass can't move #page
 for (const ev of ["transitionstart", "animationstart"]) document.addEventListener(ev, (e) => { if (!small(e.target)) follow(); }, true);
 for (const ev of ["transitionend", "transitioncancel", "animationend", "animationcancel"]) document.addEventListener(ev, reportLayout, true);
 setInterval(reportLayout, 500);
@@ -101,7 +102,8 @@ function setSidebar(open) {
 // anything that scrolls it (focus, scrollIntoView, find) is snapped straight back.
 addEventListener("scroll", () => { if (scrollX || scrollY) scrollTo(0, 0); }, { passive: true });
 $("#toggle-sidebar").onclick = () => setSidebar(body.classList.contains("sb-closed"));
-$("#close-sidebar").onclick = () => setSidebar(false);
+// (Pressed with the keyboard, the focus goes on to the button that brings it back: what is closed can't keep it.)
+$("#close-sidebar").onclick = (e) => { setSidebar(false); if (e.detail === 0) $("#toggle-sidebar").focus(); };
 ipc.on("ui:toggle-sidebar", () => setSidebar(body.classList.contains("sb-closed")));
 // The window opens with the sidebar closed; it slides in when asked (Ctrl+E, the ghost button) or
 // when Ghost-Prime needs an answer. Closing it never stops a task: the agent keeps working and the
@@ -121,9 +123,10 @@ function setTabLayout({ vertical, collapsed }) {
   body.classList.toggle("tabs-vertical", vertical);
   body.classList.toggle("vt-collapsed", vertical && collapsed);
   if (vertical) $("#vtabs-slot").append(list, add);
-  else $("#app-menu").after(list, add);
+  else $("#tray").append(list, add);
   const btn = $("#vt-collapse");
   btn.title = btn.ariaLabel = collapsed ? "Expand tabs" : "Collapse tabs";
+  showActiveTab();
   reportLayout();
 }
 ipc.on("ui:tab-layout", setTabLayout);
@@ -291,6 +294,7 @@ ipc.on("group:rename", (id) => requestAnimationFrame(() => renameGroup(id)));
 
 function renderTabs() {
   const container = $("#tabs");
+  readyToGlide();
   const flipped = window.gpFx?.flip(); // fx-theme.js: moved tabs glide to their new place
   const ids = new Set(tabList.map((t) => t.id));
   for (const [id, node] of tabEls) {
@@ -305,7 +309,8 @@ function renderTabs() {
   let prev = null;
   let lastGroup = null;
   const place = (node) => {
-    const want = prev ? prev.nextSibling : container.firstChild;
+    let want = prev ? prev.nextSibling : container.firstChild;
+    while (want?.classList.contains("is-leaving")) want = want.nextSibling; // a closing tab shrinks where it was
     if (node !== want) container.insertBefore(node, want);
     prev = node;
   };
@@ -361,6 +366,64 @@ function renderTabs() {
     }
   }
   flipped?.();
+  showActiveTab();
+}
+
+// When another tab becomes active, or the active one is moved, its glass glides there (.gp-tab-glass, ui/fx-glass.css).
+// Only then: while tabs grow or close around it, it just stays on its tab, and when the active tab itself closes, its
+// neighbour slides over with the glass already on it. A transition that is switched on in the same moment as the glass
+// gets its new anchor does not run, so this comes first, and reads a style to make it count.
+let tabShown = { id: null, at: -1, count: 0, vertical: false };
+let glideEnd = 0;
+function readyToGlide() {
+  const at = tabList.findIndex((t) => t.active), id = tabList[at]?.id ?? null;
+  const list = $("#tabs");
+  const other = id !== tabShown.id && tabList.some((t) => t.id === tabShown.id);
+  const moved = id === tabShown.id && at !== tabShown.at && tabList.length === tabShown.count;
+  if (!other && !moved) { if (id !== tabShown.id) list.removeAttribute("data-glide"); return; }
+  list.toggleAttribute("data-glide", true);
+  void getComputedStyle(list.querySelector(".gp-tab-glass")).left;
+  clearTimeout(glideEnd);
+  glideEnd = setTimeout(() => list.removeAttribute("data-glide"), 900);
+}
+// With more tabs than fit, the strip (or the vertical list) scrolls to the active one when that changes: a new title
+// never moves what you scrolled to yourself. Tabs that open or close and a narrower window keep the active tab in sight
+// if it was, but whoever scrolled away from it, to look at other tabs or to close them there one by one, stays there.
+let stripFollows = true;
+function showActiveTab() {
+  const at = tabList.findIndex((t) => t.active);
+  const now = { id: tabList[at]?.id ?? null, at, count: tabList.length, vertical: body.classList.contains("tabs-vertical") };
+  const was = tabShown;
+  if (Object.keys(now).every((k) => now[k] === was[k])) return;
+  tabShown = now;
+  if (now.id !== was.id || now.vertical !== was.vertical || now.count === was.count) stripFollows = true; // another one, or it was moved
+  revealActiveTab();
+  setTimeout(revealActiveTab, 320); // (for less motion, where a new tab has its width a moment later without growing)
+}
+// A tab that opens or closes changes everyone's place until it has its final size: look once more then.
+$("#tabs").addEventListener("transitionend", (e) => { if (/^max-(width|height)$/.test(e.propertyName)) revealActiveTab(); });
+for (const box of [$("#tabs"), $("#vtabs-slot")]) {
+  box.addEventListener("scrollend", (e) => { if (e.target === box) stripFollows = !activeTabIsOff(); });
+  new ResizeObserver(() => revealActiveTab(true)).observe(box);
+}
+function revealActiveTab(now) { // (scrollIntoView would scroll the window as well)
+  const by = stripFollows ? activeTabIsOff() : 0;
+  if (!by) return;
+  const { vertical } = tabShown;
+  (vertical ? $("#vtabs-slot") : $("#tabs")).scrollBy({ [vertical ? "top" : "left"]: by, behavior: now === true || window.gpMotion?.still() ? "instant" : "smooth" });
+}
+// How far to scroll until the active tab can be seen, with some of the next one beside it. 0: it can be seen.
+function activeTabIsOff() {
+  const node = tabEls.get(tabShown.id);
+  if (!node?.isConnected) return 0;
+  const { vertical } = tabShown;
+  const box = vertical ? $("#vtabs-slot") : $("#tabs");
+  // Where the tab belongs, not where it is seen: when tabs move over, each one starts from its old place (fx-theme.js).
+  const [at, size, from, room, all] = vertical ? [node.offsetTop, node.offsetHeight, box.scrollTop, box.clientHeight, box.scrollHeight] : [node.offsetLeft, node.offsetWidth, box.scrollLeft, box.clientWidth, box.scrollWidth];
+  const peek = Math.min(vertical ? 12 : 48, Math.max(0, (room - size) / 2));
+  const by = Math.min(0, at - from - peek) || Math.max(0, at + size - from - room + peek);
+  const to = Math.max(0, Math.min(all - room, from + by)) - from; // (the first and the last one have nothing beside them)
+  return Math.abs(to) < 2 ? 0 : to;
 }
 
 // ---------- Toolbar ----------
@@ -494,7 +557,11 @@ $("#omni").onsubmit = (e) => {
   ipc.send("nav", { action: "go", value: address.value });
   address.blur();
 };
-ipc.on("ui:focus-address", () => { address.focus(); address.select(); });
+ipc.on("ui:focus-address", (when) => {
+  if (when === "start" && addressEditing) return; // typing already: marked, it would all be replaced by the next letter
+  address.focus();
+  address.select();
+});
 
 // ---------- Chat ----------
 
@@ -512,9 +579,69 @@ const thinking = el("div", { className: "gp-thinking", role: "status" },
   el("span", { className: "gp-shimmer", textContent: "Thinking" }),
   el("span", { className: "gp-think-dots", ariaHidden: "true" }, el("i"), el("i"), el("i")));
 
-function scrollDown() {
-  requestAnimationFrame(() => log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }));
+// The chat follows what is new while you are at its end. Scroll up to read, and it stays where you are: a small
+// button above the message box leads back down (and lights up when something came in meanwhile).
+const logEnd = $("#log-end");
+let following = true;
+let lastTop = 0;
+function setFollowing(on) {
+  following = on;
+  if (on) logEnd.classList.remove("has-news");
+  logEnd.hidden = on;
 }
+// The chat also moves up by itself: when a finished group of steps folds up while the chat glides to its end, Chromium
+// takes the lost height off twice. Then it goes back to the end in the same frame, or what comes in next (an approval,
+// say) would stay behind the message box. So while something is coming in, only a hand ends the following: the wheel, a
+// finger, a key, the scroll bar, or a selection that pulls the chat along. In a quiet chat everything that moves it up
+// does, also a screen reader, which uses none of these.
+function lately(ms, frames) { // for this long, and for this many frames: on a very slow computer one takes longer than that
+  let at = -Infinity, left = 0;
+  const count = () => { if (--left > 0) requestAnimationFrame(count); };
+  return {
+    note() { at = performance.now(); if (left <= 0) requestAnimationFrame(count); left = frames; },
+    get is() { return left > 0 || performance.now() - at < ms; },
+  };
+}
+const arriving = lately(1500, 5); // something came in
+const hand = lately(1000, 5); // a hand asked for "up"
+let held = false; // a mouse button is down in the chat
+const byHand = () => hand.note();
+log.addEventListener("wheel", (e) => { if (e.deltaY < 0) byHand(); }, { passive: true });
+log.addEventListener("touchmove", byHand, { passive: true });
+// (What is typed into a field outside the chat moves the text there, not the chat. Its spaces counted once, and then
+// whoever wrote the next message while the agent worked lost the end of the chat. Tab may lead to a button further up.)
+const elsewhere = (e) => !log.contains(e.target) && e.target.closest?.("input, textarea, [contenteditable]");
+addEventListener("keydown", (e) => { if (e.key === "Tab" || (["ArrowUp", "PageUp", "Home", " "].includes(e.key) && !elsewhere(e))) byHand(); }, true);
+log.addEventListener("pointerdown", () => { held = true; });
+for (const ev of ["pointerup", "pointermove"]) addEventListener(ev, (e) => { if (!e.buttons) held = false; }, { capture: true, passive: true });
+log.addEventListener("scroll", () => {
+  const top = log.scrollTop;
+  if (log.scrollHeight - log.clientHeight - top < 24) { if (!following) setFollowing(true); }
+  else if (top < lastTop - 1 && following) {
+    if (held || hand.is || !arriving.is) setFollowing(false);
+    else log.scrollTop = log.scrollHeight;
+  }
+  lastTop = log.scrollTop;
+}, { passive: true });
+logEnd.onclick = () => scrollDown(true);
+
+function scrollDown(force = false) {
+  if (force) setFollowing(true);
+  if (!following) return;
+  arriving.note();
+  // A chat that was just loaded is shown from its end at once; only what is new glides in. (Asked again in the frame: a
+  // hand that scrolls up right now is heard before it, and not pulled back.)
+  requestAnimationFrame(() => { if (following) log.scrollTo({ top: log.scrollHeight, behavior: log.classList.contains("replaying") || window.gpMotion?.still() ? "instant" : "smooth" }); });
+}
+
+// The dock (run bar, message box, footer) floats over the end of the chat. Its height is the chat's bottom margin
+// (--dock-h, ui/fx-glass.css); when it grows, whoever was reading the last line keeps reading it.
+new ResizeObserver(([entry]) => {
+  const boxes = [...document.querySelectorAll(".gp-sb-scroll")].filter((n) => n.clientHeight);
+  const ends = boxes.map((n) => (n === log ? following : n.scrollHeight - n.scrollTop - n.clientHeight < 24));
+  $("#sb").style.setProperty("--dock-h", `${Math.round(entry.borderBoxSize[0].blockSize)}px`);
+  boxes.forEach((n, i) => { if (ends[i]) n.scrollTop = n.scrollHeight; });
+}).observe($("#dock"));
 
 function updateThinking() {
   const show = running && !paused && runningSteps === 0 && pendingCards === 0;
@@ -527,6 +654,7 @@ function updateThinking() {
 function add(node) {
   $("#empty")?.remove();
   log.insertBefore(node, thinking.parentNode === log ? thinking : null);
+  if (!following) logEnd.classList.add("has-news");
   scrollDown();
   return node;
 }
@@ -540,8 +668,9 @@ function markdown(src) {
   const inline = (s) => escapeHtml(s)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" data-href="$2">$1</a>')
-    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" data-href="$2">$2</a>');
+    // One pass for both kinds of link, so a bare URL is never found again inside a link it made.
+    .replace(/\[([^\]]+)\]\((https?:[^)\s"]+)\)|(^|[\s(])(https?:\/\/[^\s<)"]+)/g, (m, label, url, pre, bare) =>
+      (label ? `<a href="${url}" data-href="${url}">${label}</a>` : `${pre}<a href="${bare}" data-href="${bare}">${bare}</a>`));
   return src.trim().split(/\n{2,}/).map((block) => {
     const lines = block.split("\n");
     if (lines.every((l) => /^\s*([-*]|\d+\.)\s/.test(l))) {
@@ -553,11 +682,13 @@ function markdown(src) {
 
 // Links in replies open in a new browser tab, not inside the UI.
 log.addEventListener("click", (e) => {
-  const a = e.target.closest("a[data-href]");
+  const a = e.target.closest("a[href]");
   if (!a) return;
   e.preventDefault();
+  const href = a.dataset.href ?? a.getAttribute("href");
+  if (!/^https?:/i.test(href ?? "")) return;
   ipc.send("tab:new"); // IPC is ordered, so the nav lands in the new tab
-  ipc.send("nav", { action: "go", value: a.dataset.href });
+  ipc.send("nav", { action: "go", value: href });
 });
 
 const host = (u) => { try { return new URL(/^[a-z]+:/i.test(u) ? u : `https://${u}`).host.replace(/^www\./, ""); } catch { return u; } };
@@ -658,6 +789,16 @@ function noteError(text, sub) {
     el("p", {}, text, sub ? el("span", { textContent: sub }) : null)));
 }
 
+/** The run is over: a step that never heard back didn't work out. */
+function endSteps() {
+  for (const row of document.querySelectorAll(".gp-step.is-run")) {
+    row.className = "gp-step is-fail";
+    row.querySelector(".gp-st").replaceChildren(icon("x"));
+    row.querySelector(".gp-step-txt").classList.remove("gp-shimmer");
+  }
+  runningSteps = 0;
+}
+
 function onAgentEvent(e) {
   if (e.type === "user") { // a request that didn't come from the composer: one spoken to Ghost-Prime (electron/voice-input.js)
     closeStepGroup();
@@ -665,6 +806,7 @@ function onAgentEvent(e) {
     needByline = true;
     runSteps = 0;
     currentStep = "";
+    scrollDown(true); // your own words, like those you write: the chat goes to them
     return;
   }
   if (e.type === "text") {
@@ -701,6 +843,7 @@ function onAgentEvent(e) {
     closeStepGroup();
     pendingCards++;
     add(e.type === "ask" ? askCard(e) : approvalCard(e));
+    scrollDown(true); // it waits for an answer: it must be seen, also by someone reading further up
   } else if (e.type === "timer") {
     closeStepGroup();
     add(timerCard(e));
@@ -709,12 +852,7 @@ function onAgentEvent(e) {
     if (card?.classList.contains("gp-timer")) endTimerCard(card, e.value);
     else if (card && !card.dataset.resolved) resolveCard(card, e.value);
   } else if (e.type === "result") {
-    for (const row of document.querySelectorAll(".gp-step.is-run")) {
-      row.className = "gp-step is-fail";
-      row.querySelector(".gp-st").replaceChildren(icon("x"));
-      row.querySelector(".gp-step-txt").classList.remove("gp-shimmer");
-    }
-    runningSteps = 0;
+    endSteps();
     closeStepGroup();
     const secs = e.durationMs != null ? ` · ${fmtDuration(e.durationMs)}` : "";
     if (e.subtype === "stopped") noteLine(`Stopped by you · ${runSteps} step${runSteps === 1 ? "" : "s"}`);
@@ -732,6 +870,7 @@ function onAgentEvent(e) {
     n.classList.add("gp-note-inject");
     n.setAttribute("role", "status");
   } else if (e.type === "error") {
+    endSteps();
     closeStepGroup();
     noteError(e.message);
   } else if (e.type === "fallback") {
@@ -758,6 +897,11 @@ function onAgentEvent(e) {
       card.querySelector(".gp-setup-err").hidden = false;
       card.querySelector("button[type=submit]").disabled = false;
       card.querySelector("button[type=submit]").lastChild.textContent = "Save";
+      if (e.kind === "key") card.querySelector("#setup-key").value = "";
+      if (e.host) { // an address that isn't Microsoft's: only when the user says so
+        card.querySelector(".gp-setup-trust").hidden = false;
+        Object.assign(card.querySelector(".gp-setup-trust input"), { checked: false, value: e.host });
+      }
     }
   } else if (e.type === "setup-done") {
     const card = log.querySelector(".gp-setup:not([data-resolved])");
@@ -771,6 +915,7 @@ function onAgentEvent(e) {
           : resolvedRow("key", "lock", "API key saved", "Ghost-Prime now runs on its own account");
       row.dataset.resolved = "1";
       card.replaceWith(row);
+      if (e.note) noteLine(e.note);
     }
   }
   updateThinking();
@@ -885,7 +1030,7 @@ function approvalCard(e) {
       bc.classList.add("gp-approve");
       bc.dataset.qid = e.id;
       bc.dataset.what = String(e.action ?? "");
-      setTimeout(() => bc.querySelector("button.pri")?.focus({ preventScroll: true }), 60);
+      focusDecision(bc, bc.querySelector("button.pri"));
       return bc;
     }
   }
@@ -935,8 +1080,28 @@ function approvalCard(e) {
   card.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") { ev.stopPropagation(); answer(false); }
   });
-  setTimeout(() => approve.focus({ preventScroll: true }), 60);
+  focusDecision(card, approve);
   return card;
+}
+
+// A card that needs a decision takes focus only when the user isn't typing somewhere else, and for its
+// first moment ignores Enter and Space: a key meant for the composer or the address bar must never
+// approve a purchase, a send or a delete the user hasn't read. Clicks work at once.
+let lastKeyAt = 0; // the last key pressed anywhere in this window (focusDecision)
+document.addEventListener("keydown", () => { lastKeyAt = Date.now(); }, true);
+function focusDecision(card, button) {
+  const shown = Date.now();
+  const early = (ev) => (ev.key === "Enter" || ev.key === " ") && Date.now() - shown < 700;
+  card.addEventListener("keydown", (ev) => { if (early(ev)) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  card.addEventListener("keyup", (ev) => { if (early(ev)) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  setTimeout(() => {
+    const a = document.activeElement;
+    // Typing: a text field that has something in it, or a key pressed in the last moment. An empty composer
+    // (where focus sits after sending) doesn't count, so the card's Enter / Esc keys still work there.
+    const field = a && a !== document.body && a.matches?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])");
+    const typing = field && (String(a.value ?? a.textContent ?? "").trim() !== "" || Date.now() - lastKeyAt < 1200);
+    if (!typing && button?.isConnected) button.focus({ preventScroll: true });
+  }, 60);
 }
 
 // Connecting Ghost-Prime: Claude (isolated login token or API key) or another provider.
@@ -945,7 +1110,7 @@ function setupCard(prompt) {
   // chosen with the chips; the less common ones sit behind "More". Using the Claude Code
   // login directly is offered last, as it shares Claude Code's config folder.
   const provider = (id, chip, text, placeholder, help, extra = {}) => ({ chip, text, placeholder, help, ...extra,
-    send: (value, base, model) => ipc.send("agent:provider", { id, key: value, base, model, prompt }) });
+    send: (value, base, model, trust) => ipc.send("agent:provider", { id, key: value, base, model, trust, prompt }) });
   const MODES = {
     token: {
       chip: "Claude login (isolated)",
@@ -975,15 +1140,20 @@ function setupCard(prompt) {
       "Checked with xAI, then encrypted on this device. Get a key at console.x.ai.", { more: true }),
     deepseek: provider("deepseek", "DeepSeek", "Low-cost DeepSeek models. They can't see screenshots, so Ghost-Prime works from the page's text.", "sk-…",
       "Checked with DeepSeek, then encrypted on this device. Get a key at platform.deepseek.com.", { more: true }),
-    custom: provider("custom", "Custom server", "Any OpenAI-compatible server: vLLM, Together, Azure… Enter its address, a key if it needs one, and the model.", "API key (optional)",
-      "The key is encrypted on this device.", { more: true, optionalKey: true, base: "", needsBase: true }),
+    azure: provider("azure", "Azure", "Models in your own Azure OpenAI or AI Foundry resource, billed by Azure. Enter its address, the name you gave the deployment, and one of the resource's two keys.", "Key 1 or Key 2",
+      "Address and keys are on your project's page at ai.azure.com. Saving sends one tiny test message (a fraction of a cent); the key is encrypted on this device.",
+      { more: true, base: "", needsBase: true, keepKey: true, baseHint: "https://my-resource.openai.azure.com", modelHint: "Deployment name, e.g. gpt-6-luna" }),
+    custom: provider("custom", "Custom server", "Any OpenAI-compatible server: vLLM, Together, LM Studio… Enter its address, a key if it needs one, and the model.", "API key (optional)",
+      "The key is encrypted on this device.", { more: true, optionalKey: true, base: "", needsBase: true, baseHint: "http://localhost:1234/v1", modelHint: "Model name" }),
   };
   let mode = "token";
   const input = el("input", { className: "gp-field", id: "setup-key", type: "password", autocomplete: "off", spellcheck: false });
-  const baseIn = el("input", { className: "gp-field", type: "url", placeholder: "http://localhost:1234/v1", spellcheck: false, hidden: true, ariaLabel: "Server address" });
-  const modelIn = el("input", { className: "gp-field", placeholder: "Model name", spellcheck: false, hidden: true, ariaLabel: "Model" });
+  const baseIn = el("input", { className: "gp-field", type: "url", spellcheck: false, hidden: true, ariaLabel: "Server address" });
+  const modelIn = el("input", { className: "gp-field", spellcheck: false, hidden: true, ariaLabel: "Model" });
+  const trustIn = el("input", { type: "checkbox", style: "margin:0;accent-color:var(--gp-accent)" });
+  const trust = el("label", { className: "gp-ask-help gp-setup-trust", hidden: true, style: "color:var(--gp-text-2)" }, trustIn, "Use this address anyway");
   const submit = el("button", { className: "gp-btn gp-btn-primary", type: "submit", style: "height:38px" }, "Save");
-  const err = el("p", { className: "gp-ask-help gp-setup-err", hidden: true, style: "color:var(--gp-danger)" });
+  const err = el("p", { className: "gp-ask-help gp-setup-err", hidden: true });
   const form = el("form", { className: "gp-ask-row" }, el("label", { className: "gp-sr", htmlFor: "setup-key", textContent: "Token or API key" }), input, submit);
   const text = el("p", { className: "gp-ask-q" });
   const help = el("p", { className: "gp-ask-help" });
@@ -999,14 +1169,17 @@ function setupCard(prompt) {
   const chips = el("div", { className: "gp-setup-modes" },
     ...Object.entries(MODES).filter(([, m]) => !m.more).map(([id, m]) => chip(id, m)), moreBtn);
   function setMode(id) {
+    const was = MODES[mode], m = MODES[id];
+    if (was.needsBase) Object.assign(was, { base: baseIn.value, model: modelIn.value }); // each keeps what was typed for it
     mode = id;
-    const m = MODES[id];
     text.textContent = m.text;
     help.replaceChildren(icon("lock"), m.help);
     input.placeholder = m.placeholder;
-    baseIn.hidden = m.base == null;
-    if (m.base != null && !baseIn.value) baseIn.value = m.base;
-    modelIn.hidden = !m.needsBase;
+    baseIn.hidden = modelIn.hidden = !m.needsBase;
+    Object.assign(baseIn, { value: m.base ?? "", placeholder: m.baseHint ?? "" });
+    Object.assign(modelIn, { value: m.model ?? "", placeholder: m.modelHint ?? "" });
+    if (was.keepKey && was !== m) input.value = "";
+    trust.hidden = true; trustIn.checked = false;
     submit.lastChild.textContent = "Save";
     err.hidden = true;
     for (const c of card.querySelectorAll(".gp-chip[data-mode]")) c.classList.toggle("is-selected", c.dataset.mode === id);
@@ -1014,7 +1187,7 @@ function setupCard(prompt) {
   }
   const card = el("section", { className: "gp-ask gp-setup" },
     el("div", { className: "gp-ask-head" }, icon("key"), el("p", { className: "gp-kicker", textContent: "Connect Ghost-Prime" })),
-    chips, moreRow, text, baseIn, modelIn, form, err, help,
+    chips, moreRow, text, baseIn, modelIn, form, err, trust, help,
     el("div", { className: "gp-note-line", textContent: "or" }),
     el("button", { className: "gp-btn gp-btn-ghost sm gp-setup-login", type: "button", onclick: () => ipc.send("agent:use-login", { prompt }) },
       "Use my Claude Code login directly"),
@@ -1027,8 +1200,8 @@ function setupCard(prompt) {
     err.hidden = true;
     submit.disabled = true;
     submit.lastChild.textContent = "Checking…";
-    m.send(input.value, baseIn.hidden ? undefined : baseIn.value, modelIn.hidden ? undefined : modelIn.value);
-    input.value = "";
+    m.send(input.value, baseIn.hidden ? undefined : baseIn.value, modelIn.hidden ? undefined : modelIn.value, trustIn.checked ? trustIn.value : undefined);
+    if (!m.keepKey) input.value = "";
   };
   setMode("token");
   setTimeout(() => input.focus(), 60);
@@ -1107,7 +1280,6 @@ async function showChats(show = chatsPanel.hidden) {
 }
 $("#chat-history").onclick = () => showChats();
 $("#chats-q").addEventListener("input", renderChatList);
-$("#chats-q").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); showChats(false); } });
 
 // Redraw a saved chat exactly, without entrance animations, then settle anything
 // that was still in progress when it was saved.
@@ -1122,6 +1294,7 @@ function showEmpty() {
 }
 ipc.on("chat:load", ({ id, events, resumable, live = false, running: isRunning = false, pending: open = [] }) => {
   currentChatId = id;
+  setFollowing(true);
   log.replaceChildren();
   steps = null;
   stepRows.clear();
@@ -1186,6 +1359,7 @@ function renderStatus() {
   const state = paused ? "paused" : waiting ? "waiting" : working ? "working" : queued ? "waiting" : "idle";
 
   $("#sb").className = `gp-sb is-${state}`;
+  body.classList.toggle("agent-waits", state === "waiting"); // for what lies outside the sidebar (fx-agent.css, fx-glass.css)
   $("#sb-mark").setAttribute("class", `gp-mark is-${isThinking ? "thinking" : state}`);
   const approval = !!log.querySelector(".gp-approve:not([data-resolved])");
   // In "PC app" chat mode (ui/fx-appchat.js) the status line is the app connection's.
@@ -1240,6 +1414,7 @@ function sendPrompt(text) {
   if (running || !text.trim()) return;
   closeStepGroup();
   add(el("div", { className: "gp-msg-user", textContent: text.trim() }));
+  scrollDown(true);
   needByline = true;
   runSteps = 0;
   currentStep = "";
@@ -1360,8 +1535,12 @@ for (const chip of document.querySelectorAll(".gp-chip")) chip.onclick = () => s
 
 document.addEventListener("keydown", (e) => {
   // Escape stops a task only from inside the open sidebar (the composer); elsewhere it just closes
-  // things, so dismissing a popup or the sidebar never interrupts Ghost-Prime's work.
-  if (e.key === "Escape" && running && !body.classList.contains("sb-closed") && document.activeElement?.closest(".gp-sbslot")) { stopAsked = true; ipc.send("agent:stop"); }
+  // things, so dismissing a popup, a drawer or the sidebar never interrupts Ghost-Prime's work.
+  if (e.key === "Escape" && !body.classList.contains("sb-closed") && document.activeElement?.closest(".gp-sbslot")) {
+    const opener = !chatsPanel.hidden ? $("#chat-history") : !tasksPanel.hidden ? $("#tasks-btn") : null;
+    if (opener) { closeDrawers(); opener.focus({ preventScroll: true }); }
+    else if (running) { stopAsked = true; ipc.send("agent:stop"); }
+  }
   // Forward shortcut candidates to main, which owns the key table. Real keypresses
   // are normally caught in main before they reach the page; this covers the rest.
   if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key)) {
@@ -1424,7 +1603,9 @@ new ResizeObserver(() => {
 }).observe(bars);
 
 function addBar(cls, ...children) {
-  return bars.appendChild(el("div", { className: `gp-bar ${cls}` }, ...children));
+  const bar = el("div", { className: `gp-bar ${cls}` }, ...children);
+  bar.dataset.lg = "bar"; // a piece of glass (ui/liquid-glass.css)
+  return bars.appendChild(bar);
 }
 const barBtn = (label, cls, onclick, extra = {}) => el("button", { className: `gp-btn ${cls} sm`, type: "button", textContent: label, onclick, ...extra });
 const barIcon = (name, label, onclick) => el("button", { className: "gp-ibtn sm", type: "button", ariaLabel: label, title: label, onclick }, icon(name));
@@ -1554,8 +1735,25 @@ ipc.on("gaming:offer", ({ host }) => {
   setTimeout(() => b2.remove(), 15000);
 });
 
-// The window went to the background (or came back): ambient animations pause (ghost-prime.css).
-ipc.on("ui:asleep", (on) => { document.body.classList.toggle("is-asleep", !!on); window.__gpAsleep = !!on; });
+// The window went to the background (or came back): what moves for ever holds still, so the graphics chip can rest. Only
+// that. The window may still be in sight beside the other app, and an answer, a question or a bar that arrives now comes
+// in as always: an entrance that is stopped at its first frame would leave it invisible until you come back.
+// (So the window doesn't take the kit's .is-asleep, which stops everything; ui/fx-glass.css has the rule for data-still.)
+let restLook = 0;
+function restEndless() {
+  restLook = 0;
+  const still = new Map(); // element: does everything that is animated on it run for ever?
+  if (window.__gpAsleep) for (const a of document.getAnimations()) {
+    const e = a instanceof CSSAnimation && a.effect?.target;
+    if (e) still.set(e, (still.get(e) ?? true) && a.effect.getComputedTiming().endTime === Infinity);
+  }
+  for (const e of document.querySelectorAll("[data-still]")) if (!still.get(e)) e.removeAttribute("data-still");
+  for (const [e, endless] of still) if (endless) e.setAttribute("data-still", "");
+}
+ipc.on("ui:asleep", (on) => { window.__gpAsleep = !!on; restEndless(); });
+for (const ev of ["animationstart", "animationend", "animationcancel"]) {
+  document.addEventListener(ev, () => { if (window.__gpAsleep) restLook ||= requestAnimationFrame(restEndless); }, true);
+}
 
 // ---------- Tasks: background agents, schedules, page watchers ----------
 const tasksPanel = $("#tasks");
@@ -1658,12 +1856,30 @@ function renderTasks() {
   $("#tasks-list").replaceChildren(...(nodes.length ? nodes : [el("p", { className: "gp-chats-empty",
     textContent: "Nothing here yet. Ask Ghost-Prime to do something in the background (Alt+Enter), on a schedule (\"every Monday at 9…\"), or to watch a page (\"tell me when this drops under $200\")." })]));
 }
+// Links in a task's answer or chat open in a new tab, not inside the UI.
+$("#tasks-list").addEventListener("click", (e) => {
+  const a = e.target.closest("a[href]");
+  if (!a) return;
+  e.preventDefault();
+  const href = a.dataset.href ?? a.getAttribute("href");
+  if (!/^https?:/i.test(href ?? "")) return;
+  ipc.send("tab:new");
+  ipc.send("nav", { action: "go", value: href });
+});
 function showTasks(show = tasksPanel.hidden) {
   tasksPanel.hidden = !show;
   $("#tasks-btn").setAttribute("aria-expanded", String(show));
   if (show) { chatsPanel.hidden = true; $("#chat-history").setAttribute("aria-expanded", "false"); ipc.send("tasks:get"); renderTasks(); }
+  if (show && $("#dock").contains(document.activeElement)) tasksPanel.focus({ preventScroll: true }); // opened from elsewhere: not into a box under it
 }
 $("#tasks-btn").onclick = () => showTasks();
+// The chats and the tasks lie over the chat and the message box. They make room for whatever gets the focus under them:
+// Tab leads on from their last row, and a question or a menu elsewhere can put the cursor there.
+function closeDrawers() {
+  if (!chatsPanel.hidden) showChats(false);
+  if (!tasksPanel.hidden) showTasks(false);
+}
+for (const part of [log, $("#dock")]) part.addEventListener("focusin", closeDrawers);
 for (const b2 of tasksPanel.querySelectorAll("[data-prefill]")) {
   b2.onclick = () => { showTasks(false); prompt.value = b2.dataset.prefill; autosize(); prompt.focus(); prompt.setSelectionRange(prompt.value.length, prompt.value.length); };
 }

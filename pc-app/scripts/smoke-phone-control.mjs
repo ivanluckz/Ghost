@@ -5,7 +5,7 @@
 //
 // Private port + token (8744 / smoke-phone-token) for the same reason as smoke-bridge.mjs: never
 // talk to a live app's bridge on 8731.
-import { startBridge, onBridgeTask, setChatState } from '../src/main/tools/browser-bridge.js'
+import { startBridge, onBridgeTask, onBridgeTaskStop, updateTask, failTasks, setChatState } from '../src/main/tools/browser-bridge.js'
 import { askUser, bindConfirmUi } from '../src/main/agent/confirm-gate.js'
 
 const PORT = process.env.GHOST_SMOKE_PHONE_PORT || 8744
@@ -50,6 +50,57 @@ r = await fetch(`${base}/task?token=wrong`, { method: 'POST', headers: { 'Conten
 check('a wrong token is refused (403) and runs nothing', r.status === 403 && tasks.length === 1)
 r = await post('/task', { prompt: 'x' }, { Origin: 'https://evil.example' })
 check('a web page Origin is refused (403)', r.status === 403 && tasks.length === 1)
+
+// A task can bring along what the user right-clicked in Chrome. The extension asks /ping first, and an older one sends it in the prompt.
+{
+  const page = { url: 'https://a.example/', title: 'A', text: 'selected', kind: 'selection' }
+  const got = []
+  onBridgeTask((p, t) => got.push([p, t?.page]))
+  check('/ping says that a task may bring a page along', (await (await fetch(`${base}/ping?token=${TOKEN}`)).json()).page === true)
+  await post('/task', { prompt: 'Help me with this', page })
+  await post('/task', { prompt: 'Help me with this', page, track: true })
+  await post('/task', { prompt: 'The user selected this text: "x"' })
+  check('the page comes apart from the prompt, and not at all from an older extension', JSON.stringify(got) === JSON.stringify([['Help me with this', page], ['Help me with this', page], ['The user selected this text: "x"', undefined]]))
+}
+
+// --- tracked tasks: "Hey Ghost, ... on my laptop" follows its own task ---
+{
+  const got = []
+  let window = true
+  onBridgeTask((p, t) => (got.push([p, t]), window))
+  const follow = async (id, since = -1) => (await fetch(`${base}/task?token=${TOKEN}&id=${id}&since=${since}`)).json()
+  const give = async (body) => (await post('/task', { track: true, ...body })).json()
+  const { id } = await give({ prompt: 'Open my slides', style: 'instant' })
+  check('a tracked task gets an id, and the app gets it with the phone\'s style', !!id && got[0][0] === 'Open my slides' && got[0][1].id === id && got[0][1].style === 'instant')
+  check('it starts as queued', (await follow(id)).state === 'queued')
+  let t0 = Date.now()
+  const news = follow(id, 0)
+  setTimeout(() => updateTask(id, { state: 'running', step: 'Browser open' }), 150)
+  let v = await news
+  check('a held GET /task wakes on progress', v.state === 'running' && v.step === 'Browser open' && Date.now() - t0 < 1500)
+  bindConfirmUi({ send: () => true, attention: () => {} })
+  const asked = askUser({ title: 'Send a message', detail: 'hi' })
+  v = await follow(id, v.seq)
+  check('an open "Are you sure?" card comes with it', v.pending.length === 1 && v.pending[0].title === 'Send a message')
+  await post('/confirm', { id: v.pending[0].id, accepted: false })
+  await asked
+  updateTask(id, { state: 'done', reply: 'Opened.' })
+  updateTask(id, { state: 'stopped' })
+  v = await follow(id, 99)
+  check('done brings the reply, and nothing changes it afterwards', v.state === 'done' && v.reply === 'Opened.' && v.pending.length === 0)
+  const stops = []
+  onBridgeTaskStop((x) => stops.push(x))
+  const b = (await give({ prompt: 'x' })).id
+  await post('/task/stop', { id: b })
+  await post('/task/stop', { id })
+  check('stop reaches the app, but not for a finished task', stops.join() === b)
+  failTasks('crashed')
+  check('a crashed window fails the task instead of leaving the phone waiting', (await follow(b)).state === 'failed')
+  window = false
+  check('no window open: 503, not a false "ok"', (await post('/task', { prompt: 'x', track: true })).status === 503)
+  check('an unknown task is 404', (await fetch(`${base}/task?token=${TOKEN}&id=nope`)).status === 404)
+  check('following needs the token', (await fetch(`${base}/task?token=wrong&id=${b}`)).status === 403)
+}
 
 // --- /chat: the transcript the phone shows ---
 setChatState([{ role: 'user', content: 'Open YouTube' }, { role: 'assistant', content: 'Opening it.' }], true)

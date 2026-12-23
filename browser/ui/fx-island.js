@@ -16,6 +16,9 @@
   let timerTick = 0;
   let volumes = {}; // tab id -> 0..1 (tab-volume.js)
   let volTimer = 0;
+  // By default the music has its own player floating over the page (electron/now-playing.js), and the title bar has no pill.
+  // What has no other place still gets one for as long as it lasts: a note, a question for you, meeting notes, a timer.
+  let floats = document.body.classList.contains("np-float");
 
   // mm:ss (h:mm:ss past an hour) left on the island timer (electron/island-timer.js).
   const left = (t) => (t.paused ? t.left : Math.max(0, t.endsAt - Date.now()));
@@ -52,8 +55,10 @@
     if (!a) return null;
     if (a.agent?.waiting) return ["Ghost-Prime needs you", "Answer in the sidebar", true];
     if (a.jobs?.waiting) return [`${a.jobs.waiting === 1 ? "A task needs" : `${a.jobs.waiting} tasks need`} you`, "Open Tasks to answer", true];
+    const notes = a.notes ? ["Taking notes", `${a.notes.app} · click to stop`, false] : null; // meeting notes (electron/meetings.js, fx-meetings.js)
+    if (floats) return notes;
     if (a.agent?.running) return ["Ghost-Prime", a.agent.step || "Thinking…", false];
-    if (a.notes) return ["Taking notes", `${a.notes.app} · click to stop`, false]; // meeting notes (electron/meetings.js, fx-meetings.js)
+    if (notes) return notes;
     if (a.recording) return ["Recording a skill", `${a.recording.count} step${a.recording.count === 1 ? "" : "s"}`, false];
     if (a.jobs?.running) return [`${a.jobs.running} task${a.jobs.running === 1 ? "" : "s"} in the background`, "Working…", false];
     if (a.downloads) return [`Downloading ${a.downloads.active} file${a.downloads.active === 1 ? "" : "s"}`, a.downloads.progress != null ? `${Math.round(a.downloads.progress * 100)}%` : "", false];
@@ -73,11 +78,11 @@
   }
 
   function paint() {
-    const s = state;
+    const s = floats ? null : state;
     const line = activityLine(activity);
     cancelAnimationFrame(raf);
     // Gaming mode's readout takes the pill (a popped note or a question for you still come first).
-    const g = activity?.gaming;
+    const g = floats ? null : activity?.gaming;
     island.classList.toggle("is-gaming", !!g && !popped && !line?.[2]);
     if (g && !popped && !line?.[2]) {
       show(true);
@@ -201,7 +206,8 @@
     $("isl-timer").textContent = txt;
     $("isl-timer").title = `${t.label}${t.paused ? " (paused)" : ""} · open the island to change it`;
     if (island.classList.contains("is-timer")) $("isl-title").textContent = txt;
-    $("isl-ring").style.strokeDashoffset = String(100 - (ms / t.total) * 100);
+    // In steps that can be seen: it glides from one to the next, and rests in between instead of gliding for ever.
+    $("isl-ring").style.strokeDashoffset = String(100 - Math.round((ms / t.total) * 200) / 2);
     if (!t.paused) timerTick = setTimeout(paintTimer, (ms % 1000) + 20);
   }
 
@@ -244,7 +250,7 @@
     const t = $("isl-title");
     const box = $("isl-text").clientWidth || 1;
     const extra = t.scrollWidth - box;
-    island.classList.toggle("is-marquee", extra > 4 && !!state);
+    island.classList.toggle("is-marquee", extra > 4 && !!state && !floats);
     if (extra > 4) {
       island.style.setProperty("--marquee-x", `${-extra - 8}px`);
       island.style.setProperty("--marquee-s", `${Math.max(5, (extra + 80) / 30)}s`);
@@ -269,7 +275,7 @@
   $("isl-x").onclick = () => act("dismiss");
   $("isl-open").onclick = () => {
     if (island.classList.contains("is-timer")) return ipc.send("island:timer", "pause");
-    return state && !popped ? ipc.send("media:focus") : openPanel();
+    return state && !popped && !floats ? ipc.send("media:focus") : openPanel();
   };
   $("isl-text").onclick = openPanel;
   $("isl-bar").onclick = (e) => {
@@ -283,7 +289,7 @@
 
   // Scrolling over the pill turns the playing tab up or down, with a readout for a moment.
   island.addEventListener("wheel", (e) => {
-    if (!state?.tabId || popped) return;
+    if (!state?.tabId || popped || floats) return;
     e.preventDefault();
     const v = Math.round(Math.max(0, Math.min(1, (volumes[state.tabId] ?? 1) + (e.deltaY < 0 ? 0.05 : -0.05))) * 100) / 100;
     volumes[state.tabId] = v;
@@ -295,6 +301,7 @@
     volTimer = setTimeout(() => { $("isl-vol").hidden = true; }, 1100);
   }, { passive: false });
 
+  ipc.on("ui:np-float", (v) => { floats = !!v; paint(); });
   ipc.on("media:state", render);
   ipc.on("volume:state", (v) => { volumes = v ?? {}; });
   ipc.on("island:activity", (a) => { activity = a; paint(); });

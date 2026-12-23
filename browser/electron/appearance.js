@@ -2,6 +2,7 @@
 // Split out of main.js. Shared state is S (state.js); helpers that stayed in main.js are imported from it.
 import { accentForWallpaper } from "./accent-from-wallpaper.js";
 import { setPointerAccent } from "../src/overlay.js";
+import { cleanGlass, glassFor } from "../src/glass.js";
 import { applyBackdrop, applyDarkMode } from "./darkmode.js";
 import { dialog, screen } from "electron";
 import { CUSTOM_RE, GRADIENTS, LIVE, MAX_CUSTOM, cleanGradient, isWallpaperId, resolveWallpaper } from "./wallpaper.js";
@@ -78,9 +79,28 @@ export function reskinPages({ newTabs = true } = {}) {
     for (const t of S.tabs.tabs.values()) {
       const url = t.wc.getURL();
       if (url.startsWith(NEW_TAB_URL)) { if (newTabs) t.wc.loadURL(newTabUrl()); }
-      else if (url.startsWith("ghost://")) t.wc.reload();
+      // A timed exam holds its answers in the page: a reload would lose the last ones, so it keeps its look until it's next opened.
+      else if (url.startsWith("ghost://") && !/^ghost:\/\/exam\b/.test(url)) t.wc.reload();
     }
   }
+}
+
+/** How much liquid glass a view other than the main window draws right now. */
+export const glassNow = () => glassFor(settings.glass, S.glassTier, S.gaming?.isOn);
+
+export function setGlass(glass) {
+  settings.glass = cleanGlass(glass);
+  saveSettings();
+  S.glassTier = null; // back on Auto, it finds out anew
+  send("ui:glass", { glass: settings.glass, chosen: true });
+  reskinPages();
+}
+
+/** Auto settled in the main window (ui/fx-glass.js). Open pages keep what they have until they load again. */
+export function glassFound(tier) {
+  if (settings.glass !== "auto" || !["full", "frosted", "solid"].includes(tier)) return;
+  S.glassTier = tier;
+  if (S.tabs) S.tabs.newTabUrl = newTabUrl();
 }
 
 export function setBackdrop(on) {

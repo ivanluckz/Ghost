@@ -7,28 +7,34 @@
   <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css">
+  <link rel="stylesheet" href="overlay-glass.css">
   <link rel="stylesheet" href="ghost-chat.css">
 </head>
 <body class="gp">
   <!-- Talk to the ghost (electron/ghost-chat.js): a small window beside the ghost buddy, the same conversation as the sidebar. -->
-  <section id="panel" class="side-right" aria-label="Ghost chat">
+  <section id="panel" class="side-right ov-away" aria-label="Ghost chat">
+    <i class="lg-plate ov-near" data-lg="sheet" aria-hidden="true"></i>
+    <i class="bead" data-lg="chip" aria-hidden="true"></i>
     <header>
       <span class="dot" aria-hidden="true"></span>
       <b>Ghost</b><span id="status">here for you</span>
       <span class="sp"></span>
-      <button id="voice" type="button" class="ic" aria-pressed="true" title="Speak replies"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="w" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button>
-      <button id="sidebar" type="button" class="tx" title="The full conversation">Open in sidebar</button>
-      <button id="more" type="button" class="ic" title="Ghost menu" aria-label="Ghost menu">⋯</button>
-      <button id="close" type="button" class="ic" title="Close (Esc)" aria-label="Close">×</button>
+      <button id="voice" type="button" class="ic lg-press" aria-pressed="true" title="Speak replies"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="w" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+      <button id="sidebar" type="button" class="tx lg-press" title="The full conversation">Open in sidebar</button>
+      <button id="more" type="button" class="ic lg-press" title="Ghost menu" aria-label="Ghost menu">⋯</button>
+      <button id="close" type="button" class="ic lg-press" title="Close (Esc)" aria-label="Close">×</button>
     </header>
-    <div id="log" role="log" aria-live="polite"></div>
+    <div id="log" class="ov-scroll" role="log" aria-live="polite"></div>
     <form id="composer" autocomplete="off">
-      <input id="input" type="text" maxlength="4000" placeholder="Ask the ghost…  ( / for commands)" aria-label="Message the ghost">
-      <button id="mic" type="button" class="ic" title="Talk (conversation mode)" aria-label="Talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
-      <button id="send" type="submit" class="ic go" title="Send (Enter)" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      <input id="input" class="ov-field" type="text" maxlength="4000" placeholder="Ask the ghost…  ( / for commands)" aria-label="Message the ghost">
+      <button id="mic" type="button" class="ic lg-press" title="Talk (conversation mode)" aria-label="Talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+      <button id="send" type="submit" class="ic go lg-tinted ov-main lg-press" title="Send (Enter)" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </form>
   </section>
+  <script src="liquid-glass.js"></script>
   <script src="overlay-look.js"></script>
+  <script src="overlay-glass.js"></script>
   <script src="gp-voice.js"></script>
   <script src="gp-slash.js"></script>
   <script src="gp-build-card.js"></script>

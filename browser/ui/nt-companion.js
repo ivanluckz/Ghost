@@ -23,7 +23,7 @@
   wrap.className = "ntc";
   wrap.hidden = true;
   wrap.innerHTML = `
-    <p class="ntc-bubble" role="status" aria-live="polite"></p>
+    <p class="ntc-bubble" data-lg="chip" role="status" aria-live="polite"></p>
     <span class="ntc-z" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>
     <span class="ntc-file" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg></span>
     <button class="ntc-ghost" type="button" aria-label="Ghost-Prime companion: click for a tip">

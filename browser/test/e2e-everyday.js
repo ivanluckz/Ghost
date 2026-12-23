@@ -132,7 +132,7 @@ try {
 
   // ---------- ghost://tricks lists it ----------
   const work = await c.pageWhere((h) => h.startsWith(`${web}/work`));
-  await work.evaluate(() => { location.href = "ghost://tricks"; });
+  await work.goto("ghost://tricks").catch(() => {}); // as from the address bar: a site's own script can't open these pages
   await until(async () => (await work.evaluate(() => location.href)).startsWith("ghost://tricks"));
   await work.waitForLoadState("domcontentloaded").catch(() => {});
   const tl = await work.locator("#list").innerText();
@@ -144,7 +144,7 @@ try {
   await quit().catch(() => {});
   server.close();
   await sleep(600);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 const full = allLogs.join("\n");
 if (failures && process.env.GP_SHOW_LOG) console.log(`--- app log ---\n${full.slice(-5000)}`);

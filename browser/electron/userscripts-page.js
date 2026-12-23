@@ -1,5 +1,5 @@
 import path from "node:path";
-import { net, clipboard, Notification } from "electron";
+import { net, clipboard, ClipboardItem, Notification } from "electron";
 import { internalKit as K } from "./internal.js";
 import { UserScripts, LIMITS, TEMPLATE, parseMeta, matches, grantedApis, pageWorld, unsupportedGrants, connectAllowed, compareVersions } from "./userscripts.js";
 
@@ -89,7 +89,12 @@ export function setupUserscripts({ session: ses, root, ipcMain, tabs, dir, setti
   ipcMain.on("userscripts:clipboard", (e, { id, data, type } = {}) => {
     if (!caller(e, id, "setClipboard")) return;
     const s = String(data ?? "").slice(0, LIMITS.response);
-    if (/html/i.test(type)) clipboard.write({ html: s, text: s }); else clipboard.writeText(s);
+    // HTML goes on as one item with a plain copy beside it, so fields that only take text can paste it too
+    // (Electron's clipboard is async and web-like, as in src/tools.js).
+    const put = /html/i.test(type)
+      ? clipboard.write([new ClipboardItem({ "text/html": new Blob([s], { type: "text/html" }), "text/plain": new Blob([s], { type: "text/plain" }) })])
+      : clipboard.writeText(s);
+    put.catch((err) => console.warn("[userscripts] clipboard:", err?.message ?? err));
   });
   // GM_registerMenuCommand: kept per tab page, for a menu a later version can show.
   const menus = new WeakMap();
@@ -342,27 +347,29 @@ const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const samePowers = (a, b) => ["match", "include", "exclude", "excludeMatch", "grant", "connect", "require"].every((k) => same(a[k], b[k])) && a.name === b.name && a.namespace === b.namespace;
 
 const STYLE = `
+  .us.row { padding-block: 9px; }
   .us.off .main { opacity: .55; }
-  .us .sn, .us-facts .name { font-size: 14px; font-weight: 600; color: var(--gp-text-1); }
-  .ver { font: 500 11px/1 var(--gp-mono); font-style: normal; color: var(--gp-text-3); margin-left: 4px; }
-  .mono { font-family: var(--gp-mono) !important; font-size: 11.5px !important; }
-  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .install-form { display: flex; gap: 8px; flex: 1; min-width: 280px; }
+  .us .sn, .us-facts .name { font-size: 14px; font-weight: 500; color: var(--gp-text-1); }
+  .us-facts .name { font-weight: 600; }
+  .ver { font: 500 11.5px/1 var(--gp-mono); font-style: normal; color: var(--gp-text-3); margin-left: 6px; }
+  .mono { font-family: var(--gp-mono) !important; font-size: 12px !important; }
+  .install-form { display: flex; gap: 10px; flex: 1; min-width: 280px; align-items: center; }
   .install-form .search { flex: 1; }
   .note p { margin: 0; color: var(--gp-text-2); }
-  .master .main small { white-space: normal; }
-  .us-facts { display: grid; grid-template-columns: 110px 1fr; gap: 8px 14px; margin: 12px 0; }
-  .us-facts dt { font: 600 11px/1.6 var(--gp-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--gp-text-3); }
+  .master.card { padding: 10px; } .master .row:hover { background: none; }
+  .master .main b { font-size: 14px; font-weight: 600; } .master .main small { white-space: normal; color: var(--gp-text-2); font-size: 12.5px; line-height: 1.5; }
+  .confirm.install { display: block; padding: 20px 22px; background: var(--pg-card); box-shadow: var(--lg-lip), var(--lg-line); }
+  .us-facts { display: grid; grid-template-columns: 110px 1fr; gap: 10px 16px; margin: 16px 0; font-size: 13.5px; line-height: 1.5; }
+  .us-facts dt { font: 500 12.5px/1.65 var(--gp-ui); color: var(--gp-text-3); }
   .us-facts dd { margin: 0; min-width: 0; word-break: break-word; }
-  .us-facts small { display: block; margin-top: 4px; color: var(--gp-text-3); font-size: 12px; }
-  .us-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .us-facts small { display: block; margin-top: 5px; color: var(--gp-text-2); font-size: 12.5px; }
+  .us-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
   .us-list code { word-break: break-all; }
-  .us-list .danger, .us-facts .danger b { color: #ff6a80; }
-  .code summary { cursor: pointer; color: var(--gp-text-2); font-size: 12.5px; margin: 6px 0; }
-  .code pre { max-height: 360px; overflow: auto; padding: 10px 12px; white-space: pre; font-size: 11.5px; }
-  .confirm .btns { margin-top: 10px; }
-  .hint { margin: 6px 0 0; font-size: 12px; color: var(--gp-text-3); }
-  .editor textarea { width: 100%; box-sizing: border-box; padding: 12px; border: 0; border-radius: 12px; resize: vertical; margin-bottom: 4px;
-    font: 400 12.5px/1.6 var(--gp-mono); color: var(--gp-text-1); background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); outline: 0; tab-size: 2; }
-  .editor .btns { margin-top: 10px; }
+  .us-list .danger, .us-facts .danger b { color: var(--gp-danger); }
+  .code summary { color: var(--gp-text-2); font-size: 13px; min-height: 34px; }
+  .code pre { max-height: 360px; overflow: auto; margin: 0; padding: 14px 16px; border-radius: 16px; white-space: pre; font-size: 12px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+  .confirm .btns { display: flex; gap: 8px; margin-top: 14px; }
+  .hint { margin: 8px 0 0 2px; font-size: 12.5px; color: var(--gp-text-3); }
+  .editor textarea { tab-size: 2; }
+  .editor .btns { margin-top: 14px; }
 `;

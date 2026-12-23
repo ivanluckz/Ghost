@@ -136,7 +136,7 @@ try {
   // ---------- A link ----------
   await dropOn({ items: [{ mimeType: "text/uri-list", data: "https://example.com/article" }, { mimeType: "text/plain", data: "https://example.com/article" }] });
   const lm = await menuOf("link");
-  check("a dropped link offers link actions (summarise, peek, save, ask, open)", !!lm && ["summarise", "peek", "save", "ask", "open"].every((a) => lm.actions.includes(a)) && !lm.actions.includes("flashcards"), JSON.stringify(lm));
+  check("a dropped link offers link actions (summarise, peek, save, ask, open)", !!lm && ["summarise", "peek", "save", "ask", "open"].every((a) => lm.actions.includes(a)) && !lm.actions.includes("flashcards"), JSON.stringify(lm ?? await D()));
   check("…labelled with its site", /example\.com/.test(lm?.label ?? ""), lm?.label);
   await close();
   await dropOn({ items: [{ mimeType: "text/uri-list", data: "https://www.youtube.com/watch?v=abc123" }] });
@@ -190,7 +190,7 @@ try {
   app.kill();
   server.close();
   await sleep(800);
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch {}
 }
 if (failures && process.env.GP_SHOW_LOG) console.log(`--- app log ---\n${appLog.join("").slice(-4000)}`);
 const uncaught = appLog.join("").match(/Uncaught[^\n]*|Error occurred in handler[^\n]*|TypeError[^\n]*/g);

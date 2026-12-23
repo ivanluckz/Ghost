@@ -1,0 +1,105 @@
+/* What the views over the page share on top of the glass (load after liquid-glass.css): the plate a piece is
+   drawn on, a shadow short enough for a view that ends a few pixels away, the springs things open with, the
+   bright piece that glides under the chosen row, and rows that dissolve at the edge of what scrolls. */
+
+/* How much of a scrolling list fades at its two ends (moved by the list's own scroll position, below). */
+@property --ov-up { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --ov-down { syntax: "<length>"; inherits: false; initial-value: 0px; }
+
+.gp {
+  /* Two springs of one drop: it falls first and spreads a moment later, a little too far, and settles. */
+  --ov-fall: linear(0, .037, .127, .245, .371, .494, .607, .706, .788, .855, .907, .946, .975, .995, 1.008, 1.015, 1.019, 1.02, 1.019, 1.017, 1.015, 1.013, 1.01, 1.008, 1);
+  --ov-spread: linear(0, .046, .157, .3, .45, .591, .716, .819, .9, .959, 1, 1.026, 1.04, 1.046, 1.045, 1.041, 1.035, 1.028, 1.021, 1.015, 1.01, 1.006, 1.003, 1.001, 1);
+  /* The accent, as deep as small white words on it need. */
+  --ov-deep: linear-gradient(160deg, color-mix(in oklab, var(--gp-accent) 50%, var(--gp-accent-2)), var(--gp-accent-2));
+  /* A view is cut off where it ends, so a piece near that edge gets a shadow that ends before it does. */
+  /*   near: ends 10 px beside and 19 px below the piece      mid: 20 px beside and 36 px below */
+  --ov-near: 0 0 0 .5px rgba(0, 0, 0, .42), 0 1px 4px rgba(0, 0, 0, .28), 0 9px 18px -8px rgba(0, 0, 0, .56);
+  --ov-mid: 0 0 0 .5px rgba(0, 0, 0, .42), 0 2px 6px rgba(0, 0, 0, .28), 0 16px 34px -14px rgba(0, 0, 0, .68);
+}
+.gp.theme-day {
+  --ov-near: 0 0 0 .5px color-mix(in srgb, var(--lg-shade) 14%, transparent), 0 1px 4px color-mix(in srgb, var(--lg-shade) 9%, transparent), 0 9px 18px -8px color-mix(in srgb, var(--lg-shade) 30%, transparent);
+  --ov-mid: 0 0 0 .5px color-mix(in srgb, var(--lg-shade) 14%, transparent), 0 2px 6px color-mix(in srgb, var(--lg-shade) 9%, transparent), 0 16px 34px -14px color-mix(in srgb, var(--lg-shade) 34%, transparent);
+}
+/* A web page can be anything, from blank white to a poster, so a piece over it is smoked a little (whitened by day)
+   and takes less of the page's colour than glass over the app's own wallpaper: words come first. */
+.lg-plate { --lg-tint: linear-gradient(color-mix(in srgb, var(--gp-glass-solid) var(--ov-smoke, 26%), transparent) 0 0); --lg-sat: 1.25; }
+.gp.theme-day .lg-plate { --ov-smoke: 20%; }
+[data-lg].ov-near { box-shadow: var(--lg-bevel), var(--ov-near); }
+[data-lg].ov-mid { box-shadow: var(--lg-bevel), var(--ov-mid); }
+
+/* The glass itself: an empty plate behind the words. It can stretch and shrink without squeezing them, and the
+   words can fade without blinding it (glass sees nothing through an ancestor that fades). */
+.lg-plate { position: absolute; inset: 0; z-index: -1; display: block; border-radius: inherit; pointer-events: none; }
+.lg-plate.ov-grown { --lg-lens: initial !important; } /* (plain frost until its lens fits again: overlay-glass.js) */
+
+/* Another theme or accent: there at once (ui/overlay-look.js). */
+.ov-now, .ov-now *, .ov-now *::before, .ov-now *::after { transition: none !important; }
+
+/* ---------- Opening and closing ---------- */
+/* The plate comes out of --lg-from (the thing that opened it) as a round drop of --ov-w by --ov-h of its full
+   size, falls, and spreads into its own shape. What is written on it appears as the glass reaches it, from the
+   top down (--i: how far down it is, 0 to 13; set by overlay-glass.js). The class goes once it has all come to
+   rest, so later rows just appear. */
+.ov-open > .lg-plate { transform-origin: var(--lg-from, 50% 0); animation: ov-fall 420ms var(--ov-fall) backwards, ov-spread 460ms var(--ov-spread) backwards, ov-round 300ms var(--gp-ease-out) backwards; }
+.ov-open > :not(.lg-plate, .ov-list), .ov-open > .ov-list > * { animation: ov-ink 200ms var(--gp-ease-out) calc(80ms + var(--i, 0) * 8ms) backwards; }
+.ov-open > .ov-list > * { animation-name: ov-seen; } /* (rows stay put: the bright piece is tied to where its row is) */
+.ov-open > .ov-list:has(> .sel)::before { animation: ov-bead 280ms var(--lg-spring-soft) 130ms backwards; }
+.ov-open > .ov-list { scrollbar-color: transparent transparent; }
+.ov-open > .ov-list.is-set > * { animation: none; }
+@keyframes ov-fall { from { scale: 1 var(--ov-h, .12); } }
+@keyframes ov-spread { from { transform: scaleX(var(--ov-w, .5)); } }
+@keyframes ov-round { from { border-radius: 8% / 50%; } }
+@keyframes ov-ink { from { opacity: 0; transform: translateY(-9px); } }
+@keyframes ov-seen { from { opacity: 0; } }
+@keyframes ov-bead { from { opacity: 0; transform: scaleX(.82); } }
+/* A lens is cut for the full size: on a drop a tenth as high it would sample the wrong spots, so the first moments
+   are plain frost. */
+:root[data-glass="full"] .ov-open > .lg-plate { animation: ov-fall 420ms var(--ov-fall) backwards, ov-spread 460ms var(--ov-spread) backwards, ov-round 300ms var(--gp-ease-out) backwards, ov-frost 170ms step-end; }
+@keyframes ov-frost { from { backdrop-filter: blur(var(--lg-fog)) var(--lg-calm) saturate(var(--lg-sat)) brightness(var(--lg-lum)); } }
+/* And back into it. The view behind this page is hidden once it is over (180 ms: electron/palette.js, suggest.js). */
+.ov-shut { pointer-events: none; }
+.ov-shut > .lg-plate { transform-origin: var(--lg-from, 50% 0); animation: ov-back 180ms cubic-bezier(.45, 0, .8, .35) both; }
+.ov-shut > :not(.lg-plate) { animation: ov-dry 70ms linear both; }
+@keyframes ov-back { 60% { opacity: 1; } to { transform: scaleX(var(--ov-w, .5)); scale: 1 var(--ov-h, .12); border-radius: 8% / 50%; opacity: 0; } }
+@keyframes ov-dry { to { opacity: 0; transform: translateY(-5px); } }
+/* Before the first opening there is nothing to see. Only the field a key leads to can have the keyboard by then. */
+.ov-away { visibility: hidden; }
+.ov-away .ov-field { visibility: visible; opacity: 0; }
+
+/* ---------- The chosen row ---------- */
+/* One bright piece lies under the chosen row and glides to the next one: its far edge leaves first, so it
+   stretches on the way. The list only has to move the class .sel. */
+.ov-list { position: relative; isolation: isolate; anchor-scope: --ov-picked; }
+.ov-list > .sel { anchor-name: --ov-picked; }
+.ov-list:has(> .sel)::before {
+  content: ""; position: absolute; z-index: -1; position-anchor: --ov-picked;
+  left: anchor(left); right: anchor(right); top: anchor(top); bottom: anchor(bottom);
+  border-radius: var(--ov-row-r, 16px); pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 40%, transparent), color-mix(in srgb, var(--gp-accent-2) 30%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg-hi) 46%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lg-hi) 12%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 46%, transparent), 0 6px 18px -8px color-mix(in srgb, var(--gp-accent) 60%, transparent);
+  transition: top 280ms var(--ov-fall), bottom 220ms var(--ov-fall), opacity 120ms;
+}
+@starting-style { .ov-list:has(> .sel)::before { opacity: 0; } }
+.ov-list.goes-up:has(> .sel)::before { transition: top 220ms var(--ov-fall), bottom 280ms var(--ov-fall), opacity 120ms; }
+.ov-list.is-still:has(> .sel)::before { transition: none; }
+.gp.theme-day .ov-list:has(> .sel)::before {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gp-accent) 11%, #fff9), color-mix(in srgb, var(--gp-accent) 15%, #fff6));
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 30%, transparent), 0 5px 14px -8px color-mix(in srgb, var(--gp-accent) 46%, transparent);
+}
+
+/* ---------- What scrolls ---------- */
+/* Rows dissolve where they slide under the sheet's head and foot, only at an end that hides more of them. */
+.ov-scroll { mask: linear-gradient(180deg, transparent, #000 var(--ov-up), #000 calc(100% - var(--ov-down)), transparent); animation: ov-edges linear both; animation-timeline: scroll(self); }
+@keyframes ov-edges { 0% { --ov-up: 0px; --ov-down: 26px; } 6% { --ov-up: 26px; } 94% { --ov-down: 26px; } 100% { --ov-up: 26px; --ov-down: 0px; } }
+
+/* ---------- The one button that matters ---------- */
+/* .lg-tinted with a deeper colour: small white words on the bare accent would miss 4.5 to 1. */
+.gp .ov-main { color: var(--gp-text-on-accent); background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .02) 44%, rgba(255, 255, 255, .1)), var(--ov-deep); }
+.gp .ov-main:hover { box-shadow: inset 0 1.5px 1.5px -.5px #fff, inset 0 -2px 4px -1px rgba(255, 255, 255, .5), inset 0 0 0 1px rgba(255, 255, 255, .32), 0 6px 20px -6px color-mix(in srgb, var(--gp-accent) 85%, transparent); }
+
+/* ---------- Less motion ---------- */
+.gp.gp-rm :is(.ov-open, .ov-shut) > .lg-plate { transform: none; scale: none; }
+.gp.gp-rm .ov-open > *, .gp.gp-rm .ov-open > .ov-list > *, .gp.gp-rm .ov-open > .ov-list::before { animation: ov-seen 120ms linear backwards; }
+.gp.gp-rm .ov-open > .ov-list { animation: none; }
+.gp.gp-rm .ov-shut > * { animation: ov-seen 120ms linear reverse both; }

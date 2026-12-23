@@ -30,7 +30,8 @@ function trashDir() {
 export function resolvePath(p) {
   const s = String(p || '').trim()
   if (!s || s === '.' || s === '~') return homedir()
-  if (s.startsWith('~/')) return join(homedir(), s.slice(2))
+  // Windows paths may say ~\Documents as well as ~/Documents.
+  if (s.startsWith('~/') || (process.platform === 'win32' && s.startsWith('~\\'))) return join(homedir(), s.slice(2))
   return resolve(homedir(), s) // absolute paths pass through unchanged
 }
 
@@ -76,6 +77,38 @@ async function snapshot(path) {
   return dest
 }
 
+// Puts a snapshot back. The copy is made beside the file and takes its place when it is complete: half a file (the disk
+// is full) would look like a change somebody made since, and the next try would refuse to touch it.
+async function restore(backup, path) {
+  await fs.mkdir(dirname(path), { recursive: true }) // its folder may have been removed since
+  const p = await fs.realpath(path).catch(() => path) // through a link, the way it was written
+  const part = `${p}.ghost-undo`
+  try {
+    await fs.copyFile(backup, part)
+    await fs.rename(part, p)
+  } catch (err) {
+    await discardBackup(part)
+    if (!['EACCES', 'EPERM', 'EBUSY'].includes(err.code)) throw err
+    // A folder can refuse new files, and Windows the swap, where writing into the file itself still works.
+    await fs.copyFile(backup, p)
+  }
+}
+
+// A write that fails half way (the disk is full) has cut the file off already. What was there before goes back into it; when
+// that fails as well, the saved copy stays, and the error says where it is.
+async function takeBack(path, backup, err) {
+  if (!backup) await fs.rm(path, { force: true }).catch(() => {})
+  else if ((await fingerprint(path)) !== (await fingerprint(backup))) {
+    try {
+      await fs.copyFile(backup, path)
+    } catch {
+      err.message += `. The version before it is saved as ${backup}`
+      return
+    }
+  }
+  await discardBackup(backup)
+}
+
 export async function writeFile(path, content = '') {
   const p = requirePath(path)
   const existed = existsSync(p)
@@ -85,12 +118,12 @@ export async function writeFile(path, content = '') {
     await fs.mkdir(dirname(p), { recursive: true })
     await fs.writeFile(p, String(content))
   } catch (err) {
-    await discardBackup(backup) // nothing to undo, don't orphan the snapshot
+    await takeBack(p, backup, err)
     throw err
   }
   const fp = await fingerprint(p)
   push(`write ${p}`, async () => {
-    if (existed && backup) await fs.copyFile(backup, p)
+    if (existed && backup) await restore(backup, p)
     else await fs.rm(p, { force: true })
   }, backup, () => changedSince(p, fp))
   return `Wrote ${p}${existed ? ' (previous version can be undone)' : ' (new file; undo removes it)'}`
@@ -100,7 +133,12 @@ export async function createFile(path, content = '') {
   const p = requirePath(path)
   if (existsSync(p)) throw new Error(`already exists: ${p} (use file_write to overwrite)`)
   await fs.mkdir(dirname(p), { recursive: true })
-  await fs.writeFile(p, String(content))
+  try {
+    await fs.writeFile(p, String(content))
+  } catch (err) {
+    await takeBack(p, null, err)
+    throw err
+  }
   const fp = await fingerprint(p)
   push(`create ${p}`, async () => fs.rm(p, { force: true }), null, () => changedSince(p, fp))
   return `Created ${p} (undo removes it)`
@@ -113,10 +151,7 @@ export async function deleteFile(path) {
   if (st.isDirectory()) throw new Error(`${p} is a directory — refusing (undo only covers files)`)
   const backup = await snapshot(p)
   await fs.rm(p, { force: true })
-  push(`delete ${p}`, async () => {
-    await fs.mkdir(dirname(p), { recursive: true }) // its folder may have been removed since
-    await fs.copyFile(backup, p)
-  }, backup, async () => (existsSync(p) ? `${p} exists again (a new file with that name)` : ''))
+  push(`delete ${p}`, () => restore(backup, p), backup, async () => (existsSync(p) ? `${p} exists again (a new file with that name)` : ''))
   return `Deleted ${p} (undo restores it)`
 }
 
@@ -148,19 +183,48 @@ export async function moveFile(src, dst) {
     await fs.mkdir(dirname(d), { recursive: true })
     await moveAny(s, d)
   } catch (err) {
-    await discardBackup(overwrote)
+    if (existsSync(s)) await takeBack(d, overwrote, err)
     throw err
   }
   const fp = await fingerprint(d)
+  let back = false // the file is back already, and only the one it had replaced is missing (that part failed)
   push(`move ${s} → ${d}`, async () => {
-    await fs.mkdir(dirname(s), { recursive: true })
-    await moveAny(d, s)
-    if (overwrote) await fs.copyFile(overwrote, d)
-  }, overwrote, async () => (existsSync(s) ? `${s} exists again (a new file with that name)` : await changedSince(d, fp)))
+    if (!back) {
+      if (!existsSync(d)) throw new Error(`${d} is no longer there`)
+      await fs.mkdir(dirname(s), { recursive: true })
+      try {
+        await moveAny(d, s)
+      } catch (err) {
+        if (existsSync(d)) await discardBackup(s) // half a copy, from one disk to another
+        throw err
+      }
+      back = true
+    }
+    if (overwrote) await restore(overwrote, d)
+  }, overwrote, async () => {
+    const taken = back ? d : s
+    return existsSync(taken) ? `${taken} exists again (a new file with that name)` : back ? '' : await changedSince(d, fp)
+  })
   return `Moved ${s} → ${d} (undo puts it back)`
 }
 
-export async function undoLast() {
+const WHY_NOT = {
+  ENOSPC: 'the disk is full',
+  EROFS: 'the disk is write-protected',
+  EBUSY: 'another program has the file open',
+  EPERM: 'the file is write-protected, or another program has it open',
+  EACCES: 'the file or its folder is write-protected, or another program has it open'
+}
+
+// One after the other: two calls at once would both take back the same step.
+let undoing = Promise.resolve()
+export function undoLast() {
+  const turn = undoing.then(undoStep)
+  undoing = turn.catch(() => {})
+  return turn
+}
+
+async function undoStep() {
   const entry = stack[stack.length - 1]
   if (!entry) throw new Error('nothing to undo')
   const problem = entry.guard ? await entry.guard() : ''
@@ -169,9 +233,16 @@ export async function undoLast() {
       `Not undone: ${problem}. Undoing "${entry.label}" now would lose those later changes, so it stays on the undo list.`
     )
   }
-  stack.pop()
-  await entry.undo()
-  await discardBackup(entry.backup) // only after the restore succeeded
+  try {
+    await entry.undo()
+  } catch (err) {
+    const copy = entry.backup && existsSync(entry.backup) ? ` The saved copy is ${entry.backup}.` : ''
+    throw new Error(`Not undone: ${WHY_NOT[err.code] || err.message}. "${entry.label}" stays on the undo list and can be tried again.${copy}`)
+  }
+  // Only after the restore succeeded. A step added meanwhile is on top of it.
+  const at = stack.indexOf(entry)
+  if (at >= 0) stack.splice(at, 1)
+  await discardBackup(entry.backup)
   return `Undid: ${entry.label}`
 }
 

@@ -70,9 +70,11 @@
 /* Entrances: a plain fade instead of slide, blur, scale or stagger. */
 .gp.gp-rm :is(.gp-msg-user, .gp-msg-agent, .gp-steps, .gp-steps-sum, .gp-thinking, .gp-approve, .gp-ask, .gp-resolved,
   .gp-note-err, .gp-note-line, .gp-runbar, .gp-bar, .gp-omni-badge, .gp-chat-row, .gp-chats, .gp-menu, .fx-voice-hint,
-  .pal.in, .pal-dim, .pv.in, .nt-panel, .nt-toast, .gp-vtabs) {
+  .pal.in, .pal-dim, .pv.in, .nt-panel, .nt-toast) {
   animation: gp-fade-in var(--gp-d-rm) linear both !important;
 }
+/* (The tab panel is simply there: a fade that keeps its last frame would blind the glass plate inside it.) */
+.gp.gp-rm .gp-vtabs { animation: none !important; }
 .gp.gp-rm .gp-bar.is-leaving, .gp.gp-rm .pal.out, .gp.gp-rm .nt-toast.is-leaving { animation: gp-fade-out var(--gp-d-rm) linear both !important; }
 /* Sidebar: a cross-fade in place, no slide. */
 .gp.gp-rm.sb-closed .gp-sbslot { transform: none; }

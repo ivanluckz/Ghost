@@ -107,6 +107,15 @@ try {
   const listening = await until(async () => { const s = await T("state"); return s.ptt && s.listening && s; }, 4000);
   check("holding the key opens the mic", !!listening);
   const vi = await pageWhere((href) => href.endsWith("ui/voice-input.html"), 8000);
+  // A computer without a voice installed ends every sentence at once, and there would be nothing to talk over: a stand-in
+  // that takes its time (60 ms a character, about as long as a real one).
+  await vi?.evaluate(() => {
+    let said = null, timer = null;
+    const end = (how) => { const u = said; said = null; clearTimeout(timer); u?.[how]?.(new Event(how.slice(2))); };
+    speechSynthesis.speak = (u) => { said = u; u.onstart?.(new Event("start")); timer = setTimeout(() => end("onend"), u.text.length * 60); };
+    speechSynthesis.cancel = () => end("onerror");
+    Object.defineProperty(speechSynthesis, "speaking", { get: () => !!said });
+  });
   check("the listening pill shows", !!vi && !!(await until(() => vi.evaluate(() => !document.getElementById("pill").hidden && /Listening/.test(document.getElementById("pill-text").textContent)), 4000)));
   check("…with the mic light on", !!vi && (await vi.evaluate(() => !document.querySelector("#pill .vi-mic").hidden && document.body.dataset.mic === "1")));
   check("listening-start went out (voice-events)", names(await events()).includes("listening-start"));
@@ -268,6 +277,6 @@ if (fs.existsSync(path.join(MODEL_DIR, "onnx-community", "whisper-base", ".compl
 } else console.log("(skipped the real microphone → Whisper part: the Whisper base model isn't downloaded; npm run test:stt fetches it)");
 
 server.close();
-setTimeout(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }, 1500);
+setTimeout(() => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch {} }, 1500);
 console.log(failures ? `\n${failures} failed` : "\nAll passed");
 setTimeout(() => process.exit(failures ? 1 : 0), 1800);

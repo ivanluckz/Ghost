@@ -6,7 +6,6 @@
 .gp-island:not(:hover):not(:focus-within) .gp-isl-notes { width: 20px; padding: 0; justify-content: center; margin: 0 2px; }
 .gp-island:not(:hover):not(:focus-within) .gp-isl-notes span { display: none; }
 .gp-isl-notes i { width: 6px; height: 6px; border-radius: 50%; background: #fff; animation: gp-notes-pulse 1.6s ease-in-out infinite; }
-.gp-island.is-notes { box-shadow: 0 0 0 1px color-mix(in srgb, #ff3b4e 55%, transparent), 0 0 18px -6px #ff3b4e; }
 .gp-tab.is-notes .gp-fav { position: relative; }
 .gp-tab.is-notes .gp-fav::after { content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%;
   background: #ff3b4e; box-shadow: 0 0 0 2px var(--gp-glass-1, rgba(0, 0, 0, .6)), 0 0 8px #ff3b4e; animation: gp-notes-pulse 1.6s ease-in-out infinite; }

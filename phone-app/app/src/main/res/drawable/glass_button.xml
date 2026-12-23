@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A button of glass (GlassKit.kt), as round as it is high. Text: @color/text_button. Switched off it sinks in. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:color="@color/ripple">
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <corners android:radius="99dp" />
+            <solid android:color="#FFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <selector>
+            <item android:state_enabled="false">
+                <drawable class="com.ghostprime.connector.GlassDrawable" app:gpBody="well" app:gpRadius="99dp" />
+            </item>
+            <item>
+                <drawable class="com.ghostprime.connector.GlassDrawable" app:gpBody="hot" app:gpRadius="99dp" />
+            </item>
+        </selector>
+    </item>
+</ripple>

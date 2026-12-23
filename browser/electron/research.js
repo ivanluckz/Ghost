@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { internalKit as K } from "./internal.js";
+import { writeJsonAtomic } from "./json-file.js";
 import { parseJson } from "../src/llm.js";
 
 // Deep research, like Perplexity's Deep Research or Genspark's Sparkpages: "Research <question>"
@@ -79,6 +80,31 @@ const READ_JS = `(() => {
   const meta = (sel) => document.querySelector(sel)?.content || "";
   return { url: location.href, title: document.title || "", icon, site: meta("meta[property='og:site_name']"),
     text: text.replace(/[ \\t]+/g, " ").replace(/\\n\\s*\\n\\s*\\n+/g, "\\n\\n").trim().slice(0, 20000) };
+})()`;
+
+// Page-side: the chapter being read has its link marked in the report's contents bar (ui/research.css), and the
+// link stays in view when the row is wider than the window. (CSS can do this alone, with scroll-target-group and
+// :target-current, but with that Chromium 156 crashes when the window's size changes.)
+const TOC_JS = `(() => {
+  const bar = document.querySelector(".rs-toc"), row = bar.firstElementChild, links = [...row.children];
+  const parts = links.map((a) => document.querySelector(a.hash));
+  let at = -1, picked = -1; // (picked: a chapter somebody clicked. In a short report it can't come up to the line, so it counts until they scroll on.)
+  function mark() {
+    // The line somebody reads at: just under the bar. Where the page ends it sinks, or a short last chapter
+    // would never get there.
+    const top = bar.getBoundingClientRect().bottom + 90, rest = Math.max(0, innerHeight - top), end = document.documentElement.scrollHeight - innerHeight;
+    const from = Math.max(0, end - rest), line = top + rest * (end > from ? Math.max(0, scrollY - from) / (end - from) : 0);
+    const now = picked >= 0 ? picked : Math.max(0, parts.findLastIndex((p) => p.getBoundingClientRect().top < line));
+    if (now === at) return;
+    links[at]?.removeAttribute("aria-current");
+    links[at = now].setAttribute("aria-current", "true");
+    row.scrollTo({ left: links[at].offsetLeft - (row.clientWidth - links[at].offsetWidth) / 2, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+  addEventListener("scroll", mark, { passive: true });
+  addEventListener("resize", mark);
+  row.addEventListener("click", (e) => { picked = links.indexOf(e.target.closest("a")); mark(); });
+  for (const e of ["wheel", "touchmove", "keydown", "scrollend"]) addEventListener(e, () => { picked = -1; }, { passive: true });
+  mark();
 })()`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -352,7 +378,7 @@ export class Research {
   }
 
   #save(r) {
-    try { fs.writeFileSync(path.join(this.dir, `${r.id}.json`), JSON.stringify(r, null, 1)); } catch {}
+    try { writeJsonAtomic(path.join(this.dir, `${r.id}.json`), r, 1); } catch {}
   }
 
   // The Library (electron/library.js, when it exists) keeps finished reports too.
@@ -484,7 +510,7 @@ export class Research {
         <span class="main"><b>${esc(r.title)}</b><small>${st ? `${esc(st)} · ` : ""}${r.sources.length ? `${r.sources.length} sources · ` : ""}${esc(new Date(r.created).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}${r.title !== r.question ? ` · ${esc(clip(r.question, 90))}` : ""}</small></span></a>`;
     }).join("");
     return `<h1>Research<span>.</span></h1><p class="lede">Ask a question; Ghost-Prime searches the web, reads 6–15 sources and writes a report with citations you can check.</p>
-      <form method="post" action="ghost://research/new" class="bar rs-ask"><input type="hidden" name="t" value="${token}">
+      <form method="post" action="ghost://research/new" class="bar rs-ask pg-ask" data-lg="bar"><input type="hidden" name="t" value="${token}">
         <label class="search">${K.ICON.search}<input name="q" placeholder="What should Ghost-Prime research?" autocomplete="off" required></label>
         <button class="gp-btn gp-btn-primary sm" type="submit">Research</button></form>
       <div class="card"><p class="day">Reports</p>${rows || K.emptyState("No research yet.", "Type “Research” and a question in the sidebar, or use Deep research… in the command palette (Ctrl+K).")}</div>`;
@@ -545,13 +571,14 @@ export class Research {
     const parent = this.get(r.parent);
     const hosts = [...new Set(r.sources.map((s) => hostOf(s.url)))];
     const sections = r.sections.map((s, i) => `<section class="rs-sec" id="s${i + 1}"><h2>${esc(s.heading)}</h2>${this.#body(s.body, r)}</section>`).join("");
-    const toc = r.sections.length > 2 ? `<nav class="rs-toc">${r.sections.map((s, i) => `<a href="#s${i + 1}">${esc(s.heading)}</a>`).join("")}</nav>` : "";
+    const toc = r.sections.length > 2 ? `<nav class="rs-toc" data-lg="bar" aria-label="In this report"><div>${r.sections.map((s, i) => `<a href="#s${i + 1}">${esc(s.heading)}</a>`).join("")}</div></nav>` : "";
+    const tocScript = toc ? `<script>${TOC_JS}</script>` : "";
     const disagree = r.disagreements.length ? `<section class="card rs-disagree"><h2>Things sources disagree on</h2><ul>${r.disagreements.map((d) => `<li>${d.topic ? `<b>${esc(d.topic)}</b> ` : ""}${this.#inline(d.detail, r)}</li>`).join("")}</ul></section>` : "";
     const sources = r.sources.map((s) => `<li id="src${s.n}"><span class="rs-n">${s.n}</span>${this.#favicon(s)}<div class="main"><a href="${esc(s.url)}" target="_blank">${esc(s.title || s.url)}</a>
         <small>${esc(s.site || hostOf(s.url))}${s.flagged ? ` · <span class="rs-flag" title="This page contains text aimed at AI. Ghost-Prime read it as data and ignored it.">tried to instruct the AI</span>` : ""}</small>
         ${s.facts[0]?.quote ? `<q>${esc(clip(s.facts[0].quote, 220))}</q>` : ""}</div></li>`).join("");
     const follow = r.followUps.length ? `<div class="rs-follow"><p class="day">Research next</p><div class="rs-chips">${r.followUps.map((q) => `<a class="gp-btn gp-btn-glass sm" href="ghost://research/${r.id}/follow?t=${token}&q=${encodeURIComponent(q)}">${esc(q)}</a>`).join("")}</div>
-      <form method="post" action="ghost://research/${r.id}/follow" class="bar rs-ask"><input type="hidden" name="t" value="${token}"><label class="search">${K.ICON.search}<input name="q" placeholder="Ask a follow-up…" autocomplete="off" required></label>
+      <form method="post" action="ghost://research/${r.id}/follow" class="bar rs-ask pg-ask" data-lg="bar"><input type="hidden" name="t" value="${token}"><label class="search">${K.ICON.search}<input name="q" placeholder="Ask a follow-up…" autocomplete="off" required></label>
         <button class="gp-btn gp-btn-primary sm" type="submit">Research</button></form></div>` : "";
     return `${notice ? `<div class="confirm" role="status"><p>${esc(notice)}</p></div>` : ""}
       <header class="rs-head"><p class="rs-kicker">Research${parent ? ` · follows up <a href="ghost://research/${parent.id}">${esc(clip(parent.title, 60))}</a>` : ""}</p>
@@ -560,6 +587,6 @@ export class Research {
         <div class="rs-actions">${a("open-all", "Open all sources in a tab group")}${a("md", "Export Markdown")}${a("pdf", "Export PDF")}${a("delete", "Delete", "gp-btn-ghost")}</div></header>
       <div class="card rs-answer"><p class="day">Short answer</p><div class="rs-answer-text">${this.#body(r.answer, r)}</div></div>
       ${toc}<article class="rs-article">${sections}</article>${disagree}
-      <section class="card rs-sources"><h2>Sources</h2><ol>${sources}</ol></section>${follow}`;
+      <section class="card rs-sources"><h2>Sources</h2><ol>${sources}</ol></section>${follow}${tocScript}`;
   }
 }

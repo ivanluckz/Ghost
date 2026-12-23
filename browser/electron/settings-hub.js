@@ -10,6 +10,7 @@
 // links and forms work exactly as before.
 
 import { cleanSiteModes } from "../src/agent-mode.js";
+import { GLASS, cleanGlass } from "../src/glass.js";
 import { ghostHubControls } from "./ghost-buddy-settings.js"; // the ghost buddy's rows (electron/ghost-buddy.js)
 import { cleanTyping, withTypingSpeed, wpmLabel, TYPING_CHOICES } from "../src/typing-speed.js";
 
@@ -35,7 +36,7 @@ export const PAGES = {
   profiles: { group: "general", title: "Profiles", desc: "Separate logins, history and settings per person or project.", k: "profile switch separate people work personal account" },
   spaces: { group: "general", title: "Spaces", desc: "Sets of tabs you switch between, each with its own look.", k: "workspace profiles tab groups" },
   downloads: { group: "general", title: "Downloads", desc: "Files you downloaded, and where they're saved.", k: "files folder" },
-  memory: { group: "ai", title: "AI provider & account", desc: "Claude login, API key, other providers and GHOST.md memory.", k: "model claude api key token gemini openai openrouter account login memory ghost.md" },
+  memory: { group: "ai", title: "AI provider & account", desc: "Claude login, API key, other providers and GHOST.md memory.", k: "model claude api key token gemini openai openrouter azure foundry account login memory ghost.md" },
   skills: { group: "ai", title: "Skills", desc: "Tasks Ghost-Prime knows how to do, and notes on how sites work.", k: "teach record macro site notes" },
   library: { group: "ai", title: "Library", desc: "Everything the agents made: lists, notes, files and reports.", k: "outputs saved results" },
   // The MYP exam simulator (electron/tutor.js): practice and feedback only, never graded coursework.
@@ -54,7 +55,7 @@ export const PAGES = {
   extensions: { group: "browsing", title: "Extensions", desc: "Chrome extensions running in your tabs.", k: "chrome web store crx addons plugins" },
   meetings: { group: "media", title: "Meeting notes", desc: "Notes and action items from calls in a tab.", k: "meet zoom teams transcript call" },
   voice: { group: "media", title: "Voice", desc: "How Ghost-Prime sounds: the natural voice, who speaks, speed, volume and the model.", k: "voice speech tts read aloud natural kokoro windows speaker narrator preview download" },
-  "voice-input": { group: "media", title: "Voice input", desc: "Talking to Ghost-Prime: speech-to-text (offline Whisper), push-to-talk anywhere and calls.", k: "speech to text stt whisper transcribe dictation microphone push to talk ptt call conversation talk model download language" },
+  "voice-input": { group: "media", title: "Voice input", desc: "Talking to Ghost-Prime: speech-to-text (offline Whisper), push-to-talk anywhere and calls.", k: "speech to text stt whisper azure transcribe dictation microphone push to talk ptt call conversation talk model download language" },
   performance: { group: "performance", title: "Performance", desc: "Hot tabs, and RAM and CPU limits.", k: "ram cpu memory hot tabs task manager limits sleep" },
   clips: { group: "media", title: "Game clips", desc: "Clips the game sidekick saved (Ctrl+Alt+C), with a quick trim.", k: "sidekick game clip video record highlight gaming" },
   // Everyday AI (electron/everyday.js): Ghost tricks.
@@ -75,12 +76,12 @@ export const GROUPS = [
 // The hub's rows, per group: a page ("p"), a switch or choice ("c"), or a note ("i").
 const ROWS = {
   general: [
-    { c: "chromebookKeys" }, { c: "chromebookLayout" },
-    { h: "Appearance" }, { c: "theme" }, { p: "appearance" }, { c: "followTab" }, { c: "accent" }, { c: "startupAnimation" }, { c: "sounds" }, { c: "showMeStyle" },
+    { h: "Appearance" }, { c: "theme" }, { p: "appearance" }, { c: "followTab" }, { c: "accent" }, { c: "glass" }, { c: "startupAnimation" }, { c: "sounds" }, { c: "showMeStyle" },
     { p: "video-wallpaper" }, { c: "videoEffect" }, { c: "videoPickup" }, // electron/video-wallpaper.js
     { h: "Ghost buddy" }, { c: "buddyOn" }, { c: "buddySize" }, { c: "buddyPersonality" }, { c: "buddyNudges" },
     { h: "Tabs & windows" }, { c: "restoreTabs" }, { c: "verticalTabs" }, { c: "autoHideChrome" }, { c: "nowPlaying" }, { c: "nowPlayingDesktop" }, { c: "nowPlayingLyrics" }, { c: "miniWindows" }, { p: "spaces" },
     { h: "Address bar & files" }, { c: "searchSuggestions" }, { p: "downloads" },
+    { h: "Chromebook" }, { c: "chromebookKeys" }, { c: "chromebookLayout" },
   ],
   ai: [
     { h: "Which AI" }, { p: "memory" },
@@ -140,9 +141,10 @@ function typingSiteRows(s, save) {
 }
 
 /**
- * The switches and choices. d (from main.js): { settings, saveSettings, send, setTheme, setAccent,
+ * The switches and choices. d (from main.js): { settings, saveSettings, send, setTheme, setAccent, setGlass,
  * setTabLayout, setDarkPages, setBackdrop, setFx, setAppLink, gaming, limits, showme }.
- * Each: { title, desc, k, get(), set(v), options? (a choice), ready()?, why? (shown when not ready) }.
+ * Each: { title, desc, k, get(), set(v), options? (a choice), short? (its words when they stand side by side),
+ * ready()?, why? (shown when not ready) }.
  */
 export function hubControls(d) {
   const s = d.settings;
@@ -166,6 +168,8 @@ export function hubControls(d) {
       options: customGradient() ? [["gradient", "From browser colours"], ...ACCENTS] : ACCENTS,
       get: () => (customGradient() && d.colours?.()?.state?.().gradient.accent === "follow" ? "gradient" : s.accent),
       set: (v) => (v === "gradient" ? d.colours?.()?.set({ accent: "follow" }) : d.setAccent(v)) },
+    glass: { title: "Liquid glass", desc: "Full bends what's behind it at the edges, Frosted only blurs it, and Off is plain and the lightest to draw. Auto picks what this computer keeps smooth.", k: "glass transparent blur frosted refraction lens effects slow lag performance battery reduce transparency appearance",
+      options: GLASS, get: () => cleanGlass(s.glass), set: (v) => d.setGlass(v) }, // electron/appearance.js
     startupAnimation: { title: "Startup animation", desc: "The ghost's short intro when the browser opens.", k: "intro splash launch", ...flag("startupAnimation", true) },
     tabLock: { title: "Lock the tab while Ghost-Prime works", desc: "Your clicks and typing in the tab it's working in are held, so it never carries on typing in the wrong place. Scrolling still works; Take over to use the tab.", k: "lock tab click intercept typing focus agent working interfere protect", ...flag("tabLock", true) }, // electron/tab-lock.js
     sounds: { title: "Sounds", desc: "Quiet UI sounds for sends, approvals and finished tasks.", k: "audio fx", ...flag("sounds", false), set: (v) => d.setFx({ sounds: v }) },
@@ -184,7 +188,7 @@ export function hubControls(d) {
     miniWindows: { title: "Mini windows", desc: "Links from other apps open in a small floating window instead of a tab.", k: "popup floating external links", ...flag("miniWindows", true) },
     // PLAN / AUTO / FULL (electron/agent-mode.js); Shift+Tab in the composer cycles it.
     agentMode: { title: "Agent mode", desc: "Plan only looks and answers with a plan. Auto asks before risky steps (buying, sending, posting, deleting). Full auto approves everything by itself (each one is listed in the sidebar); only blocked sites stay blocked. Shift+Tab in the sidebar switches.", k: "agent mode plan auto full approve ask risky autonomous yolo shift tab",
-      options: [["plan", "Plan (only looks)"], ["auto", "Auto (asks first)"], ["full", "Full (doesn't ask)"]],
+      options: [["plan", "Plan (only looks)"], ["auto", "Auto (asks first)"], ["full", "Full (doesn't ask)"]], short: ["Plan", "Auto", "Full"],
       get: () => (["plan", "auto", "full"].includes(s.agentMode) ? s.agentMode : "auto"), set: (v) => { s.agentMode = v; save(); d.send?.("agent:mode", v); } },
     chromebookKeys: { title: "Chromebook top-row keys", desc: "Back, Forward, Refresh, Fullscreen and Overview do what their icons say, also when ChromeOS sends them as F1–F5; the brightness and volume keys are left to ChromeOS. Auto: on when this is a Chromebook.", k: "chromebook keyboard top row function f1 f2 f3 f4 f5 keys back refresh fullscreen overview chromeos",
       options: [["auto", "Auto"], ["on", "On"], ["off", "Off"]], get: () => (["auto", "on", "off"].includes(s.chromebookKeys) ? s.chromebookKeys : "auto"), set: (v) => { s.chromebookKeys = v; save(); } },
@@ -264,9 +268,10 @@ export function chrome(host) {
     return `<div class="gp-side-group" data-g="${g.id}"><a class="gh${info?.group === g.id ? " in" : ""}" href="ghost://settings#${g.id}">${HUB_ICON[g.id]}<span>${esc(g.title)}</span></a>${items}</div>`;
   }).join("");
   const onHub = host === "settings";
-  const side = `<aside class="gp-side" aria-label="Settings">
+  // One floating pane of glass (ui/ghost-pages.css). On the hub its list follows what you're reading.
+  const side = `<aside class="gp-side${onHub ? " is-hub" : ""}" data-lg="panel" aria-label="Settings">
     <a class="gp-brand${onHub ? " on" : ""}" href="ghost://settings">${MARK}<span>Settings</span></a>
-    <form class="gp-side-search" action="ghost://settings" role="search">${HUB_ICON.search}<input id="gp-side-q" name="find"placeholder="Search settings" autocomplete="off" spellcheck="false" aria-label="Search settings"${onHub ? " autofocus" : ""}><kbd class="gp-kbd">/</kbd></form>
+    <form class="gp-side-search" action="ghost://settings" role="search">${HUB_ICON.search}<input id="gp-side-q" name="find" placeholder="Search settings" autocomplete="off" spellcheck="false" aria-label="Search settings"${onHub ? " autofocus" : ""}><kbd class="gp-kbd">/</kbd></form>
     <nav class="links gp-side-nav">${groups}<p class="gp-side-none" hidden>Nothing matches.</p></nav>
   </aside>`;
   const g = info?.group && GROUPS.find((x) => x.id === info.group);
@@ -288,8 +293,8 @@ export const CHROME_SCRIPT = `<script>(() => {
       g.querySelectorAll("a.it").forEach((a) => { const on = !words.length || hit(a, words); a.hidden = !on; if (on) n++; });
       g.hidden = !!words.length && !n; if (n) any = true;
     });
+    if (window.gpHubFilter) any = window.gpHubFilter(words, hit) || any; // (rows of the hub that match count too)
     const none = document.querySelector(".gp-side-none"); if (none) none.hidden = !words.length || any;
-    if (window.gpHubFilter) window.gpHubFilter(words, hit);
   }
   q.addEventListener("input", run);
   q.form.addEventListener("submit", (e) => { if (window.gpHubFilter) e.preventDefault(); });
@@ -303,127 +308,156 @@ export const CHROME_SCRIPT = `<script>(() => {
   run();
 })();</script>`;
 
-export const CHROME_STYLE = `
-  .gp-shell { position: relative; z-index: 1; display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; }
-  .gp-side { position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; scrollbar-width: thin; padding: 22px 12px 28px 16px;
-    display: flex; flex-direction: column; gap: 14px; background: linear-gradient(180deg, var(--gp-glass-1), transparent 85%);
-    -webkit-backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat)); backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat)); box-shadow: inset -1px 0 0 var(--gp-line-1); }
-  .gp-brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 4px; color: var(--gp-text-1); text-decoration: none; font: italic 600 23px/1 var(--gp-display); letter-spacing: -.01em; }
-  .gp-brand .gp-mark { width: 24px; height: 24px; }
-  .gp-brand:hover span { color: var(--gp-accent-ink); }
-  .gp-side-search { flex: none; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 11px; border-radius: 11px; color: var(--gp-text-3);
-    background: var(--gp-glass-1); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2); transition: box-shadow var(--gp-d-2); }
-  .gp-side-search .gp-i { width: 15px; height: 15px; }
-  .gp-side-search:focus-within { box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
-  .gp-side-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--gp-text-1); font: 400 13px var(--gp-ui); }
-  .gp-side-search input:focus, .gp-side-search input:focus-visible { outline: none; box-shadow: none; }
-  .gp-side { scrollbar-color: var(--gp-line-2) transparent; }
-  .gp-side::-webkit-scrollbar { width: 6px; } .gp-side::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--gp-line-2); } .gp-side::-webkit-scrollbar-track { background: transparent; }
-  .gp-side-search input::placeholder { color: var(--gp-text-3); }
-  .gp-side-search:focus-within .gp-kbd { opacity: 0; }
-  .gp-side-nav { display: flex; flex-direction: column; gap: 10px; margin: 0; }
-  .gp-side-group { display: flex; flex-direction: column; gap: 1px; }
-  .gp-side-group[hidden], .gp-side-group a[hidden] { display: none !important; }
-  .gp-side-group a { text-decoration: none; }
-  .gp-side-group a.gh { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 9px; font: 600 10.5px/1 var(--gp-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--gp-text-3); }
-  .gp-side-group a.gh .gp-i { width: 15px; height: 15px; color: var(--gp-text-3); transition: color var(--gp-d-2); }
-  .gp-side-group a.gh:hover, .gp-side-group a.gh.in { color: var(--gp-text-1); }
-  .gp-side-group a.gh:hover .gp-i, .gp-side-group a.gh.in .gp-i { color: var(--gp-accent-ink); }
-  .gp-side-group a.it { position: relative; display: block; padding: 6px 10px 6px 32px; border-radius: 9px; font: 500 13px/1.25 var(--gp-ui); color: var(--gp-text-2); transition: background var(--gp-d-2), color var(--gp-d-2); }
-  .gp-side-group a.it:hover { background: var(--gp-hover); color: var(--gp-text-1); }
-  .gp-side-group a.it.on { color: var(--gp-text-1); background: var(--gp-accent-tint); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
-  .gp-side-group a.it.on::before { content: ""; position: absolute; left: 15px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--gp-accent); box-shadow: 0 0 8px var(--gp-accent); }
-  .gp-side-none { margin: 4px 10px; font-size: 12px; color: var(--gp-text-3); }
-  .gp-crumb { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 22px; font: 500 12px/1 var(--gp-ui); color: var(--gp-text-3); }
-  .gp-crumb a { display: inline-flex; align-items: center; gap: 4px; padding: 6px 9px; border-radius: 8px; color: var(--gp-text-2); text-decoration: none; transition: background var(--gp-d-2), color var(--gp-d-2); }
-  .gp-crumb a:hover { background: var(--gp-hover); color: var(--gp-text-1); }
-  .gp-crumb a.back { padding-left: 5px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .gp-crumb a .gp-i { width: 14px; height: 14px; }
-  .gp-crumb i { font-style: normal; opacity: .5; }
-  .gp-crumb span { color: var(--gp-text-1); padding: 6px 2px; }
-  @media (max-width: 880px) {
-    .gp-shell { display: block; }
-    .gp-side { position: relative; height: auto; overflow: visible; padding: 14px 16px 12px; gap: 10px; box-shadow: inset 0 -1px 0 var(--gp-line-1); }
-    .gp-side-nav { flex-direction: row; flex-wrap: wrap; gap: 4px; }
-    .gp-side-group a.it { display: none; }
-    .gp-side-group a.gh { padding: 8px 10px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-    .gp-side-group a.it:not([hidden]) { display: none; }
-  }
-  @media print { .gp-side, .gp-crumb { display: none !important; } .gp-shell { display: block; } }`;
-
 // ---------- The hub ----------
 
 const HUB_STYLE = `
-  .wrap.hub { max-width: 900px; }
-  .hs-group { scroll-margin-top: 24px; margin: 0 0 30px; }
-  .hs-group[hidden], .hs-row[hidden] { display: none; }
-  .hs-head { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; padding: 0 4px; }
-  .hs-ic { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; color: var(--gp-accent-ink);
-    background: var(--gp-accent-tint); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent); }
+  .wrap.hub { max-width: 920px; }
+  .hub .lede { max-width: none; }
+  @media (prefers-reduced-motion: no-preference) { html:has(.gp-side-nav a.gh:focus) { scroll-behavior: smooth; } }
+  .hs-group { scroll-margin-top: var(--pg-top); margin: 0 0 46px; }
+  .hs-group[hidden], .hs-row[hidden], .hs-sub[hidden], .hs-none[hidden] { display: none; }
+
+  /* The title of a part stays with you while its rows pass under it. */
+  .hs-head { position: sticky; top: var(--pg-top); z-index: 4; display: flex; align-items: center; gap: 13px; height: 52px; margin: 0 0 20px; padding: 0 22px 0 9px; border-radius: 26px; }
+  .hs-ic { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 17px; color: var(--gp-accent-ink); background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }
   .hs-ic .gp-i { width: 18px; height: 18px; }
-  .hs-head h2 { margin: 0; font: 600 16px/1.2 var(--gp-ui); letter-spacing: -.005em; }
-  .hs-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--gp-text-3); }
-  .hs-card { padding: 4px; margin: 0; }
-  .hs-row { display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 9px 12px 9px 16px; border-radius: 13px; color: inherit; text-decoration: none; box-sizing: border-box; }
-  .hs-row + .hs-row { box-shadow: inset 0 1px 0 var(--gp-line-1); }
-  .hs-row + .hs-row:hover, .hs-row:hover { box-shadow: none; }
-  a.hs-row:hover, .hs-row.c:hover { background: var(--gp-hover); }
-  .hs-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .hs-txt b { font: 500 13.5px/1.3 var(--gp-ui); color: var(--gp-text-1); }
-  .hs-txt small { font-size: 12px; line-height: 1.45; color: var(--gp-text-3); }
-  .hs-txt small.why { color: var(--gp-text-2); }
-  a.hs-row:hover .hs-txt b { color: var(--gp-accent-ink); }
-  .hs-ctl { flex: none; display: flex; align-items: center; gap: 10px; }
-  .hs-st { font: 500 11.5px/1 var(--gp-mono); color: var(--gp-text-3); padding: 5px 8px; border-radius: 7px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  .hs-head div { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 14px; }
+  .hs-head h2 { flex: none; margin: 0; font: 600 16.5px/1.2 var(--gp-ui); letter-spacing: -.008em; }
+  .hs-head p { min-width: 0; margin: 0; font-size: 13px; line-height: 1.2; color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .hs-sub { margin: 26px 0 0; padding: 0 22px 9px; font: 600 12.5px/1.2 var(--gp-ui); color: var(--gp-text-2); }
+  .hs-head + .hs-sub { margin-top: 0; }
+  .hs-card { margin: 0; }
+  .hs-card + .hs-card { margin-top: 14px; }
+  .hs-card:not(:has(> .hs-row:not([hidden]))) { display: none; }
+
+  .hs-row { position: relative; display: flex; align-items: center; gap: 22px; min-height: 62px; padding: 11px 12px 12px 14px; border-radius: 16px; color: inherit; text-decoration: none; box-sizing: border-box; transition: background var(--gp-d-2); }
+  /* a hairline between two rows, and none beside the one you point at */
+  .hs-row:not([hidden]) ~ .hs-row:not([hidden])::before { content: ""; position: absolute; top: -.5px; left: 14px; right: 14px; height: 1px; background: var(--pg-hair); transition: opacity var(--gp-d-2); }
+  .hs-row:hover::before, .hs-row:hover + .hs-row::before { opacity: 0; }
+  .hs-row:hover { background: var(--pg-hover); }
+  a.hs-row:active { background: var(--lg-tile-hot); }
+  .hs-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .hs-txt b { font: 500 14px/1.3 var(--gp-ui); color: var(--gp-text-1); }
+  .hs-txt small { max-width: 74ch; font-size: 12.5px; line-height: 1.5; color: var(--gp-text-2); text-wrap: pretty; }
+  .hs-txt small.why { font-weight: 500; }
+  .hs-txt small.why a { color: var(--gp-accent-ink); text-decoration: none; }
+  .hs-txt small.why a:hover { text-decoration: underline; }
+  .hs-ctl { flex: none; display: flex; align-items: center; gap: 14px; }
+  .hs-st { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 450 13px/1.2 var(--gp-ui); color: var(--gp-text-2); font-variant-numeric: tabular-nums; }
   .hs-st:empty { display: none; }
-  .hs-go { color: var(--gp-text-3); transition: transform var(--gp-d-2) var(--gp-ease-out), color var(--gp-d-2); }
-  a.hs-row:hover .hs-go { color: var(--gp-accent-ink); transform: translateX(2px); }
-  .hs-go .gp-i { width: 16px; height: 16px; }
-  .hs-sw { position: relative; flex: none; width: 42px; height: 24px; border-radius: 12px; cursor: pointer; display: block;
-    background: var(--gp-glass-2); box-shadow: inset 0 1px 2px rgba(0,0,0,.3), inset 0 0 0 1px var(--gp-line-2); transition: background var(--gp-d-3) var(--gp-ease-out), box-shadow var(--gp-d-3); }
-  .hs-sw:not([aria-checked="true"]) { background: color-mix(in srgb, var(--gp-text-3) 30%, transparent); }
-  .hs-sub { margin: 0; padding: 14px 16px 6px; font: 600 10.5px/1 var(--gp-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--gp-text-3); }
-  .hs-sub[hidden] { display: none; }
-  .hs-sub + .hs-row { box-shadow: none; }
-  .hs-sw i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
-    box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: transform var(--gp-d-3) var(--gp-ease-out), background var(--gp-d-3); }
-  .hs-sw[aria-checked="true"] { background: var(--gp-ember-grad); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 0 14px color-mix(in srgb, var(--gp-accent) 45%, transparent); }
-  .hs-sw[aria-checked="true"] i { transform: translateX(18px); background: #fff; }
-  .hs-sw[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-  .hs-sw:focus-visible, .hs-sel:focus-visible { outline: 2px solid var(--gp-accent); outline-offset: 2px; }
-  .hs-sel { height: 32px; padding: 0 30px 0 12px; border: 0; border-radius: 10px; color: var(--gp-text-1); font: 500 12.5px var(--gp-ui); cursor: pointer; appearance: none;
-    background: var(--gp-glass-1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 9px center / 14px;
-    box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .hs-sel option { color: #111; }
-  .hs-saved { position: fixed; left: 50%; bottom: 24px; z-index: 5; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; padding: 9px 14px; border-radius: 11px;
-    font: 500 12.5px/1 var(--gp-ui); color: var(--gp-text-1); background: var(--gp-sheen), var(--gp-glass-3, var(--gp-glass-2)); box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-2);
-    -webkit-backdrop-filter: blur(var(--gp-blur-2)); backdrop-filter: blur(var(--gp-blur-2)); transition: opacity var(--gp-d-3), transform var(--gp-d-3) var(--gp-ease-out); }
+  .hs-go { color: var(--gp-text-3); transition: transform var(--lg-d-spring) var(--lg-spring), color var(--gp-d-2); }
+  a.hs-row:hover .hs-go { color: var(--gp-accent-ink); transform: translateX(3px); }
+  .hs-go .gp-i { width: 17px; height: 17px; }
+
+  /* A switch is a link (it works without the script too) that looks and feels like the material's switch. */
+  a.hs-sw { display: block; }
+  .hs-sw[aria-disabled="true"] { opacity: .42; cursor: not-allowed; }
+  .hs-sw[data-setup] { cursor: pointer; }
+  .hs-sel { min-width: 118px; max-width: 400px; }
+
+  /* A choice drawn side by side. The <select> lies under the drawing, see-through but real: Tab reaches it,
+     the arrow keys change it and a screen reader reads it, so the drawing itself is for eyes and pointers. */
+  .hs-pick { position: relative; display: block; border-radius: 19px; }
+  .hs-pick > .hs-sel { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; max-width: none; min-height: 0; margin: 0; appearance: none; opacity: 0; pointer-events: none; }
+  .hs-pick:has(> .hs-sel:focus-visible) { outline: 2px solid var(--gp-focus); outline-offset: 3px; }
+  .hs-pick:has(> .hs-sel:disabled) { opacity: .45; pointer-events: none; }
+  .hs-opt { cursor: pointer; }
+  .hs-seg .hs-opt { flex: 1 0 auto; min-width: 52px; box-sizing: border-box; padding: 0 15px; font: 500 13px/32px var(--gp-ui); text-align: center; white-space: nowrap; }
+
+  /* The accents, as the colours they are; a ring glides to the one you pick. */
+  .hs-dots { position: relative; display: flex; gap: 10px; padding: 5px; anchor-scope: --hs-dot; }
+  .hs-dot { position: relative; width: 28px; height: 28px; border-radius: 50%; transition: transform var(--lg-d-spring) var(--lg-spring); }
+  .hs-dot:hover { transform: scale(1.12); }
+  .hs-dot:active { transform: scale(.9); transition-duration: var(--lg-d-press); }
+  .hs-dot > i { position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 52%), linear-gradient(150deg, var(--gp-ember), var(--gp-accent) 46%, var(--gp-accent-2)); box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .8), inset 0 -2px 4px -1px rgba(255, 255, 255, .3), 0 2px 6px -1px rgba(0, 0, 0, .4); }
+  .hs-dot[data-v="auto"] > i { background: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 52%), conic-gradient(from 210deg, #ff4d2e, #ffb020, #2ee6a6, #18c8ff, #9b5cff, #ff5fa2, #ff4d2e); }
+  .hs-dot[data-v="gradient"] > i { background: linear-gradient(180deg, rgba(255, 255, 255, .30), rgba(255, 255, 255, 0) 52%), linear-gradient(150deg, var(--gp-au-3), var(--gp-au-2) 40%, var(--gp-au-1)); }
+  .hs-dot.on { anchor-name: --hs-dot; }
+  .hs-dots::before { content: ""; position: absolute; position-anchor: --hs-dot; inset: calc(anchor(top) - 4px) calc(anchor(right) - 4px) calc(anchor(bottom) - 4px) calc(anchor(left) - 4px); border-radius: 50%; box-shadow: inset 0 0 0 2px var(--gp-accent-ink); transition: left 480ms var(--lg-spring-soft), right 360ms var(--lg-spring-soft); }
+
+  /* Liquid glass: a picture of each choice. The bent light in "Full" is drawn with the engine's own curve. */
+  .hs-row.hs-tall { flex-wrap: wrap; padding-bottom: 14px; }
+  .hs-tall .hs-txt { flex: 1 0 100%; }
+  .hs-tall .hs-ctl, .hs-tall .hs-pick { flex: 1; min-width: 0; }
+  .hs-looks { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 6px; border-radius: 22px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); anchor-scope: --hs-look; isolation: isolate; }
+  .hs-look { position: relative; display: flex; flex-direction: column; padding: 6px 6px 9px; border-radius: 16px; }
+  .hs-look b { padding: 9px 6px 0; font: 600 13px/1.2 var(--gp-ui); color: var(--gp-text-2); transition: color var(--gp-d-3); }
+  .hs-look small { padding: 3px 6px 0; font-size: 11.5px; line-height: 1.3; color: var(--gp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hs-look:hover b, .hs-look.on b { color: var(--gp-text-1); }
+  .hs-look.on { anchor-name: --hs-look; }
+  .hs-looks::before { content: ""; position: absolute; z-index: -1; position-anchor: --hs-look; inset: anchor(top) anchor(right) anchor(bottom) anchor(left); border-radius: 16px; background: var(--lg-tile-hot); box-shadow: var(--lg-lip), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 46%, transparent), 0 5px 16px -6px color-mix(in srgb, var(--gp-accent) 50%, transparent);
+    transition: left 520ms var(--lg-spring-soft), right 380ms var(--lg-spring-soft), top 420ms var(--lg-spring-soft), bottom 420ms var(--lg-spring-soft); }
+  .hs-pic { display: block; width: 100%; height: auto; border-radius: 11px; background: var(--hs-bed); --hs-bed: color-mix(in oklab, var(--gp-accent-2) 26%, var(--gp-au-base)); }
+  .hs-pic use { fill: none; stroke-linejoin: round; }
+  .hs-pic .glow { stroke: url(#hs-fold); stroke-width: 13; opacity: .42; }
+  .hs-pic .core { stroke: color-mix(in oklab, var(--gp-ember) 62%, var(--lg-tone)); stroke-width: 3; opacity: .72; }
+  .hs-pic .s1 { stop-color: var(--gp-ember); } .hs-pic .s2 { stop-color: var(--gp-accent); } .hs-pic .s3 { stop-color: var(--gp-accent-2); }
+  .hs-pic .bed { fill: var(--hs-bed); }
+  .hs-pic .body { fill: color-mix(in srgb, var(--lg-tone) 9%, transparent); }
+  .hs-pic .plain { fill: var(--gp-glass-solid); }
+  .hs-pic .rim { fill: none; stroke: url(#hs-lit); stroke-width: 1.3; }
+  .hs-pic .l1 { stop-color: var(--lg-hi); } .hs-pic .l2 { stop-color: var(--lg-lo); } .hs-pic .l3 { stop-color: var(--lg-mid); }
+  .hs-pic .ink { fill: var(--gp-text-1); }
+  .theme-day .hs-pic { --hs-bed: color-mix(in oklab, var(--gp-accent) 13%, #fff); }
+  .theme-day .hs-pic .glow { opacity: .3; }
+  .theme-day .hs-pic .core { stroke: var(--gp-accent); opacity: .42; }
+  .theme-day .hs-pic .body { fill: rgba(255, 255, 255, .5); }
+
+  .hs-saved { position: fixed; left: calc(50% + (var(--pg-side) + var(--pg-gap) * 2) / 2); bottom: 26px; z-index: 6; display: flex; align-items: center; gap: 9px; height: 42px; box-sizing: border-box; padding: 0 20px 0 15px; border-radius: 21px; font: 500 13.5px/1 var(--gp-ui); color: var(--gp-text-1); pointer-events: none;
+    transform: translate(-50%, 34px) scale(.9); opacity: 0; transition: opacity var(--gp-d-3), transform var(--lg-d-spring) var(--lg-spring); }
   .hs-saved.on { opacity: 1; transform: translate(-50%, 0); }
-  .hs-none[hidden] { display: none; }
-  @media (max-width: 560px) { .hs-row { flex-wrap: wrap; } .hs-st { display: none; } }`;
+  .hs-saved b { font-weight: 500; }
+  .hs-saved .gp-i { width: 17px; height: 17px; color: var(--gp-accent-ink); stroke-width: 2.1; }
+  .hs-saved.bad .gp-i { display: none; }
+  .hs-saved.bad { padding-left: 20px; --lg-tint: linear-gradient(var(--gp-danger-tint), var(--gp-danger-tint)); }
+
+  /* narrow: the bar along the top says which part you are in, so its title need not stay as well */
+  @media (max-width: 880px) { .hs-saved { left: 50%; bottom: 18px; } .hs-head { position: relative; top: 0; } }
+  @media (max-width: 700px) { .hs-head p { display: none; } .hs-looks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .hs-row { flex-wrap: wrap; gap: 12px; } .hs-row.p { flex-wrap: nowrap; } .hs-row.p .hs-st { display: none; } .hs-row.c .hs-txt { flex: 1 0 60%; } }`;
 
 const HUB_SCRIPT = (token) => `<script>(() => {
-  const T = ${JSON.stringify(token)};
+  const T = ${JSON.stringify(token)}, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const toast = document.querySelector(".hs-saved"); let tt;
-  const say = (t) => { toast.textContent = t; toast.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove("on"), 1600); };
+  const say = (t, bad = false) => { toast.querySelector("b").textContent = t; toast.classList.toggle("bad", bad); toast.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove("on"), bad ? 3200 : 1600); };
+  // The drawing over a choice: the option marked "on" is the one its select holds.
+  const draw = (s) => s.parentElement.querySelectorAll(".hs-opt").forEach((o) => o.classList.toggle("on", o.dataset.v === s.value));
+  const sels = document.querySelectorAll(".hs-sel");
+  sels.forEach((s) => { s.dataset.was = s.value; draw(s); }); // draw: a saved value this version doesn't know shows as the one the select fell back to
   async function set(id, v) {
     const r = await fetch("ghost://settings/set?json=1&id=" + encodeURIComponent(id) + "&v=" + encodeURIComponent(v) + "&t=" + T).then((r) => r.json()).catch(() => null);
-    if (!r?.ok) { say(r?.error || "Couldn't change that."); return null; }
+    const els = document.querySelectorAll('[data-id="' + id + '"]');
+    if (!r?.ok) {
+      els.forEach((el) => { if (el.dataset.was !== undefined) { el.value = el.dataset.was; draw(el); } }); // a choice goes back to what is saved
+      say(r?.error || "Couldn't change that.", true); return null;
+    }
     if (r.reload) { location.reload(); return r; }
-    document.querySelectorAll('[data-id="' + id + '"]').forEach((el) => {
-      if (el.classList.contains("hs-sw")) el.setAttribute("aria-checked", String(!!r.value)); else el.value = r.value;
+    els.forEach((el) => {
+      if (el.classList.contains("hs-sw")) el.setAttribute("aria-checked", String(!!r.value)); else { el.value = r.value; el.dataset.was = el.value; draw(el); }
     });
     say("Saved");
     return r;
   }
   document.addEventListener("click", (e) => {
+    const o = e.target.closest(".hs-opt");
+    if (o) {
+      const s = o.closest(".hs-pick").querySelector(".hs-sel");
+      s.focus({ preventScroll: true, focusVisible: false }); // so the arrow keys carry on from here
+      if (!s.disabled && s.value !== o.dataset.v) { s.value = o.dataset.v; s.dispatchEvent(new Event("change", { bubbles: true })); }
+      return;
+    }
     const sw = e.target.closest(".hs-sw"); if (!sw) return;
     e.preventDefault();
     if (sw.getAttribute("aria-disabled") === "true") { if (sw.dataset.setup) location.href = sw.dataset.setup; return; }
     set(sw.dataset.id, sw.getAttribute("aria-checked") === "true" ? "0" : "1");
   });
   document.addEventListener("keydown", (e) => { const sw = e.target.closest?.(".hs-sw"); if (sw && e.key === " ") { e.preventDefault(); sw.click(); } });
-  document.addEventListener("change", (e) => { const s = e.target.closest(".hs-sel"); if (s) set(s.dataset.id, s.value); });
+  document.addEventListener("change", (e) => { const s = e.target.closest(".hs-sel"); if (s) { draw(s); set(s.dataset.id, s.value); } });
+  // On Auto, say what this computer turned out to keep smooth.
+  const now = document.querySelector('.hs-look.on[data-v="auto"] small');
+  const tell = () => { const t = { full: "Full", frosted: "Frosted", solid: "Off" }[window.GpGlass?.tier]; if (now && t) now.textContent = "On this computer: " + t; };
+  document.addEventListener("gp-glass", tell); tell();
   window.gpHubFilter = (words, hit) => {
     let any = false;
     document.querySelectorAll(".hs-group").forEach((g) => {
@@ -439,51 +473,102 @@ const HUB_SCRIPT = (token) => `<script>(() => {
     });
     const none = document.querySelector(".hs-none");
     none.hidden = any; none.querySelector("b").textContent = words.join(" ");
+    return any;
   };
-  // The sidebar's group heading for the section in view.
+  // The sidebar's title for the part in view, kept in sight in the sidebar's own list.
   const heads = new Map([...document.querySelectorAll(".gp-side-group")].map((g) => [g.dataset.g, g.querySelector(".gh")]));
-  const io = new IntersectionObserver((es) => es.forEach((en) => { if (en.isIntersecting) heads.forEach((h, id) => h.classList.toggle("in", id === en.target.id)); }), { rootMargin: "-20% 0px -70% 0px" });
-  document.querySelectorAll(".hs-group").forEach((g) => io.observe(g));
+  const nav = document.querySelector(".gp-side-nav"), parts = [...document.querySelectorAll(".hs-group")], last = parts.at(-1);
+  let read = ""; // the part at the line somebody reads at
+  const mark = (id) => {
+    const h = heads.get(id);
+    if (!h || h.classList.contains("in")) return;
+    heads.forEach((x) => x.classList.toggle("in", x === h));
+    nav.scrollTo({ top: h.offsetTop - nav.clientHeight * .16, left: h.offsetLeft - nav.clientWidth * .3, behavior: still ? "auto" : "smooth" });
+  };
+  const io = new IntersectionObserver((es) => es.forEach((en) => { if (en.isIntersecting) mark(read = en.target.id); }), { rootMargin: "-20% 0px -70% 0px" });
+  parts.forEach((g) => io.observe(g));
+  // The last part is short and never comes up to that line: it counts as soon as all of it is there.
+  new IntersectionObserver(([en]) => mark(en.isIntersecting ? last.id : read), { threshold: .98 }).observe(last);
 })();</script>`;
 
-function controlHtml(id, c, token, group) {
+// ---------- How a choice looks ----------
+// Few and short enough to stand next to each other. An empty value is "choose one…", which needs a list.
+const sideBySide = (options, words) => options.length < 5 && !options.some(([v]) => v === "") && words.join("").length <= 36;
+
+// The accents that have a class of their own in ui/fx-accent.css; "auto" and "gradient" are drawn by HUB_STYLE. A dot
+// is a small page of its own (.gp), so it can wear another accent; "gradient" is the one that takes this page's colours.
+const dot = (v, theme) => (v === "gradient" ? "<i></i>" : `<i class="gp${theme === "day" ? " theme-day" : ""}${/^(crimson|auto)$/.test(v) ? "" : ` accent-${esc(v)}`}"></i>`);
+
+// The pictures for "Liquid glass": bars of light behind one piece of glass, the way each choice draws it.
+// BENT is that light seen through the rim, worked out with the ramp ui/liquid-glass.js bends with.
+const LIGHT = "M33.4 -12L-28.6 88M57.4 -12L-4.6 88M81.4 -12L19.4 88M105.4 -12L43.4 88M129.4 -12L67.4 88M153.4 -12L91.4 88M177.4 -12L115.4 88M201.4 -12L139.4 88";
+const BENT = "M55.1 18.5L54.8 19L55.8 21L56.2 23L55.9 27L54.1 32L47.4 43L45.4 47.5L44.8 50L44.6 52.5L45.1 55L46.1 57L45.8 57.5M79.1 18.5L78.8 19L79.8 21L80.2 23L79.9 27L78.1 32L71.4 43L69.4 47.5L68.8 50L68.6 52.5L69.1 55L70.1 57L69.8 57.5M103.1 18.5L102.8 19L103.8 21L104.2 23L103.9 27L102.1 32L95.4 43L93.4 47.5L92.8 50L92.6 52.5L93.1 55L94.1 57L93.8 57.5M119.7 57L117.6 55.5L117 54.7L116.6 51L117 48.8L118 46L121 40.4L125 34.9L127 32.9L129 31.4L130.5 30.7L132 30.6L133.5 31L135 32.3";
+const PILL = 'x="24" y="19" width="112" height="38" rx="19"';
+const LOOKS = { auto: "Fits this computer", full: "Bends and blurs", frosted: "Only blurs", solid: "Plain and lightest" };
+function glassPicture(kind) {
+  const light = (id, how = "") => `<g${how}><use class="glow" href="#hs-${id}"/><use class="core" href="#hs-${id}"/></g>`;
+  const bent = light("bent", ' mask="url(#hs-edge)"');
+  const inside = kind === "solid" ? `<rect class="plain" ${PILL}/>`
+    : `<g clip-path="url(#hs-pill)"><rect class="bed" width="160" height="76"/>${light("light", ' filter="url(#hs-fog)"')}${kind === "frosted" ? "" : kind === "full" ? bent : `<g clip-path="url(#hs-half)">${bent}</g>`}</g><rect class="body" ${PILL}/>`;
+  return `<svg class="hs-pic" viewBox="0 0 160 76">${kind === "auto" ? `<defs><path id="hs-light" d="${LIGHT}"/><path id="hs-bent" d="${BENT}"/>
+      <linearGradient id="hs-fold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="160" y2="76"><stop class="s1" offset="0"/><stop class="s2" offset=".45"/><stop class="s3" offset="1"/></linearGradient>
+      <linearGradient id="hs-lit" x1="0" y1="0" x2="1" y2="1"><stop class="l1" offset="0"/><stop class="l2" offset=".42"/><stop class="l2" offset=".6"/><stop class="l3" offset="1"/></linearGradient>
+      <clipPath id="hs-pill"><rect ${PILL}/></clipPath><clipPath id="hs-half"><path d="M0 0H92L68 76H0Z"/></clipPath>
+      <filter id="hs-fog" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+      <filter id="hs-soft"><feGaussianBlur stdDeviation="3"/></filter>
+      <mask id="hs-edge"><rect width="160" height="76" fill="#fff"/><rect x="34" y="29" width="92" height="18" rx="9" fill="#000" filter="url(#hs-soft)"/></mask></defs>` : ""}
+    ${light("light")}${inside}<rect class="rim" ${PILL}/><rect class="ink" x="58" y="36" width="44" height="4" rx="2"/></svg>`;
+}
+
+function choiceHtml(id, c, ready, theme) {
+  const cur = c.get(), words = c.short ?? c.options.map(([, l]) => l);
+  const select = `<select class="hs-sel" data-id="${id}" aria-label="${esc(c.title)}" autocomplete="off"${ready ? "" : " disabled"}>${c.options.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  const each = (cls, inner) => c.options.map(([v, l], i) => `<span class="hs-opt${cls}${v === cur ? " on" : ""}" data-v="${esc(v)}"${inner ? ` title="${esc(l)}"` : ""}>${inner ? inner(v, l) : esc(words[i])}</span>`).join("");
+  const drawn = id === "accent" ? `<span class="hs-dots" aria-hidden="true">${each(" hs-dot", (v) => dot(v, theme))}</span>`
+    : id === "glass" ? `<span class="hs-looks" aria-hidden="true">${each(" hs-look", (v, l) => `${glassPicture(v)}<b>${esc(l)}</b><small>${esc(LOOKS[v] ?? "")}</small>`)}</span>`
+    : sideBySide(c.options, words) ? `<span class="lg-seg hs-seg" aria-hidden="true">${each("")}</span>` : "";
+  return drawn ? `<span class="hs-pick">${select}${drawn}</span>` : select;
+}
+
+function controlHtml(id, c, token, group, theme) {
   const ready = c.ready ? !!c.ready() : true;
   const state = c.state?.() ?? "";
   let ctl;
-  if (c.options) {
-    const cur = c.get();
-    ctl = `<select class="hs-sel" data-id="${id}" aria-label="${esc(c.title)}"${ready ? "" : " disabled"}>${c.options.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-  } else {
+  if (c.options) ctl = choiceHtml(id, c, ready, theme);
+  else {
     const on = !!c.get();
     // Not ready with a setup page (c.setupPage): the switch and its note lead there instead.
     const setup = !ready && c.setupPage ? ` data-setup="ghost://${esc(c.setupPage)}"` : "";
-    ctl = `<a class="hs-sw" role="switch" tabindex="0" data-id="${id}" aria-checked="${on}" aria-label="${esc(c.title)}"${ready ? ` href="ghost://settings/set?id=${id}&v=${on ? 0 : 1}&g=${group}&t=${token}"` : ` aria-disabled="true"${setup}`}><i></i></a>`;
+    ctl = `<a class="hs-sw lg-switch" role="switch" tabindex="0" data-id="${id}" aria-checked="${on}" aria-label="${esc(c.title)}"${ready ? ` href="ghost://settings/set?id=${id}&v=${on ? 0 : 1}&g=${group}&t=${token}"` : ` aria-disabled="true"${setup}`}><i></i></a>`;
   }
-  return `<div class="hs-row c" data-k="${esc(`${c.title} ${c.desc} ${c.k ?? ""}`.toLowerCase())}">
+  return `<div class="hs-row c${id === "glass" ? " hs-tall" : ""}" data-k="${esc(`${c.title} ${c.desc} ${c.k ?? ""}`.toLowerCase())}">
     <div class="hs-txt"><b>${esc(c.title)}</b><small>${esc(c.desc)}</small>${!ready && c.why ? (c.setupPage ? `<small class="why"><a href="ghost://${esc(c.setupPage)}">${esc(c.why)}</a></small>` : `<small class="why">${esc(c.why)}</small>`) : ""}</div>
     <div class="hs-ctl"><span class="hs-st">${esc(state)}</span>${ctl}</div></div>`;
 }
 
-function hubBody({ ctx, deps, controls, token }) {
+function hubBody({ ctx, deps, controls, token, theme }) {
   const groups = GROUPS.map((g) => {
-    const rows = ROWS[g.id].map((r) => {
-      if (r.h) return `<p class="hs-sub">${esc(r.h)}</p>`;
-      if (r.c)return controls[r.c] ? controlHtml(r.c, controls[r.c], token, g.id) : "";
-      if (r.cs) return Object.keys(controls).filter((id) => id.startsWith(r.cs)).map((id) => controlHtml(id, controls[id], token, g.id)).join(""); // rows that come and go (typingSite:…)
+    const row = (r) => {
+      if (r.c) return controls[r.c] ? controlHtml(r.c, controls[r.c], token, g.id, theme) : "";
+      if (r.cs) return Object.keys(controls).filter((id) => id.startsWith(r.cs)).map((id) => controlHtml(id, controls[id], token, g.id, theme)).join(""); // rows that come and go (typingSite:…)
       if (r.i) return `<div class="hs-row" data-k="${esc(`${r.i} ${r.d} ${r.k ?? ""}`.toLowerCase())}"><div class="hs-txt"><b>${esc(r.i)}</b><small>${esc(r.d)}</small></div><div class="hs-ctl"><span class="hs-st">${esc(r.s ?? "")}</span></div></div>`;
       const p = PAGES[r.p];
       const title = r.title ?? p.title, desc = r.desc ?? p.desc;
       return `<a class="hs-row p" href="ghost://${r.p}" data-k="${esc(`${title} ${desc} ${p.k} ${p.title}`.toLowerCase())}">
         <div class="hs-txt"><b>${esc(title)}</b><small>${esc(desc)}</small></div>
         <div class="hs-ctl"><span class="hs-st">${esc(pageState(r.p, ctx, deps))}</span><span class="hs-go">${HUB_ICON.chev}</span></div></a>`;
-    }).join("");
-    return `<section class="hs-group" id="${g.id}" aria-labelledby="h-${g.id}"><header class="hs-head"><span class="hs-ic">${HUB_ICON[g.id]}</span>
-      <div><h2 id="h-${g.id}">${esc(g.title)}</h2><p>${esc(g.desc)}</p></div></header><div class="card hs-card">${rows}</div></section>`;
+    };
+    // One card for each heading, with the heading above it.
+    const parts = [{ head: "", rows: "" }];
+    for (const r of ROWS[g.id]) if (r.h) parts.push({ head: r.h, rows: "" }); else parts.at(-1).rows += row(r);
+    const cards = parts.filter((p) => p.rows).map((p) => `${p.head ? `<p class="hs-sub">${esc(p.head)}</p>` : ""}<div class="card hs-card">${p.rows}</div>`).join("");
+    return `<section class="hs-group" id="${g.id}" aria-labelledby="h-${g.id}"><header class="hs-head" data-lg="bar"><span class="hs-ic">${HUB_ICON[g.id]}</span>
+      <div><h2 id="h-${g.id}">${esc(g.title)}</h2><p>${esc(g.desc)}</p></div></header>${cards}</section>`;
   }).join("");
   return `<h1>Settings<span>.</span></h1>
     <p class="lede">Everything Ghost-Prime can do, in one place. Flip a switch here, or open a page for the details. Press <kbd class="gp-kbd">/</kbd> to search.</p>
     <div class="card hs-none" hidden>${`<div class="empty"><p>No settings match “<b></b>”.</p></div>`}</div>
-    ${groups}<div class="hs-saved" role="status" aria-live="polite"></div>${HUB_SCRIPT(token)}`;
+    ${groups}<div class="hs-saved" data-lg="bar" role="status" aria-live="polite">${svg('<path d="M5.5 12.5l4.3 4.3L18.5 8"/>')}<b></b></div>${HUB_SCRIPT(token)}`;
 }
 
 /**
@@ -512,7 +597,7 @@ export function handleHub({ action, url, ctx, kit }) {
     return kit.back(`ghost://settings${g && GROUPS.some((x) => x.id === g) ? `#${g}` : ""}`);
   }
   if (action) return kit.back("ghost://settings");
-  return kit.html(kit.page({ title: "Settings", theme: kit.theme, style: HUB_STYLE, wrapClass: "hub", body: hubBody({ ctx, deps, controls, token: kit.token }) }));
+  return kit.html(kit.page({ title: "Settings", theme: kit.theme, style: HUB_STYLE, wrapClass: "hub", body: hubBody({ ctx, deps, controls, token: kit.token, theme: kit.theme }) }));
 }
 
 /** Every Settings row as plain text, for Ghost-Prime's manual (src/ghost-manual.js): [{ title, desc, group, options }]. */

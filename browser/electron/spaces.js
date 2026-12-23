@@ -261,10 +261,11 @@ export class Spaces {
           <input class="clr" type="color" name="color" value="${COLORS.find((c) => !this.list.some((s) => s.color === c)) ?? COLORS[0]}" aria-label="Colour">
           <button class="gp-btn gp-btn-primary sm" type="submit">Add space</button>
         </form>
-      </div>`, `.space { gap: 8px; flex-wrap: wrap; }
-      .space .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sc); box-shadow: inset 0 0 0 1px var(--gp-line-2); flex: none; }
-      .search.em { flex: none; width: 56px; min-width: 0; height: 36px; } .search.em input { text-align: center; }
-      .search.nm { flex: 1; min-width: 140px; height: 36px; }
-      .clr { width: 36px; height: 30px; border: 0; padding: 0; background: none; cursor: pointer; }`);
+      </div>`, `.space { gap: 10px; flex-wrap: wrap; padding: 8px 10px; }
+      .space .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sc); box-shadow: inset 0 0 0 1px var(--gp-line-2), 0 0 10px color-mix(in srgb, var(--sc) 60%, transparent); flex: none; }
+      .search.em { flex: none; width: 54px; min-width: 0; height: 38px; padding: 0 8px; } .search.em input { text-align: center; font-size: 17px; }
+      .search.nm { flex: 1; min-width: 140px; height: 38px; }
+      .space label.meta { display: inline-flex; align-items: center; gap: 8px; font: 500 12.5px/1 var(--gp-ui); color: var(--gp-text-2); cursor: pointer; }
+      .clr { width: 38px; }`);
   }
 }

@@ -10,18 +10,21 @@
 (() => {
   if (window.GpSlash) return;
   const ORDER = ["Study", "Page", "Agent", "Skills", "Tricks"];
+  // The popover is a sheet of glass (data-lg, ui/liquid-glass.css) and its list scrolls inside it: glass that
+  // scrolls itself would lose its rim. A page without the material gets the plain card below.
   const css = `
-    .gp-slash { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); z-index: 30; max-height: 300px; overflow: auto; padding: 6px; border-radius: 14px;
-      background: var(--gp-sheen), var(--gp-glass-4, rgba(30,12,16,.92)); box-shadow: inset 0 1px 0 var(--gp-spec, rgba(255,255,255,.08)), inset 0 0 0 1px var(--gp-line-2, rgba(255,255,255,.12)), var(--gp-shadow-2, 0 12px 32px rgba(0,0,0,.4));
-      font: 500 13px var(--gp-ui, system-ui); color: var(--gp-text-1, #f6f0f1); scrollbar-width: thin; }
+    .gp-slash { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); z-index: 30; padding: 5px; border-radius: 20px; font: 500 13px var(--gp-ui, system-ui); color: var(--gp-text-1, #f6f0f1); }
+    .gp-slash-list { max-height: 300px; overflow: auto; border-radius: 15px; scrollbar-width: thin; scrollbar-color: var(--gp-line-2, rgba(255,255,255,.12)) transparent; }
+    :root:not([data-glass]) .gp-slash { background: var(--gp-sheen), var(--gp-glass-4, rgba(30,12,16,.92)); box-shadow: inset 0 1px 0 var(--gp-spec, rgba(255,255,255,.08)), inset 0 0 0 1px var(--gp-line-2, rgba(255,255,255,.12)), var(--gp-shadow-2, 0 12px 32px rgba(0,0,0,.4)); }
     .gp-slash.below { bottom: auto; top: calc(100% + 6px); }
-    .gp-slash .g { padding: 6px 8px 3px; color: var(--gp-text-3, #a99); font: 600 10.5px var(--gp-ui, system-ui); letter-spacing: .06em; text-transform: uppercase; }
-    .gp-slash button { display: flex; width: 100%; align-items: baseline; gap: 8px; padding: 6px 8px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-    .gp-slash button.is-on, .gp-slash button:hover { background: var(--gp-hover, rgba(255,255,255,.08)); }
+    .gp-slash .g { padding: 8px 10px 4px; color: var(--gp-text-3, #a99); font: 600 10.5px var(--gp-ui, system-ui); letter-spacing: .06em; text-transform: uppercase; }
+    .gp-slash button { display: flex; width: 100%; align-items: baseline; gap: 8px; padding: 7px 10px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .gp-slash button.is-on, .gp-slash button:hover { background: var(--lg-tile-hot, var(--gp-hover, rgba(255,255,255,.08))); }
+    .gp-slash button.is-on { box-shadow: var(--lg-lip, 0 0 0 0 transparent), var(--lg-line, 0 0 0 0 transparent); }
     .gp-slash .n { flex: none; font-weight: 600; color: var(--gp-text-1, #fff); }
     .gp-slash .n b { color: var(--gp-accent, #ff1a3c); font-weight: 700; }
     .gp-slash .a { flex: none; color: var(--gp-text-3, #a99); font: 12px var(--gp-mono, ui-monospace, monospace); }
-    .gp-slash .d { flex: 1; min-width: 0; color: var(--gp-text-2, #cbb); font-weight: 400; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }    .gp-slash-hint { position: absolute; left: 12px; bottom: calc(100% + 4px); z-index: 29; padding: 3px 9px; border-radius: 8px; pointer-events: none;
+    .gp-slash .d { flex: 1; min-width: 0; color: var(--gp-text-2, #cbb); font-weight: 400; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }    .gp-slash-hint { position: absolute; left: 12px; bottom: calc(100% + 4px); z-index: 29; padding: 4px 11px; border-radius: 12px; pointer-events: none;
       background: var(--gp-glass-4, rgba(30,12,16,.92)); box-shadow: inset 0 0 0 1px var(--gp-line-2, rgba(255,255,255,.12)); color: var(--gp-text-2, #cbb); font: 12px var(--gp-ui, system-ui); }
     .gp-slash-hint code { font: 12px var(--gp-mono, ui-monospace, monospace); color: var(--gp-text-1, #fff); }`;
   const style = document.createElement("style");
@@ -48,6 +51,11 @@
     if (getComputedStyle(mount).position === "static") mount.style.position = "relative";
     const pop = document.createElement("div");
     pop.className = `gp-slash${above ? "" : " below"}`; pop.setAttribute("role", "listbox"); pop.setAttribute("aria-label", "Commands"); pop.hidden = true;
+    pop.dataset.lg = "sheet";
+    pop.classList.add("lg-pop");
+    const rows = document.createElement("div");
+    rows.className = "gp-slash-list";
+    pop.append(rows);
     const hint = document.createElement("div");
     hint.className = "gp-slash-hint"; hint.hidden = true;
     mount.append(pop, hint);
@@ -85,10 +93,10 @@
       shown = [...groups.values()].flat();
       if (!shown.length) { close(); return; }
       at = Math.min(at, shown.length - 1);
-      pop.replaceChildren();
+      rows.replaceChildren();
       let i = 0;
       for (const [g, cs] of groups) {
-        const gh = document.createElement("div"); gh.className = "g"; gh.textContent = g; pop.append(gh);
+        const gh = document.createElement("div"); gh.className = "g"; gh.textContent = g; rows.append(gh);
         for (const c of cs) {
           const k = i++;
           const b = document.createElement("button");
@@ -96,12 +104,12 @@
           const nm = q && c.name.toLowerCase().startsWith(q) ? `<b>${esc(c.name.slice(0, q.length))}</b>${esc(c.name.slice(q.length))}` : esc(c.name);
           b.innerHTML = `<span class="n">/${nm}</span>${c.args ? `<span class="a">${esc(c.args)}</span>` : ""}<span class="d">${esc(c.desc)}</span>`;
           b.onmousedown = (e) => { e.preventDefault(); at = k; pick(false); };
-          pop.append(b);
+          rows.append(b);
         }
       }
       pop.hidden = false; test.open = true; test.shown = shown.map((c) => c.name);
       mount.classList.add("slash-open");
-      pop.querySelector(".is-on")?.scrollIntoView({ block: "nearest" });
+      rows.querySelector(".is-on")?.scrollIntoView({ block: "nearest" });
     }
 
     // Tab (complete = true) or Enter/click: a command that needs an argument is completed, others run.

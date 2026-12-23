@@ -8,11 +8,17 @@ import { S } from "./state.js";
 import { resolveInput } from "./omnibox.js";
 import { PARTITION, newTabUrl, screenshots, send } from "./main.js";
 
+/** Where what is typed into the address bar leads. ghost://newtab itself only holds the page's data (newtab-data.js): whoever types it means the page. */
+export const typedUrl = (text) => (/^(ghost|chrome|about):(\/\/)?newtab\/?$/i.test(text.trim()) ? newTabUrl() : resolveInput(text).url);
+
 export function navigate(action, value) {
   const wc = S.tabs.active?.wc;
-  if (!wc) return;
+  if (!wc) {
+    if (action === "go") S.typedEarly = value; // the window is there a moment before its first tab: main.js opens it then
+    return;
+  }
   if (action === "go") {
-    wc.loadURL(resolveInput(value).url);
+    wc.loadURL(typedUrl(value));
     wc.focus();
   }
   if (action === "back") wc.navigationHistory.goBack();

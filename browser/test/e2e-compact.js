@@ -22,7 +22,7 @@ const server = http.createServer((req, res) => { res.writeHead(200, { "content-t
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const web = `http://127.0.0.1:${server.address().port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (fn, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn().catch(() => null); if (v) return v; await sleep(120); } return null; };
+const until = async (fn, ms = 40000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn().catch(() => null); if (v) return v; await sleep(120); } return null; };
 let failures = 0;
 const check = (label, cond, extra = "") => { console.log(`${cond ? "PASS" : "FAIL"} ${label}`); if (!cond) { failures++; if (extra) console.log(`   ${String(extra).slice(0, 600)}`); } };
 const appLog = [];
@@ -61,13 +61,14 @@ try {
   const shots = () => ui.evaluate(() => document.querySelectorAll(".ah-shots img").length);
   const same = (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
+  // Every step waits for what it checks, for as long as `until` allows: a part only slides in once there is a still of
+  // the page, and drawing in software that can take seconds.
   // Top: the bars slide in over the page; the page keeps its size and shows as a still meanwhile.
   await moveTo(Math.round(p.W / 2), 3);
   const tMove = Date.now();
-  check("pointing at the top edge slides the bars in", !!(await until(() => has("ah-top"), 6000)));
+  check("pointing at the top edge slides the bars in", !!(await until(() => has("ah-top"))));
   console.log(`   (slid in ${Date.now() - tMove} ms after the pointer reached the edge)`);
-  await sleep(900);
-  check("…and they're visible over the page", (await vis(".gp-toolbar")) && (await vis(".gp-tabs")));
+  check("…and they're visible over the page", !!(await until(async () => (await vis(".gp-toolbar")) && (await vis(".gp-tabs")))));
   check("…the page did NOT change size", same(await page(), p), JSON.stringify([await page(), p]));
   check("…a still of the page shows under them (the live page is hidden)", (await shots()) >= 1);
   check("…the pin to show all the bars is there", await vis("#ah-pin"));
@@ -75,34 +76,43 @@ try {
   await shot("compact-top.png");
   check("…and stay out while the pointer is on them", (await has("ah-top")) && (await shots()) >= 1, JSON.stringify(await ui.evaluate(() => ({ st: window.gpAutoHide.state, cls: document.body.className }))));
   await moveTo(600, 500);
-  check("moving away slides them out again", !!(await until(async () => !(await has("ah-top")), 3000)));
-  check("…and the live page comes back (the still goes)", !!(await until(async () => (await shots()) === 0 && (await ui.evaluate(() => window.gpAutoHide.state)) === "closed", 3000)));
+  check("moving away slides them out again", !!(await until(async () => !(await has("ah-top")))));
+  check("…and the live page comes back (the still goes)", !!(await until(async () => (await shots()) === 0 && (await ui.evaluate(() => window.gpAutoHide.state)) === "closed")));
 
   // Left: the tab panel.
   await moveTo(3, Math.round(p.H / 2));
-  check("pointing at the left edge slides the tab panel in", !!(await until(() => has("ah-left"), 6000)));
-  await sleep(900);
-  check("…over the page, which keeps its size", (await vis("#vtabs")) && same(await page(), p), JSON.stringify(await page()));
+  check("pointing at the left edge slides the tab panel in", !!(await until(() => has("ah-left"))));
+  check("…over the page, which keeps its size", !!(await until(() => vis("#vtabs"))) && same(await page(), p), JSON.stringify(await page()));
   await shot("compact-left.png");
   await moveTo(600, 500);
-  check("…and it slides out again", !!(await until(async () => !(await has("ah-left")), 3000)));
-  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "closed", 3000);
+  check("…and it slides out again", !!(await until(async () => !(await has("ah-left")))));
+  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "closed");
+
+  // In a maximised window the pointer stops at the very edge, beside the panel: that keeps it out as well.
+  await ui.evaluate(() => document.body.classList.add("is-maximized"));
+  await moveTo(0, Math.round(p.H / 2));
+  const cameOut = (await until(() => has("ah-left"))) && (await until(() => vis("#vtabs")));
+  const states = [];
+  for (let i = 0; i < 8; i++) { await sleep(200); states.push(await ui.evaluate(() => `${window.gpAutoHide.state}${document.body.classList.contains("ah-left") ? "+left" : ""}`)); }
+  check("a pointer that rests at the edge of a maximised window keeps it out", cameOut && states.every((s) => s === "open+left"), JSON.stringify({ cameOut, states }));
+  await ui.evaluate(() => document.body.classList.remove("is-maximized"));
+  await moveTo(600, 500);
+  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "closed");
 
   // Right: the open sidebar.
   await moveTo(p.W - 3, Math.round(p.H / 2));
-  check("pointing at the right edge slides the sidebar in", !!(await until(() => has("ah-right"), 6000)));
-  await sleep(900);
-  check("…over the page, which keeps its size", (await vis(".gp-sbslot")) && same(await page(), p), JSON.stringify(await page()));
+  check("pointing at the right edge slides the sidebar in", !!(await until(() => has("ah-right"))));
+  check("…over the page, which keeps its size", !!(await until(() => vis(".gp-sbslot"))) && same(await page(), p), JSON.stringify(await page()));
   await shot("compact-right.png");
   await moveTo(400, 500);
-  check("…and it slides out again", !!(await until(async () => !(await has("ah-right")), 3000)));
-  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "closed", 3000);
+  check("…and it slides out again", !!(await until(async () => !(await has("ah-right")))));
+  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "closed");
 
   // Ctrl+L: the address bar slides in.
   await ui.evaluate(() => window.api.send("shortcut", { key: "l", control: true, meta: false, shift: false, alt: false }));
-  check("Ctrl+L slides the address bar in", !!(await until(() => has("ah-top"), 4000)));
+  check("Ctrl+L slides the address bar in", !!(await until(() => has("ah-top"))));
   await ui.evaluate(() => document.activeElement?.blur()); await moveTo(600, 500);
-  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "closed", 5000);
+  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "closed");
 
   // A click on the page while a bar is out is not lost: it reaches the live page, which gets the keyboard.
   await ui.evaluate((u) => window.api.send("nav", { action: "go", value: u }), `${web}/clicks`);
@@ -110,11 +120,11 @@ try {
   await until(async () => (await target.evaluate(() => document.readyState)) === "complete", 5000);
   await sleep(800);
   await moveTo(Math.round(p.W / 2), 3);
-  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "open", 6000);
+  await until(async () => (await ui.evaluate(() => window.gpAutoHide.state)) === "open");
   await sleep(500);
   const before = await target.evaluate(() => window.clicks);
   await moveTo(600, 500); await ui.mouse.down(); await ui.mouse.up();
-  check("a click on the page while a bar is out reaches the live page", !!(await until(async () => (await target.evaluate(() => window.clicks)) > before, 3000)), `clicks ${await target.evaluate(() => window.clicks)}`);
+  check("a click on the page while a bar is out reaches the live page", !!(await until(async () => (await target.evaluate(() => window.clicks)) > before)), `clicks ${await target.evaluate(() => window.clicks)}`);
   check("…the bars went at once", (await ui.evaluate(() => window.gpAutoHide.state)) === "closed" && !(await has("ah-top")));
   check("…and the page has the keyboard", !!(await until(() => target.evaluate(() => document.hasFocus()), 3000)));
   // Brushing the edge on the way past doesn't bring a bar out.
@@ -139,7 +149,7 @@ try {
   app.kill();
   await sleep(800);
   server.close();
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 const uncaught = appLog.join("").match(/Uncaught[^\n]*|Error occurred in handler[^\n]*|TypeError[^\n]*/g);
 if (uncaught) { failures++; console.log(`FAIL errors in the app log:\n   ${[...new Set(uncaught)].join("\n   ")}`); }

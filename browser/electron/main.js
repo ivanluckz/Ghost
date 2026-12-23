@@ -62,11 +62,11 @@ import { setupBrowserColours, gradientHash, overlayGradient } from "./browser-co
 import { runAgent, DEFAULT_MODEL, MODELS } from "../src/runner.js";
 import { runGemini } from "../src/gemini-runner.js";
 import { runOpenAI } from "../src/openai-runner.js";
-import { PROVIDERS, isProvider, fastModel } from "../src/providers.js";
+import { PROVIDERS, isProvider, fastModel, meterAzure } from "../src/providers.js";
 import { AiProviders } from "./ai-providers.js";
 import { createConnectors } from "./connectors-page.js";
 import { Extensions, storeId } from "./extensions.js";
-import { Usage, fmtTokens } from "./usage.js";
+import { Usage, azureStop, fmtTokens } from "./usage.js";
 import { Profiles, PROFILE_COLORS } from "./profiles.js";
 import { spawn } from "node:child_process";
 import { showExtensionPopup } from "./extension-popup.js";
@@ -93,14 +93,15 @@ import { randomUUID } from "node:crypto";
 import { Permissions, permissionsPage } from "./permissions.js";
 
 import { S } from "./state.js"; // shared mutable state: see state.js
-import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, liveAccent, refreshBackdrops, saveGradient, setAccent, setBackdrop, setDarkPages, setFx,setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
-import { islandAct, islandState, refreshIsland, setupGaming, setupTabNamesAndLimits, stepText, limitCommands } from "./island.js";
+import { cleanGlass } from "../src/glass.js";
+import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, glassFound, glassNow, liveAccent, refreshBackdrops, saveGradient, setAccent, setBackdrop, setDarkPages, setFx, setGlass, setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
+import { islandAct, islandNote, islandState, refreshIsland, setupGaming, setupTabNamesAndLimits, stepText, limitCommands } from "./island.js";
 import { agentEvent, anyRunning, authReady, companion, currentAuth, llm, llmSee, llmStream, resetSessions, resolvePending, runTask, setAgentAuth, shownChat, stopAll, stopTask, syncTabChats, visualClaude } from "./agent-run.js";
 import { MAX_RUNS, TabChats } from "./tab-chats.js";
 import { setupTabLock } from "./tab-lock.js"; // the agent's tab ignores the user's clicks and keys while it works // a sidebar chat per tab, running side by side
 import { askAboutTabs, notify,pickSkillFile, runSkillFlow, saveRecording, saveSkillFile, setupTasks, startRecording } from "./tasks-flow.js";
 import { answerVault, offerSave, vaultChanged, vaultExport, vaultImport } from "./vault-flow.js";
-import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, viewSource } from "./page-actions.js";
+import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, typedUrl, viewSource } from "./page-actions.js";
 import { modelItems, pageMenuItems, showAppMenu, showExtensionsMenu, showGroupMenu, showProfileMenu, showTabMenu, typingSuggestions } from "./menus.js";
 import { sendLinkStatus, setAppLink, startAppChat } from "./app-link.js";
 import { cleanStale as cleanIncognito, closeAll as closeIncognito, isIncognito, openCount as incognitoCount, openIncognito, prepare as prepareIncognito, startUrl as incognitoStartUrl, wipe as wipeIncognito, wipeAfterExit } from "./incognito.js"; // incognito windows: a throwaway data folder
@@ -112,6 +113,7 @@ import { setManualLive } from "../src/ghost-manual.js"; // what Ghost-Prime can 
 import { manualRows } from "./settings-hub.js"; // the floating Spotify pill over the page (replaces the title-bar island)
 import { setCli, setupCli } from "./cli-setup.js"; // the ghost CLI asks the agent and opens tabs over a private socket // Claude controls this browser over MCP
 import { answerPermission, setupPermissions, setupUiPermissions } from "./permissions-flow.js";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 import { omniClose, omniInput, preconnect } from "./omnibox.js";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // An incognito window's new tab says what is and isn't kept (ui/incognito.html, electron/incognito.js).
@@ -178,9 +180,10 @@ export const settings = (() => {
     appLinkChosen: false, // the user set appLink themselves (before this, it was on by default)
     mcpServer: false, // let Claude (Claude Code, Claude Desktop) see and control this browser over MCP (mcp-setup.js)
     chatSource: "browser", // the sidebar chat: "browser" (its own AI) | "app" (the PC app's chat)
-    model: null, // the agent's model from the picker; null = BROWSER_AGENT_MODEL or Opus 5.5
+    model: null, // the agent's model from the picker; null = BROWSER_AGENT_MODEL or Opus 5.6
     userName: "", wallpaper: "ghost", startupAnimation: true, // new-tab greeting, wallpaper (electron/wallpaper.js), startup animation
     accent: "crimson", // UI accent colour (ui/fx-accent.css): crimson | violet | cyan | mint | amber | rose | auto (match wallpaper)
+    glass: "auto", // liquid glass: auto | full | frosted | solid (electron/appearance.js setGlass)
     sounds: false, // quiet UI sounds (ui/fx-sound.js)
     customGradients: [], // the user's own gradient wallpapers (wallpaper.js cleanGradient)
     webPanels: [], webPanelLast: null, webPanelOpen: false, webPanelsStrip: true, // web panels (panels.js): [{ id, url, title, mobile, width }]
@@ -188,20 +191,22 @@ export const settings = (() => {
     userscripts: false, // run userscripts and offer to install .user.js links (electron/userscripts-page.js); off until the user turns it on
     typing: { ms: 15, sites: {} }, // how fast the agent types, ms per keystroke: the default and per-site overrides (src/typing-speed.js)
     sleepAfter: 30 }; // minutes before a tab you're not looking at lets go of its page (0 = never)
-  let saved = {};
-  try { saved = JSON.parse(fs.readFileSync(settingsFile, "utf8")); } catch {}
+  const saved = readJson(settingsFile, {}) ?? {}; // a damaged file is set aside, never overwritten (electron/json-file.js)
   // appLink used to default to on; an old saved "true" the user never picked goes back to off.
   if (!saved.appLinkChosen) saved.appLink = false;
+  if ("glass" in saved) saved.glass = cleanGlass(saved.glass); // older versions saved other names here
   return { ...defaults, ...saved };
 })();
-export const saveSettings = () => { try { fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2)); } catch {} };
+export const saveSettings = () => { try { writeJsonAtomic(settingsFile, settings, 2); } catch {} };
 // ?k= unlocks the page's data on ghost://newtab (electron/newtab-data.js).
 // The hash carries the theme, plus the accent when it isn't the default: #night or #day.violet;
-// a colour taken from the wallpaper travels as .c<hex> (#night.c3366ff, rebuilt by ui/accent-palette.js).
+// a colour taken from the wallpaper travels as .c<hex> (#night.c3366ff, rebuilt by ui/accent-palette.js),
+// and how much liquid glass to draw as .lg-<tier> when that isn't the page's own decision (.lg-frosted).
 export const newTabUrl = () => {
   const look = accentLook();
   const accent = look.name === "custom" ? `.c${look.hex.slice(1)}` : look.name !== "crimson" ? `.${look.name}` : "";
-  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${gradientHash(settings)}`; // .g…: the browser gradient (ui/gradient-theme.js)
+  const glass = glassNow() === "auto" ? "" : `.lg-${glassNow()}`;
+  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${glass}${gradientHash(settings)}`; // .g…: the browser gradient (ui/gradient-theme.js)
 };
 
 // Theme for the views drawn above the page (palette, tab preview), like the suggestion popup's.
@@ -209,6 +214,7 @@ export function overlayLook() {
   const look = accentLook();
   const accent = look.name !== "crimson" ? `accent-${look.name}` : null; // ui/fx-accent.css
   return { theme: settings.theme, accentClass: accent, vars: look.vars ?? null, grad: overlayGradient(), // grad: the browser gradient (ui/overlay-look.js)
+    glass: glassNow(), // how much liquid glass to draw (ui/liquid-glass.js)
     reduced: !!electronApi.systemPreferences?.getAnimationSettings?.().prefersReducedMotion, // the system's reduced motion, for main-side motion (palette.js, ghost-buddy.js)
     video: S.videoWall?.payload("lock") ?? null }; // the lock screen plays the video wallpaper (ui/lock.js)
 }
@@ -304,7 +310,7 @@ llmStream.warm = ({ system }) => {
 const when = (ts) => new Date(ts).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 // What the agent's task tools do (src/tools.js); their answers go back to the model as text.
 export const tasksApi = {
-  background: ({ prompt, title, url }) => S.jobs.start({ prompt, title, url, source: "agent" }),
+  background: ({ prompt, title, url, taint }) => S.jobs.start({ prompt, title, url, source: "agent", taint }),
   schedule: (spec) => {
     const s = S.schedules.add(spec);
     return `Scheduled "${s.title}": ${s.whenText}. Next run: ${when(s.nextRun)}. It runs as a background task; the user can pause or delete it in the Tasks drawer.`;
@@ -679,7 +685,7 @@ export function openExtensionPage(id, which) {
   if (!e) return;
   if (which === "popup" && e.popup) {
     const b = S.extAnchor ?? { right: S.win.getContentBounds().width - 60, bottom: 84 };
-    showExtensionPopup({ win: S.win, partition: PARTITION, url: S.extensions.url(id, e.popup), anchor: b, theme: settings.theme, openTab: (u) => S.tabs.create(u) });
+    showExtensionPopup({ win: S.win, partition: PARTITION, url: S.extensions.url(id, e.popup), anchor: b, theme: settings.theme, openTab: (u) => { if (S.tabs.mayOpen("", u)) S.tabs.create(u); } });
   } else if (e.options) {
     S.tabs.create(S.extensions.url(id, e.options));
   }
@@ -784,7 +790,8 @@ export const linkWanted = () => settings.appLink || S.linkFromApp;
 export const fxSettings = () => ({ sounds: settings.sounds });
 
 
-ipcMain.on("fx:minimap", (e, data) => { if (e.sender === S.win?.webContents) S.minimap?.update(data); });
+ipcMain.on("fx:minimap", (e, data) => { if (e.sender === S.win?.webContents) S.minimap?.update({ ...data, glass: glassNow() }); });
+ipcMain.on("glass:tier", (e, tier) => { if (e.sender === S.win?.webContents) glassFound(tier); }); // what Auto settled on (ui/fx-glass.js)
 ipcMain.on("fx:minimap-click", (e) => {
   if (!S.minimap?.owns(e.sender) || !S.win || S.win.isDestroyed()) return;
   S.win.webContents.focus();
@@ -861,6 +868,9 @@ function createWindow() {
   Menu.setApplicationMenu(null);
   S.win.on("page-title-updated", (e) => { e.preventDefault(); S.win.setTitle(windowTitle()); }); // the taskbar names the profile
   S.win.loadFile(path.join(ROOT, "ui/index.html"));
+  // The UI page holds window.api: it never navigates away or opens a window (links open as tabs).
+  S.win.webContents.on("will-navigate", (e) => e.preventDefault());
+  S.win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) S.tabs?.create(url); return { action: "deny" }; }); // target=_blank links (ui/fx-appchat.js) open as tabs
   handleShortcuts(S.win.webContents);
   const winState = () => send("win:state", { maximized: S.win.isMaximized(), fullscreen: S.win.isFullScreen() });
   for (const ev of ["maximize", "unmaximize", "enter-full-screen", "leave-full-screen"]) S.win.on(ev, winState);
@@ -887,6 +897,7 @@ function createWindow() {
   const ses = session.fromPartition(PARTITION);
   S.store = new Store(app.getPath("userData"));
   S.store.theme = settings.theme;
+  Object.defineProperty(S.store, "glass", { get: glassNow }); // always the current one, for the ghost:// pages (electron/internal.js)
   // Video wallpapers (electron/video-wallpaper.js): gp-wall:// on both sessions, before the first accent.
   try {
     S.videoWall = setupVideoWallpaper({ win: S.win, root: ROOT, userData: app.getPath("userData"), settings, saveSettings, send, sessions: [ses],
@@ -916,6 +927,7 @@ function createWindow() {
     openTab: (url) => { const id = S.tabs.create(url); return () => { if (S.tabs.tabs.has(id)) S.tabs.close(id); }; },
     refresh: () => { for (const t of S.tabs.list()) if (t.url.startsWith("ghost://connectors")) S.tabs.tabs.get(t.id)?.wc.reload(); } }));
   S.usage = new Usage(S.account.dir);
+  meterAzure({ stop: () => azureStop(S.usage, settings.azureLimit), count: (tokens) => S.usage.count("azure", aiLabel("azure"), tokens) });
   S.memory = new Memory(S.account.dir);
   S.siteNotes = new SiteNotes(S.account.dir);
   S.skills = new Skills(S.account.dir);
@@ -936,7 +948,7 @@ function createWindow() {
     openUrl: (url) => S.tabs.create(url), ask: (payload) => { S.win?.webContents.focus(); send("ui:ask", payload); },
     importSkillFile: pickSkillFile, exportSkillFile: saveSkillFile,
     // ghost://settings: the hub's switches call the same functions as the palette and app menu (electron/settings-hub.js).
-    hub: () => ({ settings, saveSettings, send, nowPlaying: S.nowPlaying, typingSuggestions, setTheme, setAccent, setTabLayout, setDarkPages, setBackdrop, setFx, setAppLink, setMcp, setCli,
+    hub: () => ({ settings, saveSettings, send, nowPlaying: S.nowPlaying, typingSuggestions, setTheme, setAccent, setGlass, setTabLayout, setDarkPages, setBackdrop, setFx, setAppLink, setMcp, setCli,
       gaming: S.gaming, limits: S.limits, showme: S.showme, modelLabel: () => modelInfo().label, voice: () => S.voice, voiceInput: () => S.voiceInput, lock: () => S.lock, videoWall: () => S.videoWall, colours: () => S.colours,
       counts: () => ({ boosts: S.boosts?.boosts?.list().length, userscripts: S.userscripts?.store.list().length, apps: S.miniApps?.apps?.list().length,spaces: S.spaces?.list?.length,
         library: S.library?.items?.length,
@@ -976,6 +988,7 @@ function createWindow() {
       image: (id) => profiles.imageUrl(id), pickImage: (id) => pickProfilePicture(id), clearImage: (id) => clearProfilePicture(id),
       remove: (id) => profiles.remove(id) },
     fallback: { get: () => settings.fallback, set: (on) => { settings.fallback = !!on; saveSettings(); } },
+    azureLimit: { get: () => settings.azureLimit ?? 0, set: (tokens) => { settings.azureLimit = tokens; saveSettings(); } },
     extensions: S.extensions, pickExtension, openExtensionPage, onExtensionAdded: (r) => send("ext:added", r),
     vault: S.vault, vaultImport, vaultExport, onVaultChange: vaultChanged, copy: (text) => clipboard.writeText(text),
     newtab: (S.newtabStore = new NewTabData({ dir: app.getPath("userData"), store: S.store, wallpapers, settings, saveSettings,
@@ -1020,7 +1033,7 @@ function createWindow() {
     volume: () => S.volume && { get: (id) => (S.tabs.tabs.has(id) ? S.volume.get(id) : null), set: (id, v) => S.volume.set(id, v) }, // tabs only (not web panels)
     openTab: (id) => (S.tabs.tabs.has(id) ? S.tabs.activate(id) : S.panels?.has?.(id) ? S.panels.open(id) : null) });
   S.islandPanel = new IslandPanel(S.win, { preload: path.join(ROOT, "electron/overlay-preload.cjs"), file: path.join(ROOT, "ui/island-panel.html"),
-    onAct: islandAct, onToggle: (open) => send("island:open", { open }) });
+    pages: () => [...S.tabs.tabs.values()].map((t) => t.wc), onAct: islandAct, onToggle: (open) => send("island:open", { open }) });
   // The pill itself: a click on the countdown pauses or resumes it.
   ipcMain.on("island:timer", (e, a) => { if (e.sender === S.win.webContents && ["pause", "stop"].includes(a)) islandAct({ action: `timer-${a}` }); });
   ipcMain.on("island:toggle", (e, rect) => {
@@ -1048,9 +1061,9 @@ function createWindow() {
     // Agentic apps (electron/app-agent.js): ghostApp.ai on the small-features AI, ghostApp.agent as background jobs, notify on the island.
     aiReady: () => authReady(currentAuth()), agentReady: () => authReady(currentAuth()),
     permissions: () => S.permissions, aiLabel: () => modelInfo().label,
-    island: ({ label, text }) => { send("island:message", { id: null, label, sender: label, where: "App", preview: text }); if (!S.win?.isFocused()) notify(label, text); } });
+    island: ({ label, text }) => { islandNote({ id: null, label, sender: label, where: "App", preview: text }); if (!S.win?.isFocused()) notify(label, text); } });
   // Meeting notes: "Take notes" on the island for a tab in a call, only ever on a click (electron/meetings.js).
-  S.meetings = setupMeetings({ app, tabs: S.tabs, store: S.store, settings, saveSettings, send, providers: S.aiProviders, llm, aiReady: () => authReady(currentAuth()),
+  S.meetings = setupMeetings({ app, tabs: S.tabs, store: S.store, settings, saveSettings, send, note: islandNote, providers: S.aiProviders, llm, aiReady: () => authReady(currentAuth()),
     dir: S.account.dir, root: ROOT, openInternal, refreshIsland, hidePanel: () => S.islandPanel?.hide(), dialog, clipboard, win: () => S.win,
     micAllowed: (url) => S.store.permission(originOf(url), "media:audio") === "allow",
     startTask: ({ prompt, title }) => S.jobs.start({ prompt, title, source: "meeting" }),
@@ -1200,7 +1213,7 @@ function createWindow() {
   S.suggest = new SuggestPopup(S.win, { preload: path.join(ROOT, "electron/preload.cjs"), file: path.join(ROOT, "ui/suggest.html") });
   S.overlays = setupOverlays({ win: S.win, tabs: S.tabs, store: S.store, settings, saveSettings, send, root: ROOT, dataDir: app.getPath("userData"), newTabBase: NEW_TAB_URL,
     actions: ACTIONS, incognitoCount, matchShortcut, look: overlayLook, isBookmarked: (url) => S.store.isBookmarked(url), openInternal,
-    setTheme, setDarkPages, setBackdrop,
+    setTheme, setGlass, setDarkPages, setBackdrop,
     skills: () => S.skills.list(), runSkill: (s) => runSkillFlow(s), startRecording, recording: () => S.recorder.recording, askAboutTabs,
     creations: { commands: (web) => [...mcpCommands(), ...S.boosts.commands(web), ...S.miniApps.commands(), ...(S.library?.commands() ?? []), ...(S.showme?.commands() ?? []), ...(S.voice?.commands() ?? []), ...(S.voiceInput?.commands() ?? []), ...(S.sidekick?.commands() ?? []),...(S.ghostBuddy?.commands() ?? []), ...(S.ghostPet?.commands() ?? []),...(S.tutor?.commands() ?? []),...(S.ghostChat?.commands() ?? []), ...(S.lock?.commands() ?? []), ...(S.videoWall?.commands() ?? []), ...(S.colours?.commands() ?? []), ...(S.everyday?.commands() ?? []), ...(S.watchAlong?.commands() ?? []),
       ...(S.builds?.commands() ?? []), // Ask the ghost to connect an app… (electron/ghost-builds.js)
@@ -1220,7 +1233,8 @@ function createWindow() {
     shortcuts: SHORTCUTS.map(([k, action]) => ({ keys: [k.ctrl && "Ctrl", k.alt && "Alt", k.shift && "Shift", k.key].filter(Boolean).join("+"), action })),
   }));
   S.minimap = new MiniMap(S.win, { preload: path.join(ROOT, "electron/preload.cjs"), file: path.join(ROOT, "ui/fx-minimap.html") });
-  S.tabs.on("created", () => setImmediate(() => S.minimap.raise())); // "created" fires before the view is added
+  // "created" fires before the view is added; a new tab view is drawn on top of every layer added before it.
+  S.tabs.on("created", () => setImmediate(() => { S.minimap.raise(); S.ghostBuddy?.raise?.(); }));
   setupUiPermissions(session.defaultSession);
   S.win.on("resize", omniClose);
   S.tabs.on("created", handleShortcuts);
@@ -1236,6 +1250,7 @@ function createWindow() {
   });
   S.tabs.on("navigated", (url, title) => S.store.addVisit(url, title));
   S.tabs.on("change", (list) => newtabData()?.noteFavicons(list)); // favicons for the new-tab tiles
+  S.tabsBack = false;
   S.tabs.on("change", () => saveSession());
   // A save-password offer goes with its tab.
   S.tabs.on("change", () => { for (const [id, o] of vaultOffers) if (!S.tabs.tabs.has(o.tabId) && !S.panels?.views.has(o.tabId)) answerVault(id, "dismiss"); });
@@ -1255,6 +1270,7 @@ function createWindow() {
     // The sidebar always starts closed (Ctrl+E or the ghost opens it); e2e tests that type into it start with it open.
     if (process.env.GP_TEST_SIDEBAR === "1") send("ui:sidebar", true);
     send("ui:theme", settings.theme);
+    send("ui:glass", { glass: settings.glass });
     send("ui:accent", accentPayload());
     send("fx:settings", fxSettings());
     send("agent:model", modelInfo());
@@ -1269,16 +1285,28 @@ function createWindow() {
     winState();
     // Locked at startup: no tab (and no restored page) is created until it's unlocked (electron/lock.js).
     const openTabs = () => {
+      S.tabsBack = true;
       if (INCOGNITO && incognitoStartUrl()) S.tabs.create(incognitoStartUrl()); // "Open link in incognito window"
-      else if (!restoreSession()) {
+      else if (!restoreSession() && !S.typedEarly) {
         S.tabs.create();
-        send("ui:focus-address");
+        send("ui:focus-address", "start");
+      }
+      if (S.typedEarly) { // an address someone entered before there was a tab
+        S.tabs.create(typedUrl(S.typedEarly));
+        S.tabs.active?.wc.focus();
+        S.typedEarly = null;
       }
       S.panels.restore();
       // Only after restore: a tab the app opened earlier would be saved over the last session.
       if (linkWanted()) S.link.start();
     };
-    if (S.lock) S.lock.whenUnlocked(openTabs); else openTabs();
+    const hold = process.env.GP_TEST_HOLD_TABS; // no tabs before this file is there, as on a slow computer (test/e2e-start.js)
+    const begin = () => {
+      if (hold && !fs.existsSync(hold)) setTimeout(begin, 50);
+      else if (S.lock) S.lock.whenUnlocked(openTabs);
+      else openTabs();
+    };
+    begin();
   });
   // Freeze the session as the window closes, before its tabs shut down one by one.
   S.win.on("close", () => { saveSession(true); S.closing = true; });
@@ -1403,9 +1431,9 @@ const sessionFile = path.join(app.getPath("userData"), "session.json");
 
 function saveSession(now = false) {
   if (S.closing && !now) return;
-  if (S.lock?.holdingTabs) return; // locked at startup: last session's tabs aren't open yet, so keep the saved ones
+  if (!S.tabsBack) return; // just started, or still locked: last session's tabs aren't open yet, so keep the saved ones
   clearTimeout(S.sessionTimer);
-  const write = () => { try { fs.writeFileSync(sessionFile, JSON.stringify(S.tabs.snapshot())); } catch {} };
+  const write = () => { try { writeJsonAtomic(sessionFile, S.tabs.snapshot()); } catch {} };
   if (now) write(); else S.sessionTimer = setTimeout(write, 1000);
 }
 
@@ -1429,15 +1457,15 @@ function restoreSession() {
 }
 
 // The setup card's other providers: Gemini, OpenAI, OpenRouter, Groq…
-ipcMain.on("agent:provider", async (_e, { id, key, base, model, prompt } = {}) => {
+ipcMain.on("agent:provider", async (_e, { id, key, base, model, trust, prompt } = {}) => {
   try {
     if (!isProvider(id)) throw new Error("Unknown provider.");
-    const r = await S.aiProviders.connect(id, { key, base, model });
+    const r = await S.aiProviders.connect(id, { key, base, model, trust });
     setAgentAuth(id);
-    send("agent:event", { type: "setup-done", mode: "provider", label: PROVIDERS[id].label, model: r.model });
+    send("agent:event", { type: "setup-done", mode: "provider", label: PROVIDERS[id].label, model: r.model, note: r.note });
     if (prompt) runTask(prompt);
   } catch (err) {
-    send("agent:event", { type: "setup-error", message: err.message });
+    send("agent:event", { type: "setup-error", message: err.message, kind: err.kind, host: err.host });
   }
 });
 // The setup card's "use my Claude Code login" choice.

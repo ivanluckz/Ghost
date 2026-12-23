@@ -130,6 +130,15 @@ contextBridge.exposeInMainWorld('ghost', {
     ipcRenderer.on('external-task', listener)
     return () => ipcRenderer.removeListener('external-task', listener)
   },
+  onExternalStop(cb) {
+    const listener = (_e, payload) => cb(payload)
+    ipcRenderer.on('external-stop', listener)
+    return () => ipcRenderer.removeListener('external-stop', listener)
+  },
+  // Tell the phone how the task it gave us is going: { state?, step?, reply? }
+  taskUpdate(id, patch) {
+    ipcRenderer.send('task:update', { ...patch, id })
+  },
   windowControls: {
     minimize: () => ipcRenderer.send('window:minimize'),
     maximize: () => ipcRenderer.send('window:maximize'),
@@ -182,6 +191,19 @@ contextBridge.exposeInMainWorld('ghost', {
       return ipcRenderer.invoke('discord:set', !!on)
     }
   },
+  // The user's own Azure. get() -> { address, deployment, hasKey, source, problem, voice, voices, used, onlyFile }, never a
+  // key; set({ limit }) saves the month's stop; set({ chat } or { voice }) tests it, saves it and -> the same + { error, unknownHost, note }; remove('chat' | 'voice') -> the same.
+  azure: {
+    get() {
+      return ipcRenderer.invoke('azure:get')
+    },
+    set(input) {
+      return ipcRenderer.invoke('azure:set', input)
+    },
+    remove(part) {
+      return ipcRenderer.invoke('azure:remove', part)
+    }
+  },
   // Live multi-session terminals (node-pty), shared with the agent. data/sessions arrive as events.
   shell: {
     list() {
@@ -229,9 +251,19 @@ contextBridge.exposeInMainWorld('ghost', {
     stopSpeaking() {
       ipcRenderer.send('voice:stop-speaking')
     },
-    // { gemini, hasKey, voice, voices: [{ name, style }], local }
+    // { azure, gemini, hasKey, voice, voices: [{ name, style }], local }; azure: the Azure voice in use, or ''
     info: () => ipcRenderer.invoke('voice:info'),
     setVoice: (name) => ipcRenderer.invoke('voice:set-voice', name),
+    // Live voice: style is 'talk' | 'instant'; messages are listed in main/voice/live.js.
+    liveStart: (style) => ipcRenderer.send('voice:live-start', style),
+    liveStop: () => ipcRenderer.send('voice:live-stop'),
+    liveAudio: (pcm) => ipcRenderer.send('voice:live-audio', pcm),
+    liveDone: (id, result) => ipcRenderer.send('voice:live-done', { ...result, id }),
+    onLive(cb) {
+      const listener = (_e, msg) => cb(msg)
+      ipcRenderer.on('voice:live', listener)
+      return () => ipcRenderer.removeListener('voice:live', listener)
+    },
     // Windows: the spoken reply's audio, { type: 'chunk', seq, pcm, rate } or { type: 'stop', seq }.
     onAudio(cb) {
       const listener = (_e, msg) => cb(msg)

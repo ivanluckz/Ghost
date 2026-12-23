@@ -12,10 +12,12 @@ import GhostMark from '../components/GhostMark.jsx'
 import {
   IconSidebar, IconVoiceOn, IconVoiceOff, IconSound, IconSoundOff, IconMirror, IconTerminal, IconActivity,
   IconSettings, IconMinimize, IconMaximize, IconClose, IconEye, IconPlay, IconAlert, IconHand,
-  IconDownload, IconFile
+  IconDownload, IconFile, IconBolt
 } from '../components/icons.jsx'
+import { attachedFile } from '../../main/agent/outside.js'
 import { playActivate, isMuted, toggleMuted, onMuteChange } from '../audio.js'
 import { createVoicePlayer } from '../voice-player.js'
+import { startLiveMic } from '../live-mic.js'
 import { applyAccent, resetAccent, setThemePref, resolvedTheme } from '../theme.js'
 
 // Build identity, injected by electron.vite.config.js — shown in the topbar so it's obvious which
@@ -24,6 +26,12 @@ const GHOST_VERSION = typeof __GHOST_VERSION__ !== 'undefined' ? __GHOST_VERSION
 const GHOST_BUILD = typeof __GHOST_BUILD__ !== 'undefined' ? __GHOST_BUILD__ : ''
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)]
+
+// "mcp__ghost__browser_open_tab" -> "Browser open tab": what the phone shows while we work for it.
+const stepLabel = (name = '') => {
+  const s = String(name).replace(/^mcp__[^_]+(?:_[^_]+)*__/, '').replace(/[_-]+/g, ' ').trim()
+  return s ? s[0].toUpperCase() + s.slice(1) : 'Working'
+}
 
 // Files you can drop into the chat. Text-like files are inlined into the message (works with any
 // brain); images are sent to the vision model. Others are declined with a note.
@@ -47,10 +55,21 @@ function isPlanAnswer(messages) {
   return !!last && last.role === 'assistant' && typeof last.content === 'string' && last.content.trim().length > 0 && !last.error && !last.proactive
 }
 
+// Why Live voice stopped, in words you can act on.
+function liveProblem(error) {
+  const e = String(error || '').toLowerCase()
+  if (/gemini_api_key is not set/.test(e)) return 'Live voice needs a free Gemini API key (GEMINI_API_KEY in .env).'
+  if (/api key/.test(e)) return 'Google refused the Gemini API key. Check GEMINI_API_KEY in .env.'
+  if (/quota|429|billing|resource/.test(e)) return 'Live voice is out of free quota for now. Try later, or use the mic button.'
+  if (/notallowed|permission|notfound|requested device|notreadable|microphone/.test(e)) return "I couldn't use the microphone. Check that this app may use it."
+  if (/not found|not supported/.test(e)) return 'The live voice model is not available. Set GEMINI_LIVE_MODEL in .env to a current one.'
+  return 'Live voice lost its connection. Check the internet, then turn it on again.'
+}
+
 export default function Main() {
   const [messages, setMessages] = useState([]) // { role:'user'|'assistant'|'tool', reqId, ... }
   const [running, setRunning] = useState({}) // reqId -> { prompt, startedAt } — the single in-flight task
-  const [queue, setQueue] = useState([]) // prompts waiting their turn (FIFO) — one task runs at a time
+  const [queue, setQueue] = useState([]) // { text, modelContent?, liveId? } waiting their turn (FIFO) — one task runs at a time
   const [mode, setMode] = useState('full') // FULL AUTO by default
   const [planDismissedAt, setPlanDismissedAt] = useState(-1) // messages.length when "Not now" was pressed
   // { model, effort, thinking } — runtime overrides via / commands. The model choice is remembered
@@ -77,6 +96,21 @@ export default function Main() {
     } catch {}
   }, [agent.capMinutes])
 
+  // How it behaves while working: 'talk' (says what it's doing) or 'instant' (acts, never speaks).
+  const [style, setStyle] = useState(() => {
+    try {
+      return localStorage.getItem('ghost.style') === 'instant' ? 'instant' : 'talk'
+    } catch {
+      return 'talk'
+    }
+  })
+  const [live, setLive] = useState({ state: 'off', heard: '' }) // Live voice: off | connecting | on
+  const styleRef = useRef(style)
+  const liveRef = useRef(false) // Live voice is up (or connecting)
+  const liveMicOff = useRef(null) // turns the live mic off
+  const liveByReq = useRef({}) // reqId -> the live call that asked for it, owed a result
+  const liveHandlers = useRef({}) // latest handlers, so the one-time subscription is closure-proof
+
   const [voiceOut, setVoiceOut] = useState(false) // speak replies aloud
   const [ttsOk, setTtsOk] = useState(false)
   const [sessions, setSessions] = useState([])
@@ -95,7 +129,7 @@ export default function Main() {
   const [dragOver, setDragOver] = useState(false) // show the drop overlay while a file is over the window
   const [confirms, setConfirms] = useState([]) // "Are you sure?" cards waiting for an answer
   const [dropNote, setDropNote] = useState('') // transient message about a rejected/too-big drop
-  const [brainByReq, setBrainByReq] = useState({}) // reqId -> 'gemini' | 'claude' (which brain answered)
+  const [brainByReq, setBrainByReq] = useState({}) // reqId -> 'gemini' | 'claude' | 'azure' (which brain answered)
   // "You have control": set when HE presses Stop / Take over on a running task, cleared by the next
   // message, a new chat or another chat. Purely visual (the kit's paused look); Stop itself is unchanged.
   const [tookOver, setTookOver] = useState(null) // timestamp or null
@@ -103,6 +137,7 @@ export default function Main() {
   const voiceOutRef = useRef(false)
   const sendRef = useRef(null) // latest send(), so externally-pushed tasks avoid a stale closure
   const newChatRef = useRef(null) // latest newChat(), so the global key handler avoids a stale closure
+  const queueRef = useRef([]) // mirrors `queue`, like runningRef
   const runningRef = useRef({}) // mirrors `running` (assigned during render) so stopAll is closure-proof
   // Per-request reply text, kept outside React state: onDone fires in the same tick as the last
   // delta, before React has rendered it, so reading `messages` there would miss the final chunk.
@@ -112,6 +147,20 @@ export default function Main() {
   const stoppedRef = useRef(new Set())
   const dragDepth = useRef(0) // nested dragenter/dragleave depth — dragleave fires on children too
   const ackedRef = useRef(new Set()) // reqIds we've already spoken an instant "on it" for
+
+  // Everything read aloud goes through here: never in instant mode, and never while Live voice is up
+  // (it has its own voice, and its open mic would hear this one).
+  const say = (text) => {
+    if (voiceOutRef.current && styleRef.current !== 'instant' && !liveRef.current) window.ghost.voice?.speak(text)
+  }
+  // Whoever handed us a task gets its result: the live call, or the phone that is following it.
+  const fromPhone = (id) => typeof id === 'string' && id.startsWith('remote-')
+  const finishLive = (liveId, result) => {
+    if (!liveId) return
+    if (!fromPhone(liveId)) return window.ghost.voice?.liveDone?.(liveId, result)
+    const { reply, error, stopped } = result
+    window.ghost.taskUpdate?.(liveId, { state: stopped ? 'stopped' : error ? 'failed' : 'done', reply: error || reply || '' })
+  }
 
   // A short, tool-aware "instant acknowledgment" spoken the moment a task reaches for a tool, so
   // there's no silent wait while it works. The finished reply is spoken separately afterwards.
@@ -125,6 +174,13 @@ export default function Main() {
   }
 
   const busy = Object.keys(running).length > 0
+  const offline = Object.values(running).find((t) => t.offline)?.offline // since when it waits for the internet
+  const dockRef = useRef(null) // everything that floats over the end of the thread; MessageList measures it
+
+  // The wallpaper drifts while a task runs and rests otherwise, also while the task only waits for the internet:
+  // that can take hours, and anything that moves has all the glass drawn again in every frame.
+  const moving = busy && !offline
+  useEffect(() => window.GpGlass.flow(moving), [moving])
   const refreshSessions = () => window.ghost.recentSessions().then(setSessions).catch(() => {})
 
   // Spoken replies on Windows: main sends Gemini's audio here to play (voice-player.js).
@@ -138,18 +194,24 @@ export default function Main() {
     }
   }, [])
 
-  // Initial load: TTS availability, past sessions, current session id.
+  // TTS availability: at the start, and again when Settings closes (an Azure voice may have been added there).
   useEffect(() => {
-    window.ghost.voice?.ttsAvailable().then(setTtsOk).catch(() => setTtsOk(false))
+    if (!settingsOpen) window.ghost.voice?.ttsAvailable().then(setTtsOk).catch(() => setTtsOk(false))
+  }, [settingsOpen])
+
+  // Initial load: past sessions, current session id.
+  useEffect(() => {
     refreshSessions()
     window.ghost.activeSession?.().then(setActiveId).catch(() => {})
     window.ghost.browserTarget?.get().then(setBrowserTarget).catch(() => {})
   }, [])
 
-  // Keyboard: Shift+Tab cycles autonomy mode; Ctrl/Cmd+N starts a new chat.
+  // Keyboard: Shift+Tab cycles autonomy mode; Ctrl/Cmd+N starts a new chat. In Settings and on an "Are you
+  // sure?" card Shift+Tab goes back a field, as everywhere else: what Ghost may do must not change on the way.
   useEffect(() => {
     function onKey(e) {
       if (e.key === 'Tab' && e.shiftKey) {
+        if (e.target.closest?.('[role="dialog"], [role="alertdialog"]')) return
         e.preventDefault()
         setMode((m) => {
           const ids = MODES.map((x) => x.id)
@@ -211,10 +273,30 @@ export default function Main() {
         })
         return
       }
+      // The line broke in the middle of a sentence and the brain writes it again: take the half back.
+      if (ev.kind === 'take_back') {
+        replyTextRef.current[ev.requestId] = (replyTextRef.current[ev.requestId] || '').slice(0, -ev.length)
+        setMessages((prev) => {
+          const i = lastIndexFor(prev, ev.requestId)
+          if (i < 0 || prev[i].role !== 'assistant') return prev
+          const content = prev[i].content.slice(0, -ev.length)
+          return content ? prev.map((m, j) => (j === i ? { ...m, content } : m)) : prev.filter((_, j) => j !== i)
+        })
+        return
+      }
+      const phoneTask = liveByReq.current[ev.requestId]
+      // No internet: the task keeps its place and goes on by itself (agent/internet.js). The run bar says so.
+      if (ev.kind === 'offline' || ev.kind === 'online') {
+        setRunning((prev) => (prev[ev.requestId] ? { ...prev, [ev.requestId]: { ...prev[ev.requestId], offline: ev.since } } : prev))
+        if (ev.kind === 'online') setMessages((prev) => [...prev, { role: 'system', content: `✓ Back online after ${ev.after}. Going on.`, reqId: ev.requestId }])
+        if (fromPhone(phoneTask)) window.ghost.taskUpdate?.(phoneTask, { step: ev.kind === 'offline' ? 'Waiting for the internet' : 'Back online' })
+        return
+      }
+      if (ev.kind === 'tool_use' && fromPhone(phoneTask)) window.ghost.taskUpdate?.(phoneTask, { step: stepLabel(ev.name) })
       // Instant acknowledgment: speak once, the first time a task uses a tool (if voice is on).
       if (ev.kind === 'tool_use' && voiceOutRef.current && ev.requestId && !ackedRef.current.has(ev.requestId)) {
         ackedRef.current.add(ev.requestId)
-        window.ghost.voice?.speak(ackFor(ev.name || ''))
+        say(ackFor(ev.name || ''))
       }
       setMessages((prev) => {
         if (ev.kind === 'tool_use') {
@@ -266,7 +348,9 @@ export default function Main() {
       // Speak this task's finished reply aloud if voice output is on — not a reply the user just stopped.
       const reply = replyTextRef.current[requestId]
       delete replyTextRef.current[requestId]
-      if (voiceOutRef.current && !aborted && reply) window.ghost.voice?.speak(reply)
+      if (!aborted && reply) say(reply)
+      finishLive(liveByReq.current[requestId], { reply, stopped: !!aborted })
+      delete liveByReq.current[requestId]
     })
 
     const offError = window.ghost.onError(({ requestId, message }) => {
@@ -282,6 +366,8 @@ export default function Main() {
         return [...prev, { role: 'assistant', content: `⚠️ ${message}`, error: true, reqId: requestId }]
       })
       ackedRef.current.delete(requestId)
+      finishLive(liveByReq.current[requestId], { error: message, stopped: wasStopped })
+      delete liveByReq.current[requestId]
       delete replyTextRef.current[requestId]
       setRunning((prev) => {
         const n = { ...prev }
@@ -332,34 +418,111 @@ export default function Main() {
   // they arrive, and speak them if voice output is on. Main buffers these until we say ui:ready, so
   // subscribe first, then announce readiness (order matters: the flush must not race the listeners).
   useEffect(() => {
-    const offT = window.ghost.onExternalTask?.(({ prompt }) => prompt && sendRef.current?.(prompt))
+    // With an id it's a task the phone follows, with a time a timed action, with modelContent one that brought a page along:
+    // like the live call's, straight into the queue.
+    const offT = window.ghost.onExternalTask?.(({ prompt, modelContent, id, style, mode, dueAt }) => {
+      if (id || dueAt || modelContent) setQueue((q) => [...q, { text: prompt, modelContent, liveId: id, style, mode, dueAt }])
+      else if (prompt) sendRef.current?.(prompt, []) // the files in the message box are for what he is writing there
+    })
+    const offTs = window.ghost.onExternalStop?.(({ id }) => {
+      const reqId = Object.keys(liveByReq.current).find((r) => liveByReq.current[r] === id)
+      if (reqId) stopTask(reqId)
+      setQueue((q) => q.filter((t) => t.liveId !== id))
+      finishLive(id, { stopped: true })
+    })
     const offP = window.ghost.onProactive?.(({ text, kind }) => {
       if (!text) return
       setMessages((prev) => [...prev, { role: 'assistant', content: text, proactive: kind || 'checkin', reqId: `proactive_${Date.now()}` }])
-      if (voiceOutRef.current) window.ghost.voice?.speak(text)
+      say(text)
     })
     const offR = window.ghost.onReminder?.(({ text, label }) => {
       if (!text) return
       playActivate()
       setMessages((prev) => [...prev, { role: 'system', content: `⏰ ${label || 'Reminder'}: ${text}` }])
-      if (voiceOutRef.current) window.ghost.voice?.speak(`${label || 'Reminder'}: ${text}`)
+      say(`${label || 'Reminder'}: ${text}`)
     })
     // A dangerous action is waiting for the user's OK (main: agent/confirm-gate.js).
     const offC = window.ghost.onConfirmRequest?.(({ id, title, detail, timeoutMs }) => {
       playActivate()
       setConfirms((prev) => [...prev, { id, title, detail, until: Date.now() + (timeoutMs || 90000) }])
-      if (voiceOutRef.current) window.ghost.voice?.speak(`I need your OK first: ${title}.`)
+      say(`I need your OK first: ${title}.`)
     })
     const offCc = window.ghost.onConfirmClose?.(({ id }) => setConfirms((prev) => prev.filter((c) => c.id !== id)))
     window.ghost.uiReady?.()
     return () => {
       offT?.()
+      offTs?.()
       offP?.()
       offR?.()
       offC?.()
       offCc?.()
     }
   }, [])
+
+  // --- Live voice --------------------------------------------------------
+  useEffect(() => {
+    if (!window.ghost.voice?.onLive) return
+    window.ghost.voice.liveStop() // a reload can leave the old connection open
+    const player = createVoicePlayer()
+    const off = window.ghost.voice.onLive((msg) => {
+      player.handle(msg) // speech chunks and "stop"
+      liveHandlers.current[msg.type]?.(msg)
+    })
+    return () => {
+      off()
+      liveMicOff.current?.()
+      player.close()
+    }
+  }, [])
+  liveHandlers.current = {
+    state: ({ state, error }) => {
+      if (state === 'off') {
+        liveRef.current = false
+        liveMicOff.current?.()
+        liveMicOff.current = null
+        if (error) {
+          console.error('[live]', error)
+          note(`⚠ ${liveProblem(error)}`)
+        }
+      }
+      setLive((l) => ({ state: liveRef.current ? state : 'off', heard: state === 'on' ? l.heard : '' }))
+    },
+    heard: ({ text }) => setLive((l) => ({ ...l, heard: text })),
+    // Straight into the queue: it starts now if nothing is running, otherwise when its turn comes.
+    task: ({ id, task }) => setQueue((q) => [...q, { text: task, liveId: id }]),
+    cancel: ({ ids }) => setQueue((q) => q.filter((t) => !ids.includes(t.liveId))),
+    'stop-tasks': () => takeOver()
+  }
+
+  async function startLive() {
+    if (liveRef.current || !window.ghost.voice?.liveStart) return
+    liveRef.current = true
+    window.ghost.voice.stopSpeaking()
+    setLive({ state: 'connecting', heard: '' })
+    try {
+      const off = await startLiveMic((pcm) => window.ghost.voice.liveAudio(pcm))
+      if (!liveRef.current) return off() // turned off while the mic was opening
+      liveMicOff.current = off
+      window.ghost.voice.liveStart(styleRef.current)
+    } catch (e) {
+      liveHandlers.current.state({ state: 'off', error: `${e?.name || ''} ${e?.message || e}` })
+    }
+  }
+  function stopLive() {
+    liveRef.current = false
+    window.ghost.voice?.liveStop?.()
+    liveHandlers.current.state({ state: 'off' })
+  }
+
+  function changeStyle(next) {
+    setStyle(next)
+    styleRef.current = next
+    try {
+      localStorage.setItem('ghost.style', next)
+    } catch {}
+    if (next === 'instant') window.ghost.voice?.stopSpeaking()
+    if (liveMicOff.current) window.ghost.voice.liveStart(next) // reconnect with the other instructions
+  }
 
   const answerConfirm = (id, accepted) => {
     setConfirms((prev) => prev.filter((c) => c.id !== id))
@@ -401,6 +564,7 @@ export default function Main() {
   }
 
   function stopTask(reqId) {
+    window.ghost.voice?.stopSpeaking() // it may be reading an earlier reply
     stoppedRef.current.add(reqId)
     window.ghost.abort(reqId)
     setRunning((prev) => {
@@ -416,6 +580,7 @@ export default function Main() {
       window.ghost.abort(id)
     })
     setRunning({})
+    queueRef.current.forEach((t) => finishLive(t.liveId, { stopped: true }))
     setQueue([]) // also drop anything waiting in the queue
   }
 
@@ -424,10 +589,12 @@ export default function Main() {
   function takeOver() {
     const wasBusy = Object.keys(runningRef.current).length > 0
     stopAll()
+    window.ghost.voice?.stopSpeaking()
     if (wasBusy) setTookOver(Date.now())
   }
 
   function removeFromQueue(idx) {
+    finishLive(queue[idx]?.liveId, { stopped: true })
     setQueue((q) => q.filter((_, i) => i !== idx))
   }
 
@@ -508,13 +675,19 @@ export default function Main() {
     const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
     switch (c) {
       case 'model':
-        if (!arg) note(`Model is ${agent.model || 'sonnet (default)'}. Usage: /model <id>  e.g. claude-opus-5-5 | claude-sonnet-5-5 | claude-haiku-5-5 | claude-fable-5-1 | claude-mythos-5-1  (short aliases opus | sonnet | haiku | fable | mythos also work)`)
+        if (!arg) note(`Model is ${agent.model || 'sonnet (default)'}. Usage: /model <id>  e.g. claude-opus-5-6 | claude-sonnet-5-6 | claude-haiku-5-5 | claude-fable-5-2 | claude-mythos-5-2  (short aliases opus | sonnet | haiku | fable | mythos also work)`)
         else if (arg === 'default') { setAgent((a) => ({ ...a, model: undefined })); note('✓ Model → default (saved)') }
         else { setAgent((a) => ({ ...a, model: arg })); note(`✓ Model → ${arg} (saved)`) }
         return true
       case 'brain':
-        if (!['auto', 'gemini', 'claude'].includes(arg))
-          note(`Brain is ${agent.brain || 'auto'}. Usage: /brain auto | gemini | claude  (auto = cheap Gemini for simple asks, Claude for hard/long ones)`)
+        if (!['auto', 'gemini', 'claude', 'azure'].includes(arg))
+          note(`Brain is ${agent.brain || 'auto'}. Usage: /brain auto | gemini | claude | azure  (auto = cheap Gemini for simple asks, Claude for hard/long ones; azure = your own deployment, billed by Azure)`)
+        else if (arg === 'azure')
+          window.ghost.azure.get().then((az) => {
+            if (az.problem) return note(`${az.problem} The brain stays ${agent.brain || 'auto'}.`)
+            setAgent((a) => ({ ...a, brain: arg }))
+            note(`✓ Brain → azure (your deployment ${az.deployment}, billed by Azure)`)
+          })
         else { setAgent((a) => ({ ...a, brain: arg })); note(`✓ Brain → ${arg}${arg === 'auto' ? ' (routing by task)' : ''}`) }
         return true
       case 'cap': {
@@ -536,12 +709,25 @@ export default function Main() {
         return true
       case 'fast':
         setAgent((a) => ({ ...a, effort: 'low', thinking: 'off' }))
-        note('⚡ Fast mode — effort low, thinking off')
+        note('⚡ Fast mode — effort low, as little thinking as it can')
         return true
       case 'smart':
       case 'thorough':
         setAgent((a) => ({ ...a, effort: 'high', thinking: 'adaptive' }))
         note('🧠 Thorough mode — effort high, thinking adaptive')
+        return true
+      case 'instant':
+        changeStyle('instant')
+        note('✓ Just do it: I act straight away and stay quiet. /talk to switch back')
+        return true
+      case 'talk':
+        changeStyle('talk')
+        note('✓ Talking: I say what I am doing. /instant to make me just do it')
+        return true
+      case 'live':
+        if (arg !== 'on' && arg !== 'off') note('Usage: /live on | off')
+        else if (arg === 'on') startLive()
+        else stopLive()
         return true
       case 'mode':
         if (!['plan', 'auto', 'full'].includes(arg)) note('Usage: /mode plan | auto | full')
@@ -596,10 +782,10 @@ export default function Main() {
         newChat()
         return true
       case 'status':
-        note(`model ${agent.model || 'sonnet'} · effort ${agent.effort || 'low'} · thinking ${agent.thinking || 'adaptive'} · mode ${mode} · /clear · /compact · /export · /theme <hue|color> · /mcp`)
+        note(`model ${agent.model || 'sonnet'} · effort ${agent.effort || 'low'} · thinking ${agent.thinking || 'adaptive'} · mode ${mode} · ${style === 'instant' ? 'just do it' : 'talking'} · /clear · /compact · /export · /theme <hue|color> · /mcp`)
         return true
       case 'help':
-        note('/model claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5|claude-fable-5-1|claude-mythos-5-1 (or short: opus|sonnet|haiku|fable) · /brain auto|gemini|claude · /cap <min>|off · /effort low…max · /thinking off|adaptive · /fast · /smart · /mode plan|auto|full · /voice on|off · /showcase on|off · /tab own|current · /mirror on|off · /site … · /hotkey · /settings · /status · /new · /clear · /compact · /export · /theme <hue|color> · /mcp')
+        note('/model claude-opus-5-6|claude-sonnet-5-6|claude-haiku-5-5|claude-fable-5-2 (or short: opus|sonnet|haiku|fable) · /brain auto|gemini|claude|azure · /cap <min>|off · /effort low…max · /thinking off|adaptive · /fast · /smart · /instant · /talk · /live on|off · /mode plan|auto|full · /voice on|off · /showcase on|off · /tab own|current · /mirror on|off · /site … · /hotkey · /settings · /status · /new · /clear · /compact · /export · /theme <hue|color> · /mcp')
         return true
       case 'clear':
         setMessages([])
@@ -727,7 +913,7 @@ export default function Main() {
   // t = what the chat shows (text + 📎 chips); modelContent = what the brain gets (inlined text
   // files / image parts), kept on the message so EVERY later turn's history still carries the
   // attachment — both brains are stateless per turn and rebuild context from this list.
-  function dispatch(t, modelContent, modeOverride) {
+  function dispatch(t, modelContent, modeOverride, { liveId, style: taskStyle, dueAt } = {}) {
     playActivate() // swell as the Core powers up for this task
     const history = messages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
@@ -738,7 +924,12 @@ export default function Main() {
       }))
     const rich = modelContent != null && modelContent !== t
     history.push({ role: 'user', content: t, ...(rich ? { modelContent } : {}) }) // model may receive rich (array) content
-    const reqId = window.ghost.sendMessage(history, modeOverride || mode, agent)
+    // Instant also skips thinking and keeps effort low, unless he set those himself.
+    const how = taskStyle || style // the phone's own "Just do it" counts for the task it sent
+    const settings = how === 'instant' ? { ...agent, style: how, effort: agent.effort || 'low', thinking: agent.thinking || 'off' } : agent
+    const reqId = window.ghost.sendMessage(history, modeOverride || mode, dueAt ? { ...settings, dueAt } : settings)
+    if (liveId) liveByReq.current[reqId] = liveId
+    if (fromPhone(liveId)) window.ghost.taskUpdate?.(liveId, { state: 'running' })
     setMessages((prev) => [...prev, { role: 'user', content: t, reqId, ...(rich ? { modelContent } : {}) }]) // chat shows the display string
     setRunning({ [reqId]: { prompt: t, startedAt: Date.now() } }) // exactly one task at a time
     setTookOver(null)
@@ -751,42 +942,39 @@ export default function Main() {
   }
 
   // One task runs at a time. If something's already running (or queued), this message waits its turn.
-  function send(text) {
+  function send(text, files = attachments) {
     const t = (text || '').trim()
-    if (!t && attachments.length === 0) return
+    if (!t && files.length === 0) return
     if (t && runCommand(t)) return // a "/" command — handled locally, nothing goes to the agent
 
-    const textFiles = attachments.filter((a) => a.kind === 'text')
-    const imgs = attachments.filter((a) => a.kind === 'image')
-    // Text files are inlined so any brain can read them; images ride along as vision content.
-    let modelText = t
-    for (const f of textFiles) modelText += `\n\n[Attached file: ${f.name}]\n\`\`\`\n${f.text}\n\`\`\``
-    const display = t + (attachments.length ? (t ? '\n' : '') + attachments.map((a) => `📎 ${a.name}`).join('   ') : '')
-    setAttachments([])
+    const textFiles = files.filter((a) => a.kind === 'text')
+    const imgs = files.filter((a) => a.kind === 'image')
+    // Text files are inlined so any brain can read them, marked as somebody else's words; images ride along as vision content.
+    const modelText = [t, ...textFiles.map(attachedFile)].filter(Boolean).join('\n\n')
+    const modelContent = !imgs.length
+      ? modelText
+      : [{ type: 'text', text: modelText || 'Look at the attached image(s).' }, ...imgs.map((a) => ({ type: 'image_url', image_url: { url: a.dataUrl } }))]
+    const display = t + (files.length ? (t ? '\n' : '') + files.map((a) => `📎 ${a.name}`).join('   ') : '')
+    if (files === attachments) setAttachments([])
 
     const busy = Object.keys(running).length > 0 || queue.length > 0
-    if (imgs.length && !busy) {
-      const modelContent = [
-        { type: 'text', text: modelText || 'Look at the attached image(s).' },
-        ...imgs.map((a) => ({ type: 'image_url', image_url: { url: a.dataUrl } }))
-      ]
-      dispatch(display, modelContent)
-    } else if (busy) {
-      setQueue((q) => [...q, modelText + (imgs.length ? '\n(note: dropped images weren’t queued — resend when idle)' : '')])
-    } else {
-      dispatch(display || modelText, modelText)
-    }
+    if (busy) setQueue((q) => [...q, { text: display, modelContent }])
+    else dispatch(display, modelContent)
   }
   sendRef.current = send
   newChatRef.current = newChat
   runningRef.current = running
+  queueRef.current = queue
 
   // Drain the queue: whenever nothing is running and prompts are waiting, fire the next one.
   useEffect(() => {
     if (Object.keys(running).length > 0 || queue.length === 0) return
     const next = queue[0]
     setQueue((q) => q.slice(1))
-    dispatch(next)
+    // FULL AUTO asks nothing, but speech gets misheard and he may not be at this screen: a task from the
+    // phone still asks before risky steps, with a card on the phone. So does a timed action, unless FULL AUTO took it.
+    const asks = fromPhone(next.liveId) || (next.mode && next.mode !== 'full')
+    dispatch(next.text, next.modelContent, asks && mode === 'full' ? 'auto' : undefined, next)
   }, [running, queue])
 
   const modeInfo = MODES.find((m) => m.id === mode) || MODES[1]
@@ -795,7 +983,7 @@ export default function Main() {
 
   return (
     <div
-      className={`main fade-in${tookOver && !busy ? ' is-paused' : ''}`}
+      className={`main fade-in${tookOver && !busy ? ' is-paused' : ''}${offline ? ' is-offline' : ''}`}
       onDragEnter={(e) => {
         if (!e.dataTransfer?.types?.includes('Files')) return
         e.preventDefault()
@@ -815,26 +1003,27 @@ export default function Main() {
       <ConfirmStack items={confirms} onAnswer={answerConfirm} />
       {dragOver && (
         <div className="drop-overlay">
-          <div className="drop-overlay-inner">
+          <div className="drop-overlay-inner lg-pop" data-lg="sheet">
             <IconDownload size={22} />
             Drop files to attach — text &amp; code inline, images sent to vision
           </div>
         </div>
       )}
+      {/* Capsules of glass over the thread; the gaps between them still move the window. */}
       <header className="topbar">
-        <button
-          type="button"
-          className="icon-btn sidebar-collapse"
-          onClick={() => setSidebarCollapsed((c) => !c)}
-          title={sidebarCollapsed ? 'Show chat history' : 'Hide chat history'}
-          aria-label={sidebarCollapsed ? 'Show chat history' : 'Hide chat history'}
-          aria-pressed={!sidebarCollapsed}
-        >
-          <IconSidebar />
-        </button>
-        <div className="topbar-drag" title="Drag to move window">
+        <div className="tb-cap tb-id" data-lg="bar">
+          <button
+            type="button"
+            className="icon-btn sidebar-collapse"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            title={sidebarCollapsed ? 'Show chat history' : 'Hide chat history'}
+            aria-label={sidebarCollapsed ? 'Show chat history' : 'Hide chat history'}
+            aria-pressed={!sidebarCollapsed}
+          >
+            <IconSidebar />
+          </button>
           <span className="brand">
-            <GhostMark size={22} state={busy ? 'working' : tookOver ? 'paused' : 'idle'} className="brand-mark" />
+            <GhostMark size={22} state={offline ? 'waiting' : busy ? 'working' : tookOver ? 'paused' : 'idle'} className="brand-mark" />
             <span className="brand-word">Ghost</span>
             <span className="brand-accent">-Prime</span>
           </span>
@@ -844,12 +1033,12 @@ export default function Main() {
           <span
             className={`status ${busy ? 'status-busy' : tookOver ? 'status-paused' : ''}`}
             role="status"
-            title={busy ? 'Working' : tookOver ? 'You have control' : 'Ready'}
+            title={offline ? 'No internet' : busy ? 'Working' : tookOver ? 'You have control' : 'Ready'}
           >
-            {busy ? <span className="gp-live" aria-hidden="true" /> : tookOver ? <IconHand size={14} /> : <span className="status-dot" aria-hidden="true" />}
+            {busy ? <span className={`gp-live${offline ? ' wait' : ''}`} aria-hidden="true" /> : tookOver ? <IconHand size={14} /> : <span className="status-dot" aria-hidden="true" />}
             <span className="status-label">
               {busy
-                ? `working${queue.length ? ` · ${queue.length} queued` : ''}`
+                ? `${offline ? 'no internet' : 'working'}${queue.length ? ` · ${queue.length} queued` : ''}`
                 : queue.length
                   ? `${queue.length} queued`
                   : tookOver
@@ -862,17 +1051,27 @@ export default function Main() {
             {GHOST_BUILD ? ` · ${GHOST_BUILD}` : ''}
           </span>
         </div>
+        <div className="topbar-drag" title="Drag to move window" />
         <div className="topbar-right">
-          <span className={`mode mode-${mode}`} title={`${modeInfo.hint}  ·  Shift+Tab to switch`}>
+          <span className={`mode mode-${mode}`} data-lg="bar" title={`${modeInfo.hint}  ·  Shift+Tab to switch`}>
             <modeInfo.Icon size={16} strokeWidth={2.1} />
             <span className="mode-label">{modeInfo.label}</span>
             <span className="mode-label-short">{modeInfo.label.split(' ')[0]}</span>
             <small className="mode-sub">{modeInfo.sub}</small>
             <kbd className="mode-hint" aria-hidden="true">⇧Tab</kbd>
           </span>
-          <span className="tb-sep" aria-hidden="true" />
           {/* One tool strip: sound | view | settings. */}
-          <div className="tb-tools" role="toolbar" aria-label="Window tools">
+          <div className="tb-cap tb-tools" data-lg="bar" role="toolbar" aria-label="Window tools">
+            <button
+              type="button"
+              className={`icon-btn voice-toggle ${style === 'instant' ? 'on' : ''}`}
+              onClick={() => changeStyle(style === 'instant' ? 'talk' : 'instant')}
+              title={style === 'instant' ? 'Just do it: ON. Acts at once and never talks' : 'Just do it: OFF. It talks with you as it works'}
+              aria-label="Just do it, without talking"
+              aria-pressed={style === 'instant'}
+            >
+              <IconBolt />
+            </button>
             <button
               type="button"
               className={`icon-btn voice-toggle ${voiceOut ? 'on' : ''}`}
@@ -937,8 +1136,7 @@ export default function Main() {
             </button>
           </div>
           {!window.ghost.platform?.nativeFrame && (
-            <div className="win-controls">
-              <span className="tb-sep" aria-hidden="true" />
+            <div className="tb-cap win-controls" data-lg="bar">
               <button className="icon-btn win-btn" onClick={() => window.ghost.windowControls?.minimize()} title="Minimize" aria-label="Minimize">
                 <IconMinimize />
               </button>
@@ -971,41 +1169,46 @@ export default function Main() {
         collapsed={sidebarCollapsed}
       />
       <div className="chat-pane">
-        <MessageList messages={messages} onExample={send} runningIds={runningIds} brainByReq={brainByReq} />
-        {termOpen && <TerminalPanel sessions={shellSessions} onClose={() => setTermOpen(false)} />}
-        {dropNote && <div className="drop-note">{dropNote}</div>}
-        {attachments.length > 0 && (
-          <div className="attach-row">
-            {attachments.map((a) => (
-              <span className={`attach-chip ${a.kind}`} key={a.id} title={a.name}>
-                {a.kind === 'image' ? (
-                  <img className="attach-thumb" src={a.dataUrl} alt="" />
-                ) : (
-                  <span className="attach-ico">
-                    <IconFile size={16} />
-                  </span>
-                )}
-                <span className="attach-name">{a.name}</span>
-                <button className="attach-del" onClick={() => removeAttachment(a.id)} aria-label={`Remove ${a.name}`}>
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-        {mode === 'plan' && !busy && queue.length === 0 && planDismissedAt !== messages.length && isPlanAnswer(messages) && (
-          <PlanGo onRun={runPlan} onDismiss={() => setPlanDismissedAt(messages.length)} />
-        )}
-        <RunBar
-          busy={busy}
-          waiting={confirms.length > 0}
-          tookOver={tookOver}
-          step={[...tools].reverse().find((t) => t.status === 'running' && runningIds.has(t.reqId))}
-          steps={tools.filter((t) => runningIds.has(t.reqId)).length}
-          onTakeOver={takeOver}
-          onDismiss={() => setTookOver(null)}
-        />
-        <ChatInput onSend={send} onStop={takeOver} busy={busy} hasAttachments={attachments.length > 0} model={agent.model} onVoiceState={setVoiceState} />
+        <MessageList messages={messages} chatId={activeId} dockRef={dockRef} onExample={send} runningIds={runningIds} brainByReq={brainByReq} />
+        <div className="chat-dock" ref={dockRef}>
+          {termOpen && <TerminalPanel sessions={shellSessions} onClose={() => setTermOpen(false)} />}
+          {dropNote && <div className="drop-note" data-lg="bar">{dropNote}</div>}
+          {attachments.length > 0 && (
+            <div className="attach-row">
+              {attachments.map((a) => (
+                <span className={`attach-chip ${a.kind}`} data-lg="chip" key={a.id} title={a.name}>
+                  {a.kind === 'image' ? (
+                    <img className="attach-thumb" src={a.dataUrl} alt="" />
+                  ) : (
+                    <span className="attach-ico">
+                      <IconFile size={16} />
+                    </span>
+                  )}
+                  <span className="attach-name">{a.name}</span>
+                  <button className="attach-del" onClick={() => removeAttachment(a.id)} aria-label={`Remove ${a.name}`}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {mode === 'plan' && !busy && queue.length === 0 && planDismissedAt !== messages.length && isPlanAnswer(messages) && (
+            <PlanGo onRun={runPlan} onDismiss={() => setPlanDismissedAt(messages.length)} />
+          )}
+          <RunBar
+            busy={busy}
+            waiting={confirms.length > 0}
+            offline={offline}
+            queued={queue.length}
+            tookOver={tookOver}
+            step={[...tools].reverse().find((t) => t.status === 'running' && runningIds.has(t.reqId))}
+            steps={tools.filter((t) => runningIds.has(t.reqId)).length}
+            onTakeOver={takeOver}
+            onDismiss={() => setTookOver(null)}
+          />
+          <ChatInput onSend={send} onStop={takeOver} busy={busy} hasAttachments={attachments.length > 0} model={agent.model} onVoiceState={setVoiceState}
+            live={live} instant={style === 'instant'} onToggleLive={() => (live.state === 'off' ? startLive() : stopLive())} hints={messages.length === 0} />
+        </div>
       </div>
       {activityOpen && (
         <ActivityPanel

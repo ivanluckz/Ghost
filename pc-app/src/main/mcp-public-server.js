@@ -12,9 +12,11 @@ import http from 'node:http'
 import { executeTool, getToolSpecs } from './tools/index.js'
 import { refLabel } from './tools/browser.js'
 import { confirmGate } from './agent/confirm-gate.js'
+import { markOutside } from './agent/outside.js'
+import { RULE } from './agent/untrusted.js'
 
 let server = null
-// Track open SSE connections: id -> { res, send }
+// Track open SSE connections: id -> { res, run }. `run` remembers text from outside, as in the app's own runs.
 const clients = new Map()
 let clientSeq = 0
 
@@ -25,7 +27,7 @@ function sendSse(res, event, data) {
 }
 
 // Handle one JSON-RPC 2.0 request and return the response object.
-async function handleRpc(req) {
+async function handleRpc(req, run) {
   const { id, method, params } = req
   const ok = (result) => ({ jsonrpc: '2.0', id, result })
   const err = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } })
@@ -34,7 +36,8 @@ async function handleRpc(req) {
     return ok({
       protocolVersion: '2024-11-05',
       capabilities: { tools: {} },
-      serverInfo: { name: 'ghost-prime', version: '1.0.0' }
+      serverInfo: { name: 'ghost-prime', version: '1.0.0' },
+      instructions: RULE
     })
   }
 
@@ -57,14 +60,14 @@ async function handleRpc(req) {
     if (!name) return err(-32602, 'Missing tool name')
     try {
       // Outside callers get the same "Are you sure?" card in the window as the app's own brains.
-      const refused = await confirmGate(name, args || {}, { mode: 'auto', lookupRef: refLabel })
+      const refused = await confirmGate(name, args || {}, { mode: 'auto', lookupRef: refLabel, run })
       if (refused) return ok({ content: [{ type: 'text', text: refused }], isError: true })
       const result = await executeTool(name, args || {})
       const content = []
       if (result.image) {
         content.push({ type: 'image', data: result.image.replace(/^data:[^;]+;base64,/, ''), mimeType: 'image/png' })
       }
-      content.push({ type: 'text', text: String(result.output ?? '') })
+      content.push({ type: 'text', text: markOutside(run, name, args, String(result.output ?? ''), result.isError) })
       return ok({ content, isError: !!result.isError })
     } catch (e) {
       return ok({ content: [{ type: 'text', text: String(e?.message || e) }], isError: true })
@@ -76,15 +79,22 @@ async function handleRpc(req) {
   return err(-32601, `Method not found: ${method}`)
 }
 
+/** True for requests from a local MCP client: no Origin header, and Host is this machine on this port. */
+export function localRequest(req, port) {
+  if (req.headers.origin) return false
+  const host = String(req.headers.host || '').toLowerCase()
+  return host === `127.0.0.1:${port}` || host === `localhost:${port}` || host === `[::1]:${port}`
+}
+
 export function startMcpServer() {
   const port = parseInt(process.env.GHOST_MCP_PORT || '3749', 10)
 
   server = http.createServer(async (req, res) => {
-    // CORS for local tooling
-    res.setHeader('Access-Control-Allow-Origin', '*')
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
-    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return }
+    // Local MCP clients only (Claude Code and the like send no Origin). Any request a web page makes
+    // carries an Origin, and a Host other than this machine means DNS rebinding: refuse both, with no
+    // CORS headers, so no page can call the tools behind this server.
+    if (!localRequest(req, port)) { res.writeHead(403); res.end('Forbidden'); return }
+    if (req.method === 'OPTIONS') { res.writeHead(403); res.end(); return }
 
     // SSE endpoint: client connects and subscribes
     if (req.method === 'GET' && req.url === '/sse') {
@@ -99,7 +109,7 @@ export function startMcpServer() {
       // The endpoint event carries the bare URI, not JSON: MCP clients resolve event.data as a URL,
       // so a quoted string became /%22/message… and every request after the handshake failed.
       res.write(`event: endpoint\ndata: /message?clientId=${id}\n\n`)
-      clients.set(id, res)
+      clients.set(id, { res, run: {} })
       req.on('close', () => clients.delete(id))
       // Keep-alive ping every 15s
       const ping = setInterval(() => {
@@ -113,18 +123,18 @@ export function startMcpServer() {
     if (req.method === 'POST' && req.url?.startsWith('/message')) {
       const clientIdStr = new URL(req.url, `http://localhost`).searchParams.get('clientId')
       const clientId = Number(clientIdStr)
-      const clientRes = clients.get(clientId)
+      const client = clients.get(clientId)
+      if (!client) { res.writeHead(404); res.end('Unknown session: connect to /sse first'); return }
+      if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) { res.writeHead(415); res.end('Send application/json'); return }
 
       let body = ''
-      for await (const chunk of req) body += chunk
+      for await (const chunk of req) { body += chunk; if (body.length > 4_000_000) { res.writeHead(413); res.end('Too large'); return } }
       let rpc
       try { rpc = JSON.parse(body) } catch { res.writeHead(400); res.end('Bad JSON'); return }
       res.writeHead(202); res.end()
 
-      const response = await handleRpc(rpc)
-      if (response && clientRes) {
-        sendSse(clientRes, 'message', response)
-      }
+      const response = await handleRpc(rpc, client.run)
+      if (response) sendSse(client.res, 'message', response)
       return
     }
 

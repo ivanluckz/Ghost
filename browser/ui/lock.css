@@ -1,35 +1,34 @@
-/* The lock screen (ui/lock.html, electron/lock.js): Ghost-Prime's liquid glass on the void,
-   the ghost floating above a glass card. Unlocking: the ghost waves and zooms, the greeting
-   shows, and the whole screen fades so the browser appears underneath. */
+/* The lock screen (ui/lock.html, electron/lock.js): one sheet of liquid glass (ui/liquid-glass.css) over
+   a wall of silk that flows slowly while it waits, the ghost floating above the sheet. Unlocking: the
+   sheet opens and goes, the ghost waves, the greeting stands in a glass pane of its own, and then the wall
+   and that pane leave together, so the browser is first seen through the glass. */
 
 html, body { height: 100%; margin: 0; }
-.lk-body { overflow: hidden; color: var(--gp-text-1); background: var(--gp-void, #050505); font-family: var(--gp-ui); user-select: none;
+.lk-body { overflow: hidden; color: var(--gp-text-1); background: var(--gp-au-base, #050505); font-family: var(--gp-ui); user-select: none;
   transition: background-color 700ms ease; }
-.lk-body.theme-day { background: #f3eef0; }
 
-/* A slow aurora in the accent colour. */
-.lk-bg { position: fixed; inset: 0; overflow: hidden; pointer-events: none; transition: opacity 700ms ease; }
-.lk-bg i { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(80px); opacity: .55; }
-.lk-bg .a { left: -18vmax; top: -22vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--gp-accent) 70%, transparent), transparent); animation: lk-drift 18s ease-in-out infinite alternate; }
-.lk-bg .b { right: -20vmax; bottom: -26vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--gp-accent-2, var(--gp-accent)) 55%, transparent), transparent); animation: lk-drift 22s ease-in-out infinite alternate-reverse; }
-.lk-bg .c { left: 30vw; top: 40vh; width: 40vmax; height: 40vmax; opacity: .25; background: radial-gradient(closest-side, color-mix(in srgb, var(--gp-ember, var(--gp-accent)) 60%, transparent), transparent); animation: lk-drift 26s ease-in-out infinite alternate; }
-.theme-day .lk-bg i { opacity: .3; }
-@keyframes lk-drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(6vmax, 4vmax) scale(1.12); } }
+/* The wall. Its bright fold runs behind the sheet: glass over a flat colour would look like plastic. */
+.lk-bg { position: fixed; inset: 0; overflow: hidden; pointer-events: none; transition: opacity 700ms ease, transform 900ms var(--gp-ease-out); }
+.lk-bg .lg-wall .w2 { mask-size: max(240%, 370vh) auto; mask-position: 10% 44%; }
+.lk-bg .lg-wall::after { opacity: .5; }
+.gp.gp-grad .lk-bg .lg-wall { --w-a: var(--gp-au-2); --w-b: var(--gp-au-1); --w-c: var(--gp-au-3); }
+.gp.gp-grad .lk-bg .lg-wall .w2 { background: linear-gradient(112deg, var(--gp-au-3) 0%, var(--gp-au-2) 34%, var(--gp-au-1) 66%, var(--gp-au-2) 100%); }
 
 /* Title bar: drag the window, and its buttons (the window has no frame). */
 .lk-bar { position: fixed; top: 0; left: 0; right: 0; height: 40px; display: flex; align-items: center; justify-content: space-between; padding-left: 16px;
   -webkit-app-region: drag; z-index: 3; transition: opacity 400ms ease; }
-.lk-brand { font: 500 12px/1 var(--gp-ui); letter-spacing: .04em; color: var(--gp-text-3); }
+.lk-brand { font: 500 12px/1 var(--gp-ui); letter-spacing: .04em; color: var(--gp-text-2); }
 .lk-wc { display: flex; height: 100%; -webkit-app-region: no-drag; }
 .lk-wc button { width: 46px; height: 100%; border: 0; background: transparent; color: var(--gp-text-2); cursor: pointer; display: grid; place-items: center; }
 .lk-wc button:hover { background: var(--gp-hover); color: var(--gp-text-1); }
 .lk-wc button.x:hover { background: #c42b1c; color: #fff; }
 .lk-wc svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.1; }
 
-.lk-main { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 40px 16px; box-sizing: border-box; }
+/* (Glass inside: this must never get an opacity or a filter of its own, or the glass goes blind.) */
+.lk-main { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 40px 16px 56px; box-sizing: border-box; transition: transform 700ms var(--gp-ease-out); }
 
 /* The ghost, floating. */
-.lk-ghost { position: relative; width: 112px; height: 112px; transition: transform 900ms cubic-bezier(.22, 1, .36, 1), opacity 600ms ease; }
+.lk-ghost { position: relative; width: 116px; height: 116px; transition: transform 900ms cubic-bezier(.22, 1, .36, 1), opacity 600ms ease; }
 .lk-ghost .gp-mark { position: relative; width: 100%; height: 100%; filter: drop-shadow(0 0 28px color-mix(in srgb, var(--gp-accent) 60%, transparent)); }
 .lk-ghost .gp-mark.is-idle { animation: lk-float 4.6s var(--gp-ease-io, ease-in-out) infinite alternate; }
 .lk-halo { position: absolute; inset: -30%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--gp-accent) 30%, transparent), transparent 70%); animation: lk-pulse 3.2s ease-in-out infinite; }
@@ -37,43 +36,64 @@ html, body { height: 100%; margin: 0; }
 @keyframes lk-pulse { 0%, 100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.05); } }
 .lk-hand { position: absolute; right: -10px; top: 46%; width: 22px; height: 12px; border-radius: 12px 12px 12px 4px; background: var(--gp-accent); opacity: 0; transform-origin: 0 50%; }
 .lk-body.is-verifying .lk-ghost .gp-mark { animation: gp-shiver 1.2s var(--gp-ease-io, ease-in-out) infinite; }
-.lk-body.is-denied .lk-ghost { animation: lk-shake 420ms ease both; }
-@keyframes lk-shake { 20% { transform: translateX(-9px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
 
-/* The glass card. */
-.lk-card { width: min(400px, 100%); box-sizing: border-box; padding: 26px 26px 18px; border-radius: 22px; text-align: center;
-  background: var(--gp-sheen, linear-gradient(180deg, rgba(255,255,255,.06), transparent)), var(--gp-glass-2, rgba(20,20,22,.55));
-  box-shadow: inset 0 1px 0 var(--gp-spec, rgba(255,255,255,.12)), inset 0 0 0 1px var(--gp-line-2, rgba(255,255,255,.1)), var(--gp-shadow-2, 0 24px 60px rgba(0,0,0,.45));
-  -webkit-backdrop-filter: blur(var(--gp-blur-2, 24px)) saturate(var(--gp-sat, 1.4)); backdrop-filter: blur(var(--gp-blur-2, 24px)) saturate(var(--gp-sat, 1.4));
-  transition: opacity 450ms ease, transform 600ms cubic-bezier(.22, 1, .36, 1), filter 450ms ease; }
-.lk-card h1 { margin: 0; font: italic 600 28px/1.15 var(--gp-display); letter-spacing: -.01em; }
-.lk-sub { margin: 8px 0 20px; font-size: 13px; color: var(--gp-text-3); }
-.lk-big { width: 100%; height: 50px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; font-size: 15px; border-radius: 14px; }
+/* The sheet of glass. Everything in it is a pill 20 px from its edge. */
+.lk-card { width: min(412px, 100%); box-sizing: border-box; padding: 32px 20px 16px; border-radius: 40px; text-align: center; --lg-fog: 15px;
+  transition: opacity 420ms ease 60ms, transform 700ms var(--lg-spring-soft); animation: lk-in 760ms var(--lg-spring-soft) 60ms backwards, lk-fade 260ms ease 60ms backwards; }
+.lk-card > * { transition: opacity 260ms ease 80ms; }
+@keyframes lk-in { from { transform: translateY(22px) scale(.95); } }
+@keyframes lk-fade { from { opacity: 0; } }
+.lk-card h1 { margin: 0; font: italic 600 29px/1.15 var(--gp-display); letter-spacing: -.01em; }
+.lk-sub { margin: 8px 0 22px; font-size: 13.5px; line-height: 1.45; color: var(--gp-text-2); }
+.lk-card .gp-btn { transition: transform var(--lg-d-spring) var(--lg-spring), filter var(--gp-d-2), box-shadow var(--gp-d-2), background var(--gp-d-2); }
+.lk-card .gp-btn:active:not(:disabled) { transform: scale(.96); transition-duration: var(--lg-d-press); transition-timing-function: var(--gp-ease-out); }
+.lk-big { width: 100%; height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; font-size: 15px; border-radius: 26px; }
 .lk-big svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .lk-big:disabled { opacity: .7; }
-.lk-link { margin-top: 12px; border: 0; background: none; padding: 4px 6px; color: var(--gp-text-2); font: 500 12.5px var(--gp-ui); cursor: pointer; border-radius: 6px; }
-.lk-link:hover { color: var(--gp-accent-ink, var(--gp-accent)); }
-.lk-link:focus-visible, .lk-big:focus-visible { outline: 2px solid var(--gp-accent); outline-offset: 2px; }
-.lk-pw { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
-.lk-field { display: flex; height: 44px; border-radius: 12px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-.lk-field:focus-within { box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
-.lk-field input { flex: 1; min-width: 0; padding: 0 14px; border: 0; outline: 0; background: transparent; color: var(--gp-text-1); font: 400 14px var(--gp-ui); }
-.lk-pw .gp-btn { height: 44px; padding: 0 18px; border-radius: 12px; }
-.lk-links { grid-column: 1 / -1; display: flex; justify-content: center; gap: 12px; }
-.lk-links .lk-link { margin-top: 2px; }
-.lk-reset p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--gp-text-2); text-align: left; }
+.lk-link { margin-top: 8px; border: 0; background: none; padding: 6px 12px; color: var(--gp-text-2); font: 500 12.5px/1.3 var(--gp-ui); cursor: pointer; border-radius: 999px; transition: background var(--gp-d-2), color var(--gp-d-2); }
+.lk-link:hover { color: var(--gp-text-1); background: var(--gp-hover); }
+.lk-link:focus-visible, .lk-big:focus-visible, .lk-card .gp-btn:focus-visible { outline: 2px solid var(--gp-focus, var(--gp-accent)); outline-offset: 2px; }
+
+/* The password: a well sunk into the glass, with its button lying in the right end. */
+.lk-pw { display: grid; grid-template-columns: 1fr auto; }
+.lk-field { grid-area: 1 / 1 / 2 / 3; display: flex; height: 52px; border-radius: 26px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line);
+  transition: box-shadow var(--gp-d-3) var(--gp-ease-out), background var(--gp-d-3); }
+.lk-field:focus-within { box-shadow: var(--lg-dent), inset 0 0 0 1.5px var(--gp-line-accent), 0 0 0 4px var(--gp-accent-tint); }
+.lk-field input { flex: 1; min-width: 0; padding: 0 104px 0 20px; border: 0; outline: 0; background: transparent; color: var(--gp-text-1); font: 400 15px var(--gp-ui); letter-spacing: .01em; border-radius: inherit; }
+.gp .lk-field input:focus-visible { outline: none; }
+.lk-field input::placeholder { color: var(--gp-text-2); }
+.lk-pw .gp-btn { grid-area: 1 / 2; align-self: center; margin: 0 6px 0 0; height: 40px; padding: 0 18px; border-radius: 20px; }
+.lk-links { grid-column: 1 / -1; display: flex; justify-content: center; gap: 8px; }
+.lk-reset p { margin: 0 6px 14px; font-size: 12.5px; line-height: 1.55; color: var(--gp-text-2); text-align: left; }
+/* (A raised tile, not glass on glass.) */
+.lk-reset > .gp-btn { height: 44px; padding: 0 20px; border-radius: 22px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); backdrop-filter: none; }
+.lk-reset > .gp-btn:hover:not(:disabled) { background: var(--lg-tile-hot); }
 .lk-reset .lk-file code { font-size: 11px; word-break: break-all; user-select: text; }
-.lk-status { min-height: 18px; margin: 14px 0 0; font-size: 12.5px; color: var(--gp-text-2); }
-.lk-status.err { color: var(--gp-accent-ink, var(--gp-accent)); }
-.lk-foot { position: fixed; left: 0; right: 0; bottom: 14px; margin: 0; text-align: center; font-size: 11.5px; color: var(--gp-text-3); transition: opacity 400ms ease; padding: 0 16px; }
+.lk-status { min-height: 18px; margin: 4px 8px 0; font-size: 12.5px; line-height: 1.4; color: var(--gp-text-2); }
+
+/* A wrong password: the sheet and the ghost shake their heads, the field turns red until you type again,
+   and the words say why. Red whatever the accent is: this is not a colour of the theme. */
+.lk-status.err { color: color-mix(in oklab, var(--gp-danger) 72%, var(--gp-text-1)); font-weight: 600; }
+.lk-body.is-denied .lk-ghost, .lk-body.is-denied:not(.is-open) .lk-card { animation: lk-shake 460ms ease; }
+.lk-body.is-denied .lk-field:has(input:placeholder-shown) { background: linear-gradient(var(--gp-danger-tint), var(--gp-danger-tint)), var(--lg-well); box-shadow: var(--lg-dent), inset 0 0 0 1.5px var(--gp-danger), 0 0 0 4px var(--gp-danger-tint); }
+@keyframes lk-shake { 18% { transform: translateX(-10px); } 38% { transform: translateX(9px); } 58% { transform: translateX(-6px); } 78% { transform: translateX(3px); } }
+
+.lk-foot { position: fixed; left: 0; right: 0; bottom: 16px; margin: 0; text-align: center; font-size: 11.5px; color: var(--gp-text-2); transition: opacity 400ms ease; padding: 0 16px; }
+/* Over a video the few words outside the glass bring some of the theme's own colour: a film can be as bright or
+   as dark as it likes behind them. */
+.lk-video { --lk-pad: color-mix(in srgb, var(--gp-glass-solid) 66%, transparent); }
+.lk-video .lk-bar::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -22px; background: linear-gradient(180deg, var(--lk-pad) 30%, transparent); pointer-events: none; }
+.lk-video :is(.lk-brand, .lk-wc button:not(:hover), .lk-foot) { color: var(--gp-text-1); }
+.lk-video .lk-foot { width: fit-content; max-width: calc(100% - 32px); box-sizing: border-box; bottom: 12px; margin: 0 auto; padding: 7px 14px; border-radius: 16px; background: var(--lk-pad); }
+@media (max-height: 560px) { .lk-foot { display: none; } .lk-main { gap: 16px; padding: 40px 16px 16px; } .lk-ghost { width: 84px; height: 84px; } }
 [hidden] { display: none !important; }
 
-/* The greeting. */
 /* The greeting: a small spaced eyebrow ("WELCOME") over a big Bodoni display line
    ("Strongest of Today") in a warm white-to-accent gradient, letters rising out of a blur one by
-   one, then a light sweeping across, an energy line drawing out underneath. */
-.lk-greet { position: absolute; left: 0; right: 0; top: calc(50% + 64px); margin: 0; padding: 0 16px; pointer-events: none;
-  display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; opacity: 0; transform: translateY(14px); }
+   one, then a light sweeping across, an energy line drawing out underneath. It stands in a clear pane. */
+.lk-greet { position: absolute; left: 50%; top: calc(50% + 36px); margin: 0; box-sizing: border-box; width: max-content; max-width: 94vw; padding: 34px clamp(26px, 5vw, 64px) 36px; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; border-radius: 44px; opacity: 0; visibility: hidden; transform: translateX(-50%) translateY(18px) scale(.94); }
+.lk-greet[data-lg] { --lg-fog: 9px; }
 .lk-eyebrow { font: 600 clamp(11px, 1.1vw, 13px)/1 var(--gp-ui); letter-spacing: .48em; text-transform: uppercase; padding-left: .48em; /* balance the tracking */
   color: color-mix(in srgb, var(--gp-text-1) 72%, var(--gp-accent)); opacity: 0; animation: lk-eyebrow 700ms cubic-bezier(.22, 1, .36, 1) 260ms both; }
 .lk-eyebrow::before, .lk-eyebrow::after { content: ""; display: inline-block; width: 26px; height: 1px; vertical-align: middle; margin: 0 14px 0 0;
@@ -81,7 +101,7 @@ html, body { height: 100%; margin: 0; }
 .lk-eyebrow::after { margin: 0 0 0 calc(14px - .48em); transform: scaleX(-1); }
 @keyframes lk-eyebrow { from { opacity: 0; letter-spacing: .9em; filter: blur(4px); } to { opacity: 1; letter-spacing: .48em; filter: blur(0); } }
 
-.lk-headline { position: relative; display: inline-block; max-width: min(900px, 92vw);
+.lk-headline { position: relative; display: inline-block; max-width: min(900px, 84vw);
   font: italic 600 clamp(34px, 5.6vw, 68px)/1.08 var(--gp-display); letter-spacing: -.015em; font-feature-settings: "liga", "dlig";
   filter: drop-shadow(0 0 26px color-mix(in srgb, var(--gp-accent) 45%, transparent)) drop-shadow(0 2px 1px rgba(0,0,0,.35)); }
 .lk-headline .w { display: inline-block; white-space: nowrap; }
@@ -104,25 +124,34 @@ html, body { height: 100%; margin: 0; }
 .theme-day .lk-headline { filter: drop-shadow(0 0 18px color-mix(in srgb, var(--gp-accent) 25%, transparent)); }
 .theme-day .lk-headline::after { mix-blend-mode: soft-light; }
 
-/* Unlocked: card out, ghost waves and zooms, greeting in, then everything fades to show the browser. */
-.lk-body.is-open .lk-card { opacity: 0; transform: translateY(18px) scale(.97); filter: blur(4px); pointer-events: none; }
+/* Unlocked: the words leave the sheet, the sheet opens and goes; the ghost waves and zooms, the greeting comes. */
+.lk-body.is-open .lk-card { opacity: 0; transform: scale(1.12); pointer-events: none; transition: opacity 340ms ease 90ms, transform 620ms var(--gp-ease-out); }
+.lk-body.is-open .lk-card > * { opacity: 0; transition: opacity 130ms ease; }
 .lk-body.is-open .lk-bar, .lk-body.is-open .lk-foot { opacity: 0; }
-.lk-body.is-open .lk-ghost { transform: translateY(40px) scale(1.35); }
+.lk-body.is-open .lk-ghost { transform: translateY(26px) scale(1.3); }
 .lk-body.is-open .lk-hand { animation: lk-wave 1100ms ease-in-out 200ms both; }
 .lk-body.is-open .lk-ghost .gp-mark { animation: lk-hop 1100ms ease-in-out 150ms both; }
-.lk-body.is-open .lk-greet { opacity: 1; transform: none; transition: opacity 500ms ease 250ms, transform 600ms cubic-bezier(.22, 1, .36, 1) 250ms; }
+.lk-body.is-open .lk-greet { opacity: 1; visibility: visible; transform: translateX(-50%); transition: opacity 420ms ease 260ms, transform 820ms var(--lg-spring-soft) 260ms; }
 @keyframes lk-wave { 0% { opacity: 0; transform: rotate(0); } 15% { opacity: 1; } 30% { transform: rotate(-35deg); } 50% { transform: rotate(20deg); } 70% { transform: rotate(-30deg); } 90% { opacity: 1; transform: rotate(10deg); } 100% { opacity: 0; transform: rotate(0); } }
 @keyframes lk-hop { 0% { transform: none; } 25% { transform: translateY(-10px) rotate(-6deg); } 50% { transform: translateY(0) rotate(5deg); } 75% { transform: translateY(-6px) rotate(-3deg); } 100% { transform: none; } }
-.lk-body.is-gone { background-color: transparent !important; }
-.lk-body.is-gone .lk-bg { opacity: 0; }
-.lk-body.is-gone .lk-main { opacity: 0; transform: scale(1.04); transition: opacity 650ms ease, transform 650ms ease; }
 
-/* Reduced motion: no drifting, floating or waving; fades only. */
-.gp-rm .lk-bg i, .gp-rm .lk-ghost .gp-mark, .gp-rm .lk-halo, .gp-rm .lk-hand { animation: none !important; }
+/* Then all of it goes at once: the wall fades off the browser, and the pane fades itself a moment later, so
+   for that moment it bends the browser instead of the silk. (Each piece fades itself, never their parent.) */
+.lk-body.is-gone { background-color: transparent !important; }
+.lk-body.is-gone .lk-bg { opacity: 0; transform: scale(1.05); }
+.lk-body.is-gone .lk-main { transform: scale(1.04); }
+.lk-body.is-gone .lk-ghost { opacity: 0; transition: transform 700ms var(--gp-ease-out), opacity 420ms ease; }
+.lk-body.is-gone .lk-greet { opacity: 0; visibility: hidden; transform: translateX(-50%) scale(1.06); transition: opacity 420ms ease 200ms, transform 700ms var(--gp-ease-out), visibility 0s 660ms; }
+
+/* Reduced motion: nothing drifts, floats, shakes or waves; fades only. */
+.gp-rm .lk-ghost .gp-mark, .gp-rm .lk-halo, .gp-rm .lk-hand { animation: none !important; }
 .gp-rm .lk-ghost { transition: opacity 120ms; }
-.gp-rm.is-open .lk-ghost { transform: none; }
+.gp-rm .lk-card { animation: none; }
+.gp-rm.is-denied .lk-ghost, .gp-rm.is-denied:not(.is-open) .lk-card { animation: none; }
+.gp-rm.is-open .lk-ghost, .gp-rm.is-open .lk-card, .gp-rm.is-gone .lk-main, .gp-rm.is-gone .lk-bg { transform: none; }
+.lk-body.gp-rm .lk-greet { transform: translateX(-50%); }
 .gp-rm .lk-headline .ch, .gp-rm .lk-eyebrow, .gp-rm .lk-line { animation-duration: 1ms !important; animation-delay: 0ms !important; }
 .gp-rm .lk-headline::after { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .lk-bg i, .lk-ghost .gp-mark, .lk-halo, .lk-hand { animation: none !important; }
+  .lk-ghost .gp-mark, .lk-halo, .lk-hand, .lk-card { animation: none !important; }
 }

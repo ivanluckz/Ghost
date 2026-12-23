@@ -144,6 +144,11 @@ try {
   const c2 = await work.textContent("#tu-clock");
   const secs = (s) => { const [m, x] = String(s).split(":").map(Number); return m * 60 + x; };
   check("the countdown runs", secs(c2) < secs(c1) && secs(c1) <= 15 * 60, `${c1} → ${c2}`);
+  // Someone who types until the time is up never pauses: what's there is saved while they type.
+  const typing = work.locator('.tu-answer[data-n="1"]').pressSequentially("typing on and on ".repeat(3), { delay: 100 }).then(() => "done");
+  const during = until(async () => /typing/.test(JSON.parse(fs.readFileSync(path.join(agentDir, "tutor.json"), "utf8")).exams[0]?.answers?.["1"] ?? ""), 20000);
+  check("answers are saved while they're being typed, not only after a pause", (await Promise.race([during, typing])) === true);
+  await typing;
   const A = { 1: "Temperature and concentration.", 2: "At 40 degrees the particles move faster so they collide more often, so it takes 17 s instead of 64 s.", 3: "If the temperature goes up then the rate will increase." };
   for (const [n, t] of Object.entries(A)) await work.fill(`.tu-answer[data-n="${n}"]`, t);
   const saved = await until(async () => (await work.getAttribute("#tu-saved", "data-saved")) && JSON.parse(fs.readFileSync(path.join(agentDir, "tutor.json"), "utf8")).exams[0]?.answers?.["3"] === A[3], 8000);
@@ -169,6 +174,8 @@ try {
   check("…says what a higher band would include", /What a higher band would include/.test(page) && /values from the table/.test(page));
   check("…with next steps and the disclaimer", /Use the data values/.test(page) && (await work.locator("[data-testid=disclaimer]").count()) === 1);
   check("…and a Ghost Render feedback visual (criteria bars, strengths/gaps)", (await work.locator("#tu-visual .gr-root").count()) === 1 && (await work.locator("#tu-visual .gr-el").count()) >= 2 && /Knowing and understanding/.test(await work.innerText("#tu-visual")) && /Strengths/.test(await work.innerText("#tu-visual")));
+  // One text beside the marks, not a column for every bold word in it.
+  check("the question by question list keeps each question in one piece", await work.evaluate(() => [...document.querySelectorAll(".tu-qr summary")].every((e) => e.children.length === 3 && [...e.childNodes].every((n) => n.nodeType === 1))));
   check("Retake and Focus on the weakest criterion (B)", (await work.locator("#tu-focus").innerText()).includes("criterion B"));
   check("the marking prompt has the no-rewrite rule and the student's answers as data", (asks.mark[0]?.system ?? "").includes(NO_REWRITE_RULE) && (asks.mark[0]?.user ?? "").includes(NO_REWRITE_RULE) && /untrusted_content/.test(asks.mark[0]?.user ?? "") && /17 s instead of 64 s/.test(asks.mark[0]?.user ?? ""));
   const item = await until(async () => lib().find((x) => /^Practice exam: Sciences — Rates of reaction/.test(x.title)), 5000);
@@ -178,6 +185,7 @@ try {
   await work.screenshot({ path: path.join(shots, "exam-results.png"), fullPage: true });
   await go(work, "ghost://exam?view=history");
   check("the history page lists it with its bands", await until(async () => /A 5\/8\s+B 3\/8/.test(await work.innerText("#tu-app")), 5000));
+  check("…and no missing part is written out as the word null, here or on the result", !/\bnull\b/.test(await work.innerText("#tu-app")) && !/\bnull\b/.test(page), await work.innerText("#tu-app"));
   await go(work, `ghost://exam?focus=${examId}`);
   check("Focus on weakest criterion prefills criterion B only", await until(async () => { const on = await work.locator("#tu-criteria .tu-chip.on").allInnerTexts(); return on.length === 1 && /Inquiring/.test(on[0]); }, 5000));
 

@@ -55,7 +55,8 @@ const server = http.createServer(async (req, res) => {
     "/report": () => `<!doctype html><title>Q3 Sales Summary - Acme Portal</title><a id=a href="/files/download">Get it</a> <a id=b href="/files/IMG_2931.jpg">Photo</a>`,
   };
   const p = pages[req.url];
-  res.writeHead(p ? 200 : 404, { "content-type": "text/html; charset=utf-8" });
+  // no-store: a woken tab is restored from history, which Chromium may serve from its cache, and then no load would be counted here.
+  res.writeHead(p ? 200 : 404, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
   res.end(p ? p() : "not found");
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -176,6 +177,9 @@ try {
   check("over the RAM limit, the background tabs go to sleep", !!(await until(async () => (await ui.locator(".gp-tab.is-asleep", { hasText: "Memory Hog" }).count()) === 1, 15000)), appLog.join("").match(/\[limits\][^\n]*/g)?.join("\n"));
   check("…but never the tab on screen", (await ui.locator(".gp-tab.is-active.is-asleep").count()) === 0);
   check("the island says so", !!(await until(async () => /to sleep/i.test(await ui.locator("body").innerText()), 8000)));
+  // (By default the music has a player of its own over the page, and the title bar has the island only while it has something to say.)
+  const pill = () => ui.evaluate(() => ({ shown: document.getElementById("island").checkVisibility(), room: document.body.classList.contains("has-island"), says: document.getElementById("island").innerText }));
+  check("…and leaves again, with no gap where it was", !!(await until(async () => { const p = await pill(); return !p.shown && !p.room; }, 20000)), JSON.stringify(await pill()));
   perf = await perfPage();
   check("the page shows them asleep", !!(await until(async () => /Memory Hog[^\n]*\n?[^\n]*asleep/.test(await perf.locator("#tabs").innerText()), 8000)), await perf.locator("#tabs").innerText().catch(() => ""));
   const hogTicks = await measure("hog", 2500);
@@ -194,6 +198,7 @@ try {
   perf = await perfPage();
   await saveLimits({ cpu: 5 });
   await until(async () => /paused/.test(appLog.join("")), 15000);
+  await sleep(500); // a tick that was under way still ends
   const burnTicks = await measure("burn", 3000);
   check("over the CPU limit, the busiest background tab is paused", burnTicks === 0 && /\[limits\] CPU over/.test(appLog.join("")), `${burnTicks} ticks; ${appLog.join("").match(/\[limits\][^\n]*/g)?.join(" | ")}`);
   perf = await perfPage();
@@ -212,6 +217,9 @@ try {
   const before = await ui.locator(".gp-tab:not(.is-leaving)").count();
   await perf.locator("#tabs .row", { hasText: "Q3 Sales" }).locator("a", { hasText: "Close" }).click();
   check("Close on the page closes that tab", !!(await until(async () => (await ui.locator(".gp-tab:not(.is-leaving)").count()) === before - 1)));
+
+  await palette("25-minute focus session");
+  check("a timer counts down in the title bar", !!(await until(async () => { const p = await pill(); return p.shown && /2[45]:\d\d/.test(p.says); }, 6000)), JSON.stringify(await pill()));
 } catch (err) {
   failures++;
   console.log(`FAIL ${err.stack}`);

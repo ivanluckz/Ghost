@@ -8,6 +8,7 @@
 import { mkdtempSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { killAll } from '../src/main/tools/shell-sessions.js'
 
 process.env.GHOST_BRAIN_MODE = 'claude'
 const { streamChat } = await import('../src/main/agent/provider.js')
@@ -81,6 +82,36 @@ const r2 = await streamChat({ messages: [{ role: 'user', content: 'Make the file
 check(r2.ok && /Made it/.test(text), 'the next question runs normally', JSON.stringify(r2))
 check(existsSync(fine), "the next question's tools do run", JSON.stringify(globalThis.__sdkToolResults))
 
+// 3. Stop while shell_run waits for a command. It went on in its terminal, whatever it was doing.
+const built = join(dir, 'made-by-a-stopped-command.txt')
+const command = process.platform === 'win32' ? `Start-Sleep 4; New-Item '${built}'` : `sleep 4; touch '${built}'`
+globalThis.__sdkScript = [toolUse('mcp__ghost-shell__shell_run', { command }), { callTool: ['ghost-shell', 'shell_run', { command }] }, delta('Built.')]
+globalThis.__sdkToolResults = []
+const ac3 = new AbortController()
+let pressed = 0
+const r3 = await streamChat({
+  messages: [{ role: 'user', content: 'Build it.' }],
+  mode: 'auto',
+  signal: ac3.signal,
+  onDelta() {},
+  onEvent: (e) => {
+    if (e.kind === 'tool_use')
+      setTimeout(() => {
+        pressed = Date.now()
+        ac3.abort()
+      }, 1500)
+  }
+}).then(
+  () => ({ ok: true }),
+  (e) => ({ ok: false, e })
+)
+const took = Date.now() - pressed
+const said = globalThis.__sdkToolResults[0]?.result?.content?.[0]?.text || ''
+check(!r3.ok && took < 3500 && /\(stopped\)\n[^]*\[stopped with Ctrl\+C\]$/.test(said), 'Stop reaches the command that is running, and shell_run answers in time', `${took} ms, ${JSON.stringify(globalThis.__sdkToolResults)}`)
+await new Promise((r) => setTimeout(r, 4500))
+check(!existsSync(built), '…so it never finishes')
+
+killAll()
 rmSync(dir, { recursive: true, force: true })
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

@@ -59,7 +59,7 @@ const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_|^GP_OPENAI_|^GP_GEMINI_/.test(k)));
 const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
   env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1",
-    GP_MEETING_HOSTS: "127.0.0.1", GP_MEETING_CHUNK_S: "3", GP_OPENAI_BASE: `${web}/v1`, GP_OPENAI_KEY: "sk-test-meetings" },
+    GP_MEETING_HOSTS: "127.0.0.1", GP_MEETING_CHUNK_S: "3", GP_TEST_GHOST_EVENTS: "1", GP_OPENAI_BASE: `${web}/v1`, GP_OPENAI_KEY: "sk-test-meetings" },
 });
 app.stderr.on("data", (d) => appLog.push(String(d)));
 app.stdout.on("data", (d) => appLog.push(String(d)));
@@ -128,7 +128,8 @@ try {
   check("the live transcript has the words, with timestamps", live?.transcript?.[0]?.text === SAID && Number.isFinite(live.transcript[0].t), JSON.stringify(live?.transcript));
   check("transcribed audio is deleted", !fs.readdirSync(path.join(meetingsDir, id)).some((f) => f.endsWith(".wav") && live.chunks.find((c) => c.file === f)?.state === "done"));
 
-  // Stop: the notes page.
+  // Stop: the notes page. The bars are hidden by now, so nobody sees the title bar when the notes are ready: the ghost says it.
+  await ui.evaluate(() => ipc.send("autohide:set", true));
   if (!(await panel.locator("#meet-stop").isVisible().catch(() => false))) { await ui.click("#prompt").catch(() => {}); await ui.keyboard.press("Alt+i"); }
   await panel.click("#meet-stop");
   check("the light goes off", !!(await until(() => ui.locator("#isl-notes").isHidden(), 8000)));
@@ -142,10 +143,17 @@ try {
     check("…the action items with their buttons", !!done && done.includes("Send the deck to the team") && done.includes("Add to tasks") && done.includes("Schedule follow-up"));
     check("…the timestamped transcript", !!done && /0:0\d\s*\n?\s*We agreed to ship the beta/.test(done), done);
     check("…and the AI's title", !!done && done.includes("Beta launch sync"));
+    check("with the bars hidden the ghost says that the notes are ready", !!(await until(async () => /\[ghost-events\] line .*Meeting notes ready: Beta launch sync/.test(appLog.join("")), 8000)),
+      appLog.join("").match(/\[ghost-events\].*/g));
     check("the summary came from the configured provider", calls.chat >= 1, calls.chat);
     check("no audio is left on disk", !fs.readdirSync(path.join(meetingsDir, id)).some((f) => f.endsWith(".wav")), fs.readdirSync(path.join(meetingsDir, id)).join(","));
-    const index = await notes.evaluate(async () => (await fetch("ghost://meetings")).text()).catch(() => "");
-    check("ghost://meetings lists it", index.includes("Beta launch sync"), index.slice(0, 300));
+    // The list, opened like a person does: no page may fetch the browser's own pages, not even one of them.
+    const text = () => notes.evaluate(() => document.body.innerText).catch(() => "");
+    const at = await notes.evaluate(() => location.href);
+    await notes.goto("ghost://meetings").catch(() => {});
+    check("ghost://meetings lists it", !!(await until(async () => (await text()).includes("Beta launch sync"), 8000)), (await text()).slice(0, 300));
+    await notes.goto(at).catch(() => {});
+    await until(async () => (await text()).includes(NOTES.summary), 8000);
 
     // Delete: two clicks, then the folder is gone.
     await notes.click('a[href$="?confirm=1"]');

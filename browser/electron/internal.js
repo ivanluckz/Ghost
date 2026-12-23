@@ -4,8 +4,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 import { skillToCode, skillFromCode } from "../src/skills.js";
-import { chrome, CHROME_STYLE, CHROME_SCRIPT, handleHub, PAGES } from "./settings-hub.js";
+import { chrome, CHROME_SCRIPT, handleHub, PAGES } from "./settings-hub.js";
 import { RECOMMENDED_EXTENSIONS } from "./extensions.js";
+import { cleanGlass } from "../src/glass.js";
 
 // Built-in pages served on ghost:// : history, bookmarks, downloads, vault, extensions, memory. They are
 // rendered here in the main process with the data baked in, and every action is
@@ -30,6 +31,18 @@ export function registerInternalScheme() {
   ]);
 }
 
+/**
+ * Keeps websites out of ghost://. Chromium checks no CORS headers on an app's own scheme, so any site could fetch()
+ * a page here and read it, the token included. So a page is only given to the tab itself; whatever else is asked for,
+ * by these pages' own scripts, has to bring the token. (Who asks can't be relied on: when a page has just opened, its
+ * frame may still show the address before. The stylesheets are for everyone; the new tab's data has its own key.)
+ */
+function keepSitesOut(ses) {
+  ses.webRequest.onBeforeRequest({ urls: ["ghost://*/*"] }, ({ url, resourceType, uploadData }, done) => done({
+    cancel: resourceType !== "mainFrame" && !/^ghost:\/\/(assets|newtab)\//.test(url) && !url.includes(TOKEN) && !uploadData?.some((d) => d.bytes?.includes(TOKEN)),
+  }));
+}
+
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hostOf = (url) => { try { return new URL(url).host.replace(/^www\./, ""); } catch { return url; } };
 const fmtBytes = (n) => (n == null || n <= 0 ? "" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
@@ -48,66 +61,27 @@ const ICON = {
 
 // Every page sits in the Settings chrome (electron/settings-hub.js): the grouped sidebar with search,
 // and a breadcrumb back to ghost://settings. host: the ghost:// host it belongs to (default: the request's).
+// The look they share is ui/ghost-pages.css; style holds the rules of one page alone and comes after it.
 function page({ title, theme, body, refresh, style = "", accent = pageAccent, host = requestHost.getStore() ?? pageHost, wrapClass = "" }) {
   const { side, crumb } = chrome(host);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>
+  // A page that reloads itself every second or two would cut its lenses again each time.
+  const plain = NO_SCRIPT_GLASS.has(host) || RELOADS_ITSELF.has(host) || !!refresh || body.includes('http-equiv="refresh"');
+  return `<!doctype html><html lang="en"${plain ? glassAttr() : ""}><head><meta charset="utf-8"><title>${esc(title)}</title>
 ${refresh ? '<meta http-equiv="refresh" content="1">' : ""}
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
+<link rel="stylesheet" href="ghost://assets/fonts/fonts.css">
 <link rel="stylesheet" href="ghost://assets/ghost-prime.css">
 <link rel="stylesheet" href="ghost://assets/fx-accent.css">
 <link rel="stylesheet" href="ghost://assets/fx-motion.css">
+<link rel="stylesheet" href="ghost://assets/liquid-glass.css">
+<link rel="stylesheet" href="ghost://assets/ghost-pages.css">
 <style>
-  html, body { margin: 0; min-height: 100%; }
-  body.gp { background: var(--gp-au-base); }
-  .gp-aurora, .gp-smoke { position: fixed; }
-  .wrap { position: relative; z-index: 1; width: 100%; max-width: 860px; box-sizing: border-box; margin: 0 auto; padding: 30px 36px 64px; }
-  @media (max-width: 880px) { .wrap { padding: 22px 18px 48px; } }
-  h1 { margin: 0 0 6px; font: italic 600 40px/1.05 var(--gp-display); letter-spacing: -.01em; }
-  h1 span { font-style: normal; color: var(--gp-accent-ink); }
-  .lede { margin: 0 0 24px; color: var(--gp-text-2); font-size: 13.5px; }
-  .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 22px; flex-wrap: wrap; }
-  .search { flex: 1; min-width: 220px; height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 14px;
-    color: var(--gp-text-3); background: var(--gp-sheen), var(--gp-glass-2); backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat));
-    box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1); }
-  .search:focus-within { box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 4px var(--gp-accent-tint); }
-  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--gp-text-1); font: 400 14px var(--gp-ui); }
-  .search input::placeholder { color: var(--gp-text-3); }
-  .card { position: relative; isolation: isolate; border-radius: 18px; padding: 6px; margin-bottom: 18px;
-    background: var(--gp-sheen), var(--gp-glass-2); backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat));
-    box-shadow: inset 0 1px 0 var(--gp-spec), var(--gp-inner-glow), var(--gp-shadow-2); }
-  .day { margin: 0; padding: 12px 14px 6px; font: 600 11px/1 var(--gp-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--gp-text-3); }
-  .row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 8px 6px 12px; border-radius: 12px; }
-  .row:hover { background: var(--gp-hover); }
-  .row time, .row .meta { flex: none; font: 400 11px/1 var(--gp-mono); color: var(--gp-text-3); }
-  .row time { width: 64px; }
-  .fav { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; font: 700 10px/1 var(--gp-ui);
-    background: var(--gp-hover); color: var(--gp-text-2); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .main a { color: var(--gp-text-1); text-decoration: none; font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .main a:hover { color: var(--gp-accent-ink); }
-  .main small { color: var(--gp-text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .main small.err { color: var(--gp-danger); }
-  .del { flex: none; opacity: 0; }
-  .row:hover .del, .del:focus-visible { opacity: 1; }
-  .gp-btn { text-decoration: none; }
-  .actions { display: flex; gap: 6px; flex: none; }
-  .meter { height: 4px; border-radius: 4px; background: var(--gp-hover); overflow: hidden; margin-top: 4px; }
-  .meter i { display: block; height: 100%; background: var(--gp-ember-grad); box-shadow: 0 0 8px var(--gp-accent); }
-  .empty { padding: 48px 20px; text-align: center; color: var(--gp-text-3); }
-  .danger-zone { padding: 16px 18px; }
-  .danger-zone h2 { margin: 0 0 4px; font: 600 14px/1.3 var(--gp-ui); }
-  .danger-zone p { margin: 0 0 12px; font-size: 12.5px; color: var(--gp-text-2); }
-  .danger-zone .btns { display: flex; gap: 8px; flex-wrap: wrap; }
-  .confirm { margin: 0 0 18px; padding: 14px 16px; border-radius: 14px; background: var(--gp-danger-tint);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-danger) 40%, transparent); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .confirm p { flex: 1; margin: 0; min-width: 200px; }
-${CHROME_STYLE}
 ${style}
 </style></head>
-<body class="gp${theme === "day" ? " theme-day" : ""}${accent && accent !== "crimson" ? ` accent-${esc(accent)}` : ""}${gradClass()}"${bodyStyle(accent)}>
+<body class="gp${theme === "day" ? " theme-day" : ""}${accent && accent !== "crimson" ? ` accent-${esc(accent)}` : ""}${gradClass()}"${bodyStyle(accent, plain ? "--lg-calm: " : "")}>
 <script>if (matchMedia("(prefers-reduced-motion: reduce)").matches) document.body.classList.add("gp-rm"); // the system's reduced motion (ui/fx-motion.css)</script>
-<div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
-<div class="gp-smoke" aria-hidden="true"></div>
+${plain ? "" : glassScript()}
+<div class="gp-aurora" aria-hidden="true"></div>
+<div class="lg-wall" aria-hidden="true"><i class="w1"></i><i class="w2"></i></div>
 ${pageBackdrop(host)}
 <div class="gp-shell">
 ${side}
@@ -128,6 +102,15 @@ const favTile = (url) => {
 };
 // The accent of the page being rendered (set per request from the store; main.js setAccent).
 let pageAccent = "crimson";
+// How much liquid glass it draws (electron/appearance.js glassNow).
+let pageGlass = "auto";
+// Pages about keys, passwords and what may run or reach where get no script they can do without: their
+// glass is frosted by the stylesheet alone. (--lg-calm is a filter only the script provides.)
+const NO_SCRIPT_GLASS = new Set(["memory", "vault", "permissions", "connectors", "userscripts", "discord", "lock", "extensions", "profiles"]);
+// Pages that load themselves again every few seconds by script (the others say so with a refresh tag).
+const RELOADS_ITSELF = new Set(["performance"]);
+const glassAttr = () => ` data-glass="${pageGlass === "solid" ? "solid" : "frosted"}"`;
+const glassScript = () => `<script src="ghost://assets/liquid-glass.js"></script><script>GpGlass.start({ quality: ${JSON.stringify(cleanGlass(pageGlass))}, drift: 0 })</script>`; // drift 0: a page to read keeps its wall still
 // A colour from the wallpaper (accent "custom"): its --gpa-* tokens, inlined on <body> for fx-accent.css.
 let pageAccentVars = null;
 // Extra HTML behind every page: the video wallpaper (electron/video-wallpaper.js pageBackdrop), set by main.js.
@@ -142,7 +125,7 @@ let pageHost = "";
 let pageGrad = null;
 const gradClass = () => (pageGrad?.cls ?? []).filter((c) => /^(gp-grad|gp-follow|gpf-[a-z]+)$/.test(c)).map((c) => ` ${c}`).join("");
 const gradStyle = () => Object.entries(pageGrad?.vars ?? {}).filter(([k, v]) => /^--gp[gf]-[a-z0-9-]+$/.test(k) && /^[\w#%.,() -]+$/.test(v)).map(([k, v]) => `${k}:${v}`).join(";");
-const bodyStyle = (accent) => { const st = [accent === "custom" ? accentStyle(pageAccentVars) : "", gradStyle()].filter(Boolean).join(";"); return st ? ` style="${esc(st)}"` : ""; };
+const bodyStyle = (accent, more = "") => { const st = [accent === "custom" ? accentStyle(pageAccentVars) : "", gradStyle(), more].filter(Boolean).join(";"); return st ? ` style="${esc(st)}"` : ""; };
 const GRAD_SCRIPT = `<script>window.__gpGrad = (m) => {
   const b = document.body, g = m && m.grad;
   b.classList.toggle("gp-grad-anim", !!(m && m.anim));
@@ -174,7 +157,7 @@ function historyPage(store, q, confirm, historyIndex) {
   const deep = q && historyIndex ? historyIndex.search(q, { limit: 12 }).filter((h) => !shown.has(h.url)) : [];
   const deepCard = deep.length ? `<div class="card"><p class="day">Found in page text</p>${deep.map((h) => `<div class="row"><time>${fmtTime(h.at)}</time>${favTile(h.url)}
       <div class="main"><a href="${esc(h.url)}">${esc(h.title || h.url)}</a><small>${esc(hostOf(h.url))} · ${esc(fmtDay(h.at))} · ${esc(h.snippet.slice(0, 160))}</small></div></div>`).join("")}</div>` : "";
-  const askBtn = q ? `<a class="gp-btn gp-btn-glass sm" href="ghost://history/ask?q=${encodeURIComponent(q)}&t=${TOKEN}">Ask Ghost-Prime to find it</a>` : "";
+  const askBtn = q ? `<a class="pg-chip" data-lg="bar" href="ghost://history/ask?q=${encodeURIComponent(q)}&t=${TOKEN}">Ask Ghost-Prime to find it</a>` : "";
   let lastDay = "";
   const rows = items.map((h) => {
     const day = fmtDay(h.ts);
@@ -192,7 +175,7 @@ function historyPage(store, q, confirm, historyIndex) {
   return page({ title: "History", theme: store.theme, body: `
     <h1>History<span>.</span></h1><p class="lede">${store.history.length} pages remembered on this device.</p>
     ${confirmBox}
-    <form class="bar" action="ghost://history"><label class="search">${ICON.search}<input name="q" value="${esc(q)}" placeholder="Search history, including what pages said" autofocus></label>${askBtn}</form>
+    <form class="bar pg-float" action="ghost://history"><label class="search" data-lg="bar">${ICON.search}<input name="q" value="${esc(q)}" placeholder="Search history, including what pages said" autofocus></label>${askBtn}</form>
     ${deepCard}
     ${rows || deepCard ? rows : `<div class="card">${q ? emptyState("Nothing matches that search.") : emptyState("No history yet. Quiet as a ghost.", "Pages you visit will show up here.")}</div>`}
     <div class="card danger-zone"><h2>Clear browsing data</h2><p>Choose what to remove from this browser.</p><div class="btns">
@@ -211,7 +194,7 @@ function bookmarksPage(store, q) {
       <a class="gp-ibtn sm del" title="Remove bookmark" aria-label="Remove bookmark" href="ghost://bookmarks/remove?url=${encodeURIComponent(b.url)}&q=${encodeURIComponent(q)}&t=${TOKEN}">${ICON.x}</a></div>`).join("");
   return page({ title: "Bookmarks", theme: store.theme, body: `
     <h1>Bookmarks<span>.</span></h1><p class="lede">Press <kbd class="gp-kbd">Ctrl</kbd> <kbd class="gp-kbd">D</kbd> or click the star in the address bar to save a page.</p>
-    <form class="bar" action="ghost://bookmarks"><label class="search">${ICON.search}<input name="q" value="${esc(q)}" placeholder="Search bookmarks" autofocus></label></form>
+    <form class="bar pg-float" action="ghost://bookmarks"><label class="search" data-lg="bar">${ICON.search}<input name="q" value="${esc(q)}" placeholder="Search bookmarks" autofocus></label></form>
     <div class="card">${rows || (q ? emptyState("Nothing matches that search.") : emptyState("No bookmarks yet.", "Press Ctrl+D on a page you'd like to keep."))}</div>` });
 }
 
@@ -242,7 +225,8 @@ function downloadsPage(store, downloads) {
 
 // This month's AI use per provider, and the fallback switch (electron/usage.js, main.js fallbackChain).
 const fmtTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k` : String(n));
-function usageCard({ usage, fallback }) {
+const AZURE_LIMITS = [0, 1, 2, 5, 10, 20, 50].map((n) => n * 1e6); // tokens a month; the PC app offers the same
+function usageCard({ usage, fallback, providers, azureLimit }) {
   if (!usage) return "";
   const { month, rows, total } = usage.summary();
   const name = new Date(`${month}-01T12:00:00`).toLocaleDateString([], { month: "long", year: "numeric" });
@@ -251,11 +235,20 @@ function usageCard({ usage, fallback }) {
       <div class="meter"><i style="width:${Math.max(2, Math.round(((r.input + r.output) / max) * 100))}%"></i></div></div>
       <span class="meta">${r.tasks} task${r.tasks === 1 ? "" : "s"}</span><span class="meta">${fmtTok(r.input)} in · ${fmtTok(r.output)} out</span>
       <span class="meta cost">${r.costKnown ? `$${r.cost.toFixed(2)}` : "—"}</span></div>`).join("");
+  // The one AI that bills every answer and has no stop of its own.
+  const limit = azureLimit?.get() ?? 0, used = usage.tokens("azure");
+  const azure = !azureLimit || !(providers?.connected("azure") || used) ? "" : `<h2 style="margin-top:16px" id="azure-stop">Stop Azure for the month</h2>
+      <p>${used.toLocaleString("en-GB")} tokens so far. Azure bills you for them, and its own budgets only send a warning. At the number you set here Ghost-Prime stops asking it until next month, also in the middle of a task. What a million tokens cost for your model is on Azure's price list.</p>
+      ${limit ? `<div class="meter" role="meter" aria-label="Used of this month's limit" aria-valuemin="0" aria-valuemax="${limit}" aria-valuenow="${Math.min(used, limit)}"><i style="width:${Math.min(100, (100 * used) / limit)}%"></i></div>` : ""}
+      <form method="post" action="ghost://memory/azure-limit" class="btns"><input type="hidden" name="t" value="${TOKEN}">
+        <select name="limit" class="use-limit" aria-label="Stop Azure at">${[...new Set([...AZURE_LIMITS, limit])].sort((a, b) => a - b).map((n) => `<option value="${n}"${n === limit ? " selected" : ""}>${n ? `At ${n.toLocaleString("en-GB")} tokens` : "Never"}</option>`).join("")}</select>
+        <button class="gp-btn gp-btn-glass sm" type="submit">Save</button></form>`;
   const on = fallback?.get();
-  return `<div class="card danger-zone">
+  return `<div class="card danger-zone" id="usage">
       <h2>Usage · ${esc(name)}</h2>
       <p>Tokens each AI used for Ghost-Prime this month, and the cost where the provider reports it (Claude and OpenRouter do; for others, check the provider's own billing page).</p>
       ${rows.length ? `${list}<div class="row use total"><div class="main"><a>Total</a></div><span class="meta">${total.tasks} tasks</span><span class="meta">${fmtTok(total.tokens)} tokens</span><span class="meta cost">${total.cost ? `$${total.cost.toFixed(2)}` : "—"}</span></div>` : `<p style="color:var(--gp-text-3)">Nothing yet this month.</p>`}
+      ${azure}
       <h2 style="margin-top:16px">If an AI fails</h2>
       <p>${on ? "<b>On:</b> when the AI you picked fails (a rejected key, no credit, a rate limit, an outage), the task continues on the next one you've connected, which is told what was already done. Stopping a task never falls back." : "<b>Off:</b> when the AI you picked fails, the task stops with the error."}</p>
       <div class="btns"><a class="gp-btn gp-btn-glass sm" href="ghost://memory/fallback?on=${on ? 0 : 1}&t=${TOKEN}">${on ? "Turn off fallback" : "Turn on fallback"}</a>
@@ -264,21 +257,24 @@ function usageCard({ usage, fallback }) {
 }
 
 // Every other AI provider (src/providers.js): one row each, opened to connect or change it.
-function providersCard({ providers, getAuth }) {
+function providersCard({ providers, getAuth }, tried) {
   if (!providers) return "";
   const auth = getAuth();
   const rows = providers.list().map((p) => {
     const using = auth === p.id;
+    const again = tried?.id === p.id ? tried : null; // just refused: its form stays open with what was typed, except the key
     const status = p.connected ? `${using ? "In use" : "Connected"} · <code class="gp-code">${esc(p.model ?? "")}</code>` : "Not connected";
     const keyField = `<label class="search"><input name="key" type="password" autocomplete="off" placeholder="${esc(p.hasKey ? `Replace key (blank keeps it): ${p.keyHint}` : p.keyHint)}"${p.hasKey || p.optionalKey ? "" : " required"}></label>`;
-    const baseField = p.editBase ? `<label class="search"><input name="base" value="${esc(p.base)}" placeholder="http://localhost:1234/v1" spellcheck="false"${p.needsBase ? " required" : ""}></label>` : "";
+    const baseField = p.editBase ? `<label class="search"><input name="base" value="${esc(again?.base ?? p.base)}" placeholder="${esc(p.baseHint)}" aria-label="Address" spellcheck="false"${p.needsBase ? " required" : ""}></label>` : "";
     const list = p.models.length ? `<datalist id="models-${p.id}">${p.models.map((m) => `<option value="${esc(m)}">`).join("")}</datalist>` : "";
-    return `<details class="prov"${using ? " open" : ""}><summary><b>${esc(p.label)}</b><span class="prov-st${p.connected ? " on" : ""}">${status}</span></summary>
+    return `<details class="prov" id="prov-${p.id}"${using || again ? " open" : ""}><summary><b>${esc(p.label)}</b><span class="prov-st${p.connected ? " on" : ""}">${status}</span></summary>
       <p>${esc(p.note)}${p.keyUrl ? ` <a href="${esc(p.keyUrl)}" style="color:var(--gp-accent-ink)">Get a key</a>` : ""}</p>
+      ${again ? `<div class="confirm" role="alert"><p>${esc(again.error)}</p></div>` : ""}
       <form method="post" action="ghost://memory/provider" class="bar" style="margin:0 0 8px">
         <input type="hidden" name="t" value="${TOKEN}"><input type="hidden" name="id" value="${p.id}">
         ${baseField}${keyField}
-        <label class="search" style="max-width:260px"><input name="model" list="models-${p.id}" value="${esc(p.connected ? p.model ?? "" : "")}" placeholder="Model (blank picks one)" spellcheck="false"></label>${list}
+        <label class="search" style="max-width:260px"><input name="model" list="models-${p.id}" value="${esc(again?.model ?? (p.connected ? p.model ?? "" : ""))}" placeholder="${esc(p.modelHint ?? "Model (blank picks one)")}" spellcheck="false"></label>${list}
+        ${again?.host ? `<label class="prov-trust"><input type="checkbox" name="trust" value="${esc(again.host)}"${again.trust === again.host ? " checked" : ""}> Use this address anyway</label>` : ""}
         <button class="gp-btn gp-btn-primary sm" type="submit">${p.connected ? "Save" : "Connect"}</button>
         ${p.connected && !using ? `<a class="gp-btn gp-btn-glass sm" href="ghost://memory/use-provider?id=${p.id}&t=${TOKEN}">Use ${esc(p.short)}</a>` : ""}
         ${p.connected ? `<a class="gp-btn gp-btn-ghost sm" href="ghost://memory/remove-provider?id=${p.id}&t=${TOKEN}">Remove</a>` : ""}
@@ -292,26 +288,32 @@ function providersCard({ providers, getAuth }) {
 }
 
 const PROVIDER_STYLE = `
-  .prov { border-radius: 12px; padding: 0 12px; margin: 0 0 6px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .prov[open] { padding-bottom: 6px; }
-  .prov summary { display: flex; align-items: center; gap: 10px; min-height: 42px; cursor: pointer; list-style: none; font-size: 13.5px; }
-  .prov summary::-webkit-details-marker { display: none; }
-  .prov-st { margin-left: auto; font-size: 12px; color: var(--gp-text-3); }
+  .prov { border-radius: 16px; padding: 0 16px; margin: 0 0 8px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+  .prov summary { min-height: 50px; font-size: 14px; }
+  .prov-st { margin-left: auto; font-size: 12.5px; color: var(--gp-text-3); }
   .prov-st.on { color: var(--gp-text-2); }
-  .prov p { margin: 0 0 10px; }
-  .row.use { gap: 14px; }
+  .prov p { margin: 0 0 12px; }
+  .prov .confirm p { margin: 0; }
+  .prov form { padding-bottom: 16px; }
+  .prov form .search:has([name="base"]) { flex-basis: 100%; } /* an address gets a line of its own: it says who will see the key */
+  .prov-trust { flex: 1 0 100%; display: flex; align-items: center; gap: 12px; min-height: 36px; font-size: 13.5px; color: var(--gp-text-1); cursor: pointer; }
+  .prov-trust input { width: 16px; height: 16px; margin: 0; accent-color: var(--gp-accent); }
+  .meter[role=meter] { margin: 0 0 12px; }
+  .btns:has(.use-limit) { align-items: center; }
+  .use-limit { height: 38px; padding: 0 12px; border-radius: 13px; font: 500 13px/1 var(--gp-ui); color: var(--gp-text-1); }
+  .row.use { gap: 14px; padding-inline: 10px; margin-inline: -10px; }
   .row.use .main a { font-size: 13px; }
   .row.use .meta { min-width: 64px; text-align: right; }
   .row.use .cost { min-width: 54px; color: var(--gp-text-1); }
-  .row.use.total { box-shadow: inset 0 1px 0 var(--gp-line-2); border-radius: 0; font-weight: 600; }`;
+  .row.use.total { margin-top: 2px; border-radius: 0 0 16px 16px; background: linear-gradient(var(--pg-hair), var(--pg-hair)) 0 0 / 100% 1px no-repeat; font-weight: 600; }`;
 
-function memoryPage(store, { memory, account, getAuth, providers, usage, fallback }, notice) {
+function memoryPage(store, { memory, account, getAuth, providers, usage, fallback, azureLimit }, notice, tried) {
   const key = account.hasKey();
   const auth = getAuth();
   const storage = account.storage() === "keychain" ? "encrypted with your system keychain" : "stored in the app's data folder (no system keychain is available to encrypt it)";
   const notes = { saved: "Memory saved.", key: "API key saved. Ghost-Prime now uses it.", removed: "Removed.", login: "Ghost-Prime now uses your Claude Code login directly.",
     token: "Claude login token saved. Ghost-Prime now uses it, isolated from Claude Code.",
-    provider: "Provider saved. Ghost-Prime now uses it." };
+    provider: `Provider saved. ${tried?.note ?? "Ghost-Prime now uses it."}` };
   const err = notice?.startsWith("error:") ? notice.slice(6) : null;
   const using = providers?.list().find((p) => p.id === auth);
   return page({ title: "Memory", theme: store.theme, style: PROVIDER_STYLE, body: `
@@ -348,8 +350,8 @@ function memoryPage(store, { memory, account, getAuth, providers, usage, fallbac
       </form>
       <p style="margin:10px 0 0">Get a key at <a href="https://console.anthropic.com/settings/keys" style="color:var(--gp-accent-ink)">console.anthropic.com</a>.</p>
     </div>
-    ${providersCard({ providers, getAuth })}
-    ${usageCard({ usage, fallback })}
+    ${providersCard({ providers, getAuth }, notice === "refused" && tried?.error ? tried : null)}
+    ${usageCard({ usage, fallback, providers, azureLimit })}
     <div class="card danger-zone">
       <h2>Memory · GHOST.md</h2>
       <p>Read at the start of every task. Ghost-Prime adds notes here when you tell it things worth remembering; it never stores passwords, codes, or card numbers. Edit anything.</p>
@@ -365,16 +367,16 @@ function memoryPage(store, { memory, account, getAuth, providers, usage, fallbac
 }
 
 const SKILL_STYLE = `
-  .skill + .skill { box-shadow: inset 0 1px 0 var(--gp-line-2); }
-  .skill summary { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 2px; cursor: pointer; list-style: none; }
-  .skill summary::-webkit-details-marker { display: none; }
+  .skill { margin: 0 -14px; padding: 0 14px; border-radius: 16px; transition: background var(--gp-d-2); }
+  .skill:hover, .skill[open] { background: var(--pg-hover); }
+  .skill summary { min-height: 56px; padding: 6px 0; }
   .skill .main { flex: 1; min-width: 0; }
-  .skill .main b { font-size: 14px; font-weight: 600; }
-  .skill .main p { margin: 2px 0 0; font-size: 12px; color: var(--gp-text-3); }
+  .skill .main b { font-size: 14px; font-weight: 500; }
+  .skill .main p { margin: 3px 0 0; font-size: 12.5px; color: var(--gp-text-3); }
   .skill .actions { display: flex; gap: 6px; flex: none; }
-  .skill ol { margin: 0 0 14px; padding: 10px 14px 10px 34px; border-radius: 12px; background: var(--gp-glass-1); font-size: 12.5px; line-height: 1.6; color: var(--gp-text-2); }
+  .skill ol { margin: 0 0 14px; padding: 12px 16px 12px 36px; border-radius: 16px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); font-size: 13px; line-height: 1.65; color: var(--gp-text-2); }
   .skill ol li.then { list-style: none; color: var(--gp-text-3); }
-  .skill .desc { margin: 0 0 8px; font-size: 12.5px; color: var(--gp-text-2); }`;
+  .skill .desc { margin: 0 0 8px; font-size: 13px; color: var(--gp-text-2); }`;
 
 function skillsPage(store, { skills, siteNotes }, notice, confirmId, preview = null) {
   const list = skills.list();
@@ -442,19 +444,20 @@ function skillsPage(store, { skills, siteNotes }, notice, confirmId, preview = n
 }
 
 const EXT_STYLE = `
-  .ext { display: flex; gap: 14px; align-items: flex-start; padding: 14px; border-radius: 14px; }
-  .ext + .ext { box-shadow: inset 0 1px 0 var(--gp-line-2); border-radius: 0; }
-  .ext img, .ext .ph { flex: none; width: 40px; height: 40px; border-radius: 10px; object-fit: contain; }
-  .ext .ph { display: grid; place-items: center; background: var(--gp-accent-tint); color: var(--gp-accent-ink); font: 700 16px/1 var(--gp-ui); box-shadow: inset 0 0 0 1px var(--gp-line-accent); }
+  .ext { position: relative; display: flex; gap: 15px; align-items: flex-start; padding: 15px 14px; border-radius: 16px; transition: background var(--gp-d-2); }
+  .ext:hover { background: var(--pg-hover); }
+  .ext + .ext::before { content: ""; position: absolute; top: -.5px; left: 69px; right: 14px; height: 1px; background: var(--pg-hair); }
+  .ext img, .ext .ph { flex: none; width: 40px; height: 40px; border-radius: 13px; object-fit: contain; }
+  .ext .ph { display: grid; place-items: center; background: var(--lg-tile-hot); color: var(--gp-accent-ink); font: 700 16px/1 var(--gp-ui); box-shadow: var(--lg-lip), var(--lg-line); }
   .ext.off img, .ext.off .ph { filter: grayscale(1); opacity: .55; }
-  .ext .main b { font-size: 14px; font-weight: 600; }
-  .ext .main b small { margin-left: 6px; font: 400 11px/1 var(--gp-mono); color: var(--gp-text-3); }
-  .ext .main p { margin: 2px 0 0; font-size: 12.5px; color: var(--gp-text-2); }
+  .ext .main b { font-size: 14px; font-weight: 500; }
+  .ext .main b small { margin-left: 8px; font: 400 11.5px/1 var(--gp-mono); color: var(--gp-text-3); }
+  .ext .main p { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--gp-text-2); }
   .ext .main .err { color: var(--gp-danger); }
-  .ext .main .id { font: 400 11px/1.4 var(--gp-mono); color: var(--gp-text-3); word-break: break-all; }
-  .ext .actions { flex-wrap: wrap; justify-content: flex-end; max-width: 300px; }
-  .fx-ext-new { animation: fx-ext-in .7s cubic-bezier(.2,.9,.25,1.25) both; }
-  @keyframes fx-ext-in { 0% { opacity: 0; transform: translateY(10px) scale(.96); filter: blur(4px); } 60% { opacity: 1; filter: none; } 100% { transform: none; } }
+  .ext .main .id { font: 400 11.5px/1.45 var(--gp-mono); color: var(--gp-text-3); word-break: break-all; }
+  .ext .actions { flex-wrap: wrap; justify-content: flex-end; max-width: 370px; }
+  .fx-ext-new { animation: fx-ext-in .7s var(--lg-spring) backwards; }
+  @keyframes fx-ext-in { 0% { opacity: 0; transform: translateY(10px) scale(.96); } }
   .gp-rm .fx-ext-new { animation: none; }
   @media (prefers-reduced-motion: reduce) { .fx-ext-new { animation: none; } }`;
 
@@ -510,26 +513,37 @@ function extensionsPage(store, ext, n) {
 
 const PROFILE_HEX = { sage: "#86c5a4", crimson: "#ff3b5c", cyan: "#22c3ee", mint: "#2bd6a0", amber: "#f5a524", violet: "#9b6bff", rose: "#ff5fa8" };
 const PROFILE_STYLE = `
-  .pf { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
-  .pf + .pf { box-shadow: inset 0 1px 0 var(--gp-line-2); }
-  .pf .av { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font: 700 17px var(--gp-ui); color: #fff;
-    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 70%, #fff), var(--c) 70%); box-shadow: 0 2px 14px color-mix(in srgb, var(--c) 45%, transparent); }
-  a.av { text-decoration: none; cursor: pointer; transition: transform .15s; } a.av:hover { transform: scale(1.06); }
-  .pf .av.has-img { background: var(--gp-glass-2); box-shadow: 0 0 0 2px var(--gp-line-2), 0 2px 14px rgba(0,0,0,.25); overflow: hidden; }
+  .pf { position: relative; display: flex; align-items: center; gap: 15px; padding: 13px 14px; border-radius: 16px; transition: background var(--gp-d-2); }
+  .pf:hover { background: var(--pg-hover); }
+  .pf + .pf::before { content: ""; position: absolute; top: -.5px; left: 73px; right: 14px; height: 1px; background: var(--pg-hair); }
+  /* (The letter is a dark shade of the profile's own colour: white disappears on sage, mint, cyan and amber.) */
+  .pf .av { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font: 700 18px var(--gp-ui); color: color-mix(in srgb, var(--c) 20%, #0d0508);
+    background: linear-gradient(180deg, rgba(255, 255, 255, .38), rgba(255, 255, 255, 0) 54%), var(--c); box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .75), inset 0 -2px 4px -1px rgba(255, 255, 255, .28), 0 4px 14px -4px color-mix(in srgb, var(--c) 70%, transparent); }
+  a.av { text-decoration: none; cursor: pointer; transition: transform var(--lg-d-spring) var(--lg-spring); } a.av:hover { transform: scale(1.07); } a.av:active { transform: scale(.94); transition-duration: var(--lg-d-press); }
+  .pf .av.has-img { background: var(--lg-tile-hot); box-shadow: 0 0 0 2px var(--gp-line-2), 0 2px 14px rgba(0,0,0,.25); overflow: hidden; }
   .pf .av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
-  .pf .main { display: grid; gap: 1px; }
-  .pf .main b { font-size: 14px; }
+  .pf .main { display: grid; gap: 2px; }
+  .pf .main b { overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
   .pf .main small { color: var(--gp-text-3); }
   .pf .pic { font-size: 12px; color: var(--gp-text-3); } .pf .pic a { color: var(--gp-accent-ink, var(--gp-accent)); text-decoration: none; } .pf .pic a:hover { text-decoration: underline; }
-  .pf form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-  .pf input[name=name], .add input[name=name] { height: 30px; width: 150px; padding: 0 10px; border: 0; border-radius: 9px; outline: 0; color: var(--gp-text-1); font: 400 13px var(--gp-ui);
-    background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .swatches { display: inline-flex; gap: 4px; }
-  .swatches label { width: 18px; height: 18px; border-radius: 50%; background: var(--c); cursor: pointer; box-shadow: inset 0 0 0 2px rgba(0,0,0,.2); }
-  .swatches input { display: none; }
-  .swatches input:checked + label { box-shadow: 0 0 0 2px var(--gp-text-1); }
-  .add { padding: 16px 18px; }
-  .add form { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }`;
+  .pf form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  /* No room for one line: the name keeps its own, what changes it moves below. (The card's width counts, not the window's.) */
+  .card:has(> .pf) { container-type: inline-size; }
+  .pf input[name=name], .add input[name=name] { height: 34px; width: 150px; box-sizing: border-box; padding: 0 13px; border: 0; border-radius: 12px; outline: 0; color: var(--gp-text-1); font: 400 13px var(--gp-ui);
+    background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+  @container (max-width: 690px) {
+    .pf { flex-wrap: wrap; } .pf .main { flex: 1; } .pf form { flex: 0 0 100%; box-sizing: border-box; gap: 6px; padding-left: 59px; justify-content: flex-start; }
+    .pf input[name=name] { flex: 1 1 104px; width: 0; min-width: 104px; max-width: 220px; }
+  }
+  .pf input[name=name]:focus, .add input[name=name]:focus { box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
+  .add input[name=name] { height: 38px; width: 220px; border-radius: 13px; }
+  .swatches { position: relative; display: inline-flex; gap: 7px; padding: 0 4px; }
+  .swatches label { width: 20px; height: 20px; border-radius: 50%; cursor: pointer; background: linear-gradient(180deg, rgba(255, 255, 255, .38), rgba(255, 255, 255, 0) 54%), var(--c); box-shadow: inset 0 1px 1px -.5px rgba(255, 255, 255, .7), 0 1px 3px rgba(0, 0, 0, .3); transition: transform var(--lg-d-spring) var(--lg-spring), outline-color var(--gp-d-2); outline: 2px solid transparent; outline-offset: 2px; }
+  .swatches label:hover { transform: scale(1.14); }
+  .swatches input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; } /* (out of sight, but the keyboard finds it) */
+  .swatches input:checked + label { outline-color: var(--gp-text-1); }
+  .swatches input:focus-visible + label { outline-color: var(--gp-accent-ink); transform: scale(1.14); }
+  .add form { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }`;
 
 function profilesPage(store, ctx, q) {
   const { list, current, colors } = ctx;
@@ -573,16 +587,13 @@ function profilesPage(store, ctx, q) {
 }
 
 const VAULT_STYLE = `
-  .note { padding: 12px 16px; }
-  .pw { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/1 var(--gp-mono); color: var(--gp-text-2); user-select: all; }
-  .vform { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .vform label { display: flex; flex-direction: column; gap: 6px; font: 500 12px var(--gp-ui); color: var(--gp-text-2); }
+  .pw { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12.5px/1 var(--gp-mono); color: var(--gp-text-2); user-select: all; }
+  .vform { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .vform label { display: flex; flex-direction: column; gap: 7px; font: 500 12.5px var(--gp-ui); color: var(--gp-text-2); }
   .vform .wide { grid-column: 1 / -1; }
-  .vform input, .vform textarea { height: 38px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; color: var(--gp-text-1);
-    font: 400 13.5px var(--gp-ui); background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .vform textarea { height: 64px; padding: 10px 12px; resize: vertical; }
-  .vform input:focus, .vform textarea:focus { box-shadow: inset 0 0 0 1px var(--gp-line-accent), 0 0 0 3px var(--gp-accent-tint); }
-`;
+  .vform input { height: 42px; box-sizing: border-box; padding: 0 15px; border: 0; border-radius: 15px; outline: 0; color: var(--gp-text-1); font: 400 14px var(--gp-ui); background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+  .vform textarea { height: 72px; font: 400 14px/1.45 var(--gp-ui); }
+  .vform input:focus { box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-accent), 0 0 0 4px var(--gp-accent-tint); }`;
 
 function vaultPage(store, vault, { q = "", n, confirm, reveal, edit, add }) {
   const keep = q ? `&q=${encodeURIComponent(q)}` : "";
@@ -654,7 +665,10 @@ function vaultPage(store, vault, { q = "", n, confirm, reveal, edit, add }) {
     </div>` });
 }
 
-const html = (s) => new Response(s, { headers: { "content-type": "text/html; charset=utf-8" } });
+// No website may frame a ghost:// page: its buttons (delete all passwords, clear cookies, install a
+// userscript) would be one invisible click away. Pages built with the kit all go through html().
+export const NO_FRAMES = { "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY" };
+const html = (s) => new Response(s, { headers: { "content-type": "text/html; charset=utf-8", ...NO_FRAMES } });
 const back = (to) => new Response(null, { status: 302, headers: { location: to } });
 // For modules that draw their own ghost:// pages in the same look (electron/boosts.js, mini-apps.js).
 export const internalKit = { page: (o) => page(o), esc, html, back, emptyState, ICON, token: TOKEN };
@@ -664,6 +678,10 @@ export const internalKit = { page: (o) => page(o), esc, html, back, emptyState, 
  * ctx: { store, downloads, uiDir, clearData(what) }
  */
 export function serveInternalPages(ses, ctx) {
+  // What came of the last provider form on ghost://memory. It waits here for the page that follows: an address would
+  // be kept in the history, and answering the form directly would put it, key and all, in the saved tabs.
+  let tried = null;
+  keepSitesOut(ses);
   ses.protocol.handle("ghost", (req) => {
     let host = "";
     try { host = new URL(req.url).host; } catch {}
@@ -677,11 +695,12 @@ export function serveInternalPages(ses, ctx) {
     pageAccent = store.accent ?? "crimson";
     pageAccentVars = store.accentVars ?? null;
     pageGrad = store.gradient ?? null;
+    pageGlass = store.glass ?? "auto";
     pageHost = url.host;
     // ghost://hub is another name for ghost://settings (one origin, so its switches can fetch).
     if (url.host === "hub") return back(`ghost://settings${url.search}`);
     const form = req.method === "POST" ? new URLSearchParams(await req.text()) : null;
-    const token = form ? form.get("t") : url.searchParams.get("t");
+    const token = form?.get("t") ?? url.searchParams.get("t"); // (ghost://voice posts with it in the address)
     // The new-tab page's data routes check their own key (electron/newtab-data.js).
     if (url.host === "newtab") return ctx.newtab ? ctx.newtab.handle(url) : new Response("Not found", { status: 404 });
     // ghost://research/<id> is a report, not an action; its actions check the token themselves (electron/research.js).
@@ -695,11 +714,12 @@ export function serveInternalPages(ses, ctx) {
       case "settings": // the Settings hub (electron/settings-hub.js)
         return handleHub({ action, url, ctx, kit: { page, html, back, token: TOKEN, theme: store.theme } });
       case "assets": {
-        // The kit's stylesheets only.
-        const m = /^\/([\w.-]+\.css)$/.exec(url.pathname);
+        // The kit's stylesheets and fonts, and the script that draws its glass. Nothing in them is anyone's data.
+        const m = /^\/((?:fonts\/)?[\w-][\w.-]*\.(css|woff2)|liquid-glass\.(js))$/.exec(url.pathname);
         const file = m ? path.join(ctx.uiDir, m[1]) : "";
         if (!m || !fs.existsSync(file)) return new Response("Not found", { status: 404 });
-        return new Response(fs.readFileSync(file), { headers: { "content-type": "text/css" } });
+        // A font is always asked for across origins (ghost://settings asks ghost://assets), so it has to be allowed.
+        return new Response(fs.readFileSync(file), { headers: { "content-type": { css: "text/css", woff2: "font/woff2", js: "text/javascript" }[m[2] ?? m[3]], ...(m[2] === "woff2" ? { "access-control-allow-origin": "*" } : {}) } });
       }
       case "history":
         if (action === "delete") { store.deleteVisit(Number(url.searchParams.get("ts"))); return back(`ghost://history${q ? `?q=${encodeURIComponent(q)}` : ""}`); }
@@ -756,12 +776,16 @@ export function serveInternalPages(ses, ctx) {
         if (action === "provider" && form && ctx.providers) {
           const id = form.get("id");
           try {
-            await ctx.providers.connect(id, { key: form.get("key"), base: form.get("base"), model: form.get("model") });
+            const { note } = await ctx.providers.connect(id, { key: form.get("key"), base: form.get("base"), model: form.get("model"), trust: form.get("trust") });
             ctx.setAuth(id); ctx.onKeyChange?.();
+            tried = { id, note };
             return back("ghost://memory?n=provider");
-          } catch (e) { return back(`ghost://memory?n=${encodeURIComponent(`error:${e.message}`)}`); }
+          } catch (e) {
+            tried = { id, error: e.message, base: form.get("base"), model: form.get("model"), trust: form.get("trust"), host: e.host ?? form.get("trust") }; // host: one the user has to agree to
+            return back(`ghost://memory?n=refused#prov-${encodeURIComponent(id)}`);
+          }
         }
-        if (action === "use-provider" && ctx.providers?.connected(url.searchParams.get("id"))) { ctx.setAuth(url.searchParams.get("id")); return back("ghost://memory?n=provider"); }
+        if (action === "use-provider" && ctx.providers?.connected(url.searchParams.get("id"))) { tried = null; ctx.setAuth(url.searchParams.get("id")); return back("ghost://memory?n=provider"); }
         if (action === "remove-provider" && ctx.providers) {
           const id = url.searchParams.get("id");
           ctx.providers.remove(id);
@@ -770,9 +794,10 @@ export function serveInternalPages(ses, ctx) {
           return back("ghost://memory?n=removed");
         }
         if (action === "fallback") { ctx.fallback?.set(url.searchParams.get("on") === "1"); return back("ghost://memory#usage"); }
+        if (action === "azure-limit" && form) { ctx.azureLimit?.set(Math.max(0, Math.round(Number(form.get("limit")) || 0))); return back("ghost://memory#azure-stop"); }
         if (action === "clear-usage") { ctx.usage?.clear(); return back("ghost://memory"); }
         if (action === "remove-token") { ctx.account.clearToken(); if (ctx.getAuth() === "token") ctx.setAuth(null); ctx.onKeyChange?.(); return back("ghost://memory?n=removed"); }
-        return html(memoryPage(store, ctx, url.searchParams.get("n")));
+        return html(memoryPage(store, ctx, url.searchParams.get("n"), tried));
       }
       case "extensions": {
         const ext = ctx.extensions;
@@ -839,8 +864,11 @@ export function serveInternalPages(ses, ctx) {
         return owner.handle({ action, url, form, token: TOKEN, esc, back,
           render: (title, body, style) => html(page({ title, theme: store.theme, body, style })) });
       }
-      default:
-        return new Response("Not found", { status: 404 });
+      default: { // An address that leads nowhere is still one of our pages, not a white sheet.
+        const body = `<h1>Not found<span>.</span></h1><p class="lede">There is no page at this address.</p>
+          <div class="card">${emptyState("Not even a ghost here.", `Everything Ghost-Prime has is listed in <a href="ghost://settings" style="color:var(--gp-accent-ink)">Settings</a>.`)}</div>`;
+        return new Response(page({ title: "Not found", theme: store.theme, body }), { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
+      }
     }
   }
 }

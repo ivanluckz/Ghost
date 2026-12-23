@@ -13,14 +13,43 @@ check(readRunCap({ GHOST_RUN_MAX_MINUTES: '0', GHOST_RUN_MAX_TURNS: '0' }).minut
 check(readRunCap({ GHOST_RUN_MAX_MINUTES: 'lots' }).minutes === 15, 'junk falls back to the default')
 check(readRunCap({ GHOST_RUN_MAX_TURNS: '12.7' }).turns === 12, 'turns are whole numbers')
 
-// A fake timer so the test doesn't wait minutes.
+// A fake clock and timer so the test doesn't wait minutes. pass() lets time go by, and the timers with it.
 let fire = null
-const fake = { setTimer: (fn) => { fire = fn; return 1 }, clearTimer: () => { fire = null } }
+let time = 0
+const fake = { setTimer: (fn, ms) => { fire = { fn, at: time + ms }; return 1 }, clearTimer: () => { fire = null }, now: () => time }
+const later = (min) => {
+  const end = time + min * 60_000
+  while (fire && fire.at <= end) {
+    const { fn, at } = fire
+    fire = null
+    time = Math.max(time, at)
+    fn()
+  }
+  time = end
+}
 
 let c = capSignal(null, 5, fake)
-check(!c.signal.aborted && typeof fire === 'function', 'cap armed, not aborted yet')
-fire()
+later(4.9)
+check(!c.signal.aborted && fire, 'cap armed, not aborted yet')
+later(0.2)
 check(c.signal.aborted && c.hit(), 'time cap aborts and says it was the cap')
+
+// The lid is closed for three hours after two minutes of work: the clock goes on, and on Windows the timers do too.
+// That counts as a minute at most, so two are left.
+for (const wakesUp of ['with internet', 'without internet']) {
+  c = capSignal(null, 5, fake)
+  later(2)
+  time += 180 * 60_000
+  if (wakesUp === 'without internet') {
+    c.pause()
+    time += 60_000
+    c.resume()
+  }
+  later(1.9)
+  check(!c.signal.aborted, `a laptop that slept and wakes up ${wakesUp}: the task goes on`)
+  later(0.2)
+  check(c.hit(), '…and is stopped when its own minutes are over')
+}
 
 const user = new AbortController()
 c = capSignal(user.signal, 5, fake)

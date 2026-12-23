@@ -249,7 +249,7 @@ try {
   for (const b of browsers) await b.close().catch(() => {});
   app.proc.kill();
   await sleep(500);
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch {}
 }
 console.log(failures ? `\n${failures} failure(s)` : "\nall passed");
 process.exit(failures ? 1 : 0);

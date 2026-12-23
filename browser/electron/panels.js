@@ -1,5 +1,5 @@
 import { WebContentsView, Menu, clipboard, ipcMain, session, webContents as allWebContents } from "electron";
-import { LazyView } from "./lazy-view.js";
+import { LazyView, keepKeys, passThrough } from "./lazy-view.js";
 import { EventEmitter } from "node:events";
 import path from "node:path";
 import { firstFavicon } from "./favicons.js";
@@ -11,6 +11,7 @@ export const PANEL_DEFAULT = 380;
 const MAX_PANELS = 24;
 const PAGE_RADIUS = 10;
 const CLOSE_MS = 420; // how long a closing panel follows the UI's slide-out before it hides
+const ADD_CLOSING = 190; // ms: the "Add web panel" sheet going back into the address bar (.ov-shut in ui/overlay-glass.css) and a frame
 
 // Sites that refuse mobile browsers outright (WhatsApp Web sends phones to the app
 // download page), so they start on the desktop site even in a narrow panel.
@@ -346,7 +347,7 @@ export class WebPanels extends EventEmitter {
     wc.on("audio-state-changed", () => this.notify());
     wc.on("context-menu", (_e, params) => this.#contextMenu(v, params));
     // Popups (OAuth sign-in, target=_blank) open as tabs; adopting the webContents keeps window.opener.
-    wc.setWindowOpenHandler(() => ({
+    wc.setWindowOpenHandler(({ url: u }) => !this.tabs.mayOpen(wc.getURL(), u) ? { action: "deny" } : ({
       action: "allow",
       createWindow: (options) => this.tabs.tabs.get(this.tabs.create(null, { webContents: options.webContents }))?.wc,
     }));
@@ -483,13 +484,16 @@ class PanelAddDialog {
     this.visible = false;
     // Made the first time it opens (electron/lazy-view.js).
     this.lazy = new LazyView(this.win, { preload: path.join(ctx.root, "electron/panels-preload.cjs"), file: path.join(ctx.root, "ui/panel-add.html"),
-      setup: (wc) => wc.on("before-input-event", (event, input) => {
-        if (input.type === "keyDown" && input.key === "Escape" && this.visible) { event.preventDefault(); this.close(); }
-      }) });
+      setup: (wc) => {
+        wc.on("before-input-event", (event, input) => {
+          if (input.type === "keyDown" && input.key === "Escape" && this.visible) { event.preventDefault(); this.close(); }
+        });
+        passThrough(this.win, this.view, () => this.visible); // while the sheet leaves, the page has the pointer again
+      } });
     this.win.on("resize", () => this.visible && this.#fit());
     const mine = (e) => this.lazy.owns(e.sender);
     ipcMain.on("panelAdd:pick", (e, data) => {
-      if (!mine(e)) return;
+      if (!mine(e) || !this.visible) return;
       const ok = this.panels.add({ url: data?.url, title: typeof data?.title === "string" ? data.title : "" });
       if (ok) this.close({ refocus: false });
       else this.lazy.send("panelAdd:error", "That doesn't look like a web address.");
@@ -509,6 +513,7 @@ class PanelAddDialog {
     this.returnFocus = allWebContents.getFocusedWebContents?.() ?? null;
     this.#fit();
     this.win.contentView.addChildView(this.view); // re-adding raises it above every page
+    clearTimeout(this.hideTimer);
     this.view.setVisible(true);
     this.visible = true;
     const tab = this.panels.tabs.active;
@@ -519,6 +524,7 @@ class PanelAddDialog {
     const wc = this.view.webContents;
     this.lazy.send("panelAdd:open", { look: this.ctx.look(), suggestions, current });
     this.lazy.ready().then(() => { if (this.visible) wc.focus(); });
+    keepKeys(this.win, wc, [...this.panels.tabs.tabs.values()].map((t) => t.wc), () => this.visible);
     // Icons for the suggestions, through the tabs' session; they arrive as they load.
     const ses = session.fromPartition(this.panels.tabs.partition);
     for (const s of suggestions) {
@@ -531,7 +537,11 @@ class PanelAddDialog {
   close({ refocus = true } = {}) {
     if (!this.visible) return;
     this.visible = false;
-    this.view.setVisible(false);
+    // The view goes once the sheet is back in the address bar, like the command palette's (electron/palette.js).
+    clearTimeout(this.hideTimer);
+    this.lazy.send("panelAdd:hide");
+    if (this.ctx.look().reduced) this.view.setVisible(false);
+    else this.hideTimer = setTimeout(() => { if (!this.visible && !this.win.isDestroyed()) this.view.setVisible(false); }, ADD_CLOSING);
     const back = this.returnFocus;
     this.returnFocus = null;
     if (refocus && back && !back.isDestroyed()) back.focus();

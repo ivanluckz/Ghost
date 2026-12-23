@@ -22,6 +22,7 @@ export async function getRemindersMcpServer() {
   remindersMcpServer = createSdkMcpServer({
     name: REMINDER_SERVER,
     version: '1.0.0',
+    alwaysLoad: true,
     tools: [
       tool(
         'reminder_set',
@@ -34,7 +35,7 @@ export async function getRemindersMcpServer() {
             const { dueAt } = reminders.setReminder({ text, at, inMinutes: in_minutes })
             return { content: [{ type: 'text', text: `Reminder set for ${fmt(dueAt)}: "${text}"` }] }
           } catch (e) {
-            return { content: [{ type: 'text', text: `Could not set reminder: ${e?.message || e}` }] }
+            return { content: [{ type: 'text', text: `Could not set reminder: ${e?.message || e}` }], isError: true }
           }
         }
       ),

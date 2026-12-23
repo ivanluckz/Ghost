@@ -1,0 +1,5 @@
+# Git for Windows gives text files Windows' line endings (its installer suggests it), and no shell runs a script with those.
+*.sh text eol=lf
+gradlew text eol=lf
+cli/bin/ghost text eol=lf
+pc-app/bin/ghost-prime text eol=lf

@@ -1,11 +1,14 @@
 import { useState, useRef, useEffect } from 'react'
-import { IconMic, IconStop, IconSend, IconCheck } from '../icons.jsx'
+import { IconMic, IconLive, IconStop, IconSend, IconCheck } from '../icons.jsx'
 
 const COMMANDS = [
-  ['/fast', 'snappiest — effort low, no thinking'],
+  ['/instant', 'just do it: acts at once, never talks'],
+  ['/talk', 'talks with you while it works'],
+  ['/live', 'on | off — hands-free voice, keep talking to queue tasks'],
+  ['/fast', 'snappiest — effort low, as little thinking as it can'],
   ['/smart', 'most thorough — effort high + thinking'],
-  ['/model', 'claude-opus-5-5 | claude-sonnet-5-5 | claude-haiku-5-5 | claude-fable-5-1 | (or short: opus | sonnet | haiku | fable)'],
-  ['/brain', 'auto | gemini | claude — which brain answers'],
+  ['/model', 'claude-opus-5-6 | claude-sonnet-5-6 | claude-haiku-5-5 | claude-fable-5-2 | (or short: opus | sonnet | haiku | fable)'],
+  ['/brain', 'auto | gemini | claude | azure — which brain answers'],
   ['/effort', 'low | medium | high | xhigh | max'],
   ['/thinking', 'off | adaptive'],
   ['/mode', 'plan | auto | full'],
@@ -28,12 +31,12 @@ const COMMANDS = [
 // '' means no override: the .env CLAUDE_AGENT_MODEL, else Sonnet.
 export const MODELS = [
   ['', 'Default (recommended)', 'CLAUDE_AGENT_MODEL from .env, else Sonnet'],
-  ['opus', 'Opus 5.5', 'most capable, for hard tasks · uses the allowance faster'],
-  ['sonnet', 'Sonnet 5.5', 'balanced, reliable with the browser and tools'],
+  ['opus', 'Opus 5.6', 'for hard tasks · uses the allowance faster'],
+  ['sonnet', 'Sonnet 5.6', 'balanced, reliable with the browser and tools'],
   ['haiku', 'Haiku 5.5', 'fastest, for quick answers · weaker at using tools'],
-  ['fable', 'Fable 5.1', 'strong writer and reasoner'],
+  ['fable', 'Fable 5.2', 'most capable, slower · uses the allowance fastest'],
 ]
-const NEEDS_ARG = ['/model', '/brain', '/effort', '/thinking', '/mode', '/voice', '/tab', '/mirror', '/site', '/theme']
+const NEEDS_ARG = ['/model', '/brain', '/effort', '/thinking', '/mode', '/voice', '/tab', '/mirror', '/site', '/theme', '/live']
 
 // Why voice input failed, in words you can act on (the raw reason stays in the console).
 export function voiceProblem(error) {
@@ -46,14 +49,14 @@ export function voiceProblem(error) {
   if (/network|fetch|enotfound|eai_again|econn|etimedout|offline|socket|unreachable/.test(e))
     return "I couldn't reach the speech service. Check the internet, or type it."
   if (/arecord|audio|capture|device|no such file|enoent|permission|not-allowed|microphone/.test(e))
-    return "I couldn't use the microphone. Check that Linux may use the mic (ChromeOS Settings → Developers → Linux), or type it."
+    return "I couldn't use the microphone. Check that one is connected and that Linux may use it (on a Chromebook: Settings → Developers → Linux), or type it."
   return "Voice didn't work that time. Try again, or type it."
 }
 
 // `hasAttachments` lets an attachment-only message go out (Main.send substitutes a default prompt).
 // `onStop` stops the running task (and anything queued). Shown whenever a task runs, so it is also
 // there when the Activity panel (with its own ■ buttons) is closed.
-export default function ChatInput({ onSend, onStop, busy, hasAttachments = false, model = '', onVoiceState }) {
+export default function ChatInput({ onSend, onStop, busy, hasAttachments = false, model = '', onVoiceState, live = { state: 'off', heard: '' }, instant = false, onToggleLive, hints = false }) {
   const [value, setValue] = useState('')
   const [voiceState, setVoiceState] = useState('idle') // idle | listening | transcribing
   const [voiceNote, setVoiceNote] = useState('') // a failed / empty recording, shown for a few seconds
@@ -94,6 +97,7 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
     ta.style.overflowY = h > max ? 'auto' : 'hidden'
   }, [value])
 
+  const liveOn = live.state !== 'off'
   const canSend = !!value.trim() || hasAttachments
 
   // Send is never blocked: a message sent while a task is running is queued and runs next.
@@ -180,78 +184,83 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
   return (
     <form className="chat-input" onSubmit={submit}>
       {menuOpen && modelQuery !== null && (
-        <div className="cmd-menu model-menu" ref={menuRef} role="listbox" aria-label="Choose a model">
-          <div className="model-head">
-            <span className="model-head-title">Choose a model</span>
-            <span className="model-head-note">Saved for all chats</span>
-          </div>
-          {matches.map(([c, d, id], i) => (
-            <button
-              type="button"
-              key={c}
-              role="option"
-              aria-selected={i === sel}
-              className={`cmd-item model-item${i === sel ? ' sel' : ''}`}
-              onMouseEnter={() => setSel(i)}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                pick(c, id)
-              }}
-            >
-              <span className="model-text">
-                <span className="model-name">
-                  {c.replace(' (recommended)', '')}
-                  {id === '' && <span className="tag tag-ro">recommended</span>}
+        <div className="cmd-menu lg-pop" data-lg="sheet">
+          <div className="cmd-list model-menu" ref={menuRef} role="listbox" aria-label="Choose a model">
+            <div className="model-head">
+              <span className="model-head-title">Choose a model</span>
+              <span className="model-head-note">Saved for all chats</span>
+            </div>
+            {matches.map(([c, d, id], i) => (
+              <button
+                type="button"
+                key={c}
+                role="option"
+                aria-selected={i === sel}
+                className={`cmd-item model-item${i === sel ? ' sel' : ''}`}
+                onMouseEnter={() => setSel(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  pick(c, id)
+                }}
+              >
+                <span className="model-text">
+                  <span className="model-name">
+                    {c.replace(' (recommended)', '')}
+                    {id === '' && <span className="tag tag-ro">recommended</span>}
+                  </span>
+                  <span className="model-desc">{d}</span>
                 </span>
-                <span className="model-desc">{d}</span>
-              </span>
-              {id === current ? (
-                <span className="model-current">
-                  <IconCheck size={15} strokeWidth={2.4} />
-                  current
-                </span>
-              ) : (
-                i === sel && <kbd className="model-enter">Enter</kbd>
-              )}
-            </button>
-          ))}
-          <div className="cmd-hint" aria-hidden="true">
-            <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
-            <span><kbd>Enter</kbd> choose</span>
-            <span><kbd>Esc</kbd> close</span>
+                {id === current ? (
+                  <span className="model-current">
+                    <IconCheck size={15} strokeWidth={2.4} />
+                    current
+                  </span>
+                ) : (
+                  i === sel && <kbd className="model-enter">Enter</kbd>
+                )}
+              </button>
+            ))}
+            <div className="cmd-hint" aria-hidden="true">
+              <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+              <span><kbd>Enter</kbd> choose</span>
+              <span><kbd>Esc</kbd> close</span>
+            </div>
           </div>
         </div>
       )}
       {menuOpen && modelQuery === null && (
-        <div className="cmd-menu" ref={menuRef} role="listbox" aria-label="Commands">
-          {matches.map(([c, d], i) => (
-            <button
-              type="button"
-              key={c}
-              role="option"
-              aria-selected={i === sel}
-              className={`cmd-item${i === sel ? ' sel' : ''}`}
-              onMouseEnter={() => setSel(i)}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                pick(c)
-              }}
-            >
-              <span className="cmd-name">{c}</span>
-              <span className="cmd-desc">{d}</span>
-              {i === sel && <kbd className="cmd-enter">Enter</kbd>}
-            </button>
-          ))}
-          <div className="cmd-hint" aria-hidden="true">
-            <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
-            <span><kbd>Tab</kbd> or <kbd>Enter</kbd> pick</span>
-            <span><kbd>Esc</kbd> close</span>
+        <div className="cmd-menu lg-pop" data-lg="sheet">
+          <div className="cmd-list" ref={menuRef} role="listbox" aria-label="Commands">
+            {matches.map(([c, d], i) => (
+              <button
+                type="button"
+                key={c}
+                role="option"
+                aria-selected={i === sel}
+                className={`cmd-item${i === sel ? ' sel' : ''}`}
+                onMouseEnter={() => setSel(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  pick(c)
+                }}
+              >
+                <span className="cmd-name">{c}</span>
+                <span className="cmd-desc">{d}</span>
+                {i === sel && <kbd className="cmd-enter">Enter</kbd>}
+              </button>
+            ))}
+            <div className="cmd-hint" aria-hidden="true">
+              <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+              <span><kbd>Tab</kbd> fill in</span>
+              <span><kbd>Enter</kbd> choose</span>
+              <span><kbd>Esc</kbd> close</span>
+            </div>
           </div>
         </div>
       )}
       {/* Voice state, big enough to read from across the room; floats above the composer. */}
       {(voiceState !== 'idle' || voiceNote) && (
-        <div className={`voice-banner voice-banner-${voiceState !== 'idle' ? voiceState : 'note'}`} role="status" aria-live="polite">
+        <div className={`voice-banner voice-banner-${voiceState !== 'idle' ? voiceState : 'note'}`} data-lg="bar" role="status" aria-live="polite">
           {voiceState === 'listening' ? (
             <>
               <span className="voice-banner-dot" aria-hidden="true" />
@@ -272,18 +281,40 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
           )}
         </div>
       )}
+      {liveOn && voiceState === 'idle' && (
+        <div className="voice-banner voice-banner-live" data-lg="bar" role="status">
+          <span className="voice-banner-dot" aria-hidden="true" />
+          <span className="voice-banner-text">
+            <strong>{live.state === 'on' ? (instant ? 'Live · just does it' : 'Live · talking') : 'Connecting…'}</strong>
+            <span className="voice-banner-heard">{live.heard || (live.state === 'on' ? 'Keep talking: each request joins the queue.' : 'One moment.')}</span>
+          </span>
+        </div>
+      )}
       {/* One composer surface: mic, text and Send share a single glass box (focus ring included). */}
-      <div className={`composer composer-${voiceState}`}>
+      <div className={`composer composer-${voiceState}`} data-lg="bar">
         <button
           type="button"
           className={`btn btn-mic mic-${voiceState}`}
           onClick={toggleMic}
-          disabled={voiceState === 'transcribing'}
-          title="Voice input (local Whisper / Gemini)"
+          disabled={voiceState === 'transcribing' || liveOn}
+          title="Voice input (local Whisper / Gemini / Azure)"
           aria-label="Voice input"
         >
           {voiceState === 'transcribing' ? <span className="tool-spinner" aria-hidden="true" /> : <IconMic size={22} />}
         </button>
+        {onToggleLive && (
+          <button
+            type="button"
+            className={`btn btn-mic btn-live ${liveOn ? 'mic-listening' : ''}`}
+            onClick={onToggleLive}
+            disabled={voiceState !== 'idle'}
+            title={liveOn ? 'Live voice: ON. Click to hang up' : 'Live voice: hands-free, keep talking to queue tasks'}
+            aria-label="Live voice"
+            aria-pressed={liveOn}
+          >
+            <IconLive size={20} />
+          </button>
+        )}
         <textarea
           ref={taRef}
           value={value}
@@ -305,7 +336,12 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
               if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing && e.keyCode !== 229)) {
                 e.preventDefault()
                 const m = matches[sel] ?? matches[0]
-                pick(m[0], m[2])
+                // Enter runs a command that needs nothing more. Only filling it in left it in the box
+                // with the menu still open, so every further Enter picked it again and it never ran.
+                if (e.key === 'Enter' && modelQuery === null && !NEEDS_ARG.includes(m[0])) {
+                  onSend(m[0])
+                  setValue('')
+                } else pick(m[0], m[2])
                 return
               }
               if (e.key === 'Escape') {
@@ -326,17 +362,20 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
             <span className="btn-send-label">Stop</span>
           </button>
         )}
-        <button type="submit" className="btn btn-send" disabled={!canSend}>
+        <button type="submit" className={`btn btn-send${canSend ? ' lg-tinted' : ''}`} disabled={!canSend}>
           <span className="btn-send-label">Send</span>
           <IconSend size={18} strokeWidth={2.2} />
         </button>
       </div>
-      <div className="input-hint" aria-hidden="true">
-        <span><kbd>Enter</kbd> send</span>
-        <span><kbd>Shift+Enter</kbd> newline</span>
-        <span><kbd>/</kbd> commands</span>
-        <span><kbd>Shift+Tab</kbd> mode</span>
-      </div>
+      {/* Only on the start screen: later the thread itself runs under here. */}
+      {hints && (
+        <div className="input-hint" aria-hidden="true">
+          <span><kbd>Enter</kbd> send</span>
+          <span><kbd>Shift+Enter</kbd> newline</span>
+          <span><kbd>/</kbd> commands</span>
+          <span><kbd>Shift+Tab</kbd> mode</span>
+        </div>
+      )}
     </form>
   )
 }

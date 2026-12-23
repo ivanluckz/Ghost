@@ -1,13 +1,14 @@
 package com.ghostprime.connector
 
-import android.Manifest
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -17,30 +18,44 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
-// Three tabs under one header. ASSISTANT: see AssistantPanel. CONNECTION: pair with the laptop (QR deep link, pasted link or the three fields), grant
-// the two permissions the laptop needs to drive this phone, start/stop the connector; a 1 s ticker
-// keeps every status word current. CONTROL LAPTOP: the reverse direction, see ControlPanel.
+// Three pages behind one head of glass (Stage). ASSISTANT: see AssistantPanel. CONNECTION: pair with the laptop (QR deep link,
+// pasted link or the three fields), grant the two permissions the laptop needs to drive this phone, start/stop the connector; a 1 s
+// ticker keeps every status word current. CONTROL LAPTOP: the reverse direction, see ControlPanel.
 class MainActivity : AppCompatActivity() {
+    companion object {
+        @Volatile var front = false; private set
+        @Volatile private var open: MainActivity? = null
+        /** Makes room for the app that was in front before this one. */
+        fun stepBack() { open?.run { runOnUiThread { moveTaskToBack(true) } } }
+
+        // The tabs, from the left.
+        private const val ASSISTANT = 0
+        private const val CONTROL = 2
+
+        /** An address that only exists inside a home or school network, as a laptop next to the phone has. */
+        private val NEARBY = Regex("(10|127)(\\.\\d{1,3}){3}|(192\\.168|169\\.254|172\\.(1[6-9]|2\\d|3[01]))(\\.\\d{1,3}){2}|[a-z0-9-]*[a-z][a-z0-9-]*(\\.(local|lan))?|\\[?(::1|fe80:.*|f[cd][0-9a-f]{2}:.*)", RegexOption.IGNORE_CASE)
+    }
+
     private lateinit var host: EditText
     private lateinit var port: EditText
     private lateinit var token: EditText
-    private lateinit var tabConnection: TextView
-    private lateinit var tabControl: TextView
+    private lateinit var stage: Stage
+    private lateinit var pages: List<Page>
+    private lateinit var tabs: GlassChoice
     private lateinit var tabAssistant: TextView
+    private lateinit var tabControl: TextView
     private lateinit var assistant: AssistantPanel
-    private lateinit var assistantPane: android.widget.FrameLayout
-    private var onAssistantTab = true
-    private lateinit var connectionPane: View
-    private lateinit var controlPane: View
+    private lateinit var link: GlassDrawable
     private lateinit var control: ControlPanel
     private val ui = Handler(Looper.getMainLooper())
     private val REQ_CAPTURE = 7001
-    private val REQ_NOTIF = 7002
-    private var onControlTab = false
+    private var tab = ASSISTANT
     private var waitingConfirms = 0
     private var version = ""
     private var linkWord = "Offline"
@@ -48,27 +63,30 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Engine.init(this)
         setContentView(R.layout.activity_main)
+        stage = findViewById(R.id.root)
+        stage.edgeToEdge(this)
         host = findViewById(R.id.host)
         port = findViewById(R.id.port)
         token = findViewById(R.id.token)
-        tabConnection = findViewById(R.id.tabConnection)
-        tabControl = findViewById(R.id.tabControl)
+        tabs = findViewById(R.id.tabs)
         tabAssistant = findViewById(R.id.tabAssistant)
-        assistantPane = findViewById(R.id.assistantPane)
-        assistant = AssistantPanel(this, assistantPane)
-        connectionPane = findViewById(R.id.connectionPane)
-        controlPane = findViewById(R.id.controlPane)
-        control = ControlPanel(this, controlPane)
-        assistant.onStatus = { renderHeader() }
+        tabControl = findViewById(R.id.tabControl)
+        pages = listOf(findViewById(R.id.assistantPage), findViewById(R.id.connectionPane), findViewById(R.id.chatScroll))
+        val assistantPane = findViewById<Pane>(R.id.assistantPane)
+        assistant = AssistantPanel(this, pages[ASSISTANT], assistantPane)
+        control = ControlPanel(this, stage)
+        for ((page, over) in pages.zip(listOf(assistantPane, null, findViewById<Pane>(R.id.controlPane)))) stage.add(page, over)
+        link = GlassDrawable(this, Gp.dp(this, 26f), GlassBody.HOT).also { findViewById<View>(R.id.linkCard).background = it }
+        Gp.alive(findViewById(R.id.connectionPane))
+        Gp.alive(findViewById(R.id.head))
+        assistant.onStatus = { renderHeader(); renderTabs() }
         findViewById<View>(R.id.headNew).setOnClickListener { assistant.newChat() }
         findViewById<View>(R.id.headSettings).setOnClickListener { assistant.toggleSettings() }
         Gp.lead(findViewById(R.id.pastePair), R.drawable.ic_copy, 16)
         Gp.lead(findViewById(R.id.save), R.drawable.ic_reload, 16)
-        control.onConfirmCount = { n ->
-            waitingConfirms = n
-            renderTabs()
-        }
+        control.onConfirmCount = { n -> if (n != waitingConfirms) { waitingConfirms = n; renderTabs() } }
 
         version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
 
@@ -76,9 +94,8 @@ class MainActivity : AppCompatActivity() {
         port.setText(Prefs.port(this).toString())
         token.setText(Prefs.token(this))
 
-        tabConnection.setOnClickListener { onAssistantTab = false; showTab(false) }
-        tabControl.setOnClickListener { onAssistantTab = false; showTab(true) }
-        tabAssistant.setOnClickListener { onAssistantTab = true; showTab(onControlTab) }
+        tabs.onChoose = { showTab(it) }
+        tabs.addOnLayoutChangeListener { v, l, _, r, _, wasL, _, wasR, _ -> if (r - l != wasR - wasL) v.post { renderTabs() } }
 
         findViewById<Button>(R.id.save).setOnClickListener {
             Prefs.save(this, host.text.toString().trim(), port.text.toString().toIntOrNull() ?: 8731, token.text.toString().trim())
@@ -101,17 +118,21 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.start).setOnClickListener { startConnector() }
         findViewById<Button>(R.id.stop).setOnClickListener { stopConnector() }
 
-        onControlTab = savedInstanceState?.getBoolean("controlTab") ?: false
-        onAssistantTab = savedInstanceState?.getBoolean("assistantTab") ?: true
-        showTab(onControlTab)
-        if (savedInstanceState == null) applyPairing(intent?.data) // opened from the pairing QR (not again on rotate)
+        showTab(savedInstanceState?.getInt("tab") ?: ASSISTANT)
+        savedInstanceState?.getString("words")?.let { assistant.words = it }
+        (lastCustomNonConfigurationInstance as? AssistantPanel.Typed)?.let { assistant.restore(it) }
+        // Opened from the pairing QR (not again on rotate), and pairing asks by itself. Otherwise whoever has a key but never got to answer is asked here.
+        if (savedInstanceState == null && !applyPairing(intent?.data)) assistant.allowNotifications()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean("controlTab", onControlTab)
-        outState.putBoolean("assistantTab", onAssistantTab)
+        outState.putInt("tab", tab)
+        outState.putString("words", assistant.words)
     }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRetainCustomNonConfigurationInstance(): Any = assistant.typed()
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -119,70 +140,93 @@ class MainActivity : AppCompatActivity() {
         applyPairing(intent.data)
     }
 
-    private fun showTab(control: Boolean) {
-        onControlTab = control
-        assistantPane.visibility = if (onAssistantTab) View.VISIBLE else View.GONE
-        connectionPane.visibility = if (!onAssistantTab && !control) View.VISIBLE else View.GONE
-        controlPane.visibility = if (!onAssistantTab && control) View.VISIBLE else View.GONE
-        val icons = if (onAssistantTab) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.headNew).visibility = icons
-        findViewById<View>(R.id.headSettings).visibility = icons
+    private fun showTab(which: Int) {
+        if (which != tab) WindowCompat.getInsetsController(window, stage).hide(WindowInsetsCompat.Type.ime()) // its field goes with the page
+        tab = which
+        tabs.choose(which)
+        assistant.front(which == ASSISTANT)
+        stage.show(pages[which])
+        findViewById<View>(R.id.headTools).visibility = if (which == ASSISTANT) View.VISIBLE else View.GONE
         renderTabs()
         renderHeader()
     }
 
     private fun renderTabs() {
-        fun style(tv: TextView, on: Boolean) {
-            tv.background = ContextCompat.getDrawable(this, if (on) R.drawable.bg_tab_on else R.drawable.bg_tab_off)
-            tv.setTextColor(ContextCompat.getColor(this, if (on) R.color.gp_text_1 else R.color.gp_text_2))
-            tv.isSelected = on
-        }
-        style(tabAssistant, onAssistantTab)
-        style(tabConnection, !onAssistantTab && !onControlTab)
-        style(tabControl, !onAssistantTab && onControlTab)
-        // A waiting "Are you sure?" must be visible from the other tab too: words plus the warn colour.
-        if (waitingConfirms > 0) {
-            tabControl.text = "Control laptop · $waitingConfirms waiting"
-            if (!onControlTab) tabControl.setTextColor(ContextCompat.getColor(this, R.color.gp_warn))
-        } else {
-            tabControl.text = "Control laptop"
-        }
+        // What waits for your yes must be visible from the other tabs too: words plus the warn colour.
+        tabAssistant.badge("Assistant", if (Engine.question != null && tab != ASSISTANT) "needs you" else "", tab != ASSISTANT)
+        tabControl.badge("Control laptop", if (waitingConfirms > 0) "$waitingConfirms waiting" else "", tab != CONTROL)
     }
 
-    // ghostprime://pair?host=…&port=…&token=… (the QR in Ghost-Prime's Settings): save it, fill the
-    // form and connect straight away. Returns false when the link isn't a pairing link.
+    private fun TextView.badge(name: String, more: String, lit: Boolean) {
+        // On a small phone the name of a tab takes both lines. Then only the number stands behind it.
+        val full = width > 0 && ' ' in name && paint.measureText(name) > width - paddingLeft - paddingRight
+        val words = if (more.isEmpty()) name else if (full) "$name\u00a0·\u00a0${more.substringBefore(' ')}" else "$name\n$more"
+        if (text.toString() != words) text = words
+        contentDescription = if (more.isEmpty()) null else "$name, $more"
+        if (more.isNotEmpty() && lit) setTextColor(ContextCompat.getColor(context, R.color.gp_warn_ink))
+        else setTextColor(ContextCompat.getColorStateList(context, R.color.text_choice))
+    }
+
+    // ghostprime://pair?host=…&port=…&key=… (the QR in Ghost-Prime's Settings). Returns false when the link isn't a
+    // pairing link. Any web page or message can hold such a link, and the computer it names can then see and use this
+    // phone: so the user is asked first, with the address in plain sight. With "token" in place of "key" it comes from a
+    // laptop app that knows no locked line (Line.kt).
     private fun applyPairing(uri: Uri?): Boolean {
         if (uri == null || uri.scheme != "ghostprime" || uri.host != "pair") return false
         val h = uri.getQueryParameter("host")?.trim().orEmpty()
         val p = uri.getQueryParameter("port")?.toIntOrNull() ?: 8731
-        val t = uri.getQueryParameter("token")?.trim().orEmpty()
-        if (h.isEmpty() || t.isEmpty()) {
-            Toast.makeText(this, "That pairing link is incomplete", Toast.LENGTH_LONG).show()
-            return false
+        val t = uri.getQueryParameter("key")?.trim().orEmpty()
+        if (!Regex("[A-Za-z0-9.:\\[\\]-]+").matches(h) || t.isEmpty()) {
+            Toast.makeText(this, if (uri.getQueryParameter("token") == null) "That pairing link is incomplete" else "This code is from an older Ghost-Prime. Update it on the laptop, then scan the new code.", Toast.LENGTH_LONG).show()
+            return true
         }
+        if (h == Prefs.host(this) && p == Prefs.port(this) && t == Prefs.token(this)) pair(h, p, t) // the same computer again
+        else AlertDialog.Builder(this)
+            .setTitle("Connect to $h?")
+            .setMessage("That computer will be able to see this phone's screen and use the phone. Connect only if you just scanned the code that Ghost-Prime shows on your own laptop." +
+                if (NEARBY.matches(h)) "" else "\n\nCareful: this address is not in your own network.")
+            .setPositiveButton("Connect", null)
+            .setNegativeButton("Not now", null)
+            .show().also { d -> d.getButton(AlertDialog.BUTTON_POSITIVE).onYes(1500) { d.dismiss(); pair(h, p, t) } } // a web page may have had you tapping
+            .getButton(AlertDialog.BUTTON_POSITIVE).run {
+                if (NEARBY.matches(h)) return@run
+                setBackgroundResource(R.drawable.glass_button) // the red button is the one to press, and here it shouldn't be this one
+                setTextColor(ContextCompat.getColorStateList(context, R.color.text_button))
+            }
+        return true
+    }
+
+    /** Saves it, fills the form and connects straight away. */
+    private fun pair(h: String, p: Int, t: String) {
         Prefs.save(this, h, p, t)
         host.setText(h)
         port.setText(p.toString())
         token.setText(t)
-        ensureNotifPermission()
+        Notifications.ensurePermission(this)
         restartBridge()
         restartControl()
         Toast.makeText(this, "Paired with $h — connecting…", Toast.LENGTH_LONG).show()
-        return true
     }
 
     override fun onResume() {
         super.onResume()
-        assistant.inFront = true
+        front = true
+        open = this
+        GhostPet.refresh() // it steps aside while the app itself is open
         Motion.resumeLoops()
         Notifications.clearAttention(this)
         tick()
         control.start()
+        WakeService.startIfWanted(this) // Android only allows it from here, with the app on screen
+        BridgeService.startIfWanted(this)
     }
 
     override fun onPause() {
         super.onPause()
-        assistant.inFront = false
+        front = false
+        open = null
+        GhostPet.refresh()
+        assistant.stopListening()
         Motion.pauseLoops()
         ui.removeCallbacksAndMessages(null)
         control.stop()
@@ -190,6 +234,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         control.destroy()
+        assistant.destroy()
         super.onDestroy()
     }
 
@@ -217,7 +262,8 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.linkStatus).text = word
         findViewById<TextView>(R.id.linkDetail).text = detail
-        tint(findViewById(R.id.linkDot), colour)
+        Gp.light(findViewById(R.id.linkDot), colour)
+        Gp.light(this, colour).let { if (it != link.tint) link.tint(it, .5f) }
         linkWord = word
         linkColour = colour
         renderHeader()
@@ -229,32 +275,33 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.a11yStatus).apply {
             text = if (a11y) "On" else "Off · the laptop can't tap or read the screen"
-            setTextColor(ContextCompat.getColor(this@MainActivity, if (a11y) R.color.gp_success else R.color.gp_danger))
+            setTextColor(ContextCompat.getColor(this@MainActivity, if (a11y) R.color.gp_success else R.color.gp_danger_ink))
         }
         findViewById<Button>(R.id.accessibility).text = if (a11y) "Settings" else "Turn on"
         findViewById<TextView>(R.id.screenStatus).apply {
-            text = if (screen) "Granted" else "Not granted · no screenshots"
-            setTextColor(ContextCompat.getColor(this@MainActivity, if (screen) R.color.gp_success else R.color.gp_warn))
+            text = if (screen) "Granted" else if (a11y) "Not needed while Accessibility is on" else "Not granted · no screenshots"
+            setTextColor(ContextCompat.getColor(this@MainActivity, if (screen || a11y) R.color.gp_success else R.color.gp_warn_ink))
         }
         findViewById<Button>(R.id.screen).text = if (screen) "Again" else "Grant"
         findViewById<TextView>(R.id.deviceLine).text = "This phone: ${Prefs.deviceName()} · v$version"
+        assistant.tick()
         ui.postDelayed({ tick() }, 1000)
     }
 
     // Header live line: the Assistant's state on its tab, the laptop link elsewhere.
     private fun renderHeader() {
-        val (word, colour) = if (onAssistantTab) assistant.status() else linkWord to linkColour
-        tint(findViewById(R.id.headerDot), colour)
-        findViewById<TextView>(R.id.headerStatus).text = word
-    }
-
-    private fun tint(v: View, colour: Int) {
-        v.background = ContextCompat.getDrawable(this, R.drawable.bg_dot)?.mutate()?.also { it.setTint(ContextCompat.getColor(this, colour)) }
+        val (word, colour) = if (tab == ASSISTANT) assistant.status() else linkWord to linkColour
+        Gp.light(findViewById(R.id.headerDot), colour)
+        findViewById<TextView>(R.id.headerStatus).run {
+            text = word
+            maxLines = if (colour == R.color.gp_warn) 2 else 1 // what needs you must be read to its end, on a small phone too
+        }
     }
 
     private fun requestScreenCapture() {
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE)
+        // From Android 14 on it would also offer one app alone, and then the laptop sees that one and nothing else.
+        startActivityForResult(if (Build.VERSION.SDK_INT >= 34) mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) else mpm.createScreenCaptureIntent(), REQ_CAPTURE)
     }
 
     @Deprecated("Deprecated in Java")
@@ -271,14 +318,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == AssistantPanel.REQ_WAKE && grantResults.isNotEmpty()) { // empty: nobody has answered
+            assistant.onWakePermission(grantResults[0] == PackageManager.PERMISSION_GRANTED)
+        }
+        if (requestCode == Ears.REQ_MIC) {
+            assistant.onMicPermission(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
+        }
         if (requestCode == ControlPanel.REQ_MIC) {
             control.onMicPermission(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
-        }
-    }
-
-    private fun ensureNotifPermission() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
         }
     }
 
@@ -287,12 +334,13 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Set the laptop address first", Toast.LENGTH_LONG).show()
             return
         }
-        ensureNotifPermission()
+        Notifications.ensurePermission(this)
         Prefs.save(this, host.text.toString().trim(), port.text.toString().toIntOrNull() ?: 8731, token.text.toString().trim())
-        ContextCompat.startForegroundService(this, Intent(this, BridgeService::class.java))
+        BridgeService.start(this)
     }
 
     private fun stopConnector() {
+        Prefs.saveLink(this, false)
         stopService(Intent(this, BridgeService::class.java))
         stopService(Intent(this, ScreenCaptureService::class.java))
     }
@@ -300,7 +348,7 @@ class MainActivity : AppCompatActivity() {
     private fun restartBridge() {
         stopService(Intent(this, BridgeService::class.java))
         if (host.text.toString().isNotBlank()) {
-            ContextCompat.startForegroundService(this, Intent(this, BridgeService::class.java))
+            BridgeService.start(this)
         }
     }
 }

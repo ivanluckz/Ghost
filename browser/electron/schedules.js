@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
-import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 // Scheduled tasks: "every Monday at 9, download my bank statement". A schedule is a prompt
 // (often "Run my skill …") and when to run it; at that time it starts as a background job
@@ -57,7 +57,8 @@ export class Schedules extends EventEmitter {
     super();
     this.jobs = jobs;
     this.file = path.join(dir, "schedules.json");
-    try { this.items = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch { this.items = []; }
+    this.items = readJson(this.file, []); // a damaged file is set aside, never overwritten (electron/json-file.js)
+    if (!Array.isArray(this.items)) this.items = [];
     const now = Date.now();
     for (const s of this.items) {
       if (!s.enabled) continue;
@@ -120,7 +121,7 @@ export class Schedules extends EventEmitter {
   }
 
   #save() {
-    try { fs.writeFileSync(this.file, JSON.stringify(this.items, null, 1)); } catch {}
+    try { writeJsonAtomic(this.file, this.items, 1); } catch {}
     this.emit("change", this.list());
   }
 }

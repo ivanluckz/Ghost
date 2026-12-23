@@ -107,14 +107,25 @@ try {
   const ui = await pageWhere((href) => href.endsWith("ui/index.html"));
   await until(async () => (await ui.locator(".gp-tab").count()) >= 1, 20000);
   const running = () => ui.evaluate(() => document.body.classList.contains("is-running"));
+  // The answer is in the chat of the tab that asked. When the agent opened a page in a tab of its own, the sidebar has
+  // followed it there (every tab has its own chat): go back for the answer, then return to that page.
+  const tabNow = () => ui.locator(".gp-tab:not(.is-leaving)").evaluateAll((all) => all.findIndex((t) => t.classList.contains("is-active")));
+  const goTab = async (i) => { await ui.locator(".gp-tab:not(.is-leaving) .gp-tab-hit").nth(i).click(); await until(async () => (await tabNow()) === i, 20000); };
+  const answer = async (asked, before) => {
+    const now = await tabNow();
+    if (now !== asked) { await goTab(asked); await until(async () => !(await ui.evaluate(() => document.body.classList.contains("is-running"))), 40000); }
+    const text = (await ui.locator(".gp-msg-agent").allTextContents()).slice(before).join("\n");
+    if (now !== asked) await goTab(now);
+    return text;
+  };
   const send = async (t) => {
-    const before = await ui.locator(".gp-msg-agent").count();
+    const before = await ui.locator(".gp-msg-agent").count(), asked = await tabNow();
     await ui.fill("#prompt", t);
     await ui.press("#prompt", "Enter");
     await until(running, 10000);
     return async () => {
       await until(async () => !(await running()), 40000);
-      return (await ui.locator(".gp-msg-agent").allTextContents()).slice(before).join("\n");
+      return answer(asked, before);
     };
   };
   const ask = async (t) => (await send(t))();
@@ -162,10 +173,9 @@ try {
   console.log(`FAIL ${err.stack}`);
 } finally {
   for (const b of connections) await b?.close().catch(() => {});
-  app.kill();
+  await new Promise((done) => { app.once("exit", done); app.kill(); setTimeout(() => app.kill("SIGKILL"), 8000).unref(); }); // it still writes while it closes
   server.close();
-  await sleep(800);
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 if (failures && process.env.GP_SHOW_LOG) console.log(`--- app log ---\n${appLog.join("").slice(-5000)}`);
 const uncaught = appLog.join("").match(/Uncaught[^\n]*|Error occurred in handler[^\n]*|TypeError[^\n]*/g);

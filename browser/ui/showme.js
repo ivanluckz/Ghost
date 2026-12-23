@@ -21,20 +21,57 @@
 
   let reduced = false; // the system's reduced motion as main sees it (overlayLook().reduced in electron/main.js): this overlay has no fx-motion.js
   function applyLook(look) {
-    if (look) { window.applyLook?.(look); reduced = !!look.reduced; }
+    // Only a view over the page (the host says so) has something behind it to see. Over other apps the pieces are solid.
+    if (look) { window.applyLook?.({ ...look, glass: st.over === "page" ? look.glass : "solid" }); reduced = !!look.reduced; }
     const a = getComputedStyle(document.body).getPropertyValue("--gp-accent").trim();
     if (a && a !== accent) { accent = a; sm.send("showme:status", { accent }); }
   }
 
   // ---------- Phases ----------
   sm.on("showme:state", (s) => {
-    const was = st.phase;
+    if (s.phase && s.phase !== "idle") wiped();
+    const was = st.phase, old = floating(), at = old && place4(old);
     st = { ...st, ...s };
     if (s.look) applyLook(s.look);
     if (s.style) document.body.classList.toggle("sm-notebook", s.style === "notebook"); // settings.showMeStyle
     if (s.phase) phase(was);
+    const now = floating();
+    if (now && old && now !== old) hold(at); // the view keeps the old one's room until the glass has left it
     layout();
+    if (now && now !== old) {
+      if (at) window.GpOverlay.turn(now, { x: at.x - now.offsetLeft, y: at.y - now.offsetTop, w: at.w, h: at.h });
+      else window.GpOverlay.open(now, { from: st.cursor ? inView(st.cursor) : { x: inView(place4(now)).x + now.offsetWidth / 2, y: innerHeight } });
+    }
   });
+
+  // ---------- How the pieces come and go (ui/overlay-glass.js) ----------
+  // The pill or the question box while it floats by the pointer (with an answer up they lie in its header).
+  const floating = () => (group.hidden ? [pill, ask].find((n) => !n.hidden) ?? null : null);
+  const place4 = (n) => ({ x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight }); // in the host's coordinates
+  const inView = (p) => ({ x: p.x - corner.x, y: p.y - corner.y }); // …and in this page's
+  let corner = { x: 0, y: 0 }; // the view's own corner in the host's coordinates
+  let held = null, heldT = 0; // a rectangle the view still has to cover
+  function hold(r, ms = 460) {
+    held = r;
+    clearTimeout(heldT);
+    heldT = setTimeout(() => { held = null; layout(); }, ms);
+  }
+  // The answer comes out of its edge that is nearest to where the question was asked.
+  function groupIn() {
+    const g = place4(group), p = st.cursor ?? { x: g.x + g.w / 2, y: g.y };
+    tall = g.h;
+    window.GpOverlay.open(group, { from: inView({ x: clamp(p.x, g.x, g.x + g.w), y: clamp(p.y, g.y, g.y + g.h) }) });
+  }
+  // Its glass flows to every new height while the answer is written. (Called before the frame is painted.)
+  let tall = 0;
+  function grow() {
+    const h = group.offsetHeight, was = tall;
+    tall = h;
+    if (!h || !was || h === was || drag) return;
+    const seen = was * (window.GpOverlay.height(group) / h); // …from the height it has reached, if it is still on its way
+    if (h < seen) hold({ ...place4(group), h: seen }, 380);
+    window.GpOverlay.flow(group, seen, { list, foot: $("foot") });
+  }
 
   // The hotkey shown in hints: Alt+S in a tab; the host can name another (st.followUpHint, e.g. the screen mode's global one).
   const hotkey = () => String(st.followUpHint || "Alt+S");
@@ -205,7 +242,7 @@
   const relayout = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; layout(); }); };
   new ResizeObserver(relayout).observe(pill);
   new ResizeObserver(relayout).observe(ask);
-  new ResizeObserver(relayout).observe(group);
+  new ResizeObserver(() => { grow(); relayout(); }).observe(group);
 
   function layout() {
     const W = st.area.w, H = st.area.h;
@@ -241,14 +278,16 @@
     let box = null, gbox = null;
     if (nodes.length) {
       let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-      for (const n of nodes) { x1 = Math.min(x1, n.offsetLeft); y1 = Math.min(y1, n.offsetTop); x2 = Math.max(x2, n.offsetLeft + n.offsetWidth); y2 = Math.max(y2, n.offsetTop + n.offsetHeight); }
+      for (const n of [...nodes.map(place4), ...(held ? [held] : [])]) { x1 = Math.min(x1, n.x); y1 = Math.min(y1, n.y); x2 = Math.max(x2, n.x + n.w); y2 = Math.max(y2, n.y + n.h); }
       x1 = Math.max(0, x1 - PAD); y1 = Math.max(0, y1 - PAD); x2 = Math.min(W, x2 + PAD); y2 = Math.min(H, y2 + PAD + 8);
       box = { x: Math.floor(x1), y: Math.floor(y1), w: Math.ceil(x2 - x1), h: Math.ceil(y2 - y1) };
       if (showGroup) gbox = { x: group.offsetLeft, y: group.offsetTop, w: group.offsetWidth, h: group.offsetHeight };
     }
+    corner = box ? { x: box.x, y: box.y } : { x: 0, y: 0 };
     root.style.transform = box ? `translate(${-box.x}px, ${-box.y}px)` : "none";
-    const key = JSON.stringify([box, gbox]);
-    if (key !== sentKey) { sentKey = key; sm.send("showme:bounds", { box, group: gbox }); }
+    const solid = nodes.map(place4); // what the pointer can touch; around it clicks belong to the page
+    const key = JSON.stringify([box, gbox, solid]);
+    if (key !== sentKey) { sentKey = key; sm.send("showme:bounds", { box, group: gbox, solid }); }
   }
 
   // Dragging the answer by its header.
@@ -268,6 +307,7 @@
 
   // ---------- Answers ----------
   sm.on("showme:render", (r) => {
+    wiped();
     if (r.replace !== false) { list.replaceChildren(); gpos = null; }
     if (r.look) applyLook(r.look);
     if (r.area) st.area = r.area;
@@ -276,9 +316,9 @@
     group.classList.toggle("has-scene", !!list.querySelector(".is-scene"));
     const fresh = group.hidden;
     group.hidden = false;
-    if (fresh) { group.classList.remove("is-out"); group.style.animation = "none"; void group.offsetWidth; group.style.animation = ""; }
     if (!gpos) gpos = placeNear(r.anchor);
     layout();
+    if (fresh) groupIn();
     say(r.speech ?? "");
     if (fresh || r.visuals?.length) cue();
   });
@@ -300,6 +340,7 @@
   sm.on("showme:grs", (m) => {
     if (!m || !window.GhostRender) return;
     if (m.op === "begin") {
+      wiped();
       if (m.replace !== false) { list.replaceChildren(); gpos = null; }
       grs?.flushSteps?.();
       voiceCancel();
@@ -315,11 +356,11 @@
       if (!m.add || !group.dataset.layout) group.dataset.layout = m.layout || "card"; // a click-to-ask answer keeps the scene's layout
       const fresh = group.hidden;
       group.hidden = false;
-      if (fresh) { group.classList.remove("is-out"); group.style.animation = "none"; void group.offsetWidth; group.style.animation = ""; }
       layout();
       if (m.add) setTimeout(() => grsCard?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
       if (!gpos) gpos = m.layout === "full" ? { x: Math.max(10, (st.area.w - group.offsetWidth) / 2), y: 16 } : m.layout === "side" ? null : placeNear(m.anchor);
       layout();
+      if (fresh) groupIn();
       cue();
       status();
       return;
@@ -475,12 +516,25 @@
     if (histBox) histBox.hidden = true;
     window.gpVoice ? window.gpVoice.cancel() : speechSynthesis.cancel(); // ui/gp-voice.js
     stopWave();
+    st.phase = "idle";
+    // What is up goes back to where it came from (the host hides the view a moment later), then it is taken down.
+    const last = group.hidden ? floating() : group;
+    if (!last || window.GpOverlay.still()) return wipe();
+    window.GpOverlay.shut(last);
+    clearTimeout(wipeT);
+    wipeT = setTimeout(wipe, 180);
+  }
+  let wipeT = 0;
+  const wiped = () => { if (wipeT) wipe(); }; // something new comes while the old is still leaving
+  function wipe() {
+    clearTimeout(wipeT); wipeT = 0;
+    clearTimeout(heldT); held = null;
+    for (const n of [group, pill, ask]) n.classList.remove("ov-shut");
     list.replaceChildren();
     speechEl.replaceChildren();
     group.hidden = true;
     pill.hidden = ask.hidden = true;
-    gpos = null;
-    st.phase = "idle";
+    gpos = null; tall = 0;
     layout();
     status();
   }

@@ -4,6 +4,7 @@ const MARK = '<path class="gp-mark-body" d="M16 2.5C9.9 2.5 5.5 7.2 5.5 13.2V28.
 const $ = (s) => document.querySelector(s);
 const card = $("#card");
 let current = null;
+let up = false; // the card is there, or on its way in
 
 const hostOf = (url) => { try { return new URL(url).host.replace(/^www\./, ""); } catch { return ""; } };
 
@@ -35,8 +36,14 @@ function setThumb(thumb) {
 }
 
 window.overlay.on("preview:card", (d) => {
-  if (!d) { current = null; card.hidden = true; return; }
-  const same = current?.id === d.id && !card.hidden;
+  if (!d) { // back into its tab; main hides the view once that is over (electron/preview.js)
+    card.classList.remove("is-next");
+    if (up) window.GpOverlay.shut(card);
+    up = false;
+    current = null;
+    return;
+  }
+  const same = up && current?.id === d.id, next = up && !same;
   current = d;
   window.applyLook(d.look);
   $("#fav").replaceChildren(icon(d));
@@ -44,8 +51,11 @@ window.overlay.on("preview:card", (d) => {
   $("#host").textContent = d.newTab ? "Ghost-Prime" : hostOf(d.url) || d.url;
   setThumb(d.thumb);
   card.hidden = false;
-  card.classList.toggle("side-right", d.side === "right");
-  if (!same) { card.classList.remove("in"); void card.offsetWidth; card.classList.add("in"); }
+  up = true;
+  // Out of the tab: above the card, or left of it when the tabs are a list at the side.
+  if (!same && !next) window.GpOverlay.open(card, { from: d.side === "right" ? { x: -6, y: 28 } : { x: 70, y: -4 } });
+  card.classList.remove("is-next");
+  if (next) { void card.offsetWidth; card.classList.add("is-next"); }
 });
 
 window.overlay.on("preview:thumb", ({ id, thumb }) => {

@@ -1,10 +1,11 @@
-import { WebContentsView, Menu, clipboard, session } from "electron";
+import { WebContentsView, Menu, app, clipboard, session } from "electron";
 import { EventEmitter } from "node:events";
 import { firstFavicon } from "./favicons.js";
 import { applyIdentity, isSignInUrl, installSignInShim } from "./identity.js";
 
 const PAGE_RADIUS = 10; // matches the UI kit's page radius
 const SPLIT_GAP = 16; // between split views: the UI draws the draggable divider there
+const OWN = /^ghost:(?!\/\/app-)/i; // Ghost-Prime's own pages; a mini app (ghost://app-…) counts as a site
 
 /**
  * Owns the browser tabs: one WebContentsView per tab, laid out in the content
@@ -47,7 +48,20 @@ export class TabManager extends EventEmitter {
     this.hooks = hooks;
     this.session = session.fromPartition(partition);
     win.on("resize", () => this.#layout());
+    // Every page, also in a panel, a peek card or a mini window: see mayOpen().
+    app.on("web-contents-created", (_e, wc) => {
+      let going = ""; // where it's on its way to: a redirect goes on from there, not from the page that's still showing
+      wc.on("did-start-navigation", (d) => { if (d.isMainFrame) going = d.url; });
+      wc.on("will-navigate", (e) => { if (!this.mayOpen(wc.getURL(), e.url)) e.preventDefault(); });
+      wc.on("will-redirect", (e) => { if (e.isMainFrame && !/^ghost:/i.test(going) && !this.mayOpen(going, e.url)) e.preventDefault(); else if (e.isMainFrame) going = e.url; });
+    });
   }
+
+  /**
+   * May the page at `from` send a tab to `to`? Ghost-Prime's own pages have buttons like "Remove all passwords", and a site
+   * that could open one would put it under the click that's on its way: only these pages and the new-tab page link to them.
+   */
+  mayOpen(from, to) { return !OWN.test(to) || OWN.test(from) || String(from).split(/[?#]/)[0] === this.newTabUrl.split(/[?#]/)[0]; }
 
   // A tab's page: its own view and webContents, wired up. A tab gets a new one when it wakes
   // from sleep (Electron restores history only into a page that hasn't loaded anything).
@@ -138,6 +152,7 @@ export class TabManager extends EventEmitter {
     // Popups and target=_blank become tabs; adopting the webContents keeps
     // window.opener working (OAuth sign-in popups depend on it).
     wc.setWindowOpenHandler(({ url: openUrl, disposition }) => {
+      if (!this.mayOpen(wc.getURL(), openUrl)) return { action: "deny" };
       return {
         action: "allow",
         createWindow: (options) => {
@@ -151,8 +166,12 @@ export class TabManager extends EventEmitter {
       };
     });
 
+    // A new page goes under whatever lies over the pages (the ghost, its chat, an open card): those go back on top, in their order.
+    const pages = new Set([...this.tabs.values()].map((t) => t.view));
+    const over = this.win.contentView.children.filter((v) => !pages.has(v));
     this.win.contentView.addChildView(view);
     view.setVisible(false);
+    for (const v of over) this.win.contentView.addChildView(v);
     return wc;
   }
 

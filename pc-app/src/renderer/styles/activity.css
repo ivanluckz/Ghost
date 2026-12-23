@@ -1,8 +1,7 @@
 /* activity — Mission control, the right-hand pane (components/ActivityPanel.jsx), loaded after
-   styles.css. A smoked-glass pane like the kit's agent sidebar (.gp-sb): the name in italic
-   Bodoni, then soft step-cards (.gp-steps): status (the mark, the state word, the
-   Listen · Think · Act strip), systems, now running, queue, tool feed. Every state carries a word
-   or an icon, not colour alone. No backdrop-filter. */
+   styles.css. A panel of liquid glass (data-lg in the markup) with the name in italic Bodoni and
+   raised tiles on it: status (the mark, the state word, the Listen · Think · Act strip), systems,
+   now running, queue, tool feed. Every state carries a word or an icon, not colour alone. */
 
 .activity {
   flex: 0 0 var(--act-w);
@@ -11,9 +10,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: var(--gp-r-xl);
-  background: var(--pane-bg);
-  box-shadow: var(--pane-shadow);
 }
 .activity-head {
   flex: 0 0 auto;
@@ -21,9 +17,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 52px;
-  padding: 0 8px 0 16px;
-  border-bottom: 1px solid var(--gp-line-1);
+  height: 50px;
+  padding: 2px 9px 0 20px;
 }
 /* Kit: .gp-sb-name. */
 .activity-title {
@@ -52,19 +47,18 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 12px 12px;
+  padding: 10px;
+  /* The tiles dissolve at both ends instead of being cut by the pane. */
+  mask: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 18px), transparent 100%);
 }
 
-/* A soft step-card (kit: .gp-steps). */
+/* A tile on the glass (.lg-tile in the markup). */
 .act-panel {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: 9px;
-  padding: 11px 12px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--gp-glass-3) 70%, transparent);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-1);
+  padding: 12px 14px;
 }
 .act-idle {
   font-size: 13px;
@@ -105,6 +99,9 @@
 .act-pill .gp-dot {
   background: var(--gp-success);
 }
+.act-pill.wait .gp-dot {
+  background: var(--gp-warn);
+}
 .act-pill.live .gp-dot {
   background: var(--gp-accent);
   box-shadow: 0 0 8px var(--gp-accent);
@@ -116,31 +113,21 @@
   color: var(--gp-text-2);
   overflow-wrap: anywhere;
 }
-/* Listen · Think · Act: three soft pills; the current one is lit and keeps its word. */
+/* Listen · Think · Act: one lens glides to the current phase (.lg-seg), which keeps its word. */
 .act-phases {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
   margin: 0;
-  padding: 3px;
   list-style: none;
-  border-radius: 11px;
-  background: var(--gp-hover);
-  box-shadow: inset 0 0 0 1px var(--gp-line-1);
 }
 .act-phases li {
   height: 26px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
   font: 500 12px/1 var(--gp-ui);
-  color: var(--gp-text-3);
-  transition: background var(--gp-d-3), color var(--gp-d-3), box-shadow var(--gp-d-3);
+  cursor: default;
 }
-.act-phases li.on {
-  color: var(--gp-text-1);
-  background: var(--gp-sheen), var(--gp-accent-tint);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1);
+.act-phases li:not(.on),
+.act-phases li:not(.on):hover {
+  color: var(--gp-text-3);
 }
 
 /* ---------- Systems ---------- */
@@ -203,10 +190,10 @@
   color: var(--gp-success);
 }
 .st-run {
-  color: var(--gp-accent-ink);
+  color: var(--word-accent);
 }
 .st-fail {
-  color: var(--gp-danger);
+  color: var(--word-danger);
 }
 .st-idle {
   color: var(--gp-text-3);
@@ -252,17 +239,17 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 11px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 10px;
-  background: var(--gp-sheen), var(--gp-glass-3);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
+  border-radius: 999px;
+  background: var(--lg-tile-hot);
+  box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-2);
   color: var(--gp-text-1);
   font: 600 12.5px/1 var(--gp-ui);
   cursor: pointer;
 }
 .act-stop:hover {
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-3), var(--gp-shadow-1);
+  box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-accent);
 }
 
 /* ---------- Queue ---------- */
@@ -330,7 +317,7 @@
   align-items: center;
   gap: 6px;
   letter-spacing: 0.06em;
-  color: var(--gp-accent-ink);
+  color: var(--word-accent);
 }
 .act-live::before {
   content: '';
@@ -395,6 +382,7 @@
   }
   .activity-body {
     padding: 10px 8px;
+    gap: 8px;
   }
   .act-panel {
     padding: 10px;

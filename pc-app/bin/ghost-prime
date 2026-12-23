@@ -8,9 +8,10 @@
 #
 # Display server: GHOST_OZONE is the single source of truth (shell env, else .env; default x11 —
 # the backend the GPU path in src/main/index.js is stable on under Crostini; wayland is opt-in and
-# runs software-rendered, see the GPU notes there). Electron picks its Ozone backend from
-# ELECTRON_OZONE_PLATFORM_HINT before the app's JS runs, so the launcher is where that translation
-# happens — the same rule for every launch path (ghost-prime.sh / the app-list icon delegate here).
+# runs software-rendered, see the GPU notes there). Electron takes its Ozone backend from the command
+# line, before the app's JS runs, so the launcher is where that translation happens — the same rule
+# for every launch path (ghost-prime.sh / the app-list icon delegate here). Without the flag the app
+# would have to start itself a second time (src/main/ozone.js), and leave this terminal and the log.
 set -uo pipefail
 
 # Resolve the checkout from this script's real location (works through the ~/.local/bin symlink and
@@ -24,7 +25,10 @@ cd "$GHOST_DIR" 2>/dev/null || {
   exit 1
 }
 
-is_running() { pgrep -f "$ELECTRON \\." >/dev/null 2>&1; }
+# The app's own process: Electron started on "." (its helpers are not). When the app had to start
+# itself again, Electron puts the flags before the dot.
+main_pid() { pgrep -f "^$ELECTRON( --[^ ]+)* \\.( |\$)" 2>/dev/null | head -n 1; }
+is_running() { [ -n "$(main_pid)" ]; }
 
 # GHOST_OZONE from .env (only that key — the app loads the rest itself). Tolerates quotes, CRLF,
 # `export` prefixes and trailing comments; the shell environment wins over the file.
@@ -33,6 +37,19 @@ env_ozone() {
   grep -E '^[[:space:]]*(export[[:space:]]+)?GHOST_OZONE[[:space:]]*=' .env | tail -n 1 |
     sed -E 's/^[^=]*=//; s/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//' | tr -d '\r"'"'"
 }
+# Electron exits when the display server it is told to use is missing, so only name one that is there.
+display_is_there() {
+  local socket="${WAYLAND_DISPLAY:-wayland-0}"
+  case "$1" in
+    x11) [ -n "${DISPLAY:-}" ] ;;
+    wayland)
+      [[ "$socket" == /* ]] || socket="${XDG_RUNTIME_DIR:-}/$socket"
+      [ -e "$socket" ]
+      ;;
+    *) return 1 ;; # auto: Electron follows the desktop session
+  esac
+}
+OZONE_FLAG=""
 apply_ozone() {
   local want="${GHOST_OZONE:-$(env_ozone)}"
   want="$(printf '%s' "$want" | tr '[:upper:]' '[:lower:]')"
@@ -45,7 +62,7 @@ apply_ozone() {
       ;;
   esac
   export GHOST_OZONE="$want"
-  export ELECTRON_OZONE_PLATFORM_HINT="$want"
+  if display_is_there "$want"; then OZONE_FLAG="--ozone-platform=$want"; fi
 }
 
 # Build on first run if needed (both foreground and detached starts). Calls electron-vite directly:
@@ -71,7 +88,7 @@ case "${1:-start}" in
     ;;
   status)
     if is_running; then
-      echo "Ghost-Prime is running (pid $(pgrep -f "$ELECTRON \\." | head -1))."
+      echo "Ghost-Prime is running (pid $(main_pid))."
     else
       echo "Ghost-Prime is not running."
     fi
@@ -81,7 +98,7 @@ case "${1:-start}" in
     shift
     ensure_built
     apply_ozone
-    exec "$ELECTRON" . "$@"
+    exec "$ELECTRON" . ${OZONE_FLAG:+"$OZONE_FLAG"} "$@"
     ;;
   start | "") ;;
   *)
@@ -93,11 +110,11 @@ esac
 ensure_built
 
 if is_running; then
-  echo "Ghost-Prime is already running (pid $(pgrep -f "$ELECTRON \\." | head -1))."
+  echo "Ghost-Prime is already running (pid $(main_pid))."
   exit 0
 fi
 
 apply_ozone
-nohup "$ELECTRON" . >"$LOG" 2>&1 &
+nohup "$ELECTRON" . ${OZONE_FLAG:+"$OZONE_FLAG"} >"$LOG" 2>&1 &
 echo "Ghost-Prime started (pid $!).  display: $GHOST_OZONE  logs: $LOG"
 echo "stop with:  ghost-prime stop"

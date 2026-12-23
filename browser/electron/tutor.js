@@ -38,6 +38,7 @@ import { validateExamSpec, EXAM_SYSTEM, examPrompt, materialOf, parseExam, MARK_
   warningPlan, DISCLAIMER, LENGTHS, DIFFICULTIES } from "../src/tutor.js";
 import { ghostEvents } from "./ghost-events.js";
 import { internalKit as K } from "./internal.js";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 /** The live tutor, for modules set up before or without main.js passing it (electron/slash.js). */
 export const tutorLive = { api: null };
@@ -53,13 +54,14 @@ export function setupTutor(deps) {
   const setPrefs = (p) => { settings.tutor = { ...prefs(), ...p }; saveSettings(); };
   // tutor.json: { exams }. Anything else in the file (sessions from older versions) is kept as it is.
   let db = { exams: [] }, other = {};
-  try { const j = JSON.parse(fs.readFileSync(file, "utf8")); if (j && typeof j === "object") { other = j; db = { exams: Array.isArray(j.exams) ? j.exams : [] }; } } catch {}
+  const j = readJson(file, null); // a damaged file is set aside, never overwritten (electron/json-file.js)
+  if (j && typeof j === "object") { other = j; db = { exams: Array.isArray(j.exams) ? j.exams : [] }; }
   // An exam that was running when the app closed can be finished (answers were autosaved); generating/marking start over.
   for (const r of db.exams) if (r.phase === "generating" || r.phase === "marking") { r.phase = r.exam ? (r.answers && r.phase === "marking" ? "running" : "ready") : "error"; r.error ??= r.phase === "error" ? "Ghost-Prime closed while it was being written." : null; }
   let saveTimer = null;
   const persist = (now = false) => {
     clearTimeout(saveTimer);
-    const write = () => { try { db.exams = db.exams.slice(0, MAX_KEEP); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ ...other, exams: db.exams })); } catch (err) { console.warn("[tutor] couldn't save:", err.message); } };
+    const write = () => { try { db.exams = db.exams.slice(0, MAX_KEEP); fs.mkdirSync(path.dirname(file), { recursive: true }); writeJsonAtomic(file, { ...other, exams: db.exams }); } catch (err) { console.warn("[tutor] couldn't save:", err.message); } };
     if (now) write(); else saveTimer = setTimeout(write, 400);
   };
   const examById = (id) => db.exams.find((r) => r.id === id) ?? null;
@@ -150,7 +152,8 @@ export function setupTutor(deps) {
       if (w.at <= elapsed || (r.invigilator ?? []).some((x) => x.id === w.id)) continue;
       live.timers.push(setTimeout(() => warn(r, w), w.at - elapsed));
     }
-    live.timers.push(setTimeout(() => { if (examById(id)?.phase === "running") { r.timeUp = true; invigilate(r, "end", "Time's up. Pens down: I'm marking it now."); submitExam(id); } }, left));
+    // 2 s of grace after the clock hits 0:00, so the page's last save (it saves at most every 0.7 s) lands first.
+    live.timers.push(setTimeout(() => { if (examById(id)?.phase === "running") { r.timeUp = true; invigilate(r, "end", "Time's up. Pens down: I'm marking it now."); submitExam(id); } }, left + 2000));
     try { deps.timer?.start?.(left / 60000, { kind: "timer", label: "Practice exam" }); } catch {}
     persist();
     return { ok: true };
@@ -272,6 +275,8 @@ export function setupTutor(deps) {
       body: `<link rel="stylesheet" href="ghost://assets/ghost-render.css"><link rel="stylesheet" href="ghost://assets/tutor.css">
 <div id="tu-app" class="tu-app" data-view="${K.esc(b.view)}"><p class="tu-loading">Loading…</p></div>
 <script id="tu-boot" type="application/json">${data}</script>
+<script>// The bar with the clock and the invigilator's note come later, from tutor-page.js: they are the two pieces of glass here.
+new MutationObserver(() => document.querySelectorAll(".tu-examhead:not([data-lg]), .tu-toast:not([data-lg])").forEach((el) => { el.dataset.lg = "bar"; })).observe(document.body, { childList: true, subtree: true });</script>
 <script src="ghost://exam/m/ghost-render-core.js?t=${t}"></script>
 <script src="ghost://exam/m/ghost-render.js?t=${t}"></script>
 <script src="ghost://exam/m/tutor-page.js?t=${t}"></script>` });

@@ -34,6 +34,7 @@ export function setupTricks(ctx) {
   const drafts = new Map(); // draft id → { name, phrases, steps, dropped, source, at }
   let skipOnce = null; // an agent step's own request, so it isn't taken for a trick again
   let running = 0;
+  const asked = new WeakMap(); // a page a trick has just opened → its address: getURL() is empty until it has loaded
   const say = (text) => ctx.send?.("agent:event", { type: "text", text });
 
   // ---------- Running ----------
@@ -51,6 +52,7 @@ export function setupTricks(ctx) {
         let sid;
         if (step.space && sp) sid = sp.list.find((s) => s.name.toLowerCase() === step.space.toLowerCase())?.id ?? sp.create({ name: step.space }) ?? undefined;
         const ids = step.urls.map((u) => ctx.tabs.create(u, { activate: false, space: sid }));
+        ids.forEach((id, i) => asked.set(ctx.tabs.tabs.get(id).wc, step.urls[i]));
         if (ids[0]) ctx.tabs.activate(ids[0]);
         sp?.notify?.();
         return `opened ${step.urls.length} tab${step.urls.length === 1 ? "" : "s"}${sid ? ` in ${step.space}` : ""}`;
@@ -60,7 +62,7 @@ export function setupTricks(ctx) {
       case "mute": {
         let n = 0;
         for (const wc of allAudio()) {
-          if (step.target !== "all" && !siteMatch(step.target, wc.getURL())) continue;
+          if (step.target !== "all" && !siteMatch(step.target, wc.getURL() || asked.get(wc) || "")) continue;
           if (wc.audioMuted !== step.on) { wc.setAudioMuted(step.on); n++; }
           else n++;
         }
@@ -245,21 +247,23 @@ export function setupTricks(ctx) {
 }
 
 const STYLE = `
-  .trick .th { align-items: flex-start; } .trick .main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
-  .trick small { color: var(--gp-text-3); } .steps { margin: 6px 0 2px; padding-left: 18px; color: var(--gp-text-2); font-size: 12.5px; } .steps li { margin: 1px 0; }
-  .acts { display: flex; gap: 6px; flex: none; } .pill { font: 600 10px/1 var(--gp-mono); text-transform: uppercase; letter-spacing: .05em; padding: 3px 6px; border-radius: 6px; background: var(--gp-hover); color: var(--gp-text-3); }
-  .pill.off { color: var(--gp-danger); } .msg { margin: 0 14px 8px; font-size: 12px; color: var(--gp-text-2); } .msg:empty { display: none; } .msg.err { color: var(--gp-danger); }
-  .ed { padding: 14px 16px; } .ed h2 { margin: 0 0 10px; font-size: 14px; } .grid { display: grid; grid-template-columns: 1fr 1fr 160px; gap: 10px; margin-bottom: 12px; }
+  .trick { padding: 10px; } .trick .th { align-items: flex-start; padding-top: 10px; } .trick .th:hover { background: none; } .trick .main { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+  .trick .main b { font-size: 15px; font-weight: 600; } .trick small { color: var(--gp-text-2); font-size: 12.5px; }
+  .steps { margin: 8px 0 4px; padding: 0; list-style: none; counter-reset: step; color: var(--gp-text-2); font-size: 13px; line-height: 1.45; }
+  .steps li { counter-increment: step; display: flex; gap: 11px; padding: 3px 0; } .steps li::before { content: counter(step); flex: none; width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center; font: 600 11px/1 var(--gp-ui); color: var(--gp-text-2); background: var(--lg-tile-hot); box-shadow: var(--lg-line); }
+  .acts { display: flex; gap: 6px; flex: none; } .pill { margin-left: 6px; padding: 4px 9px; border-radius: 999px; font: 500 11.5px/1 var(--gp-ui); background: var(--lg-tile-hot); box-shadow: var(--lg-line); color: var(--gp-text-2); }
+  .pill.off { color: var(--gp-danger); } .msg { margin: 2px 14px 10px; font-size: 13px; color: var(--gp-text-2); } .msg:empty { display: none; } .msg.err { color: var(--gp-danger); }
+  .ed h2 { margin: 0 0 14px; } .grid { display: grid; grid-template-columns: 1fr 1fr 160px; gap: 14px; margin-bottom: 16px; }
   @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
-  .tf { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--gp-text-3); }
-  .in, .sel { height: 32px; padding: 0 10px; border-radius: 10px; border: 0; color: var(--gp-text-1); background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); font: inherit; font-size: 13px; outline: 0; box-sizing: border-box; min-width: 0; }
-  textarea.in { height: 54px; padding: 6px 10px; resize: vertical; }
-  .srows { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; padding: 0; list-style: none; }
-  .srow { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 12px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .srow.drag { opacity: .45; } .srow.over { box-shadow: inset 0 0 0 2px var(--gp-accent); }
-  .grip { cursor: grab; color: var(--gp-text-3); font: 600 14px/1 var(--gp-mono); padding: 0 4px; user-select: none; } .srow .n { width: 18px; color: var(--gp-text-3); font: 600 11px var(--gp-mono); }
-  .srow .fields { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; min-width: 0; } .srow .fields .in { flex: 1; min-width: 120px; }
-  .x { flex: none; } .eerr { color: var(--gp-danger); font-size: 12px; margin: 6px 0; white-space: pre-line; } .eerr:empty { display: none; }
+  .tf { display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; font-weight: 500; color: var(--gp-text-2); }
+  .in { font-size: 13.5px; }
+  .wrap textarea.in { height: 60px; padding: 9px 14px !important; border-radius: 14px !important; font: 400 13.5px/1.5 var(--gp-ui); }
+  .srows { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; padding: 0; list-style: none; }
+  .srow { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 18px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); transition: box-shadow var(--gp-d-2), opacity var(--gp-d-2); }
+  .srow.drag { opacity: .45; } .srow.over { box-shadow: var(--lg-lip), inset 0 0 0 2px var(--gp-accent); }
+  .grip { cursor: grab; color: var(--gp-text-3); font: 600 14px/1 var(--gp-mono); padding: 0 4px; user-select: none; } .grip:active { cursor: grabbing; } .srow .n { width: 18px; color: var(--gp-text-2); font: 600 12px var(--gp-ui); }
+  .srow .fields { display: flex; gap: 8px; flex: 1; flex-wrap: wrap; min-width: 0; } .srow .fields .in { flex: 1; min-width: 120px; }
+  .x { flex: none; } .eerr { color: var(--gp-danger); font-size: 13px; margin: 8px 0; white-space: pre-line; } .eerr:empty { display: none; }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; }`;
 
 // The editor (ghost://tricks): plain DOM, steps drag to reorder (HTML5 drag and drop) or move with ↑/↓.

@@ -7,8 +7,8 @@ const clipboard =
   typeof electron === 'object' && electron?.clipboard
     ? electron.clipboard
     : {
-        readText: () => '',
-        writeText: () => {}
+        readText: async () => '',
+        writeText: async () => {}
       }
 import { chromium } from 'playwright'
 import * as bridge from './browser-bridge.js'
@@ -329,7 +329,7 @@ function enrichLaunchError(err, userDataDir) {
   if (/Missing X server|\$DISPLAY|cannot open display|without having a XServer/i.test(msg)) {
     return new Error(
       "Couldn't start the browser: there is no display for its window (no X server / $DISPLAY). Start Ghost-Prime " +
-        'from the Chromebook desktop, or set GHOST_BROWSER_HEADLESS=1 to run the browser without a window.'
+        'from the desktop, or set GHOST_BROWSER_HEADLESS=1 to run the browser without a window.'
     )
   }
   if (/No such file|executable doesn'?t exist|channel .* not found|Chromium distribution|spawn .* ENOENT/i.test(head)) {
@@ -730,6 +730,9 @@ function removeMarksInPage() {
   if (el) el.remove()
 }
 
+// Claude takes no picture with a longer side, and that of a very long page can need more memory than there is.
+const LONGEST = 8000
+
 export async function browserScreenshot({ fullPage, annotate } = {}) {
   if ((await ensureBrowserBackend()) === 'extension') {
     // The extension snapshots the page, draws the [N] marks in-page before the capture (same overlay
@@ -738,7 +741,7 @@ export async function browserScreenshot({ fullPage, annotate } = {}) {
     const r = await bridge.sendBrowserCommand('screenshot', { fullPage: !!fullPage, annotate: !!annotate, ...meta() })
     if (annotate && Array.isArray(r?.refs)) {
       rememberExtensionRefs(r.refs.map((it) => ({ ...it, refSelector: it.selector })))
-      return { base64: r.base64, url: r.url, marks: r.marks || [] }
+      return { base64: r.base64, url: r.url, marks: r.marks || [], note: r.note }
     }
     // An older extension build that can't draw marks: say so (the brains append r.note to the tool
     // output) instead of silently returning a plain image.
@@ -760,17 +763,25 @@ export async function browserScreenshot({ fullPage, annotate } = {}) {
     await p.evaluate(drawMarksInPage, marks.map((m) => ({ ref: m.ref, ...m.rect }))).catch(() => {})
   }
   let buf
+  let note
   try {
     // scale:'css' → 1 CSS px = 1 image px even on HiDPI, so click_at fractions line up with what
     // the model sees (and screenshots stay a sane size for the free-tier token budget).
-    buf = await p.screenshot({ type: 'png', fullPage: !!fullPage && !annotate, scale: 'css' })
+    const opts = { type: 'png', scale: 'css' }
+    if (fullPage && !annotate) {
+      Object.assign(opts, { fullPage: true, clip: { x: 0, y: 0, width: LONGEST, height: LONGEST } })
+      const height = await p.evaluate(() => document.documentElement.scrollHeight)
+      if (height > LONGEST) note = `The page is ${height} pixels long, too much for one picture: this is the first ${LONGEST}. For the rest scroll down and take a picture of what is on the screen, or read the page's text.`
+    }
+    buf = await p.screenshot(opts)
   } finally {
     if (annotate) await p.evaluate(removeMarksInPage).catch(() => {})
   }
   return {
     base64: buf.toString('base64'),
     url: p.url(),
-    marks: marks ? marks.map((m) => ({ ref: m.ref, label: m.label || m.href || '' })) : null
+    marks: marks ? marks.map((m) => ({ ref: m.ref, label: m.label || m.href || '' })) : null,
+    note
   }
 }
 
@@ -1220,7 +1231,13 @@ async function resolveTarget(page, { ref, text, selector }, kind = 'click') {
     return loc
   }
   if (text != null && String(text).trim() !== '') {
-    const loc = kind === 'fill' ? await findField(page, String(text)) : await findClickable(page, String(text))
+    const look = () => (kind === 'fill' ? findField(page, String(text)) : findClickable(page, String(text)))
+    let loc = await look()
+    // A page that is still being built, as right after the click that opened it, gets a moment for the rest.
+    for (let i = 0; !loc && i < 5; i++) {
+      await page.waitForTimeout(300)
+      loc = await look()
+    }
     if (!loc) {
       const e = new Error(`no visible ${kind === 'fill' ? 'field' : 'clickable element'} matched "${text}"`)
       e.ghostNotFound = true
@@ -1712,10 +1729,10 @@ export async function browserPressKey({ keys, text } = {}) {
   if (!hasText && !keyList.length) throw new Error('browser_press_key needs "text" to type and/or "keys" to press')
   if ((await ensureBrowserBackend()) === 'extension') {
     // Hand the extension the current clipboard text (for paste) and take back any copied selection.
-    const r = await bridge.sendBrowserCommand('pressKey', { keys, text, clipboardText: clipboard.readText(), ...meta() }, 30000 + (hasText ? String(text).length * 1000 : 0))
+    const r = await bridge.sendBrowserCommand('pressKey', { keys, text, clipboardText: await clipboard.readText(), ...meta() }, 30000 + (hasText ? String(text).length * 1000 : 0))
     if (r && typeof r.copied === 'string' && r.copied) {
       try {
-        clipboard.writeText(r.copied)
+        await clipboard.writeText(r.copied)
       } catch {}
     }
     return r
@@ -1728,7 +1745,7 @@ export async function browserPressKey({ keys, text } = {}) {
   let submitted = hasText && /\n$/.test(String(text))
   for (const combo of keyList) {
     const intent = clipboardIntent(combo)
-    if (intent === 'paste') await p.keyboard.insertText(clipboard.readText())
+    if (intent === 'paste') await p.keyboard.insertText(await clipboard.readText())
     else if (intent === 'copy' || intent === 'cut') {
       const sel = await p.evaluate(() => {
         const el = document.activeElement
@@ -1736,7 +1753,7 @@ export async function browserPressKey({ keys, text } = {}) {
           return el.value.slice(el.selectionStart, el.selectionEnd)
         return String(window.getSelection() || '')
       })
-      if (sel) clipboard.writeText(sel)
+      if (sel) await clipboard.writeText(sel)
       if (intent === 'cut') await p.keyboard.press('Backspace')
     } else {
       const k = normalizeCombo(combo)
@@ -1823,7 +1840,11 @@ export async function browserClose() {
 // about:blank page if the closed one was the last — so subsequent commands still work.
 // Closing a popup returns to the page that opened it.
 export async function browserCloseTab() {
-  if ((await ensureBrowserBackend()) === 'extension') return bridge.sendBrowserCommand('closeTab', { ...meta() }, 15000)
+  if ((await ensureBrowserBackend()) === 'extension') {
+    const closed = await bridge.sendBrowserCommand('closeTab', { ...meta() }, 15000)
+    setTargetTab(null) // closed on purpose: what comes next starts without a pinned tab, not with "that tab is gone"
+    return closed
+  }
   await ensurePage()
   const closing = page
   const others = context.pages().filter((x) => x !== closing && !x.isClosed())

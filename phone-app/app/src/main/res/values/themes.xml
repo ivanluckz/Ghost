@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Follows the phone: Night tokens by default, Day tokens (values-notnight) in light mode.
          Fonts: the kit's Bodoni Moda / Geist / Geist Mono can't be bundled or fetched without
          Play Services font certificates at build time, so the system serif, sans-serif and
@@ -12,8 +12,9 @@
         <item name="colorControlActivated">@color/gp_accent</item>
         <item name="colorControlHighlight">@color/ripple</item>
         <item name="android:windowBackground">@drawable/bg_window</item>
-        <item name="android:statusBarColor">@color/gp_void</item>
-        <item name="android:navigationBarColor">@color/gp_void</item>
+        <!-- The app draws behind the system bars (edgeToEdge in Stage.kt, and in Gp.kt for the "Hey Ghost" screen). -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">@bool/gp_light_bars</item>
         <item name="android:windowLightNavigationBar">@bool/gp_light_bars</item>
         <item name="android:textColorPrimary">@color/gp_text_1</item>
@@ -23,6 +24,10 @@
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:textCursorDrawable">@drawable/cursor</item>
         <item name="android:popupBackground">@drawable/bg_menu</item>
+        <item name="alertDialogTheme">@style/Glass.Dialog</item>
+        <!-- Android 12 and later start with a screen of their own: the wall's colour and the mark, so the app grows out of it. -->
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/gp_lg_wall</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_ghost</item>
     </style>
 
     <!-- Root of the Ghost.* styles below (dotted names inherit from it). -->
@@ -77,12 +82,6 @@
         <item name="android:textColor">@color/gp_text_3</item>
     </style>
 
-    <!-- Kicker (kit .gp-kicker): accent ink caps above a card title. -->
-    <style name="Ghost.Kicker" parent="Ghost.Label">
-        <item name="android:letterSpacing">0.1</item>
-        <item name="android:textColor">@color/gp_accent_ink</item>
-    </style>
-
     <style name="Ghost.Mono">
         <item name="android:fontFamily">monospace</item>
         <item name="android:textSize">11sp</item>
@@ -119,12 +118,6 @@
         <item name="android:drawableTint">@color/text_button_primary</item>
     </style>
 
-    <style name="Ghost.Button.Danger">
-        <item name="android:background">@drawable/bg_button_danger</item>
-        <item name="android:textColor">@color/text_button_danger</item>
-        <item name="android:drawableTint">@color/text_button_danger</item>
-    </style>
-
     <style name="Ghost.Input" parent="Widget.AppCompat.EditText">
         <item name="android:background">@drawable/bg_input</item>
         <item name="android:minHeight">@dimen/gp_btn_h</item>
@@ -158,6 +151,116 @@
         <item name="android:stateListAnimator">@animator/press</item>
         <item name="android:drawableTint">@color/gp_accent_ink</item>
         <item name="android:drawablePadding">7dp</item>
+    </style>
+
+    <!-- The same things on and in glass (Glass.kt): capsules, fields that are sunk in, and gp_text_2 where gp_text_3 would be too faint
+         over what may lie behind. How they give under the finger comes from Glass.give in code. -->
+    <style name="Glass" />
+
+    <style name="Glass.Small" parent="Ghost.Small">
+        <item name="android:textColor">@color/gp_text_2</item>
+    </style>
+
+    <style name="Glass.Label" parent="Ghost.Label">
+        <item name="android:textColor">@color/gp_text_2</item>
+    </style>
+
+    <style name="Glass.Button" parent="Ghost.Button">
+        <item name="android:background">@drawable/glass_button</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="Glass.Button.Primary">
+        <item name="android:background">@drawable/glass_primary</item>
+        <item name="android:textColor">@color/text_button_primary</item>
+        <item name="android:drawableTint">@color/text_button_primary</item>
+    </style>
+
+    <style name="Glass.Button.Danger">
+        <item name="android:textColor">@color/text_button_danger</item>
+        <item name="android:drawableTint">@color/text_button_danger</item>
+    </style>
+
+    <!-- A card among what scrolls: painted glass. -->
+    <style name="Glass.Card" parent="Ghost.Card">
+        <item name="android:background">@drawable/glass_card</item>
+        <item name="android:padding">18dp</item>
+    </style>
+
+    <!-- The round buttons in a composer. -->
+    <style name="Glass.Round">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:background">@drawable/glass_button</item>
+        <item name="android:padding">13dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:tint">@color/gp_text_1</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="Glass.Round.Send">
+        <item name="android:background">@drawable/glass_primary</item>
+        <item name="android:tint">@color/text_button_primary</item>
+    </style>
+
+    <!-- The icon buttons on the head. -->
+    <style name="Glass.Tool" parent="Glass.Round">
+        <item name="android:layout_marginStart">0dp</item>
+        <item name="android:background">@drawable/glass_tool</item>
+    </style>
+
+    <style name="Glass.Input" parent="Ghost.Input">
+        <item name="android:background">@drawable/bg_field</item>
+        <item name="android:textColorHint">@color/gp_text_2</item>
+    </style>
+
+    <!-- The text field inside a composer: no box of its own. -->
+    <style name="Glass.Input.Bare" parent="Ghost.Input.Bare">
+        <item name="android:minHeight">@dimen/gp_btn_h</item>
+        <item name="android:textColorHint">@color/gp_text_2</item>
+    </style>
+
+    <style name="Glass.Chip" parent="Ghost.Chip">
+        <item name="android:background">@drawable/glass_chip</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <!-- A question in a window of its own (AlertDialog). -->
+    <style name="Glass.Dialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/glass_dialog</item>
+        <item name="android:windowTitleStyle">@style/Glass.Dialog.Title</item>
+        <item name="dialogPreferredPadding">22dp</item>
+        <item name="buttonBarStyle">@style/Glass.Dialog.Bar</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Glass.Dialog.Button.Primary</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Glass.Dialog.Button</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Glass.Dialog.Button</item>
+    </style>
+
+    <style name="Glass.Dialog.Title" parent="Ghost.Title">
+        <item name="android:textSize">20sp</item>
+    </style>
+
+    <style name="Glass.Dialog.Bar" parent="Widget.AppCompat.ButtonBar.AlertDialog">
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+
+    <!-- The margin above is for buttons above each other. Side by side it ends up below them (they stand on a common baseline at the
+         bottom), and one below would push them out of the bar. -->
+    <style name="Glass.Dialog.Button" parent="Glass.Button">
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:layout_marginEnd">6dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:stateListAnimator">@animator/press</item>
+    </style>
+
+    <style name="Glass.Dialog.Button.Primary">
+        <item name="android:background">@drawable/glass_primary</item>
+        <item name="android:textColor">@color/text_button_primary</item>
     </style>
 
     <style name="Ghost.Tab">

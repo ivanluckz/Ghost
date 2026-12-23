@@ -14,7 +14,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gp-game-"));
 const userData = path.join(dir, "profile");
 const portFile = path.join(userData, "DevToolsActivePort");
 fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false }));
+// (The island is in the title bar only with "Now playing: Title-bar island"; by default the player floats over the page.)
+fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ restoreTabs: false, nowPlaying: "island" }));
 
 let ticks = 0, vis = "";
 const server = http.createServer((req, res) => {
@@ -111,7 +112,8 @@ try {
   const unfrozen = await measure(4000);
   check("turning off \"Freeze background tabs\" lets it run", unfrozen.n >= 2, JSON.stringify(unfrozen));
   await ui.mouse.move(4, 400);
-  await ui.click("#isl-text");
+  // (Still open unless it lost the focus meanwhile; a click on the pill would close it then.)
+  if (!(await ui.evaluate(() => document.getElementById("island").classList.contains("is-open")))) await ui.click("#isl-text");
   const panel2 = await until(async () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().endsWith("ui/island-panel.html")));
   await panel2.locator("#game-opts label", { hasText: "Freeze background tabs" }).locator("input").check();
   await panel2.click("#game-off");
@@ -126,7 +128,7 @@ try {
   app.kill();
   server.close();
   await sleep(600);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 if (failures) console.log("   app log ([gaming]):", (appLog.join("").match(/\[gaming\][^\n]*/g) ?? ["none"]).slice(0, 30).join("\n     "));
 const uncaught = appLog.join("").match(/Uncaught[^\n]*|Error occurred in handler[^\n]*|TypeError[^\n]*/g);

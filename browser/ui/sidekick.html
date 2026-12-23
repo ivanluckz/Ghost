@@ -7,24 +7,30 @@
   <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css">
+  <link rel="stylesheet" href="overlay-glass.css">
   <link rel="stylesheet" href="sidekick.css">
 </head>
 <body class="gp sk-body">
   <!-- The game sidekick (electron/sidekick.js): ?mode=ask is the question box (a view over the game,
        focused only while you type); ?mode=card is the answer card (a click-through window that never
        takes focus and fades by itself). -->
-  <form id="ask" class="sk-ask" hidden autocomplete="off">
+  <form id="ask" class="sk-ask ov-away" hidden autocomplete="off">
+    <i class="lg-plate ov-near" data-lg="bar" data-lg-cut='{"bezel":18,"bend":15,"frost":15}' aria-hidden="true"></i>
     <span class="sk-orb" aria-hidden="true"></span>
     <label class="sk-ask-field"><small id="ask-game">Ask about your game</small>
-      <input id="q" maxlength="500" placeholder="How do I beat this boss?" aria-label="Ask the sidekick"></label>
+      <input id="q" class="ov-field" maxlength="500" placeholder="How do I beat this boss?" aria-label="Ask the sidekick"></label>
     <kbd>Enter</kbd>
   </form>
-  <article id="card" class="sk-card" hidden role="status" aria-live="polite">
+  <article id="card" class="sk-card ov-away" hidden role="status" aria-live="polite">
+    <i class="lg-plate ov-near" data-lg="panel" aria-hidden="true"></i>
     <header><span class="sk-orb" aria-hidden="true"></span><b id="c-title"></b><small id="c-q"></small></header>
     <p id="c-text"></p>
     <ol id="c-src" class="sk-src" hidden></ol>
   </article>
+  <script src="liquid-glass.js"></script>
   <script src="overlay-look.js"></script>
+  <script src="overlay-glass.js"></script>
   <script src="sidekick.js"></script>
 </body>
 </html>

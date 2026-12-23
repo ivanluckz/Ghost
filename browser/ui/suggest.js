@@ -7,8 +7,13 @@ const ICONS = {
   tab: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"></rect><path d="M3.5 9.5h17M13 5.5v4"></path>',
 };
 const list = document.getElementById("list");
+const pop = document.getElementById("pop");
 let items = [];
+let rows = []; // one element per item
+let sel = -1;
 let typed = "";
+let open = false;
+let gone = 0;
 
 // Bold the part of the title that matches what was typed.
 function titleNode(text) {
@@ -25,11 +30,11 @@ function titleNode(text) {
 }
 
 function render(selected) {
-  list.replaceChildren(...items.map((it, i) => {
+  rows = items.map((it, i) => {
     const row = document.createElement("div");
-    row.className = `row ${it.kind}${i === selected ? " sel" : ""}`;
+    row.className = `row ${it.kind}`;
     row.setAttribute("role", "option");
-    row.setAttribute("aria-selected", String(i === selected));
+    row.setAttribute("aria-selected", "false");
     const ic = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     ic.setAttribute("class", "gp-i");
     ic.setAttribute("viewBox", "0 0 24 24");
@@ -41,25 +46,41 @@ function render(selected) {
     row.append(ic, txt);
     // mousedown, not click: picking must win the race with the address bar's blur.
     row.addEventListener("mousedown", (e) => { e.preventDefault(); window.api.send("suggest:pick", i); });
-    row.addEventListener("mouseenter", () => render(i));
+    row.addEventListener("mouseenter", () => choose(i));
     return row;
-  }));
+  });
+  list.replaceChildren(...rows);
+  sel = -1;
+  choose(selected ?? -1);
+}
+
+// Only the class moves; the bright piece under the chosen row glides after it (ui/overlay-glass.css).
+function choose(i) {
+  list.classList.toggle("goes-up", i < sel);
+  for (const [at, on] of [[sel, false], [i, true]]) {
+    rows[at]?.classList.toggle("sel", on);
+    rows[at]?.setAttribute("aria-selected", String(on));
+  }
+  sel = i;
 }
 
 window.api.on("suggest:items", (data) => {
+  clearTimeout(gone);
+  if (!data.items.length) {
+    // The list goes back into the address bar; its rows leave with it, so stale ones never flash when it reopens.
+    items = [];
+    if (open) window.GpOverlay.shut(pop);
+    open = false;
+    gone = setTimeout(() => render(-1), window.GpOverlay.still() ? 0 : 180);
+    return;
+  }
+  const was = open ? window.GpOverlay.height(pop) : 0;
   items = data.items;
   typed = data.typed ?? "";
-  document.body.classList.toggle("theme-day", data.theme === "day");
-  // Accent classes match ui/fx-accent.css; hiding the popup sends no accent, so keep the last one.
-  if (data.accent) {
-    const b = document.body;
-    for (const c of [...b.classList]) if (c.startsWith("accent-")) b.classList.remove(c);
-    if (data.accent !== "crimson") b.classList.add(`accent-${data.accent}`);
-    // A colour from the wallpaper ("custom"): its --gpa-* tokens (ui/accent-palette.js).
-    for (const k of [...b.style]) if (k.startsWith("--gpa-")) b.style.removeProperty(k);
-    for (const [k, v] of Object.entries(data.accentVars ?? {})) if (k.startsWith("--gpa-")) b.style.setProperty(k, v);
-    b.classList.toggle("gp-rm", matchMedia("(prefers-reduced-motion: reduce)").matches); // the system's reduced motion
-  }
+  if (data.look) window.applyLook(data.look);
   render(data.selected);
+  if (open) window.GpOverlay.flow(pop, was, { list });
+  else window.GpOverlay.open(pop, { list });
+  open = true;
 });
-window.api.on("suggest:select", (i) => render(i));
+window.api.on("suggest:select", (i) => choose(i));

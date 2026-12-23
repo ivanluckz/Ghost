@@ -1,5 +1,10 @@
 // /health: the bridge reports what it bound to, its devices and its warnings, and still needs the token.
 // Private port + token so it never touches a running app. Run: node scripts/smoke-bridge-health.mjs
+import { spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { startBridge, bridgeHealth } from '../src/main/tools/browser-bridge.js'
 
 const PORT = process.env.GHOST_SMOKE_BRIDGE_PORT || 8747
@@ -32,6 +37,20 @@ await sleep(300)
 const h2 = await fetch(`${base}/health?token=${TOKEN}`).then((r) => r.json())
 check('a polling browser shows as a connected device', h2.devices.some((d) => d.id === 'smoke-chrome' && d.connected && d.kind === 'browser'))
 check('…and the "no browser" warning goes away', !h2.warnings.some((w) => /no browser is connected/.test(w)))
+
+// `npm run health` finds the token by itself: a terminal doesn't have it, not even Ghost's own (src/main/env.js).
+const appData = mkdtempSync(join(tmpdir(), 'ghost-health-'))
+mkdirSync(join(appData, 'Ghost-Prime Link'))
+writeFileSync(join(appData, 'Ghost-Prime Link', 'bridge-token'), TOKEN)
+const env = { ...process.env, XDG_CONFIG_HOME: appData, APPDATA: appData, GHOST_BRIDGE_TOKEN: '' } // '' also keeps a real .env out
+const report = await new Promise((done) => {
+  let out = ''
+  const child = spawn(process.execPath, [fileURLToPath(new URL('./health.mjs', import.meta.url))], { env })
+  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (out += d))
+  child.on('close', (code) => done({ code, out }))
+})
+check(`npm run health reports with the token the app saved${report.code ? `  → ${report.out.trim()}` : ''}`, report.code === 0 && /Smoke Chrome/.test(report.out))
+rmSync(appData, { recursive: true, force: true })
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

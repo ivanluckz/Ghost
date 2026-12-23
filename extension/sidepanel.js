@@ -1,16 +1,16 @@
 // Ghost-Prime chat side panel. Two modes, picked in Settings:
-//   - standalone (Gemini or Claude with the user's API key): agent.js runs the task right here and
-//     acts in the tab this panel belongs to;
+//   - standalone (Gemini, Claude or Azure with the user's API key): agent.js runs the task right here
+//     and acts in the tab this panel belongs to;
 //   - the Ghost-Prime PC app: long-polls the app's local bridge for the mirrored transcript and
 //     sends messages up via /task (same channel as right-click "Ask Ghost"). The app only mirrors
 //     when you turn it on (its Settings → "Mirror chat to Chrome").
 // The look is the Ghost-Prime UI kit's sidebar (ghost-prime.css); the toolbar popup (popup.js) reads
 // this panel's status and can stop or pause its task through runtime messages.
 import { PROVIDERS, runTask, listGeminiModels } from './agent.js'
+import { azureAddress, azureCheck } from './azure.js'
 import { icon, mark, h } from './icons.js'
 
-const DEFAULTS = { host: '127.0.0.1', port: 8731, token: 'ghost-local' }
-let cfg = { ...DEFAULTS }
+let cfg = {} // where the PC app's bridge is, and its token
 let seq = -1
 let stopped = false
 let localSent = false // user has sent from this panel while mirroring is off — keep their bubble
@@ -27,20 +27,33 @@ const hintEl = $('hint')
 const boxEl = $('box')
 const sendEl = $('send')
 const composerEl = document.querySelector('.gp-composer')
+const footEl = document.querySelector('.gp-sb-foot')
 
+// The run bar and the composer float over the chat. Whoever is at its end stays there when they grow.
+const dockEl = $('dock')
+new ResizeObserver(() => {
+  const atEnd = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80
+  sbEl.style.setProperty('--dock-h', `${dockEl.offsetHeight}px`)
+  if (atEnd) logEl.scrollTop = logEl.scrollHeight
+}).observe(dockEl)
+
+// The service worker reads it (the app's own file first, see loadCfg in background.js), so that both always use the same.
 async function loadCfg() {
-  try {
-    cfg = await chrome.storage.sync.get(DEFAULTS)
-  } catch {
-    cfg = { ...DEFAULTS }
-  }
+  cfg = (await chrome.runtime.sendMessage({ type: 'ghost:cfg' }).catch(() => null)) || cfg
 }
 
-let connected = null // PC-app mode: null until the first poll answers or fails
+let connected = null // PC-app mode: null until the first poll answers or fails, then true, false or 'refused'
 function setConnected(on) {
-  if (connected === !!on) return
-  connected = !!on
+  if (connected === on) return
+  connected = on
   refresh()
+}
+
+/** What is wrong when the PC app doesn't do what it was asked, and what helps. (r: its answer, null when there was none) */
+function problemWith(r) {
+  if (!r) return "The PC app doesn't answer. Start Ghost-Prime on this computer: this panel then connects by itself."
+  if (r.status === 403) return "The PC app is running but refused this extension: it has another token. Restart the app, it writes the right one next to the extension. If that doesn't help, type the app's token into Bridge settings (in Settings)."
+  return `The PC app answered with an error (${r.status}). Restart it and try again.`
 }
 
 // Render message text WITHOUT innerHTML (stays XSS-proof): plain text nodes, with http(s) URLs
@@ -138,17 +151,21 @@ function render(state) {
 
 async function poll() {
   while (!stopped && brain === 'app') {
-    try {
-      const r = await fetch(url('/chat', `&since=${seq}`))
-      if (!r.ok) throw new Error('chat ' + r.status)
-      const state = await r.json()
+    const r = await fetch(url('/chat', `&since=${seq}`)).catch(() => null)
+    const state = r?.ok ? await r.json().catch(() => null) : null
+    if (state) {
       setConnected(true)
       if (typeof state.seq === 'number') seq = state.seq
       render(state)
-    } catch {
-      setConnected(false)
-      await new Promise((res) => setTimeout(res, 2000))
+      continue
     }
+    if (stopped || brain !== 'app') return
+    setConnected(r?.status === 403 ? 'refused' : false)
+    if (!emptyEl.hidden) emptyMsg.textContent = problemWith(r)
+    else if (!hintEl.textContent.startsWith('Not sent.')) hintEl.textContent = problemWith(r)
+    await new Promise((res) => setTimeout(res, 2000))
+    await loadCfg() // a restarted app can have another token
+    seq = -1 // and counts its chat from the start again
   }
 }
 
@@ -157,22 +174,29 @@ async function send() {
   const text = boxEl.value.trim()
   if (!text) return
   boxEl.value = ''
+  hintEl.textContent = ''
   autoGrow()
+  const sentBefore = localSent
   localSent = true
   // Optimistic echo so it feels instant even before the app mirrors it back. Built the same way as
   // server bubbles so the reconcile in render() adopts it (no duplicate) once the app mirrors it.
+  const wasEmpty = !emptyEl.hidden
   showEmpty(false)
-  logEl.appendChild(buildMsg('user', text))
+  const bubble = logEl.appendChild(buildMsg('user', text))
   logEl.scrollTop = logEl.scrollHeight
-  try {
-    await fetch(url('/task'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: text })
-    })
-  } catch {
-    hintEl.textContent = "Couldn't reach the Ghost-Prime app — is it running?"
-  }
+  const r = await fetch(url('/task'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: text })
+  }).catch(() => null)
+  if (r?.ok) return
+  // It didn't get there: back into the box with it, in front of what was typed meanwhile.
+  localSent = sentBefore
+  bubble.remove()
+  if (wasEmpty && !logEl.querySelector('.msg')) showEmpty(true)
+  boxEl.value = [text, boxEl.value].filter(Boolean).join('\n')
+  autoGrow()
+  hintEl.textContent = `Not sent. ${problemWith(r)}`
 }
 
 function autoGrow() {
@@ -196,22 +220,42 @@ for (const chip of document.querySelectorAll('#chips .gp-chip')) {
     send()
   })
 }
-chrome.storage.onChanged.addListener((_c, area) => { if (area === 'sync') loadCfg() })
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'sync') loadCfg()
+  // What this panel saves itself is in `local` before it is written.
+  else if (area === 'local' && Object.entries(changes).some(([k, c]) => k in LOCAL_DEFAULTS && (c.newValue ?? LOCAL_DEFAULTS[k]) !== local[k])) changedElsewhere()
+})
 
 // ---------- Settings ----------
 
 // Local (not sync) storage: API keys must not travel to other signed-in devices.
-const LOCAL_DEFAULTS = { brain: null, geminiKey: '', anthropicKey: '', geminiModel: PROVIDERS.gemini.defaultModel, anthropicModel: PROVIDERS.anthropic.defaultModel, appControl: null, apiBase: '' }
+const LOCAL_DEFAULTS = { brain: null, geminiKey: '', anthropicKey: '', geminiModel: PROVIDERS.gemini.defaultModel, anthropicModel: PROVIDERS.anthropic.defaultModel, azureBase: '', azureKey: '', azureModel: '', appControl: null, apiBase: '' }
 let local = { ...LOCAL_DEFAULTS }
 let brain = 'gemini'
 const settingsEl = $('settings')
 
-async function loadLocal() {
+async function loadLocal(sameBrain) {
   local = await chrome.storage.local.get(LOCAL_DEFAULTS)
   // The app writes bridge-config.json into a copy it deployed: that copy defaults to app mode.
   const deployed = await fetch(chrome.runtime.getURL('bridge-config.json')).then((r) => r.ok, () => false)
-  brain = local.brain || (deployed ? 'app' : 'gemini')
+  if (!sameBrain) brain = local.brain || (deployed ? 'app' : 'gemini')
   if (local.appControl == null) local.appControl = deployed
+}
+
+// Every window has its own panel, and they share the settings. Without this an old copy here would bring back, with the
+// next Save, a key that was removed there, or remove a new one.
+async function changedElsewhere() {
+  const was = brain
+  const wasReady = !!local[`${brain}Key`]
+  const talking = running || logEl.querySelector('.tx') // a conversation goes on with the AI it began with
+  saves++ // what is being checked here started from the old ones
+  await loadLocal(talking)
+  if (!talking && (was !== brain || wasReady !== !!local[`${brain}Key`])) startMode()
+  else updateModeLabel()
+  if (settingsEl.hidden) return
+  $('appControl').checked = !!local.appControl
+  showSettingsFor(segGet($('brain')))
+  setSaved('')
 }
 
 // Segmented pickers (role=radiogroup of buttons).
@@ -245,6 +289,7 @@ function segWire(el, onPick) {
 const BRAIN_HINT = {
   gemini: 'Runs right here with your own Google API key.',
   anthropic: 'Runs right here with your own Anthropic API key.',
+  azure: 'Runs right here with a model on your own Azure resource, billed by Azure.',
   app: 'Shows the chat of the Ghost-Prime PC app on this computer. Turn on “Mirror chat to Chrome” in the app.'
 }
 
@@ -256,22 +301,57 @@ function fillModels(list, chosen) {
 
 async function showSettingsFor(b) {
   const p = PROVIDERS[b]
+  const azure = b === 'azure'
   $('brainHint').textContent = BRAIN_HINT[b] || ''
   $('providerCard').hidden = !p
   $('modelHint').textContent = ''
+  askTrust(false)
   if (!p) return
-  $('key').value = local[`${b}Key`] || ''
+  // Azure's saved key stays out of the form: it must not go along when the address is changed.
+  $('key').value = azure ? '' : local[`${b}Key`] || ''
+  $('key').placeholder = azure && local.azureKey ? 'Saved. Leave blank to keep it' : 'Paste your key'
   $('key').type = 'password'
   $('keyHint').textContent = p.keyHint
+  $('forget').hidden = !(azure && local.azureKey)
+  $('addressRow').hidden = $('deploymentRow').hidden = !azure
+  $('modelRow').hidden = azure
+  if (azure) {
+    $('address').value = local.azureBase
+    $('deployment').value = local.azureModel
+    return
+  }
   fillModels(p.models, local[`${b}Model`] || p.defaultModel)
   // Gemini: offer every chat model this key can use.
   if (b === 'gemini' && local.geminiKey) {
-    try {
-      fillModels(await listGeminiModels(local.geminiKey), local.geminiModel)
-    } catch (e) {
-      $('modelHint').textContent = e.message
-    }
+    const list = await listGeminiModels(local.geminiKey).catch((e) => e.message)
+    if (segGet($('brain')) !== b) return // the user picked another AI meanwhile
+    if (Array.isArray(list)) fillModels(list, local.geminiModel)
+    else $('modelHint').textContent = list
   }
+}
+
+// "Use this address anyway": shown once Save finds that the address isn't Microsoft's, and only for that address.
+function askTrust(on) {
+  $('trustRow').hidden = !on
+  $('trust').checked = false
+}
+
+/** The Azure form, tried out on Azure. → { patch, note } (note: it was too busy to tell); throws what is wrong. */
+async function tryAzure() {
+  const { base: address, host, known } = azureAddress($('address').value)
+  const same = !!local.azureBase && new URL(local.azureBase).host === host // accepted before, and the saved key is its key
+  if (!known && !same && !$('trust').checked) {
+    askTrust(true)
+    throw new Error(`${host} isn't one of Microsoft's Azure addresses, so your key would go to whoever runs it. If it's your own gateway, turn on "Use this address anyway" and save again.`)
+  }
+  const key = $('key').value.trim() || (same ? local.azureKey : '')
+  const model = $('deployment').value.trim()
+  if (!key) throw new Error(local.azureKey ? 'The address changed, so paste its key too.' : "Paste the resource's key too.")
+  if (!model) throw new Error("Type the deployment's name. Azure AI Foundry lists it under Deployments.")
+  // As installed, the extension may use every site and this asks nothing. Only if the user limited that does Chrome ask.
+  if (!(await chrome.permissions.request({ origins: [`https://${host}/*`] }))) throw new Error(`Ghost-Prime can't reach ${host} unless Chrome lets it. Save again and choose Allow.`)
+  const note = await azureCheck({ base: address, key, model })
+  return { patch: { azureBase: address, azureKey: key, azureModel: model }, note }
 }
 
 function setSaved(text, warn) {
@@ -279,16 +359,21 @@ function setSaved(text, warn) {
   $('saved').classList.toggle('warn', !!warn)
 }
 
+let saves = 0 // goes up with each Save, when the form is left and when the key is removed: an older check is then too late
 function openSettings(open) {
+  saves++
   settingsEl.hidden = !open
   logEl.hidden = !!open
-  composerEl.hidden = !!open
+  composerEl.hidden = footEl.hidden = !!open
+  $('setBar').hidden = !open
   hintEl.hidden = !!open
   $('gear').setAttribute('aria-pressed', String(!!open))
   setSaved('')
   if (open) {
+    settingsEl.scrollTop = 0
     segSet($('brain'), brain)
     segSet($('theme'), window.gpTheme?.get() || 'auto')
+    segSet($('glass'), window.gpTheme?.glass() || 'auto')
     $('appControl').checked = !!local.appControl
     showSettingsFor(brain)
   }
@@ -304,23 +389,57 @@ $('showKey').onclick = () => {
   $('key').type = show ? 'text' : 'password'
   $('showKey').setAttribute('aria-label', show ? 'Hide key' : 'Show key')
 }
-segWire($('brain'), (b) => showSettingsFor(b))
+segWire($('brain'), (b) => {
+  saves++
+  setSaved('')
+  showSettingsFor(b)
+})
 segWire($('theme'), (v) => window.gpTheme?.set(v))
+segWire($('glass'), (v) => window.gpTheme?.setGlass(v))
+$('address').oninput = () => {
+  askTrust(false)
+  try {
+    const { deployment } = azureAddress($('address').value)
+    if (deployment) $('deployment').value = deployment // a Target URI names it
+  } catch {} // not a whole address yet
+}
+$('forget').onclick = async () => {
+  saves++
+  local.azureKey = ''
+  await chrome.storage.local.set({ azureKey: '' })
+  showSettingsFor('azure')
+  setSaved('Key removed')
+  if (brain === 'azure') startMode()
+}
 $('save').onclick = async () => {
+  const mine = ++saves
   const b = segGet($('brain')) || brain
-  const patch = { brain: b, appControl: $('appControl').checked }
-  if (PROVIDERS[b]) {
+  // The PC app's switch is saved on its own: a problem with Azure below must not hold it back.
+  local.appControl = $('appControl').checked
+  chrome.storage.local.set({ appControl: local.appControl })
+  const patch = { brain: b }
+  let note = null
+  if (b === 'azure') {
+    setSaved('Checking with Azure…')
+    const tried = await tryAzure().catch((e) => ({ problem: e.message }))
+    if (mine !== saves) return // the user went back or picked another AI: nothing is saved
+    if (tried.problem) return setSaved(tried.problem, true)
+    Object.assign(patch, tried.patch)
+    note = tried.note
+  } else if (PROVIDERS[b]) {
     patch[`${b}Key`] = $('key').value.trim()
     patch[`${b}Model`] = $('model').value
   }
-  await chrome.storage.local.set(patch)
   const was = brain
+  const wasReady = !!local[`${brain}Key`]
+  Object.assign(local, patch)
+  await chrome.storage.local.set(patch)
   await loadLocal()
-  if (PROVIDERS[b] && patch[`${b}Key`] && b === 'gemini') showSettingsFor(b) // refresh the model list for a new key
-  setSaved('Saved')
-  if (was !== brain) startMode()
+  if (b === 'azure' || patch.geminiKey) showSettingsFor(b) // show what was saved; refresh the model list for a new key
+  setSaved(note ? `Saved. ${note}` : 'Saved', !!note)
+  if (was !== brain || (!wasReady && local[`${brain}Key`])) startMode() // a first key also turns the welcome screen around
   else updateModeLabel()
-  setTimeout(() => openSettings(false), 600)
+  if (!note) setTimeout(() => openSettings(false), 600)
 }
 
 // ---------- Standalone chat ----------
@@ -328,6 +447,9 @@ $('save').onclick = async () => {
 let history = [] // provider-native conversation, kept until "New"
 let historyFor = null // provider the history was built with (formats differ)
 let running = null // AbortController of the task in flight
+let task = null // its id: with it the service worker drops what this task still has on its way there
+const drop = (waiting) => task && chrome.runtime.sendMessage({ type: 'ghost:drop', task, waiting }).catch(() => {})
+addEventListener('pagehide', () => drop())
 let paused = false // the user took over: the agent's next browser command waits
 let waiting = null // 'approve' | 'ask' while a card waits for the user
 let pendingDeny = null // denies the open approval card (Esc)
@@ -493,8 +615,8 @@ function card(kind, title, details) {
       thinking(true)
     }
     if (kind === 'ask') {
-      const secret = /password|passcode|code|pin|otp|cvv|cvc/i.test(title)
-      const input = h('input', { class: `gp-field${/code|pin|otp/i.test(title) ? ' code' : ''}`, type: secret ? 'password' : 'text', 'aria-label': 'Your answer', autocomplete: 'off', spellcheck: 'false' })
+      const secret = /password|passcode|\b(pin|code|otp|2fa|cvv|cvc)\b/i.test(title)
+      const input = h('input', { class: `gp-field${/\b(pin|code|otp|2fa)\b/i.test(title) ? ' code' : ''}`, type: secret ? 'password' : 'text', 'aria-label': 'Your answer', autocomplete: 'off', spellcheck: 'false' })
       const go = () => {
         const v = input.value.trim()
         if (!v) return
@@ -554,11 +676,13 @@ async function panelTab() {
   return t?.id
 }
 
-// The "This tab" chip in the composer: favicon + site of the tab Ghost-Prime acts in.
+// The "This tab" chip in the composer: favicon + site of the tab Ghost-Prime acts in. While a task runs that is the
+// task's own tab, whichever one the user looks at meanwhile; the approval card names its site too.
 let tabInfo = { id: null, url: '', title: '' }
+let taskTab = null
 async function updateCtx() {
   try {
-    const id = await panelTab()
+    const id = taskTab ?? (await panelTab())
     const t = id != null ? await chrome.tabs.get(id) : null
     tabInfo = { id, url: t?.url || '', title: t?.title || '' }
     const host = hostOf(tabInfo.url)
@@ -576,11 +700,13 @@ chrome.tabs.onUpdated.addListener((id, info) => {
   if (id === tabInfo.id && (info.url || info.title || info.favIconUrl)) updateCtx()
 })
 
-// The user takes over: the background holds this panel's next browser command until Resume.
+// The user takes over: the agent's next browser action waits (agent.js asks ready() before each one) until Resume.
+let held = [] // the actions that wait
 function setPaused(on, cancel) {
   if (!running && on) return
   paused = !!on
-  chrome.runtime.sendMessage({ type: 'ghost:hold', on: paused, cancel: !!cancel }).catch(() => {})
+  if (paused) drop(true) // what still waits for its turn in the tab must not begin now; it goes out again after Resume
+  else for (const go of held.splice(0)) go()
   document.documentElement.classList.toggle('is-paused', paused)
   if (running && !cancel) append(h('div', { class: 'gp-note-line tx' }, paused ? icon('takeOver') : icon('resume'), paused ? `You took over at ${time()}` : `Ghost-Prime resumed at ${time()}`))
   refresh()
@@ -589,8 +715,9 @@ $('takeover').onclick = () => setPaused(!paused)
 
 function stopTask() {
   if (!running) return
-  if (paused) setPaused(false, true)
   running.abort()
+  drop()
+  if (paused) setPaused(false, true)
 }
 
 document.addEventListener('keydown', (e) => {
@@ -605,8 +732,8 @@ function refresh() {
   let state = 'idle'
   let text = 'Ready'
   if (brain === 'app') {
-    state = connected ? 'idle' : 'paused'
-    text = connected == null ? 'Connecting…' : connected ? 'Connected to the PC app' : 'Waiting for the PC app…'
+    state = connected === true ? 'idle' : 'paused'
+    text = connected == null ? 'Connecting…' : connected === 'refused' ? 'The PC app refused this extension' : connected ? 'Connected to the PC app' : 'Waiting for the PC app…'
   } else if (!local[`${brain}Key`]) {
     text = 'Add your API key in Settings'
   }
@@ -634,6 +761,7 @@ function refresh() {
     t.replaceChildren(icon(paused ? 'resume' : 'takeOver'), paused ? 'Resume' : 'Take over')
     t.disabled = !!waiting && !paused
   }
+  window.GpGlass?.flow(!!running && !paused) // the silk moves while the agent does
   sendEl.classList.toggle('is-stop', !!running)
   sendEl.setAttribute('aria-label', running ? 'Stop Ghost-Prime (Esc)' : 'Send')
   sendEl.disabled = !running && !boxEl.value.trim()
@@ -685,7 +813,7 @@ async function sendLocal() {
   const key = local[`${brain}Key`]
   if (!key) {
     openSettings(true)
-    setSaved(`Add your ${p.label} API key first.`, true)
+    setSaved(`Add your ${p.needs} first.`, true)
     return
   }
   if (historyFor !== brain) {
@@ -698,6 +826,7 @@ async function sendLocal() {
   hintEl.textContent = ''
   append(buildMsg('user', text))
   running = new AbortController()
+  task = crypto.randomUUID()
   stepNo = 0
   stepLabelNow = ''
   recentSteps = []
@@ -706,14 +835,22 @@ async function sendLocal() {
   thinking(true)
   refresh()
   try {
+    taskTab = await panelTab()
     const answer = await runTask({
-      provider: brain, key, model: local[`${brain}Model`] || p.defaultModel, base: local.apiBase || undefined,
-      history, prompt: text, tabId: await panelTab(), signal: running.signal,
+      provider: brain, key, model: local[`${brain}Model`] || p.defaultModel, base: brain === 'azure' ? local.azureBase : local.apiBase || undefined,
+      history, prompt: text, tabId: taskTab, signal: running.signal, task,
       ui: {
         step: addStep,
         approve: (action, details) => card('approve', action, details),
         ask: (question) => card('ask', question),
-        tab: () => updateCtx()
+        // Azure's limit per minute, or no connection. The time comes first: a narrow panel cuts the rest off.
+        wait: (ms, why) => {
+          const line = stepLabelNow = `Waiting ${Math.ceil(ms / 1000)} s. ${why}`
+          refresh()
+          setTimeout(() => { if (stepLabelNow === line) { stepLabelNow = ''; refresh() } }, ms)
+        },
+        tab: (id) => { taskTab = id; updateCtx() },
+        ready: () => (paused ? new Promise((go) => held.push(go)) : null)
       }
     })
     thinking(false)
@@ -723,11 +860,12 @@ async function sendLocal() {
     append(e.name === 'AbortError'
       ? h('div', { class: 'gp-note-line tx' }, h('i', { class: 'sq' }), `Stopped by you · ${stepNo} step${stepNo === 1 ? '' : 's'}`)
       : h('div', { class: 'gp-note-err tx', role: 'alert' }, icon('error'), h('p', { text: e.message })))
-    // A failed turn can leave a half-finished exchange; start the next message fresh.
-    history = []
   } finally {
     if (paused) setPaused(false, true)
     running = null
+    task = null
+    taskTab = null
+    updateCtx()
     waiting = null
     pendingDeny = null
     finishBlock()
@@ -761,11 +899,15 @@ $('newchat').onclick = () => {
 // ---------- Mode ----------
 
 function updateModeLabel() {
-  $('mode').textContent = PROVIDERS[brain] ? `${PROVIDERS[brain].label.split(' ')[0]} · ${local[`${brain}Model`] || PROVIDERS[brain].defaultModel}` : 'PC app · mirror'
+  const p = PROVIDERS[brain]
+  $('mode').textContent = p ? [p.label.split(' ')[0], local[`${brain}Model`] || p.defaultModel].filter(Boolean).join(' · ') : 'PC app · mirror'
   refresh()
 }
 
 function startMode() {
+  // The screen starts afresh, so the task and the conversation behind it do too.
+  stopTask()
+  history = []
   stopped = brain !== 'app'
   clearLog()
   hintEl.textContent = ''
@@ -783,7 +925,7 @@ function startMode() {
   } else if (hasKey) {
     emptyMsg.replaceChildren('I browse, click, type and fill in forms for you, and ', h('b', { text: 'I always ask before I buy, send, post or delete' }), ' anything.')
   } else {
-    emptyMsg.textContent = `Open Settings and paste your ${PROVIDERS[brain].label} API key to start.`
+    emptyMsg.textContent = `Open Settings and paste your ${PROVIDERS[brain].needs} to start.`
   }
 }
 

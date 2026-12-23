@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Keeps the things that are copied between the apps in step.
 //   node scripts/check-shared.mjs          check only (CI); exits 1 on any difference
-//   node scripts/check-shared.mjs --sync   copy shared/design/* over every copy, then check
+//   node scripts/check-shared.mjs --sync   copy shared/design/* and shared/*.js over every copy, then check
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,18 +15,23 @@ let bad = 0
 const sharedDir = join(root, 'shared/design')
 const sharedFiles = readdirSync(sharedDir).filter((f) => statSync(join(sharedDir, f)).isFile())
 const DESIGN_DIRS = ['browser/design', 'extension/design', 'pc-app/design', 'phone-app/design']
-// The kit CSS also lives beside the code that loads it.
-const EXTRA = { 'ghost-prime.css': ['extension', 'pc-app/src/renderer/styles/kit'] }
-const targets = []
-for (const d of DESIGN_DIRS) for (const f of sharedFiles) if (existsSync(join(root, d, f))) targets.push([d, f])
-for (const [f, dirs] of Object.entries(EXTRA)) for (const d of dirs) targets.push([d, f])
-for (const [d, file] of targets) {
-  const src = readFileSync(join(sharedDir, file))
-  const p = join(root, d, file)
-  if (!existsSync(p)) { console.log(`missing  ${d}/${file}`); bad++; continue }
+// The kit CSS and the Liquid Glass material also live beside the code that loads them.
+const GLASS = ['browser/ui', 'extension', 'pc-app/src/renderer/styles/kit']
+const EXTRA = { 'ghost-prime.css': ['extension', 'pc-app/src/renderer/styles/kit'], 'liquid-glass.css': GLASS, 'liquid-glass.js': GLASS }
+const targets = [] // [original, copy]
+for (const d of DESIGN_DIRS) for (const f of sharedFiles) if (existsSync(join(root, d, f))) targets.push([`shared/design/${f}`, `${d}/${f}`])
+for (const [f, dirs] of Object.entries(EXTRA)) for (const d of dirs) targets.push([`shared/design/${f}`, `${d}/${f}`])
+// Code that several apps run, each from its own folder (an app's package can't reach outside it).
+const CODE = { 'azure.js': ['browser/src', 'pc-app/src/main/agent', 'extension'], 'azure-speech.js': ['browser/src', 'pc-app/src/main/voice'],
+  'internet.js': ['browser/src', 'pc-app/src/main/agent'], 'untrusted.js': ['pc-app/src/main/agent', 'extension'] }
+for (const [f, dirs] of Object.entries(CODE)) for (const d of dirs) targets.push([`shared/${f}`, `${d}/${f}`])
+for (const [from, to] of targets) {
+  const src = readFileSync(join(root, from))
+  const p = join(root, to)
+  if (!existsSync(p)) { console.log(`missing  ${to}`); bad++; continue }
   if (readFileSync(p).equals(src)) continue
-  if (sync) { writeFileSync(p, src); console.log(`synced   ${d}/${file}`) }
-  else { console.log(`DIFFERS  ${d}/${file}  (run: node scripts/check-shared.mjs --sync)`); bad++ }
+  if (sync) { writeFileSync(p, src); console.log(`synced   ${to}`) }
+  else { console.log(`DIFFERS  ${to}  (run: node scripts/check-shared.mjs --sync)`); bad++ }
 }
 // browser/ui/ghost-prime.css is the kit plus the browser's own additions: it must still begin with the kit.
 {

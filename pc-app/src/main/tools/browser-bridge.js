@@ -1,9 +1,11 @@
 import { log } from '../log.js'
 import http from 'node:http'
 import { writeBridgeConfig, writeBridgeConfigs } from './ext-config.js'
-import { bridgeToken } from './bridge-token.js'
-import { timingSafeEqual } from 'node:crypto'
-import { watch, cpSync, mkdirSync } from 'node:fs'
+import { bridgeToken, phoneToken } from './bridge-token.js'
+import { lockedLine } from './locked-line.js'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
+import { join } from 'node:path'
+import { watch, cpSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { listConfirmations, resolveConfirmationRemote } from '../agent/confirm-gate.js'
 
 // Local bridge between Ghost-Prime and its executor clients — your real Chrome (via the extension)
@@ -17,6 +19,9 @@ import { listConfirmations, resolveConfirmationRemote } from '../agent/confirm-g
 // startBridge() refuses and falls back to 127.0.0.1 until a private GHOST_BRIDGE_TOKEN is set on
 // both sides. Requests carrying a non-extension Origin are rejected regardless of bind address
 // (browser-page CSRF), and the state-changing POSTs must be application/json.
+//
+// THE PHONE'S LINE: the same requests, locked, inside POST /line (locked-line.js), because they go over the Wi-Fi. It is
+// all that other computers get to see of this bridge; plain requests are for this one only (fromHere).
 //
 // MULTIPLE NAMED DEVICES can connect at once (Chrome · Brave · Pixel). Each device gets its own
 // command queue + held poll, so they never clobber each other; commands route to the SELECTED
@@ -40,6 +45,46 @@ const pending = new Map() // command id -> { resolve, reject, timer }
 let deviceListeners = []
 
 let taskHandler = null // called when a client pushes a task UP (e.g. right-click "Ask Ghost")
+let taskStopper = null // called with a tracked task's id when the phone says stop
+
+// TRACKED TASKS: "Hey Ghost, open my slides on my laptop". The phone has to know how it went, whether or
+// not the chat mirror is on, so POST /task {track:true} answers with an id and GET /task?id= follows it:
+// { state: queued | running | done | failed | stopped, step, reply, pending: [open "Are you sure?" cards] }.
+const tasks = new Map() // id -> { id, state, step, reply, seq, waiters: [], endedAt }
+const TASK_HOLD_MS = 2000
+const CARD_CHECK_MS = 200 // a new "Are you sure?" card ends the hold: it has 90 s to be answered
+const TASK_KEEP_MS = 10 * 60 * 1000 // a phone that lost the Wi-Fi can still collect the answer
+const isOver = (t) => t.state === 'done' || t.state === 'failed' || t.state === 'stopped'
+const taskView = (t) => ({
+  id: t.id,
+  state: t.state,
+  step: t.step,
+  reply: t.reply,
+  seq: t.seq,
+  pending: t.state === 'running' ? listConfirmations() : [] // runs are one at a time, so an open card is this task's
+})
+
+// The window reports progress here. Once a task is over, later reports for it are ignored.
+export function updateTask(id, patch = {}) {
+  const t = tasks.get(id)
+  if (!t || isOver(t)) return false
+  if (patch.state) t.state = patch.state
+  if (patch.step != null) t.step = String(patch.step).slice(0, 120)
+  if (patch.reply != null) t.reply = String(patch.reply).slice(0, 20000)
+  if (isOver(t)) t.endedAt = Date.now()
+  t.seq++
+  for (const answer of t.waiters.splice(0)) answer()
+  return true
+}
+
+// The window died with these in it: nobody is left to finish them.
+export function failTasks(why) {
+  for (const t of tasks.values()) updateTask(t.id, { state: 'failed', reply: why })
+}
+
+export function onBridgeTaskStop(cb) {
+  taskStopper = cb
+}
 
 // Chat mirror: the app pushes its transcript here; the extension side panel long-polls /chat to
 // render it. seq is bumped on every change so /chat?since=N can hold until there's something new.
@@ -77,7 +122,7 @@ let lastRefusalLog = 0
 function logRefusal(msg) {
   if (Date.now() - lastRefusalLog < 10000) return // a polling client retries every second — log once per 10s
   lastRefusalLog = Date.now()
-  console.warn(`[bridge] refused: ${msg} — the token in the extension/phone must equal GHOST_BRIDGE_TOKEN in .env`)
+  console.warn(`[bridge] refused: ${msg}`)
 }
 
 // DEVICE KINDS: 'browser' (the Chrome extension) and 'phone' (the connector app). They speak
@@ -279,6 +324,7 @@ export const sendPhoneCommand = (cmd, args = {}, timeoutMs = 25000, deviceId = n
 function broadcast(cmd, args = {}, kind = null) {
   for (const d of devices.values()) {
     if (!kindMatches(d, kind)) continue
+    if (d.queue.some((c) => c.cmd === cmd)) continue // it was away or busy: one is enough when it is back
     d.queue.push({ id: 'fire', cmd, args, ts: Date.now() })
     deliverNext(d)
   }
@@ -306,11 +352,27 @@ export function watchExtensionForReload(dir, deployDir = null) {
   }
   mirror() // initial sync on launch
   if (deployDir) log.info(`[ghost] mirroring extension → ${deployDir}`)
+  // An event alone is not an edit: mirror() writes bridge-config.json into this very folder, and on Windows reading a
+  // file can count as well. Each reload would bring the next one, for ever.
+  let known = ''
+  const edited = () => {
+    const before = known
+    try {
+      known = readdirSync(dir, { recursive: true })
+        .map((name) => [name, statSync(join(dir, name), { throwIfNoEntry: false })])
+        .filter(([name, s]) => s?.isFile() && name !== 'bridge-config.json')
+        .map(([name, s]) => `${name} ${s.size} ${s.mtimeMs}`)
+        .join('\n')
+    } catch {} // the folder is gone: Chrome could not load it again
+    return known !== before
+  }
+  edited()
   let timer = null
   try {
     watch(dir, () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
+        if (!edited()) return
         mirror() // keep the shared copy in sync FIRST, then reload (Chrome re-reads where it loaded)
         if (bridgeConnected(null, KIND_BROWSER)) {
           log.info('[ghost] extension changed → reloading it in Chrome')
@@ -334,7 +396,13 @@ function tokenMatches(given, expected) {
 
 const isJson = (req) => String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')
 
-let bridgeInfo = null // { port, host, downgraded } — what startBridge() actually bound
+// Whether a request comes from this computer. That includes a Chromebook's own Chrome: it is outside the Linux container
+// that the app runs in, and comes in over ChromeOS's virtual network (100.115.92.0/23), which no Wi-Fi sees.
+const LOOPBACK = /^(::ffff:)?127\./
+const CHROMEBOOK = process.platform === 'linux' ? /^(::ffff:)?100\.115\.9[23]\./ : /^$/
+const fromHere = ({ remoteAddress: from, localAddress }) => from === localAddress || LOOPBACK.test(from) || CHROMEBOOK.test(from)
+
+let bridgeInfo = null // { port, host, downgraded, oldPhone } — what startBridge() actually bound, and whether a phone app from before the locked line came by
 let bridgeStartedAt = 0
 let activeToken = ''
 
@@ -356,9 +424,9 @@ export function startBridge() {
   const isLoopback = h === 'localhost' || h === '::1' || /^127\.\d+\.\d+\.\d+$/.test(h)
   let downgraded = false
   if (token === 'ghost-local') {
-    console.warn('[bridge] using the default token "ghost-local" — set a private GHOST_BRIDGE_TOKEN in .env (and the same in the extension / phone app)')
+    console.warn('[bridge] using the default token "ghost-local" — set a private GHOST_BRIDGE_TOKEN in .env (and the same in the extension)')
     if (!isLoopback) {
-      console.error(`[bridge] GHOST_BRIDGE_HOST=${host} with the default token "ghost-local" would let anything that can reach this port run tasks in the agent. Binding to 127.0.0.1 instead — set a private GHOST_BRIDGE_TOKEN (and the same token in the extension / phone app) to enable ${host}.`)
+      console.error(`[bridge] GHOST_BRIDGE_HOST=${host} with the default token "ghost-local" would let anything that can reach this port run tasks in the agent. Binding to 127.0.0.1 instead — set a private GHOST_BRIDGE_TOKEN (and the same token in the extension) to enable ${host}.`)
       host = '127.0.0.1'
       downgraded = true
     }
@@ -366,18 +434,27 @@ export function startBridge() {
   bridgeInfo = { port, host, downgraded }
   bridgeStartedAt = Date.now()
   activeToken = token
-  server = http.createServer((req, res) => {
+  const serve = (req, res, locked) => {
     let url
     try {
       url = new URL(req.url, 'http://127.0.0.1')
     } catch {
       return sendJson(res, 400, { error: 'bad url' })
     }
-    if (!tokenMatches(url.searchParams.get('token'), token)) {
+    if (!locked && !tokenMatches(url.searchParams.get('token'), token)) {
       // Say so in the log: a client with a stale token looks "connected" on its own side while the
       // app never sees it — this line is the tell.
-      if (url.pathname === '/poll') logRefusal(`bad token from ${req.socket.remoteAddress || '?'} (id=${url.searchParams.get('id') || '?'})`)
+      if (url.pathname === '/poll') logRefusal(`bad token from ${req.socket.remoteAddress || '?'} (id=${url.searchParams.get('id') || '?'}). The extension must have the one this app has`)
       return sendJson(res, 403, { error: 'bad token' })
+    }
+    if (!locked) {
+      // A phone can come in through the Chromebook's port forwarding, and then looks as if it came from there.
+      const phone = url.searchParams.get('kind') === KIND_PHONE && !LOOPBACK.test(req.socket.remoteAddress)
+      if (phone) bridgeInfo.oldPhone = true
+      if (phone || !fromHere(req.socket)) {
+        logRefusal(phone ? 'a phone app that is too old: it sends everything in the clear. Install the new one' : `${req.socket.remoteAddress}: other computers can only use the phone's locked line`)
+        return sendJson(res, phone ? 426 : 403, { error: phone ? 'update the phone app' : 'only from this computer' })
+      }
     }
     // Browser-page CSRF guard: the extension's worker/panel/options send Origin chrome-extension://…,
     // the phone app and scripts send none; any other Origin is a web page and gets refused.
@@ -465,11 +542,63 @@ export function startBridge() {
       req.on('data', (d) => (body += d))
       req.on('end', () => {
         try {
-          const { prompt } = JSON.parse(body || '{}')
-          if (prompt && taskHandler) taskHandler(String(prompt))
-          sendJson(res, 200, { ok: true })
+          const { prompt, track, style, page } = JSON.parse(body || '{}') // page: what the user clicked on, { url, title, text, kind }
+          if (track !== true) {
+            if (prompt && taskHandler) taskHandler(String(prompt), { page })
+            return sendJson(res, 200, { ok: true })
+          }
+          if (!String(prompt || '').trim()) return sendJson(res, 400, { error: 'empty task' })
+          for (const [k, t] of tasks) if (t.endedAt && Date.now() - t.endedAt > TASK_KEEP_MS) tasks.delete(k)
+          const id = `remote-${randomUUID()}`
+          tasks.set(id, { id, state: 'queued', step: '', reply: '', seq: 0, waiters: [], endedAt: 0 })
+          // false = there is no window to run it in. Saying "ok" then would leave the phone waiting forever.
+          if (!taskHandler || taskHandler(String(prompt), { id, style: style === 'instant' ? 'instant' : undefined, page }) === false) {
+            tasks.delete(id)
+            return sendJson(res, 503, { error: 'Ghost-Prime has no window open' })
+          }
+          sendJson(res, 200, { ok: true, id })
         } catch {
           sendJson(res, 400, { error: 'bad task' })
+        }
+      })
+      return
+    }
+
+    // Follow a tracked task: answers at once when there is news since ?since, else after a short hold.
+    if (req.method === 'GET' && url.pathname === '/task') {
+      const t = tasks.get(url.searchParams.get('id'))
+      if (!t) return sendJson(res, 404, { error: 'no such task' })
+      const news = t.seq > Number(url.searchParams.get('since') ?? -1)
+      if (isOver(t) || news || taskView(t).pending.length) return sendJson(res, 200, taskView(t))
+      const until = Date.now() + TASK_HOLD_MS
+      const drop = () => {
+        clearInterval(timer)
+        t.waiters = t.waiters.filter((w) => w !== answer)
+      }
+      const answer = () => {
+        drop()
+        sendJson(res, 200, taskView(t))
+      }
+      const timer = setInterval(() => {
+        if (Date.now() >= until || taskView(t).pending.length) answer()
+      }, CARD_CHECK_MS)
+      t.waiters.push(answer)
+      res.on('close', drop)
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/task/stop') {
+      if (!isJson(req)) return sendJson(res, 415, { error: 'expected application/json' })
+      let body = ''
+      req.on('data', (d) => (body += d))
+      req.on('end', () => {
+        try {
+          const t = tasks.get(JSON.parse(body || '{}').id)
+          if (!t) return sendJson(res, 404, { error: 'no such task' })
+          if (!isOver(t)) taskStopper?.(t.id)
+          sendJson(res, 200, { ok: true })
+        } catch {
+          sendJson(res, 400, { error: 'bad stop' })
         }
       })
       return
@@ -521,11 +650,14 @@ export function startBridge() {
         connected: bridgeConnected(),
         browser: bridgeConnected(null, KIND_BROWSER),
         phone: bridgeConnected(null, KIND_PHONE),
-        devices: listDevices()
+        devices: listDevices(),
+        page: true // a task may bring a page along: the extension asks before it sends one
       })
     }
     sendJson(res, 404, { error: 'not found' })
-  })
+  }
+  const line = lockedLine(phoneToken(), (req, res) => serve(req, res, true), (why) => logRefusal(`${why}. If it is your phone, pair it again`))
+  server = http.createServer((req, res) => (req.method === 'POST' && req.url === '/line' ? line(req, res) : serve(req, res, false)))
   server.on('error', (e) => console.error('[bridge] error:', e.message))
   server.listen(port, host, () => log.info(`[ghost] browser bridge listening on ${host}:${port}`))
   return bridgeInfo

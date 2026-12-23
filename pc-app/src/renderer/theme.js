@@ -1,4 +1,4 @@
-// Look and feel, per device: the Night/Day theme and the accent hue.
+// Look and feel, per device: the Night/Day theme, the accent hue and how much glass is drawn.
 //
 // Theme: 'system' (follow the OS, the default), 'night' or 'day'. The kit's tokens live on `.gp`
 // (styles/kit/ghost-prime.css) and Day is `.gp.theme-day`, so this only toggles classes on <html>.
@@ -15,6 +15,8 @@ export const DEFAULT_HUE = 352 // the kit's crimson (#FF1A3C)
 export const accentFor = (h) => `hsl(${h}, 100%, 55%)`
 const accent2For = (h) => `hsl(${h}, 100%, 38%)`
 const accent3For = (h) => `hsl(${(h + 17) % 360}, 100%, 59%)`
+// Words on the accent are white, but on orange, yellow, green and cyan white has less than 3:1: near-black there.
+const wordsFor = (h) => (h > 18 && h < 207 ? `hsl(${h}, 100%, 6%)` : '')
 
 export function getSavedHue() {
   try {
@@ -32,6 +34,7 @@ export function applyAccent(hue, { persist = true } = {}) {
   s.setProperty('--gp-accent', accentFor(h))
   s.setProperty('--gp-accent-2', accent2For(h))
   s.setProperty('--gp-ember', accent3For(h))
+  s.setProperty('--gp-text-on-accent', wordsFor(h)) // '' leaves it to the kit
   root.classList.add('has-hue')
   if (persist) {
     try {
@@ -47,6 +50,7 @@ export function resetAccent() {
   s.removeProperty('--gp-accent')
   s.removeProperty('--gp-accent-2')
   s.removeProperty('--gp-ember')
+  s.removeProperty('--gp-text-on-accent')
   root.classList.remove('has-hue')
   try {
     localStorage.removeItem(KEY)
@@ -108,3 +112,30 @@ export function initTheme() {
   paint()
   darkQuery()?.addEventListener?.('change', () => getThemePref() === 'system' && paint())
 }
+
+// ---------- Liquid glass ----------
+// 'auto' (the default) draws what this computer can keep smooth; 'full', 'frosted' and 'solid' are his
+// choice. The drawing, and remembering what auto found out, is styles/kit/liquid-glass.js.
+const GLASS_KEY = 'ghost.glass'
+const GLASS = ['full', 'frosted', 'solid']
+
+export function getGlassPref() {
+  try {
+    const v = localStorage.getItem(GLASS_KEY)
+    return GLASS.includes(v) ? v : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+
+export function setGlassPref(pref) {
+  const p = GLASS.includes(pref) ? pref : 'auto'
+  try {
+    if (p === 'auto') localStorage.removeItem(GLASS_KEY)
+    else localStorage.setItem(GLASS_KEY, p)
+  } catch {}
+  window.GpGlass.setQuality(p)
+  return p
+}
+
+export const initGlass = () => window.GpGlass.start({ quality: getGlassPref() })

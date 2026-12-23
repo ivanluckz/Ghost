@@ -6,6 +6,7 @@ import { permissionGate, siteFromUrl } from "../src/permissions.js";
 import { parseJson } from "../src/llm.js";
 import { wrapUntrusted } from "../src/untrusted.js";
 import { describeWhen } from "./schedules.js";
+import { writeJsonAtomic } from "./json-file.js";
 
 // Agentic mini apps: the capability API behind window.ghostApp.ai / agent / job / schedule /
 // notify / save (electron/mini-app-preload.cjs), for apps made with "Make an app" (mini-apps.js).
@@ -18,18 +19,19 @@ import { describeWhen } from "./schedules.js";
 //
 // Agent tasks run as background jobs (jobs.js) with source "app:<id>". guard() wraps their run
 // (main.js runJob): approval cards say "<App> app wants to: …", anything irreversible always asks
-// (whatever the user's "always ask" setting), the agent stays on the app's declared sites, and the
-// tools that would change the user's memory, skills, schedules or other tabs are off.
+// (whatever the user's "always ask" setting), the agent stays on web pages and on the app's declared
+// sites, sees only the tabs its own task opened (jobs.js), and gets only the tools that work on them: not the
+// user's memory, skills, files, history, logins, schedules, apps or connectors (agent-run.js runJob).
 
 const MAX_LOG = 120, MAX_RUNS = 20, MAX_SCHEDULES = 5, MAX_PROMPT = 40_000, MAX_TASK = 4000;
 const DAY = 86_400_000, HOUR = 3_600_000;
 const NOTIFY_PER_DAY = 40, SAVES_PER_DAY = 60;
-// Tools an app's agent task never gets: they reach past the task (memory, skills, other tasks,
-// the user's history and saved logins, files on disk).
-const OFF_FOR_APPS = new Set(["remember", "forget", "remember_site", "forget_site", "save_skill", "run_in_background", "schedule_task", "cancel_task",
-  "start_research", "make_app", "boost_site",
-  "search_history", "use_saved_login", "upload_file", "drop_file", "clipboard", "resize_image", "list_local_files", "watch_page",
-  "list_apps", "read_app", "edit_app", "write_app", "undo_app", "rename_app", "open_app"]); // an app's task never changes the user's apps
+// The tools an app's agent task gets: the ones that work in its own tab, and the ones that ask the user (plus
+// save_to_library when the app may). Every other one, also a tool added later, reaches past the task.
+const ASKS = ["request_approval", "ask_user", "pause_for"];
+const FOR_APPS = new Set(["navigate", "history", "tabs", "snapshot", "screenshot", "get_text", "read_article", "click", "type", "press_key", "hover",
+  "select_option", "select_text", "scroll", "drag", "wait", "evaluate", ...ASKS]);
+const withScheme = (url) => (/^[a-z]+:/i.test(String(url)) ? String(url) : `https://${url}`);
 
 class Refusal extends Error {}
 const refuse = (msg) => { throw new Refusal(msg); };
@@ -46,7 +48,7 @@ export function setupAppAgent({ dir, apps, appUrl, tabsOn, llm, aiReady = () => 
   if (typeof state !== "object" || Array.isArray(state)) state = {};
   let saveTimer = null;
   const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 200); };
-  const flush = () => { clearTimeout(saveTimer); try { fs.writeFileSync(file, JSON.stringify(state, null, 1)); } catch {} };
+  const flush = () => { clearTimeout(saveTimer); try { writeJsonAtomic(file, state, 1); } catch {} };
   let jobs = null, schedules = null, library = null;
 
   const rec = (id) => (state[id] ??= { status: "pending", caps: [], sites: [], key: null, at: null, limits: { ...DEFAULT_LIMITS }, usage: { ai: [], tokens: [], jobs: [], notify: [], save: [] }, log: [], runs: [], due: [] });
@@ -246,6 +248,11 @@ export function setupAppAgent({ dir, apps, appUrl, tabsOn, llm, aiReady = () => 
     const u = prune(id);
     if (u.save.length >= SAVES_PER_DAY) limitHit(id, `${SAVES_PER_DAY} Library items a day`);
     const input = item && typeof item === "object" ? item : { content: String(item ?? "") };
+    // File items point at a path on disk that ghost://library opens with the system: only the browser's own
+    // download capture makes them (electron/library-ui.js), never an app.
+    // The kind as library.js normalize() reads it: any case or spacing, and "download" is a file too.
+    const kind = String(input.kind ?? "").toLowerCase().trim();
+    if (kind === "file" || kind === "download" || input.file || input.path) refuse("Apps can save notes, tables, lists and links to the Library, not files.");
     let saved;
     try { saved = library.add({ ...input, source: { kind: "app", id, title: nameOf(id) } }); } catch (err) { refuse(err.message); }
     u.save.push(Date.now());
@@ -343,23 +350,37 @@ export function setupAppAgent({ dir, apps, appUrl, tabsOn, llm, aiReady = () => 
     const inner = permissionGate({ rules: () => perms.rules(), irreversibleAsk: () => true,
       record: (e) => { perms.record({ ...e, source: `${name} app` }); log(id, "permission", `${e.decision}: ${e.what}${e.site ? ` on ${e.site}` : ""}`); } }, { source: `${name} app` });
     const say = (s) => ({ content: [{ type: "text", text: s }] });
+    const mayUse = (tool) => FOR_APPS.has(tool) || (tool === "save_to_library" && can(id, "library"));
+    // Only web pages (not file:, ghost:// or data:, which have no site), on the app's sites if it names any; and a new tab's blank page.
+    const allowed = (url) => /^(about:blank)?$/i.test(url) || (/^https?:/i.test(url) && siteAllowed(sites, siteFromUrl(url)));
+    const only = `may only open web pages${sites.length ? ` on ${sites.join(", ")}` : ""}`;
+    const blocked = (tool, args, url) => {
+      const site = siteFromUrl(url), where = site || url.slice(0, 80);
+      log(id, "permission", `block: ${tool} on ${where} (${site ? "not one of the app's sites" : "not a web page"})`);
+      perms.record({ at: Date.now(), source: `${name} app`, tool, site, category: "read", what: tool === "navigate" ? `Open ${String(args?.url ?? "").slice(0, 120)}` : tool, rule: `${name} app: ${only}`, decision: "block" });
+      return where;
+    };
     const gate = {
       async gate(tool, args, ctx) {
-        if (OFF_FOR_APPS.has(tool) || (tool === "save_to_library" && !can(id, "library"))) {
+        if (!mayUse(tool)) {
           log(id, "permission", `block: ${tool} (not available to apps)`);
           return say(`"${tool}" isn't available in a task started by an app. Do the task without it.`);
         }
-        if (sites.length) {
-          let site = "";
-          if (tool === "navigate") site = siteFromUrl(/^[a-z]+:/i.test(String(args?.url ?? "")) ? String(args.url) : `https://${args?.url ?? ""}`);
-          else { try { site = siteFromUrl((await ctx.page()).url()); } catch {} }
-          if (!siteAllowed(sites, site)) {
-            log(id, "permission", `block: ${tool} on ${site} (not one of the app's sites)`);
-            perms.record({ at: Date.now(), source: `${name} app`, tool, site, category: "read", what: tool === "navigate" ? `Open ${String(args?.url ?? "").slice(0, 120)}` : tool, rule: `${name} app: only ${sites.join(", ")}`, decision: "block" });
-            return say(`Blocked: this task comes from the ${name} app, which may only work on ${sites.join(", ")}. ${site} is not one of them, so this was NOT done. Stay on those sites.`);
-          }
-        }
+        // Where it goes (navigate, a new tab), or the page it works on. Going back and changing tabs are fine from anywhere: after() looks at where they end.
+        const target = tool === "navigate" || (tool === "tabs" && args?.action === "new") ? args?.url : null;
+        let url = "about:blank";
+        if (target) url = withScheme(target);
+        else if (![...ASKS, "history", "tabs", "save_to_library"].includes(tool)) try { url = (await ctx.page()).url(); } catch {}
+        if (!allowed(url)) return say(`Blocked: this task comes from the ${name} app, which ${only}. ${blocked(tool, args, url)} is not one of them, so this was NOT done. Stay on those pages.`);
         return inner.gate(tool, args, ctx);
+      },
+      // A link, a redirect or a script can lead the tab to another site: what's there doesn't go to the app.
+      async after(tool, ctx) {
+        if (ASKS.includes(tool) || tool === "save_to_library") return null;
+        let url = "";
+        try { url = (await ctx.page()).url(); } catch { return null; }
+        if (allowed(url)) return null;
+        return say(`This led to ${blocked(tool, null, url)}, where the ${name} app can't work: it ${only}. What's on that page wasn't read. Use navigate to go back to one of them.`);
       },
     };
     let steps = 0;
@@ -371,9 +392,11 @@ export function setupAppAgent({ dir, apps, appUrl, tabsOn, llm, aiReady = () => 
       `The app's task:\n${wrapTask(job.prompt)}`].filter(Boolean).join("\n");
     return {
       prompt, gate,
+      // The task's tabs as it sees them: one that went to another site (a page's popup, a redirect) without its title and address.
+      tabs: (t) => ({ ...t, list: () => t.list().map((x) => (allowed(x.url) ? x : { ...x, title: "(another site)", url: siteFromUrl(x.url) })) }),
       requestApproval: async (req) => {
-        // The run guard's "Remember this?" / "Save skill?" (src/untrusted.js) asks before the gate would refuse those tools anyway: no card for them.
-        if (req?.kind === "untrusted" && /^(Remember this|Save skill):/.test(String(req.action ?? ""))) { log(id, "permission", `block: ${String(req.action).slice(0, 80)} (not available to apps)`); return false; }
+        // The run guard (src/untrusted.js) asks before the gate would refuse a tool anyway ("Remember this?", a schedule…): no card for those.
+        if (req?.kind === "untrusted" && !mayUse(req.tool)) { log(id, "permission", `block: ${String(req.action).slice(0, 80)} (not available to apps)`); return false; }
         return requestApproval({ ...req, action: `${name} app wants to: ${req?.action ?? "do something"}` });
       },
       onEvent: (e) => {
@@ -385,13 +408,20 @@ export function setupAppAgent({ dir, apps, appUrl, tabsOn, llm, aiReady = () => 
   const wrapTask = (t) => String(t ?? "").slice(0, MAX_TASK);
 
   // ---------- ghost://apps: the consent card and each app's panel ----------
-  const STYLE = `.cap-list { margin: 8px 0 12px; padding-left: 20px; } .cap-list li { margin: 4px 0; font-size: 13.5px; }
-    .cap-status { font: 600 11px/1 var(--gp-mono); text-transform: uppercase; letter-spacing: .04em; padding: 3px 7px; border-radius: 6px; background: var(--gp-glass-2); }
-    .cap-status.granted { color: var(--gp-accent-ink); } .cap-status.denied, .cap-status.revoked { color: var(--gp-danger); }
-    .agentic { margin: 4px 8px 8px; padding: 10px 12px; border-radius: 12px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); font-size: 13px; }
-    .agentic summary { cursor: pointer; } .agentic .lim { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
-    .agentic .lim label { display: grid; gap: 4px; font-size: 12px; color: var(--gp-text-2); } .agentic .lim input { height: 30px; border-radius: 8px; border: 0; padding: 0 8px; background: var(--gp-glass-2); color: var(--gp-text-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-    .agentic .logrow { display: flex; gap: 10px; font-size: 12px; padding: 3px 0; } .agentic .logrow span:first-child { flex: none; width: 110px; color: var(--gp-text-3); }`;
+  const STYLE = `
+    .card.app { padding: 10px; } .card.app > .row { padding-top: 10px; } .card.app > .row:hover { background: none; }
+    .card.app .main .open { font-size: 15px; font-weight: 600; }
+    .versions summary { min-height: 26px; }
+    .cap-list { margin: 10px 0 14px; padding: 12px 18px 12px 34px; border-radius: 16px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); } .cap-list li { margin: 5px 0; font-size: 13.5px; line-height: 1.5; }
+    .cap-status { margin-left: auto; padding: 6px 11px; border-radius: 999px; font: 550 12px/1 var(--gp-ui); color: var(--gp-text-2); background: var(--lg-tile-hot); box-shadow: var(--lg-lip), var(--lg-line); }
+    .cap-status.granted { color: var(--gp-text-1); } .cap-status.granted::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--gp-success); } .cap-status.denied, .cap-status.revoked { color: var(--gp-danger); }
+    .agentic { margin: 4px 6px 12px; padding: 4px 16px; border-radius: 17px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); font-size: 13px; line-height: 1.5; }
+    .agentic summary { min-height: 44px; font-weight: 500; } .agentic > p { color: var(--gp-text-2); }
+    .agentic .day { padding: 6px 0 2px; color: var(--gp-text-1); }
+    .agentic form { padding-bottom: 12px; }
+    .agentic .lim { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 10px 0 12px; }
+    .agentic .lim label { display: grid; gap: 6px; font-size: 12.5px; color: var(--gp-text-2); } .agentic .lim input { width: 100%; }
+    .agentic .logrow { display: flex; gap: 12px; font-size: 12.5px; padding: 4px 0; } .agentic .logrow:last-child { padding-bottom: 14px; } .agentic .logrow span:first-child { flex: none; width: 118px; color: var(--gp-text-3); }`;
   const when = (ts) => new Date(ts).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
   function consentCard(id) {

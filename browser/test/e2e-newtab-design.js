@@ -115,8 +115,13 @@ try {
   const s1 = await state();
   check("…and come back after a reload", s1.style === "analog" && s1.seconds && !s1.prefs.greeting && s1.prefs.hours === "24", JSON.stringify(s1.prefs));
   check("the greeting is hidden when turned off", await nt.evaluate(() => getComputedStyle(document.querySelector(".nt-greet")).display === "none"));
-  const sweep = await nt.evaluate(async () => { const s = document.querySelector(".nt-an-s"); const a = s.style.transform; await new Promise((r) => setTimeout(r, 250)); return [a, s.style.transform]; });
-  check("the analog second hand sweeps between seconds", sweep[0] !== sweep[1], JSON.stringify(sweep));
+  // It moves, and not from second to second (6 degrees each). A busy machine may draw one frame a second, so it gets its time.
+  const sweep = await nt.evaluate(async () => {
+    const at = () => Number(/-?[\d.]+/.exec(document.querySelector(".nt-an-s").style.transform)?.[0]), seen = [at()];
+    for (let i = 0; i < 60 && seen.length < 3; i++) { await new Promise((r) => setTimeout(r, 100)); if (at() !== seen.at(-1)) seen.push(at()); }
+    return seen;
+  });
+  check("the analog second hand sweeps between seconds", sweep.length === 3 && sweep.some((a) => Math.abs(a / 6 - Math.round(a / 6)) > 0.02), JSON.stringify(sweep));
 
   // ---------- Shortcuts: add one ----------
   await nt.click(".nt-tile-add");
@@ -176,7 +181,7 @@ try {
   await browser?.close().catch(() => {});
   app.kill();
   await sleep(800);
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch {}
 }
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll new-tab design checks passed");
 process.exit(failures ? 1 : 0);

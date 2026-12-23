@@ -2,6 +2,7 @@
 // 25 Sep: result links came back mangled (the &amp; in DuckDuckGo's redirect link was never decoded,
 // and the target was URL-decoded twice), and snippets were paired with titles by position, so one
 // result without a snippet put every later snippet under the wrong link.
+// And web_fetch: the words of a page without its scripts, comments and tags, also when the page is made to stop the app.
 // Offline: fetch() returns a saved-style DuckDuckGo page. Run: node scripts/smoke-web-search.mjs
 let pass = 0
 let fail = 0
@@ -42,5 +43,24 @@ globalThis.fetch = async () => new Response('<html><body><div id="root"></div><s
 const { webFetch } = await import('../src/main/tools/web.js')
 const f = await webFetch({ url: 'https://app.example.com/' })
 check(!f.error && /JavaScript/.test(f.note || '') && /browser_navigate/.test(f.note || ''), 'web_fetch on a JavaScript-only page points to the browser instead', JSON.stringify(f))
+
+const read = async (page) => {
+  globalThis.fetch = async () => new Response(page, { status: 200, headers: { 'content-type': 'text/html' } })
+  return webFetch({ url: 'https://pages.example.com/' })
+}
+const menu = await read(`<!DOCTYPE html><html><head><title>Menu</title><style>ul > li { color: red }</style>
+<SCRIPT type="module">if (a < b && c > d) document.write('<p>from a script</p>')</SCRIPT ></head><body>
+<!-- <nav>old > menu</nav> --><h1>Caf&eacute; M&uuml;ller&nbsp;&ndash; 5&nbsp;&euro;</h1><p title="x">1 &lt; 2, &quot;it&#39;s&#x22;,
+&amp;lt;b&amp;gt;, &nosuch; and &#xffffffff; stay &#128512;</p><p>a<br/>b<img src="x.png" alt="not this">c<![CDATA[ nor this ]]>d</p>AT&T, 3 <`)
+check(
+  menu.content === 'Menu Café Müller – 5 € 1 < 2, "it\'s", &lt;b&gt;, &nosuch; and &#xffffffff; stay 😀 a b c d AT&T, 3 <',
+  'web_fetch gives the words of a page: no script, style, comment or tag, and é for &eacute;',
+  menu.content || menu.error
+)
+// From each "<" the whole rest of the page was searched: half a minute for this one, and a page may have ten times as much.
+const began = performance.now()
+const trap = await read(`${'<'.repeat(150_000)}${'<script '.repeat(9000)}${'<!-- '.repeat(9000)}`)
+const took = Math.round(performance.now() - began)
+check(took < 3000 && trap.content?.startsWith('<<<'), 'a page full of "<" does not stop the app', `${took} ms`)
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

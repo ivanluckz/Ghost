@@ -1,0 +1,241 @@
+/* =====================================================================
+   GHOST-PRIME · LIQUID GLASS v2
+   The material on top of the kit (load after ghost-prime.css). Pairs with liquid-glass.js, which
+   cuts the lenses, follows the pointer with light and decides how much this machine can draw.
+
+   A piece of glass     <div data-lg="bar | panel | sheet | chip | lens">
+   How it is drawn      <html data-glass="full | frosted | solid">   (set by liquid-glass.js)
+                          full     the rim bends and splits what is behind it, the middle is frosted
+                          frosted  blur only, for modest graphics
+                          solid    no blur at all: software rendering, "reduce transparency", contrast
+   Helpers              .lg-wall     the wallpaper: colour blooms and folds of liquid silk
+                        .lg-press    gives under the finger and springs back
+                        .lg-seg      a row of choices with one gliding lens
+                        .lg-switch   an on/off switch with a liquid knob
+                        .lg-pop      menus, sheets and cards that swell open from where they came
+                        .lg-tile     a raised tile on glass      .lg-well   a well sunk into it
+                        .lg-fade     content that dissolves under floating bars (scroll edge)
+
+   Rules that keep it usable
+   - Glass is for controls and navigation, floating over content. Content itself stays plain.
+   - Never glass on glass: inside a piece use tiles, wells and plain buttons (a second backdrop
+     filter would only see the first piece, and costs as much).
+   - Corners are concentric: inner radius = outer radius - the gap between them.
+   - A piece never scrolls itself, or its rim slides away with the content: scroll a child instead.
+   - An app's own background, box-shadow or backdrop-filter on the same element wins over the
+     material, so take those off wherever data-lg goes on.
+   - A state's colour goes in as --lg-tint (one gradient, laid into the glass), so it survives every tier.
+   - Never ask <html>, <body> or the whole window with :has() about something deep inside it: Chromium then works out
+     the styles of everything at every small change, and each click gets slower. Put a class there with a script.
+   - In the browser a web page is drawn above the shell's document, so the shell's glass never sees page
+     pixels. Panels that float over the page are views of their own, and they do.
+   ===================================================================== */
+
+/* The pointer's light. Not inherited, so moving it restyles one element and not its whole subtree;
+   the pseudo-elements that draw it ask for it by name. */
+@property --lg-lit { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --lg-x { syntax: "<length>"; inherits: false; initial-value: -400px; }
+@property --lg-y { syntax: "<length>"; inherits: false; initial-value: -400px; }
+
+/* ---------- 1. Tokens ---------- */
+/* Colours come from the kit's accent and glass tokens, so every accent, theme and gradient carries
+   over by itself: --lg-tone is the light in the glass, --lg-shade the dark of its edges by day. */
+.gp {
+  --lg-tone: color-mix(in oklab, var(--gp-accent) 9%, #fff);
+  --lg-shade: color-mix(in oklab, var(--gp-accent) 46%, #000);
+
+  /* the body of the glass: a sheen, a clear belly, a little light coming back from below */
+  --lg-body: linear-gradient(180deg, color-mix(in srgb, var(--lg-tone) 11.5%, transparent) 0%, color-mix(in srgb, var(--lg-tone) 3%, transparent) 44%, color-mix(in srgb, var(--lg-tone) 6%, transparent) 100%), color-mix(in srgb, var(--gp-glass-2) 46%, transparent);
+  --lg-body-deep: linear-gradient(180deg, color-mix(in srgb, var(--lg-tone) 9%, transparent) 0%, color-mix(in srgb, var(--lg-tone) 2.2%, transparent) 38%, color-mix(in srgb, var(--lg-tone) 4.5%, transparent) 100%), color-mix(in srgb, var(--gp-glass-2) 80%, transparent);
+  --lg-body-solid: linear-gradient(180deg, color-mix(in srgb, var(--lg-tone) 7%, transparent) 0%, color-mix(in srgb, var(--lg-tone) 2%, transparent) 44%, color-mix(in srgb, var(--lg-tone) 3.5%, transparent) 100%), var(--gp-glass-solid);
+  --lg-tile: linear-gradient(180deg, color-mix(in srgb, var(--lg-tone) 8.5%, transparent), color-mix(in srgb, var(--lg-tone) 3.5%, transparent));
+  --lg-tile-hot: linear-gradient(180deg, color-mix(in srgb, var(--lg-tone) 15%, transparent), color-mix(in srgb, var(--lg-tone) 7%, transparent));
+  --lg-well: rgba(8, 2, 4, .34);
+  --lg-track: color-mix(in srgb, var(--lg-tone) 17%, transparent); /* a switch that is off: a well would vanish on black */
+
+  /* light on the rim */
+  --lg-hi: color-mix(in srgb, var(--lg-tone) 88%, transparent);
+  --lg-mid: color-mix(in srgb, var(--lg-tone) 30%, transparent);
+  --lg-lo: color-mix(in srgb, var(--lg-tone) 9%, transparent);
+  --lg-glow: color-mix(in srgb, var(--lg-tone) 14%, transparent);
+  --lg-bevel: inset 0 1.5px 2px -.5px color-mix(in srgb, var(--lg-tone) 30%, transparent), inset 0 -2px 3px -1px color-mix(in srgb, var(--lg-tone) 13%, transparent), inset 0 0 16px color-mix(in srgb, var(--lg-tone) 5%, transparent);
+  --lg-line: inset 0 0 0 1px color-mix(in srgb, var(--lg-tone) 8.5%, transparent);
+  --lg-lip: inset 0 1px 0 color-mix(in srgb, var(--lg-hi) 26%, transparent); /* a tile's lit top edge */
+  --lg-dent: inset 0 1px 3px rgba(0, 0, 0, .24); /* the shadow inside a well */
+  --lg-drop: 0 0 0 .5px rgba(0, 0, 0, .35), 0 2px 5px rgba(0, 0, 0, .28), 0 14px 34px -12px rgba(0, 0, 0, .62);
+  --lg-drop-far: 0 0 0 .5px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .30), 0 34px 80px -24px rgba(0, 0, 0, .82);
+
+  /* what the glass does to colour; --lg-calm tames what is too bright behind Night glass, or too dark
+     behind Day glass, so text on it stays readable (liquid-glass.js provides the filter, and reads
+     this same line to cut its lenses) */
+  --lg-sat: 1.6;
+  --lg-lum: 1.08;
+  --lg-calm: url("#lg-calm-night");
+
+  /* springs, sampled: quick with one visible overshoot, and a softer one for big pieces */
+  --lg-spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  --lg-spring-soft: linear(0, .006, .025 2.8%, .101 6.1%, .539 18.9%, .721 25.3%, .849 31.5%, .937 38.1%, .968 41.8%, .991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1);
+  --lg-d-press: 140ms;
+  --lg-d-spring: 620ms;
+
+  /* radii for floating pieces; tiles inside use outer minus gap */
+  --lg-r-panel: 26px;
+  --lg-r-sheet: 24px;
+  --lg-r-tile: 16px;
+}
+.gp.theme-day {
+  --lg-body: linear-gradient(180deg, rgba(255, 255, 255, .56) 0%, rgba(255, 255, 255, .16) 46%, rgba(255, 255, 255, .32) 100%);
+  --lg-body-deep: linear-gradient(180deg, rgba(255, 255, 255, .62) 0%, rgba(255, 255, 255, .30) 42%, rgba(255, 255, 255, .42) 100%);
+  --lg-body-solid: linear-gradient(180deg, rgba(255, 255, 255, .8), rgba(255, 255, 255, .35)), var(--gp-glass-solid);
+  --lg-tile: linear-gradient(180deg, rgba(255, 255, 255, .78), rgba(255, 255, 255, .46));
+  --lg-tile-hot: linear-gradient(180deg, rgba(255, 255, 255, .96), rgba(255, 255, 255, .70));
+  --lg-well: color-mix(in srgb, var(--lg-shade) 7%, transparent);
+  --lg-track: color-mix(in srgb, var(--lg-shade) 15%, transparent);
+  --lg-hi: #fff;
+  --lg-mid: rgba(255, 255, 255, .82);
+  --lg-lo: color-mix(in srgb, var(--lg-shade) 14%, transparent);
+  --lg-glow: rgba(255, 255, 255, .6);
+  --lg-bevel: inset 0 1.5px 2px -.5px #fff, inset 0 -2px 3px -1px rgba(255, 255, 255, .7), inset 0 0 16px rgba(255, 255, 255, .34);
+  --lg-line: inset 0 0 0 1px color-mix(in srgb, var(--lg-shade) 8%, transparent);
+  --lg-lip: inset 0 1px 0 #fff;
+  --lg-dent: inset 0 1px 2px rgba(90, 10, 30, .10);
+  --lg-drop: 0 0 0 .5px color-mix(in srgb, var(--lg-shade) 11%, transparent), 0 2px 5px color-mix(in srgb, var(--lg-shade) 7%, transparent), 0 14px 34px -14px color-mix(in srgb, var(--lg-shade) 28%, transparent);
+  --lg-drop-far: 0 0 0 .5px color-mix(in srgb, var(--lg-shade) 11%, transparent), 0 4px 12px color-mix(in srgb, var(--lg-shade) 8%, transparent), 0 34px 80px -26px color-mix(in srgb, var(--lg-shade) 36%, transparent);
+  --lg-sat: 1.5;
+  --lg-lum: 1.03;
+  --lg-calm: url("#lg-calm-day");
+}
+
+/* ---------- 2. The material ---------- */
+:where([data-lg]) { position: relative; --lg-tint: linear-gradient(transparent, transparent); }
+[data-lg] { --lg-fog: 8px; isolation: isolate; background: var(--lg-tint), var(--lg-body); box-shadow: var(--lg-bevel), var(--lg-drop); }
+[data-lg="panel"] { --lg-fog: 14px; background: var(--lg-tint), var(--lg-body-deep); box-shadow: var(--lg-bevel), var(--lg-drop-far); }
+[data-lg="sheet"] { --lg-fog: 22px; background: var(--lg-tint), var(--lg-body-deep); box-shadow: var(--lg-bevel), var(--lg-drop-far); }
+[data-lg="chip"] { --lg-fog: 5px; }
+[data-lg="lens"] { --lg-fog: 1px; }
+:where([data-lg="panel"]) { border-radius: var(--lg-r-panel); corner-shape: superellipse(1.3); }
+:where([data-lg="sheet"]) { border-radius: var(--lg-r-sheet); corner-shape: superellipse(1.3); }
+
+:where(:root[data-glass="full"]) [data-lg] {
+  backdrop-filter: var(--lg-lens, blur(var(--lg-fog)) var(--lg-calm)) saturate(var(--lg-sat)) brightness(var(--lg-lum));
+}
+:where(:root[data-glass="frosted"]) [data-lg] {
+  backdrop-filter: blur(var(--lg-fog)) var(--lg-calm) saturate(var(--lg-sat)) brightness(var(--lg-lum));
+}
+/* No engine yet, or a machine that can't blur: an opaque body, same light on the rim. */
+/* (:where keeps all three as light as one attribute, so an app's own state colours still win.) */
+:where(:root:not([data-glass="full"], [data-glass="frosted"])) [data-lg] { background: var(--lg-tint), var(--lg-body-solid); }
+
+/* The rim: light from the upper left, its echo at the lower right, and the pointer's own light. */
+[data-lg]::before {
+  --lg-lit: inherit; --lg-x: inherit; --lg-y: inherit;
+  content: ""; position: absolute; inset: 0; z-index: 3; padding: 1.2px;
+  border-radius: inherit; corner-shape: inherit; pointer-events: none;
+  background:
+    radial-gradient(150px circle at var(--lg-x) var(--lg-y), color-mix(in srgb, var(--lg-hi) calc(var(--lg-lit) * 100%), transparent), transparent 72%),
+    linear-gradient(to bottom right, var(--lg-hi) 0%, var(--lg-mid) 16%, var(--lg-lo) 40%, var(--lg-lo) 62%, var(--lg-mid) 84%, color-mix(in srgb, var(--lg-hi) 72%, transparent) 100%);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+/* The bloom under the pointer, inside the glass and under its content. */
+[data-lg]::after {
+  --lg-lit: inherit; --lg-x: inherit; --lg-y: inherit;
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit; corner-shape: inherit; pointer-events: none;
+  background: radial-gradient(210px circle at var(--lg-x) var(--lg-y), var(--lg-glow), transparent 70%);
+  opacity: var(--lg-lit);
+}
+
+/* Glass that carries the accent: the one button that matters on a surface. It is deep and without sheen in the
+   middle, where the words are: white on the bare accent would miss 4.5 to 1. */
+.lg-tinted {
+  color: var(--gp-text-on-accent);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .02) 38%, rgba(255, 255, 255, .1) 100%), linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 20%, var(--gp-accent-2) 80%);
+  box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .75), inset 0 -2px 4px -1px rgba(255, 210, 200, .45), inset 0 0 0 1px rgba(255, 255, 255, .14), 0 6px 18px -6px color-mix(in srgb, var(--gp-accent) 75%, transparent);
+}
+.lg-tile { border-radius: var(--lg-r-tile); background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }
+.lg-well { border-radius: var(--lg-r-tile); background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); }
+
+/* ---------- 3. Wallpaper ---------- */
+/* <div class="lg-wall"><i class="w1"></i><i class="w2"></i></div>, first inside the window. The silk
+   is one small grey picture used as a mask, so it takes any accent. It drifts only while something is
+   happening (liquid-glass.js sets data-lg-flow) and rests otherwise. */
+.lg-wall { --w-a: var(--gp-accent); --w-b: var(--gp-accent-2); --w-c: var(--gp-ember); position: absolute; inset: 0; z-index: 0; overflow: hidden; background: var(--gp-au-base); pointer-events: none; transition: filter var(--gp-d-6) var(--gp-ease-io); }
+.lg-wall i { position: absolute; display: block; }
+.lg-wall .w1 {
+  inset: 0;
+  background:
+    radial-gradient(46% 60% at 4% 0%, color-mix(in srgb, var(--w-a) 46%, transparent), transparent 74%),
+    radial-gradient(52% 66% at 104% 108%, color-mix(in srgb, var(--w-b) 62%, transparent), transparent 74%),
+    radial-gradient(28% 36% at 78% -6%, color-mix(in srgb, var(--w-c) 38%, transparent), transparent 74%);
+}
+.lg-wall .w2 {
+  inset: -9%;
+  background: linear-gradient(112deg, var(--gp-ember) 0%, var(--gp-accent) 34%, var(--gp-accent-2) 66%, var(--gp-accent) 100%);
+  mask: var(--lg-silk) center / cover no-repeat luminance;
+  opacity: .95;
+  animation: lg-flow 48s var(--gp-ease-io) infinite alternate paused;
+}
+.lg-wall::after { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 62% at 50% 48%, rgba(5, 3, 4, .60), rgba(5, 3, 4, .12) 100%); }
+:root[data-lg-flow] .lg-wall .w2 { animation-play-state: running; }
+.gp.theme-day .lg-wall { --w-a: color-mix(in oklab, var(--gp-accent) 52%, #fff); --w-b: color-mix(in oklab, var(--gp-accent) 34%, #fff); --w-c: color-mix(in oklab, var(--gp-ember) 36%, #fff); }
+.gp.theme-day .lg-wall .w2 { background: linear-gradient(112deg, color-mix(in oklab, var(--gp-ember) 62%, #fff) 0%, color-mix(in oklab, var(--gp-accent) 58%, #fff) 40%, color-mix(in oklab, var(--gp-ember) 48%, #fff) 100%); }
+.gp.theme-day .lg-wall::after { background: radial-gradient(64% 60% at 50% 48%, rgba(250, 246, 247, .70), rgba(250, 246, 247, .06) 100%); }
+.gp.is-paused .lg-wall { filter: saturate(.18) brightness(.72); }
+.gp.theme-day.is-paused .lg-wall { filter: saturate(.2) brightness(1.03); }
+@keyframes lg-flow {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-2.6%, 2.2%, 0) scale(1.06) rotate(1.2deg); }
+  100% { transform: translate3d(2.4%, -2%, 0) scale(1.03) rotate(-1.4deg); }
+}
+
+/* ---------- 4. Touch ---------- */
+/* Gives quickly under the finger, springs back slowly. Long bars give less than small buttons. */
+.lg-press { transition: transform var(--lg-d-spring) var(--lg-spring), background var(--gp-d-2), box-shadow var(--gp-d-2), color var(--gp-d-2), opacity var(--gp-d-2); }
+.lg-press:active:not(:disabled) { transform: scale(var(--lg-give, .93)); transition-duration: var(--lg-d-press), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1), var(--gp-d-1); transition-timing-function: var(--gp-ease-out); }
+
+/* A row of choices. The chosen one is the anchor and a single lens glides to it; its far edge leaves
+   before its near edge, so it stretches on the way like a drop. No script involved. */
+.lg-seg { position: relative; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); anchor-scope: --lg-on; isolation: isolate; }
+.lg-seg > * { position: relative; z-index: 1; flex: 1; border: 0; border-radius: 999px; background: none; color: var(--gp-text-2); cursor: pointer; transition: color var(--gp-d-3); }
+.lg-seg > *:hover { color: var(--gp-text-1); }
+.lg-seg > :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], .is-on, .on) { anchor-name: --lg-on; color: var(--gp-text-1); }
+.lg-seg:has(> :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], .is-on, .on))::before {
+  content: ""; position: absolute; z-index: 0; position-anchor: --lg-on;
+  left: anchor(left); right: anchor(right); top: anchor(top); bottom: anchor(bottom);
+  border-radius: 999px; pointer-events: none;
+  background: var(--lg-tile-hot);
+  box-shadow: inset 0 1.5px 1.5px -.5px color-mix(in srgb, var(--lg-hi) 60%, transparent), inset 0 -1.5px 2px -1px color-mix(in srgb, var(--lg-hi) 26%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 34%, transparent), 0 3px 10px -3px color-mix(in srgb, var(--gp-accent) 46%, transparent);
+  transition: left 520ms var(--lg-spring-soft), right 380ms var(--lg-spring-soft), top 420ms var(--lg-spring-soft), bottom 420ms var(--lg-spring-soft);
+}
+.lg-seg:active::before { box-shadow: inset 0 1.5px 1.5px -.5px var(--lg-hi), inset 0 -1.5px 2px -1px var(--lg-mid), inset 0 0 0 1px color-mix(in srgb, var(--gp-accent) 46%, transparent), 0 4px 16px -3px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
+
+/* On/off. <button role="switch" aria-checked class="lg-switch"><i></i></button>. The knob widens
+   while it is held, like a drop being pushed. */
+.lg-switch { --lg-give: 1; position: relative; flex: none; width: 48px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: var(--lg-track); box-shadow: var(--lg-dent), var(--lg-line); cursor: pointer; transition: background var(--gp-d-3), box-shadow var(--gp-d-3); }
+.lg-switch > i { position: absolute; top: 3px; left: 3px; right: 19px; bottom: 3px; border-radius: 999px; background: linear-gradient(180deg, #fff, #f1e6e9); box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 3px 8px -2px rgba(0, 0, 0, .4), inset 0 1px 1px #fff; transition: left 460ms var(--lg-spring-soft), right 340ms var(--lg-spring-soft); }
+.lg-switch[aria-checked="true"], .lg-switch.is-on { background: linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 40%, var(--gp-accent-2)); box-shadow: inset 0 1px 3px rgba(60, 0, 8, .45), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 0 14px -2px color-mix(in srgb, var(--gp-accent) 60%, transparent); }
+.lg-switch:is([aria-checked="true"], .is-on) > i { left: 19px; right: 3px; transition: left 340ms var(--lg-spring-soft), right 460ms var(--lg-spring-soft); }
+.lg-switch:active > i { right: 14px; }
+.lg-switch:is([aria-checked="true"], .is-on):active > i { left: 14px; }
+
+/* Menus, sheets and cards swell out of the thing that opened them. Set --lg-from to that corner. */
+.lg-pop { transform-origin: var(--lg-from, 50% 0); animation: lg-pop 420ms var(--lg-spring-soft) backwards, lg-pop-in 160ms var(--gp-ease-out) backwards; }
+@keyframes lg-pop { from { transform: scale(.86); } }
+@keyframes lg-pop-in { from { opacity: 0; } }
+
+/* Content dissolves under the bars that float over it. Set the two heights on the scroller. */
+.lg-fade { mask: linear-gradient(180deg, rgba(0, 0, 0, .22) 0, rgba(0, 0, 0, .5) calc(var(--lg-top, 0px) * .5), #000 var(--lg-top, 0px), #000 calc(100% - var(--lg-bottom, 0px)), rgba(0, 0, 0, .1) 100%); }
+
+/* ---------- 5. People who asked for less ---------- */
+@media (prefers-reduced-motion: reduce) { .lg-wall .w2 { animation: none !important; } .lg-press:active:not(:disabled) { transform: none; } .lg-pop { animation: none !important; } .lg-seg::before, .lg-switch > i { transition-duration: 1ms !important; } }
+.gp.gp-rm .lg-wall .w2 { animation: none !important; }
+.gp.gp-rm .lg-press:active:not(:disabled) { transform: none; }
+.gp.gp-rm .lg-pop { animation: none !important; }
+@media print { .lg-wall { display: none; } [data-lg] { background: none; box-shadow: none; backdrop-filter: none; } [data-lg]::before, [data-lg]::after { display: none; } }
+@media (prefers-contrast: more) { [data-lg]::before { background: var(--gp-line-3); } }
+@media (forced-colors: active) { [data-lg], .lg-seg, .lg-switch { background: Canvas; border: 1px solid CanvasText; box-shadow: none; } [data-lg]::before, [data-lg]::after, .lg-wall { display: none; } }
+
+/* ---------- 6. The silk ---------- */
+/* A 10 KB grey picture of folded silk, drawn once from layered waves. It is inline because pages opened
+   from disk (file://) may not use a separate file as a mask. Needs img-src data: in a page's policy. */
+.lg-wall .w2 { --lg-silk: url("data:image/webp;base64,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"); }

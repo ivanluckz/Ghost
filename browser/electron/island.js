@@ -8,6 +8,7 @@ import { S } from "./state.js";
 import { hostOf, overlayLook, saveSettings, send, settings, timer } from "./main.js";
 import { openInternal } from "./page-actions.js";
 import { releaseBrowserSoon } from "./agent-run.js";
+import { ghostEvents } from "./ghost-events.js";
 
 // Discord's tabs keep running (not frozen by gaming mode, not put to sleep by resource limits), so voice chat carries on.
 const isDiscord = (url) => { try { return /(^|\.)discord\.com$/.test(new URL(url).hostname); } catch { return false; } };
@@ -79,6 +80,12 @@ export function refreshIsland() {
   }, 120);
 }
 
+/** A note for the pill: { id, label, sender, where, preview, done, icon }. With the bars hidden nobody sees the pill, so the ghost says it (ghost-buddy.js). */
+export function islandNote(note) {
+  send("island:message", note);
+  if (settings.autoHideChrome ?? !!settings.verticalTabs) ghostEvents.emit("line", { kind: "note", text: [note.sender === "Ghost-Prime" ? "" : note.sender, note.preview].filter(Boolean).join(": ") });
+}
+
 // The panel's buttons.
 export function islandAct({ action, arg }) {
   const id = S.lastMedia?.tabId;
@@ -116,7 +123,7 @@ export function setupTabNamesAndLimits() {
   S.limits = new ResourceLimits({ tabs: S.tabs, settings, saveSettings, gaming: S.gaming,
     spare: (t) => !!S.tabChats?.busy(t.id) || isDiscord(t.wc.getURL()) || S.jobs.running.some((j) => j.tabId === t.id) });
   // A limit kicking in pops a line in the island (a click there opens its panel).
-  S.limits.on("limit", ({ kind, text }) => send("island:message", { id: null, label: kind === "ram" ? "Memory limit" : "CPU limit", sender: "Ghost-Prime", where: "Performance", preview: text }));
+  S.limits.on("limit", ({ kind, text }) => islandNote({ id: null, label: kind === "ram" ? "Memory limit" : "CPU limit", sender: "Ghost-Prime", where: "Performance", preview: text }));
 }
 
 export function limitCommands() {

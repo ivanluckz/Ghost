@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 // Data for the new-tab page (a file:// page) over ghost://newtab/… : most-visited
 // sites, bookmarks, recent and closed pages, the greeting's name, the wallpaper, and
@@ -52,8 +52,7 @@ export class NewTabData {
   constructor(opts) {
     Object.assign(this, opts);
     this.file = path.join(opts.dir, "newtab.json");
-    let saved = {};
-    try { saved = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch {}
+    const saved = readJson(this.file, {}) ?? {}; // a damaged file is set aside, never overwritten (electron/json-file.js)
     this.hidden = Array.isArray(saved.hidden) ? saved.hidden : []; // hosts the user removed with ×
     this.icons = saved.icons && typeof saved.icons === "object" ? saved.icons : {}; // host -> favicon URL
     this.widgets = { ...DEFAULT_WIDGETS, ...(saved.widgets ?? {}) };
@@ -68,7 +67,7 @@ export class NewTabData {
   #save() {
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
-      try { fs.writeFileSync(this.file, JSON.stringify({ hidden: this.hidden, icons: this.icons, widgets: this.widgets, note: this.note, city: this.city, prefs: this.prefs, pinned: this.pinned })); } catch {}
+      try { writeJsonAtomic(this.file, { hidden: this.hidden, icons: this.icons, widgets: this.widgets, note: this.note, city: this.city, prefs: this.prefs, pinned: this.pinned }); } catch {}
     }, 500);
   }
 

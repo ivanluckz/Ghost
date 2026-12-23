@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
+import { writeJsonAtomic } from "./json-file.js";
 
 // Editing a mini app's document by hand (the sidebar agent's read_app / edit_app / write_app / undo_app,
 // electron/mini-apps.js): the checks an edit must pass, the exact replacement, and a short version
@@ -95,7 +96,7 @@ export class AppVersions {
   list(id) {
     try { const v = JSON.parse(fs.readFileSync(this.#file(id), "utf8")); return Array.isArray(v) ? v : []; } catch { return []; }
   }
-  #write(id, list) { fs.writeFileSync(this.#file(id), JSON.stringify(list.slice(-MAX_VERSIONS))); }
+  #write(id, list) { writeJsonAtomic(this.#file(id), list.slice(-MAX_VERSIONS)); }
   /** Keeps html (the document being replaced) as the newest version. */
   push(id, html, note = "") {
     if (typeof html !== "string" || !html) return;

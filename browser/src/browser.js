@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import path from "node:path";
 import fs from "node:fs";
+import { FIRST, pictureOf } from "./page-picture.js";
 
 // Labels every visible interactive element with a data-agent-ref attribute and
 // returns a compact description of each, so the agent can target them by ref.
@@ -43,7 +44,8 @@ const SNAPSHOT_SCRIPT = () => {
     else if ("value" in el && el.value && tag !== "button") bits.push(`value=${JSON.stringify(String(el.value).slice(0, 60))}`); // exact: double spaces and line breaks show as typed
     if (el.checked) bits.push("checked");
     if (el.disabled) bits.push("disabled");
-    if (tag === "a") bits.push(`-> ${clean(el.getAttribute("href"), 100)}`);
+    // Ghost-Prime's own links carry a per-launch token (t=) or key (k=): removed before the link is cut short.
+    if (tag === "a") { const h = String(el.getAttribute("href") ?? ""); bits.push(`-> ${clean(/^(ghost|file):/i.test(h) ? h.replace(/([?&]|&amp;)(t|k)=[0-9a-f-]+/gi, "$1$2=…") : h, 100)}`); } // web links (a video's &t=42) stay as they are
     const inView = r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
     bits.push(inView ? `@(${Math.round(r.x + r.width / 2)},${Math.round(r.y + r.height / 2)})` : "(offscreen)");
     out.push(bits.join(" "));
@@ -204,11 +206,27 @@ export class BrowserSession {
     return page.locator(`[data-agent-ref="${ref}"]`).first();
   }
 
+  // Not page.screenshot(): that leaves out part of a zoomed page (page-picture.js).
   async screenshot({ fullPage = false } = {}) {
     const page = await this.active();
     await this.settle(page);
-    // CSS scale so screenshot pixels match the coordinates mouse tools take.
-    return page.screenshot({ type: "png", fullPage, scale: "css" });
+    const cdp = await page.context().newCDPSession(page);
+    let timer;
+    try {
+      return await Promise.race([
+        new Promise((_, no) => { timer = setTimeout(() => no(new Error("The page couldn't be photographed: nothing came in 30 seconds.")), 30_000); }),
+        (async () => {
+          const view = fullPage ? undefined : await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+          const { clip, note } = pictureOf(await cdp.send("Page.getLayoutMetrics"), view);
+          const take = (clip) => cdp.send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: fullPage });
+          if (fullPage) await take(FIRST);
+          return { data: (await take(clip)).data, note };
+        })(),
+      ]);
+    } finally {
+      clearTimeout(timer);
+      await cdp.detach().catch(() => {});
+    }
   }
 
   async close() {

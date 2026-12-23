@@ -1,11 +1,14 @@
-import { ipcMain, WebContentsView } from "electron";
+import { ipcMain, screen, WebContentsView } from "electron";
 import path from "node:path";
-import { LazyView } from "./lazy-view.js";
+import { LazyView, passThrough } from "./lazy-view.js";
 import { applyIdentity, installSignInShim } from "./identity.js";
 
 const MARGIN = 56; // around the card, inside the window
 const MAX_W = 1120;
-const RADIUS = 14;
+const FRAME = 8; // the glass left around the page inside the card (ui/peek.css)
+const RADIUS = 16; // the page's corners, concentric with the card's 24
+const OPENING = 220; // ms until the card has opened and the page can lie in it
+const CLOSING = 190; // ms the card needs to go back (ui/overlay-glass.css)
 const SUMMARY_SYSTEM = "You sum up web pages. Reply with 2 or 3 short plain sentences saying what the page is and its key point. No preamble, no markdown, no lists.";
 
 /**
@@ -18,9 +21,18 @@ const SUMMARY_SYSTEM = "You sum up web pages. Reply with 2 or 3 short plain sent
  */
 export function setupPeek({ win, tabs, root, partition, llm, aiReady, look }) {
   tabs.session.registerPreloadScript({ type: "frame", id: "gp-peek", matches: ["http://*/*", "https://*/*", "file:///*"], filePath: path.join(root, "electron/peek-preload.cjs") });
-  const frame = new LazyView(win, { preload: path.join(root, "electron/peek-ui-preload.cjs"), file: path.join(root, "ui/peek.html") });
-  let cur = null; // { view, wc, from, inset, summarized, onKey }
-  let inset = 52; // header (+ summary strip) height, reported by the frame page
+  // Esc closes, Ctrl+Enter keeps it as a tab: in the page, and in its frame (which has the keyboard while the card opens).
+  const onKey = (e, input) => {
+    if (!cur || input.type !== "keyDown") return;
+    if (input.key === "Escape") { e.preventDefault(); close(); }
+    else if (input.key === "Enter" && (input.control || input.meta)) { e.preventDefault(); promote(); }
+  };
+  const frame = new LazyView(win, { preload: path.join(root, "electron/peek-ui-preload.cjs"), file: path.join(root, "ui/peek.html"), setup: (wc) => {
+    passThrough(win, frame.view, () => !!cur); // on its way out the card doesn't eat clicks
+    wc.on("before-input-event", onKey);
+  } });
+  let cur = null; // { view, wc, url, from, summarized }
+  let inset = 54; // header (+ summary strip) height, reported by the frame page
 
   const isTab = (wc) => [...tabs.tabs.values()].some((t) => t.wc === wc);
   const card = () => {
@@ -34,11 +46,17 @@ export function setupPeek({ win, tabs, root, partition, llm, aiReady, look }) {
     const [w, h] = win.getContentSize();
     frame.view.setBounds({ x: 0, y: 0, width: w, height: h });
     const c = card();
-    cur.view.setBounds({ x: c.x, y: c.y + inset, width: c.width, height: Math.max(0, c.height - inset) });
+    cur.view.setBounds({ x: c.x + FRAME, y: c.y + inset, width: c.width - FRAME * 2, height: Math.max(0, c.height - inset - FRAME) });
   };
   const info = () => {
     const url = cur.wc.getURL() || cur.url;
     return { look: look(), card: card(), url, title: cur.wc.getTitle() || url, loading: cur.wc.isLoading() };
+  };
+  // Where the card comes from: the link under the pointer, in the window. Nowhere in it (a key, or a desktop that
+  // doesn't tell): the page's own default.
+  const pointer = () => {
+    const p = screen.getCursorScreenPoint(), b = win.getContentBounds(), x = p.x - b.x, y = p.y - b.y;
+    return x > 0 && y > 0 && x < b.width && y < b.height ? { x, y } : null;
   };
   const state = () => { if (cur && !cur.wc.isDestroyed()) frame.send("peek:state", info()); };
 
@@ -52,40 +70,44 @@ export function setupPeek({ win, tabs, root, partition, llm, aiReady, look }) {
     installSignInShim(wc);
     tabs.hooks.dark?.(wc, url);
     cur = { view, wc, url, from: tabs.activeId, summarized: null };
-    // Esc closes, Ctrl+Enter keeps it as a tab (also while the frame has focus: ui/peek.js).
-    cur.onKey = (e, input) => {
-      if (input.type !== "keyDown") return;
-      if (input.key === "Escape") { e.preventDefault(); close(); }
-      else if (input.key === "Enter" && (input.control || input.meta)) { e.preventDefault(); promote(); }
-    };
-    wc.on("before-input-event", cur.onKey);
+    wc.on("before-input-event", onKey);
     wc.on("dom-ready", () => tabs.hooks.ready?.(wc, wc.getURL()));
     wc.on("did-start-navigation", (d) => { if (d?.isMainFrame && !d.isSameDocument) tabs.hooks.dark?.(wc, d.url); });
     for (const ev of ["page-title-updated", "did-navigate", "did-start-loading", "did-stop-loading"]) wc.on(ev, state);
     wc.on("did-stop-loading", () => summarize(wc));
     // Links that open new windows go to tabs in the main window.
-    wc.setWindowOpenHandler(({ url: u }) => { tabs.create(u); close(); return { action: "deny" }; });
+    wc.setWindowOpenHandler(({ url: u }) => { if (tabs.mayOpen(wc.getURL(), u)) { tabs.create(u); close(); } return { action: "deny" }; });
+    const shown = look();
+    view.setVisible(false);
     win.contentView.addChildView(frame.view); // above the pages
-    win.contentView.addChildView(view); // and the page above its frame
+    win.contentView.addChildView(view); // and the page above its frame, once the card has opened
     frame.view.setVisible(true);
     place();
-    frame.send("peek:open", info());
+    frame.send("peek:open", { ...info(), from: pointer() });
+    frame.ready().then(() => setTimeout(() => {
+      if (cur?.view !== view) return;
+      view.setVisible(true);
+      if (frame.webContents.isFocused()) wc.focus(); // (a hidden page would lose the keys)
+    }, shown.reduced ? 0 : OPENING));
     frame.send("peek:summary", { state: aiReady() ? "wait" : "none" });
     wc.loadURL(url);
-    wc.focus();
+    frame.webContents.focus();
   }
 
-  // Leaves the page's view to the caller (promote) or closes it.
-  function detach() {
+  // Leaves the page's view to the caller. now: the card is simply gone (its page has become a tab), else it
+  // goes back to where it came from.
+  function detach(now = false) {
     const c = cur;
     if (!c) return null;
     cur = null;
-    c.wc.removeListener("before-input-event", c.onKey);
+    c.wc.removeListener("before-input-event", onKey);
     if (!win.isDestroyed()) {
       win.contentView.removeChildView(c.view);
-      frame.view.setVisible(false);
+      c.view.setVisible(true); // (it may become a tab before it was ever shown here)
+      if (now) frame.view.setVisible(false);
+      else setTimeout(() => { if (!cur && !win.isDestroyed()) frame.view.setVisible(false); }, CLOSING);
     }
-    frame.send("peek:close");
+    frame.send("peek:close", { now });
     return c;
   }
 
@@ -97,7 +119,7 @@ export function setupPeek({ win, tabs, root, partition, llm, aiReady, look }) {
 
   /** Moves the peeked page into a tab, keeping its webContents (history, scroll, logins). */
   function promote({ split = false } = {}) {
-    const c = detach();
+    const c = detach(true);
     if (!c || c.wc.isDestroyed()) return null;
     const title = c.wc.getTitle();
     let id;

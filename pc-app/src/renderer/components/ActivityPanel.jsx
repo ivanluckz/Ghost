@@ -55,9 +55,10 @@ export default function ActivityPanel({
   const listening = voiceState === 'listening' || voiceState === 'transcribing'
 
   // One phase at a time, from real state: the mic is on (LISTEN), a tool is running (ACT), or the
-  // task is running between tools (THINK). Nothing lit = standby.
-  const phase = listening ? 'listen' : busy && liveTool ? 'act' : busy ? 'think' : null
-  const status = phase === 'listen' ? 'Listening' : busy ? 'Working' : 'Standby'
+  // task is running between tools (THINK). Nothing lit = standby, or no internet.
+  const offline = runEntries[0]?.[1].offline
+  const phase = listening ? 'listen' : offline ? null : busy && liveTool ? 'act' : busy ? 'think' : null
+  const status = phase === 'listen' ? 'Listening' : offline ? 'No internet' : busy ? 'Working' : 'Standby'
   const line =
     phase === 'listen'
       ? voiceState === 'transcribing'
@@ -67,13 +68,15 @@ export default function ActivityPanel({
         ? `Acting · ${cleanName(liveTool.name)}`
         : phase === 'think'
           ? 'Thinking about the next step'
-          : 'Ready when you are.'
+          : offline
+            ? 'Waiting for it. Then this goes on by itself.'
+            : 'Ready when you are.'
   // Steps so far in the running task (its tool calls), for "Step 4 · file_write".
   const runId = runEntries[0]?.[0]
   const runSteps = runId ? all.filter((t) => t.reqId === runId) : []
 
   return (
-    <aside className={`activity${busy ? ' is-busy' : ''}`} aria-label="Mission control">
+    <aside className={`activity${busy ? ' is-busy' : ''}`} data-lg="panel" aria-label="Mission control">
       <div className="activity-head">
         <span className="activity-title">Mission control</span>
         {onClose && (
@@ -86,20 +89,20 @@ export default function ActivityPanel({
       <div className="activity-body">
         {/* Status: the mark (it shivers while acting, scans while thinking), the state word, and the
             Listen · Think · Act strip. */}
-        <section className={`act-panel act-status phase-${phase || 'idle'}`} aria-label="Status">
+        <section className={`act-panel lg-tile act-status phase-${phase || 'idle'}`} aria-label="Status">
           <div className="act-status-top">
             <div className="act-core">
-              <GhostMark size={34} orbit={busy || listening} state={phase === 'act' ? 'working' : phase === 'think' ? 'thinking' : phase === 'listen' ? 'waiting' : 'idle'} />
+              <GhostMark size={34} orbit={(busy && !offline) || listening} state={phase === 'act' ? 'working' : phase === 'think' ? 'thinking' : phase === 'listen' || offline ? 'waiting' : 'idle'} />
             </div>
             <div className="act-status-text">
-              <span className={`act-pill ${busy || listening ? 'live' : ''}`} role="status">
+              <span className={`act-pill ${listening ? 'live' : offline ? 'wait' : busy ? 'live' : ''}`} role="status">
                 <i className="gp-dot" aria-hidden="true" />
                 {status}
               </span>
               <span className="act-status-line">{line}</span>
             </div>
           </div>
-          <ol className="act-phases" aria-label="What Ghost-Prime is doing">
+          <ol className="act-phases lg-seg" aria-label="What Ghost-Prime is doing">
             {[
               ['listen', 'Listen'],
               ['think', 'Think'],
@@ -113,7 +116,7 @@ export default function ActivityPanel({
         </section>
 
         {/* What Ghost-Prime is set up with, all from live app state. */}
-        <section className="act-panel" aria-label="Systems">
+        <section className="act-panel lg-tile" aria-label="Systems">
           <div className="act-label">Systems</div>
           <ul className="act-sys">
             <li title={lastUrl || targetLabel}>
@@ -141,7 +144,7 @@ export default function ActivityPanel({
           </ul>
         </section>
 
-        <section className="act-panel" aria-label="Now running">
+        <section className="act-panel lg-tile" aria-label="Now running">
           <div className="act-label">
             Now running
             {busy && runEntries[0] && <Elapsed since={runEntries[0][1].startedAt} />}
@@ -168,7 +171,7 @@ export default function ActivityPanel({
           )}
         </section>
 
-        <section className="act-panel" aria-label="Queue">
+        <section className="act-panel lg-tile" aria-label="Queue">
           <div className="act-label">
             Queue · {queue.length}
             {queue.length > 0 && (
@@ -183,8 +186,8 @@ export default function ActivityPanel({
             queue.map((q, i) => (
               <div className="act-queued" key={i}>
                 <span className="act-pos">{String(i + 1).padStart(2, '0')}</span>
-                <span className="act-queued-text" title={q}>
-                  {q}
+                <span className="act-queued-text" title={q.text}>
+                  {q.text}
                 </span>
                 <button className="act-x" onClick={() => onRemoveQueued(i)} title="Remove from queue" aria-label="Remove from queue">
                   <IconX size={16} />
@@ -194,7 +197,7 @@ export default function ActivityPanel({
           )}
         </section>
 
-        <section className="act-panel act-feed-panel" aria-label="Tool feed">
+        <section className="act-panel lg-tile act-feed-panel" aria-label="Tool feed">
           <div className="act-label">
             Tool feed
             {busy && <span className="act-live">Live</span>}

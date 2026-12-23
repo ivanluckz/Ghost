@@ -49,6 +49,7 @@ try {
   await say(p, "Remember that I'm in S4 and my favourite subject is chemistry.")
   await p.waitForTimeout(400)
   const rid = await p.evaluate(() => window.__rids.at(-1)) // the request that is still streaming
+  await p.evaluate(() => (window.__spoken = [])) // what it said before the stop is fine
   await p.keyboard.press('Control+n') // new chat: stops everything
   await p.waitForTimeout(300)
   await p.evaluate((r) => {

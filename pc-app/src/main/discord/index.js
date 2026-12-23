@@ -1,7 +1,9 @@
 import { streamChat, currentRun, runQueueDepth, abortCurrentRun } from '../agent/provider.js'
 import { friendlyError } from '../agent/friendly-error.js'
+import { azureStatus } from '../agent/azure-settings.js'
 import { onReminderFired } from '../memory/db.js'
 import { ACTION_GRACE_MS } from '../tools/reminders.js'
+import { attachedFile } from '../agent/outside.js'
 import { setRemoteConfirm, resolveConfirmationRemote } from '../agent/confirm-gate.js'
 import { discordEnabled, setDiscordEnabledFlag } from './enabled.js'
 import { claim, holder, release } from './owner.js'
@@ -43,7 +45,7 @@ let offReminders = null // unsubscribe from db.onReminderFired while the bot is 
 const heldReminders = []
 const running = new Map() // channelId -> AbortController (in-flight run, so !stop can cancel it)
 const modes = new Map() // channelId -> 'plan' | 'auto' | 'full' (per-channel autonomy override)
-const brains = new Map() // channelId -> 'auto' | 'gemini' | 'claude' (per-channel brain override)
+const brains = new Map() // channelId -> 'auto' | 'gemini' | 'claude' | 'azure' (per-channel brain override)
 
 const MAX_HISTORY = 20 // messages kept per channel for context
 const DISCORD_LIMIT = 1900 // stay under Discord's 2000-char message cap
@@ -70,8 +72,8 @@ const HELP = [
   '`!help` — this message',
   '`!reset` — forget this conversation’s history',
   '`!stop` — cancel what I’m doing right now (`!stop all` also cancels a task running on the desktop or in another channel)',
-  '`!mode [plan|auto|full]` — show or set autonomy. `plan` is read-only (no state-changing tools). `auto` and `full` both run tools without asking on the Gemini brain; on the Claude brain `auto` has a permission classifier and `full` skips it — careful.',
-  '`!brain [auto|gemini|claude]` — which brain answers (auto routes by task)',
+  '`!mode [plan|auto|full]` — show or set autonomy. `plan` is read-only (no state-changing tools). `auto` asks here, with buttons, before risky steps (deleting, risky commands, paying or sending). `full` asks nothing — careful.',
+  '`!brain [auto|gemini|claude|azure]` — which brain answers (auto routes by task; azure is your own deployment, billed by Azure)',
   '`!status` — show brain, mode, and history size'
 ].join('\n')
 
@@ -159,7 +161,7 @@ const looksTextual = (att) =>
 
 // Download any text-like attachments on a message and return them as labelled blocks to feed the
 // agent. Lets a user drop a long file ("see attached") instead of pasting it into the message.
-async function readTextAttachments(msg) {
+export async function readTextAttachments(msg) {
   const atts = msg.attachments ? [...msg.attachments.values()] : []
   const blocks = []
   for (const att of atts) {
@@ -173,7 +175,7 @@ async function readTextAttachments(msg) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       let text = await res.text()
       if (text.length > ATTACH_MAX_BYTES) text = text.slice(0, ATTACH_MAX_BYTES) + '\n…[truncated]'
-      blocks.push(`--- attached file: ${att.name || 'file'} ---\n${text}`)
+      blocks.push(attachedFile({ name: att.name || 'attachment', text }))
     } catch (e) {
       blocks.push(`[failed to read attachment ${att.name}: ${e?.message || e}]`)
     }
@@ -248,7 +250,7 @@ async function startBot(token, { onStatus } = {}) {
         ? `⏰ **Reminder:** ${r.text}`
         : missed
           ? `⏰ **Missed scheduled action** (Ghost-Prime was closed when it was due, so it was not done): ${r.text}`
-          : `⏰ **Scheduled action, starting on the desktop now:** ${r.text}`
+          : `⏰ **Scheduled action, due now on the desktop:** ${r.text}`
     if (client?.isReady?.()) notifyDiscord(target, text).catch((e) => console.warn('[discord] reminder delivery failed:', e?.message || e))
     else if (heldReminders.length < 20) heldReminders.push({ target, text })
   })
@@ -442,18 +444,20 @@ function handleCommand(msg, typed) {
         m === 'full'
           ? ' ⚠️ No permission checks in this channel.'
           : m === 'auto'
-            ? ' Tools run without asking on the Gemini brain (Claude uses a permission classifier).'
+            ? ' I ask here, with buttons, before risky steps (deleting, risky commands, paying or sending).'
             : ' Read-only — I’ll plan but not act.'
       msg.reply(`Mode set to **${m}**.${warn}`).catch(() => {})
     }
   } else if (cmd === 'brain') {
     if (!arg) {
-      msg.reply(`Brain is **${brains.get(channelId) || 'auto'}**. Set it with \`!brain auto|gemini|claude\` (auto routes cheap asks to Gemini, hard ones to Claude).`).catch(() => {})
-    } else if (!['auto', 'gemini', 'claude'].includes(arg.toLowerCase())) {
-      msg.reply('Brain must be `auto`, `gemini`, or `claude`.').catch(() => {})
+      msg.reply(`Brain is **${brains.get(channelId) || 'auto'}**. Set it with \`!brain auto|gemini|claude|azure\` (auto routes cheap asks to Gemini, hard ones to Claude).`).catch(() => {})
+    } else if (!['auto', 'gemini', 'claude', 'azure'].includes(arg.toLowerCase())) {
+      msg.reply('Brain must be `auto`, `gemini`, `claude`, or `azure`.').catch(() => {})
+    } else if (arg.toLowerCase() === 'azure' && azureStatus().problem) {
+      msg.reply(`${azureStatus().problem} The brain stays **${brains.get(channelId) || 'auto'}**.`).catch(() => {})
     } else {
       brains.set(channelId, arg.toLowerCase())
-      msg.reply(`Brain set to **${arg.toLowerCase()}**.`).catch(() => {})
+      msg.reply(`Brain set to **${arg.toLowerCase()}**${arg.toLowerCase() === 'azure' ? ' (billed by Azure)' : ''}.`).catch(() => {})
     }
   } else if (cmd === 'status' || cmd === 'ping') {
     const m = modes.get(channelId) || DEFAULT_MODE()
@@ -584,7 +588,8 @@ async function respond(msg, content) {
         pump()
       },
       onEvent: (ev) => {
-        if (ev?.kind === 'queued') {
+        if (ev?.kind === 'take_back') liveText = liveText.slice(0, -ev.length)
+        else if (ev?.kind === 'queued') {
           // Another run (desktop, or another channel) holds the shared browser/terminals — we wait.
           activity = ['⏳', ev.behind === 'desktop' ? 'queued — the desktop is busy' : 'queued behind another task']
           if (!liveText) pump()
@@ -598,11 +603,12 @@ async function respond(msg, content) {
       }
     })
   } catch (e) {
+    const said = liveText.trim() ? liveText.trim() + '\n\n' : '' // it stands in the channel already, so it stays
     if (ac.signal.aborted) {
-      reply = (liveText.trim() ? liveText.trim() + '\n\n' : '') + '🛑 _Stopped._'
+      reply = said + '🛑 _Stopped._'
     } else {
       console.error('[discord] run failed:', e?.stack || e)
-      reply = `⚠️ ${friendlyError(e)}`
+      reply = `${said}⚠️ ${friendlyError(e)}`
     }
   } finally {
     running.delete(channelId)

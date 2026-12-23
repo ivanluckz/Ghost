@@ -2,7 +2,7 @@
 // your voice while listening, and what you say becomes the prompt text (Enter
 // sends it).
 // Speech-to-text: the audio is recorded here (16 kHz mono) and transcribed in the main process by
-// the shared engine (local Whisper, else OpenAI/Gemini; electron/stt.js) through "stt:dictate".
+// the shared engine (local Whisper, else OpenAI/Gemini/Azure Speech; electron/stt.js) through "stt:dictate".
 // (Chromium's Web Speech API needs Google keys Electron doesn't ship, so it isn't used.)
 (() => {
   const ipc = window.api;
@@ -31,7 +31,7 @@
     hint.classList.toggle("is-listening", listening);
     hint.hidden = false;
   }
-  const UNAVAILABLE = "<b>Speech-to-text isn't set up yet.</b> Open <b>Settings → Voice input</b> to download the offline Whisper model (about 140 MB), or add an OpenAI or Gemini key.";
+  const UNAVAILABLE = "<b>Speech-to-text isn't set up yet.</b> Open <b>Settings → Voice input</b> to download the offline Whisper model (about 140 MB), or add an OpenAI, Gemini or Azure Speech key.";
 
   function setText(text) {
     prompt.value = text;

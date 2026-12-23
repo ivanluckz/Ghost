@@ -21,7 +21,7 @@
 // the last repeats) replaces the PowerShell call. Only when set.
 //
 // ctx: { win, root, userData, look(), openInternal(name), theme() }
-// → { locked, holdingTabs, whenUnlocked(fn), lockNow(), attach({ tabs, jobs, schedules, watchers, pump }), isPaused(),
+// → { locked, whenUnlocked(fn), lockNow(), attach({ tabs, jobs, schedules, watchers, pump }), isPaused(),
 //     page(url, o), commands(), hubControls(), on(event, fn) }   events: "lock", "unlock", "change"
 
 import { app, ipcMain, powerMonitor, WebContentsView } from "electron";
@@ -98,7 +98,6 @@ export function setupLock(ctx) {
   let availability = HELLO_ON ? null : "Off"; // last CheckAvailabilityAsync answer ("Off": password only)
   let attached = null; // { tabs, jobs, schedules, watchers, pump }
   const pending = []; // whenUnlocked callbacks (the startup tabs)
-  let holdingTabs = false;
 
   const hwnd = () => {
     try { const b = win.getNativeWindowHandle(); return (b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0))).toString(); } catch { return "0"; }
@@ -234,7 +233,6 @@ export function setupLock(ctx) {
     view?.setBackgroundColor("#00000000");
     toView("lock:unlocked", { how, text: greetingText(g), speak: g.speak !== false });
     for (const fn of pending.splice(0)) { try { fn(); } catch (err) { console.warn("[lock] after unlock:", err?.message ?? err); } }
-    holdingTabs = false;
     showTabs();
     raise();
     try { attached?.pump?.(); } catch {}
@@ -290,7 +288,7 @@ export function setupLock(ctx) {
   win.once("closed", () => { clearInterval(idleTimer); clearInterval(raiseTimer); clearTimeout(coverTimer); try { powerMonitor.removeListener("lock-screen", onPcLock); } catch {} });
 
   // Starts locked: the cover goes up before anything else is drawn.
-  if (locked) { holdingTabs = true; showCover(); checkHello().then(push, push); }
+  if (locked) { showCover(); checkHello().then(push, push); }
   else if (process.platform === "win32" || tester) checkHello().catch(() => {}); // for the settings page
 
   /** After setupGaming: background work holds while locked (on top of gaming mode's own hold). */
@@ -378,17 +376,17 @@ export function setupLock(ctx) {
     const c = store.config;
     const sw = (k, on, label, desc) => `<label class="lk-row"><span><b>${esc(label)}</b><small>${esc(desc)}</small></span><input type="checkbox" data-k="${k}"${on ? " checked" : ""}></label>`;
     return K.page({ title: "Lock Ghost-Prime", theme: ctx.theme?.(), style: `
-      .card { padding: 16px 18px; } .card h2 { margin: 2px 0 12px; font-size: 14px; }
-      .lk-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--gp-line-1); cursor: pointer; }
-      .lk-row:first-of-type { border-top: 0; }
-      .lk-row span { display: flex; flex-direction: column; gap: 3px; } .lk-row b { font: 500 13.5px var(--gp-ui); } .lk-row small { color: var(--gp-text-3); font-size: 12px; }
-      .lk-row input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gp-accent); }
-      .lk-form { display: grid; grid-template-columns: minmax(130px, 180px) minmax(0, 320px); gap: 10px 14px; align-items: center; }
-      .lk-form label { font-size: 13px; color: var(--gp-text-2); }
-      .lk-in { height: 34px; padding: 0 11px; border-radius: 10px; border: 0; color: var(--gp-text-1); background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); font: inherit; min-width: 0; }
-      .lk-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
-      .lk-msg { margin: 10px 0 0; font-size: 12.5px; color: var(--gp-text-2); min-height: 1em; } .lk-msg.err { color: var(--gp-accent-ink); }
-      .lk-note { font-size: 12.5px; line-height: 1.55; color: var(--gp-text-3); } .lk-note code { font-size: 11.5px; }
+      .card h2 { margin-bottom: 10px; }
+      .lk-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 58px; box-sizing: border-box; margin: 0 -12px; padding: 9px 12px; border-radius: 16px; cursor: pointer; transition: background var(--gp-d-2); }
+      .lk-row:hover { background: var(--pg-hover); }
+      .lk-row + .lk-row::before { content: ""; position: absolute; top: -.5px; left: 12px; right: 12px; height: 1px; background: var(--pg-hair); }
+      .lk-row > span { display: flex; flex-direction: column; gap: 3px; } .lk-row b { font: 500 14px/1.3 var(--gp-ui); } .lk-row small { color: var(--gp-text-2); font-size: 12.5px; line-height: 1.45; }
+      .lk-form { display: grid; grid-template-columns: minmax(130px, 180px) minmax(0, 320px); gap: 12px 16px; align-items: center; margin-top: 4px; }
+      .lk-form label { font-size: 13.5px; color: var(--gp-text-2); }
+      .lk-form + .lk-row { margin-top: 12px; }
+      .lk-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+      .lk-msg { margin: 10px 0 0; font-size: 13px; color: var(--gp-text-2); min-height: 1em; } .lk-msg.err { color: var(--gp-danger); }
+      .lk-note { margin: 0 0 12px; font-size: 13px; line-height: 1.55; color: var(--gp-text-2); text-wrap: pretty; } .lk-actions .lk-note { margin: 0; color: var(--gp-text-3); } .card > .lk-note:last-child { margin: 0; } .lk-note code { font-size: 12px; }
       [hidden] { display: none !important; }`, body: `
       <h1>Lock Ghost-Prime<span>.</span></h1>
       ${HELLO_ON ? `<p class="lede">A lock screen before any tab shows, unlocked with your <b>fingerprint</b> (Windows Hello) or your Ghost-Prime password. Ghost-Prime only gets a yes or no from Windows; it never sees or keeps your fingerprint.</p>
@@ -493,8 +491,6 @@ export function setupLock(ctx) {
 
   return {
     get locked() { return locked; },
-    /** Startup tabs are waiting for the unlock: the saved session must not be overwritten meanwhile. */
-    get holdingTabs() { return holdingTabs; },
     whenUnlocked(fn) { if (!locked) fn(); else pending.push(fn); },
     lockNow, attach, page, commands, hubControls,
     /** The greeting's words as set on ghost://lock (the new-tab page greets with them too). */

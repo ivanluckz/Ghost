@@ -6,7 +6,7 @@
   const $ = (s) => document.querySelector(s);
   const panel = $("#panel"), log = $("#log"), input = $("#input"), form = $("#composer");
   const test = window.__ghostChat = { msgs: [], spoken: [], speaking: false, state: null, sends: [] };
-  let st = { msgs: [], running: false, voice: true }, typed = new Set(), first = true, voiceH = null;
+  let st = { msgs: [], running: false, voice: true }, typed = new Set(), first = true, voiceH = null, up = false;
 
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k != null)); return n; };
 
@@ -28,11 +28,23 @@
     }
     log.replaceChildren(...nodes);
     log.scrollTop = log.scrollHeight;
+    if (st.open && !up) { // poured out of the ghost
+      up = true;
+      window.GpOverlay.open(panel, { from: { x: st.side === "left" ? innerWidth : 0, y: innerHeight - 50 } });
+    }
     test.msgs = st.msgs.map((m) => ({ role: m.role, text: m.text ?? m.action ?? m.question ?? "", resolved: m.resolved ?? null }));
     first = false;
     size();
   }
+  // Every push draws all of them again: only the ones that weren't there yet come in with a move.
+  const drawn = new Set();
   function node(m) {
+    const n = plain(m), key = m.id ?? `${m.role}:${m.text}`;
+    if (n.classList.contains("b") && !first && !drawn.has(key)) n.classList.add("is-new");
+    drawn.add(key);
+    return n;
+  }
+  function plain(m) {
     if (m.role === "user") return el("div", { className: "b user", textContent: m.text });
     if (m.role === "note") return el("div", { className: `b note${m.error ? " err" : ""}`, textContent: m.text });
     if (m.role === "ghost") {
@@ -76,8 +88,8 @@
     card.dataset.qid = m.qid;
     if (done) card.append(el("div", { className: "res", textContent: m.resolved === true ? "Allowed" : "Denied" }));
     else card.append(el("div", { className: "row" },
-      el("button", { type: "button", className: "no", textContent: "Deny", onclick: () => answer(m, false) }),
-      el("button", { type: "button", className: "yes", textContent: "Allow", onclick: () => answer(m, true) })));
+      el("button", { type: "button", className: "no lg-press", textContent: "Deny", onclick: () => answer(m, false) }),
+      el("button", { type: "button", className: "yes lg-tinted ov-main lg-press", textContent: "Allow", onclick: () => answer(m, true) })));
     return card;
   }
   function askCard(m) {
@@ -87,7 +99,7 @@
     card.dataset.qid = m.qid;
     if (done) card.append(el("div", { className: "res", textContent: "Answered" }));
     else {
-      const f = el("form", {}, el("input", { type: "text", placeholder: "Your answer", ariaLabel: "Your answer" }), el("button", { type: "submit", textContent: "Answer" }));
+      const f = el("form", {}, el("input", { type: "text", placeholder: "Your answer", ariaLabel: "Your answer" }), el("button", { type: "submit", className: "lg-tinted ov-main lg-press", textContent: "Answer" }));
       f.onsubmit = (e) => { e.preventDefault(); const v = f.querySelector("input").value.trim(); if (v) answer(m, v); };
       card.append(f);
     }
@@ -104,7 +116,7 @@
   function size() {
     requestAnimationFrame(() => {
       const minLog = form.classList.contains("slash-open") ? 250 : 36;
-      const h = $("header").offsetHeight + form.offsetHeight + Math.min(Math.max(log.scrollHeight, minLog), 360) + 14;
+      const h = $("header").offsetHeight + form.offsetHeight + Math.min(Math.max(log.scrollHeight, minLog), 360) + 32; // (6 under the form, 6 above the panel, 20 below it)
       if (Math.abs(h - lastH) > 1) { lastH = h; bridge.send("gchat:size", h); }
     });
   }
@@ -149,6 +161,7 @@
   bridge.on("gchat:at", (at) => { test.at = at; });
   bridge.on("gchat:side", (side) => { panel.classList.toggle("side-left", side === "left"); panel.classList.toggle("side-right", side !== "left"); test.side = side; });
   bridge.on("gchat:focus", () => { input.focus(); test.focused = Date.now(); });
-  bridge.on("gchat:closing", () => { slash?.close(); test.open = false; });
+  bridge.on("gchat:closing", () => { slash?.close(); test.open = false; st.open = up = false; window.GpOverlay.shut(panel); }); // (main hides the layer once it is back in the ghost)
+  input.focus(); // (letters typed on a slow moment are here before "gchat:focus" is)
   bridge.send("gchat:ready");
 })();

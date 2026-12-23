@@ -15,11 +15,13 @@ function pageMain(OPEN, TOKEN) {
   window.__gpShow = S;
   addEventListener("mousemove", (e) => { S.mouse = [e.clientX, e.clientY]; }, { capture: true, passive: true });
   // Alt+S and Esc that main didn't see (input injected into the page), passed on with the secret token.
+  // Real key presses only (CDP-injected input is trusted too): a page's synthetic Alt+S must not open Show me.
   addEventListener("keydown", (e) => {
+    if (!e.isTrusted) return;
     if (e.code === "KeyS" && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) console.debug(TOKEN + ":down"); }
     else if (e.key === "Escape" && (S.items.length || S.link)) console.debug(TOKEN + ":esc");
   }, true);
-  addEventListener("keyup", (e) => { if (e.code === "KeyS" || e.key === "Alt") console.debug(TOKEN + ":up"); }, true);
+  addEventListener("keyup", (e) => { if (e.isTrusted && (e.code === "KeyS" || e.key === "Alt")) console.debug(TOKEN + ":up"); }, true);
 
   const clip = (s, n) => (s.length > n ? s.slice(0, n) + "…" : s);
   const refOf = (el) => {
