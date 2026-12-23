@@ -10,12 +10,20 @@ Not promises, just a list so ideas don't live only in chat. Move items to `CHANG
   approvals from every device, answerable from the phone while the PC works.
 - **Run history across all four apps.** One timeline of agent runs on every device (the browser's
   Rewind, `ghost://runs`, was removed on 24 Nov 2026).
-- **Offline mode that works.** Switch to a local model when the network drops (the browser's Ollama
-  support was removed on 24 Nov 2026) and queue what needs the internet.
+- **A brain for when there is no internet.** Tasks already wait for the line and go on by themselves. What is missing is
+  a small local model for the simple ones (the browser's Ollama support was removed on 24 Nov 2026).
+- **Data saver**, for a phone or laptop on mobile data. Count the megabytes of every task, send the screen's text instead
+  of a picture where that is enough, and smaller pictures where it isn't. Fewer polls also save battery.
+- **Kinyarwanda by voice.** The AIs read and write it already, and Google's voice typing has understood it since October
+  2022, so on the phone it is one setting: which language to listen for (now it is always the phone's own). The laptop
+  needs a model of its own for it: neither Whisper nor Azure Speech knows it. Speaking it back is the bigger gap. There
+  are open voices to try (Digital Umuganda's, KinyaTTS); check their licences and their speed on a cheap phone first.
 
 ## Smaller ideas
-- Battery and data-saver mode for the phone agent (fewer screenshots, slower polls).
+- Teach by showing on the phone, as in the browser: do it once by hand, keep it as a skill.
 - Skill sharing by QR code between the apps.
+- **A demo that needs no internet and no key**: a scripted task against the stand-ins the tests use
+  (`shared/test/`), for a stage or a fair where the Wi-Fi can't be trusted.
 
 ## Organisation work not done yet
 - Split the rest of the big files: `extension/background.js` (about 2,100 lines), `pc-app/src/main/tools/browser.js` (about 1,900) and `browser/ui/app.js`. `browser/electron/main.js` and `pc-app/src/main/agent/provider.js` are already split; `createWindow()` in `main.js` is still one 500-line function.

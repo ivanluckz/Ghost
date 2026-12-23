@@ -83,6 +83,20 @@ one person.
 for every kind of model and mistake. All the tests run against it. **None of this has been tried on a real Azure
 resource yet.**
 
+Azure bills every answer, and its own budgets only send a warning. So each app counts the tokens of every request it
+sends there and can stop at a number the user picks: `azure-meter.js` in the PC app, `meterAzure` and `azureStop` in the
+browser, `AzureMeter.kt` on the phone. The extension has no such count.
+
+## When the internet goes
+
+A task that loses the internet waits, and goes on where it was. The first question is always whether nothing answers at
+all (then it waits, for up to 12 hours or until Stop) or only the AI is down (then the usual second try or the next AI).
+`shared/internet.js` answers it for the PC app and the browser, `Internet.kt` for the phone, which also asks before it uses
+the screen again when it took longer than a minute. A finished step isn't done twice, and the AI is told how long it took.
+The extension doesn't wait: Chrome stops a background worker that has nothing to do.
+
+`shared/test/fake-internet.mjs` is a line that can be cut, go silent or come back in the middle of a test.
+
 ## Liquid Glass
 
 The look of all four apps: glass that bends and splits what is behind it at the rim, frosts it in the middle, catches
@@ -104,6 +118,7 @@ light from the pointer, and changes with what lies under it so that its words st
 | Design kit CSS and boards | `shared/design/` | `scripts/check-shared.mjs` (`--sync` to fix) |
 | Liquid Glass (`liquid-glass.css`, `.js`) | `shared/design/` | `scripts/check-shared.mjs` (`--sync` to fix) |
 | Azure client and Azure Speech | `shared/azure.js`, `shared/azure-speech.js` | `scripts/check-shared.mjs` (`--sync` to fix); `Azure.kt` by hand |
+| Waiting for the internet | `shared/internet.js` | `scripts/check-shared.mjs` (`--sync` to fix); `Internet.kt` by hand |
 | Claude model ids | `shared/models.json` | `scripts/check-shared.mjs` |
 | In-page click/fill/snapshot code in the browser | `extension/background.js` | `browser/scripts/sync-link-page.js`; CI fails if `link-page.js` drifts |
 
