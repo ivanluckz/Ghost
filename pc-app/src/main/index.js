@@ -5,9 +5,9 @@ import { log } from './log.js'
 import { chooseOzone } from './ozone.js'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
-import { app, BrowserWindow, ipcMain, globalShortcut, Notification, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, globalShortcut, Notification, screen, shell } from 'electron'
 import { initDb, startSession, getSessionId } from './memory/db.js'
-import { registerIpc } from './ipc.js'
+import { registerIpc, stopRuns } from './ipc.js'
 import { maybeSummarizeSession } from './memory/auto-summary.js'
 import { initReminders, stopReminders, actionPrompt } from './tools/reminders.js'
 import { initProactive, stopProactive } from './proactive.js'
@@ -20,8 +20,9 @@ import { shutdownVoice, bindAudioOut } from './voice/index.js'
 import { startMcpServer, stopMcpServer } from './mcp-public-server.js'
 import { bindConfirmUi, resolveConfirmation } from './agent/confirm-gate.js'
 
-// Crostini: keep rendering crisp regardless of host DPI scaling. Affects only our window.
-app.commandLine.appendSwitch('force-device-scale-factor', '1')
+// Crostini: keep rendering crisp regardless of host DPI scaling. Affects only our window. Not on Windows, which scales
+// it well by itself: laptops there are usually set to 125 or 150 %, and with this everything would be tiny.
+if (process.platform === 'linux') app.commandLine.appendSwitch('force-device-scale-factor', '1')
 
 // Keep working at full speed when the window isn't focused. Ghost spends most of its time in the
 // BACKGROUND while you watch Chrome do the work — but Chromium throttles unfocused/occluded
@@ -131,9 +132,11 @@ ipcMain.on('confirm:resolve', (e, { id, accepted } = {}) => {
 })
 
 function createWindow() {
+  // No larger than the screen: a laptop set to 150 % has room for about 1280x670, and the input is at the bottom.
+  const room = screen.getPrimaryDisplay().workAreaSize
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 840,
+    width: Math.min(1280, room.width),
+    height: Math.min(840, room.height),
     minWidth: 760,
     minHeight: 580,
     backgroundColor: '#04060e',
@@ -176,6 +179,7 @@ function createWindow() {
   // strand pushes in `pending` with nobody left to re-send ui:ready.
   wc.on('did-navigate', () => {
     // A reload forgets which run belongs to which phone task, so its answer could never arrive.
+    stopRuns()
     if (uiReady) failTasks('The Ghost-Prime window was reloaded while doing this.')
     uiReady = false
   })
@@ -218,6 +222,7 @@ function createWindow() {
   // the window reloads, at most 3 times a minute so a crash loop can't spin.
   wc.on('render-process-gone', (_e, details) => {
     console.error('[ghost] renderer process gone:', details.reason)
+    stopRuns()
     failTasks('The Ghost-Prime window crashed while doing this.')
     uiReady = false
     if (details.reason === 'clean-exit') return
@@ -328,7 +333,7 @@ if (ozoneRelaunch) {
           if (Notification.isSupported()) new Notification({ title, body: r.text }).show()
         } catch {}
         if (mainWindow?.isMinimized()) mainWindow.restore()
-        if (action && !r.missed) return sendToUi('external-task', { prompt: actionPrompt(r) })
+        if (action && !r.missed) return sendToUi('external-task', { prompt: actionPrompt(r), mode: r.mode || 'auto', dueAt: r.due_at })
         if (action) {
           const due = new Date(r.due_at).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
           return sendToUi('reminder-fired', { label: 'Missed action', text: `"${r.text}" was due ${due}, while Ghost-Prime was closed. I did not do it. Ask again if you still want it.` })

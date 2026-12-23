@@ -1,9 +1,11 @@
 import { exec, execFile, spawn } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
+import { constants } from 'node:os'
 import { promisify } from 'node:util'
 import { app } from 'electron'
 import { join, resolve } from 'node:path'
 import { withModelLadder, TEXT_MODELS } from '../gemini-ladder.js'
+import { childEnv } from '../env.js'
 import Database from 'better-sqlite3'
 
 const execAsync = promisify(exec)
@@ -165,7 +167,7 @@ export async function appLaunch({ app: appName, args = [] } = {}) {
 
   try {
     await new Promise((resolve, reject) => {
-      const child = spawn(command, cmdArgs, { detached: true, stdio: 'ignore' })
+      const child = spawn(command, cmdArgs, { env: childEnv(), detached: true, stdio: 'ignore' })
       child.unref()
       const t = setTimeout(resolve, 800)
       child.once('error', (e) => { clearTimeout(t); reject(e) })
@@ -186,15 +188,11 @@ export async function appLaunch({ app: appName, args = [] } = {}) {
 // ---------------------------------------------------------------------------
 export async function processList({ filter } = {}) {
   try {
-    const cmd = filter
-      ? `ps aux --sort=-%cpu | head -1; ps aux --sort=-%cpu | grep -i ${JSON.stringify(String(filter))} | grep -v grep | head -20`
-      : 'ps aux --sort=-%cpu | head -21'
-
-    const { stdout } = await execAsync(cmd, { timeout: 10_000 })
-    const lines = stdout.trim().split('\n').filter(Boolean)
-    // First line is the header; skip it
-    const dataLines = lines.filter((l) => !/^USER\s+PID/.test(l))
-    const processes = dataLines.map((line) => {
+    // Without a shell: a filter like $(…) would run as a command there, and this tool never asks first.
+    const { stdout } = await execFileAsync('ps', ['aux', '--sort=-%cpu'], { timeout: 10_000, maxBuffer: 20_000_000 })
+    const wanted = String(filter || '').toLowerCase()
+    const lines = stdout.trim().split('\n').slice(1) // the first one is the header
+    const processes = lines.filter((l) => l.toLowerCase().includes(wanted)).slice(0, 20).map((line) => {
       const parts = line.trim().split(/\s+/)
       return {
         user: parts[0] || '',
@@ -219,6 +217,7 @@ export async function processKill({ target, signal: sig = 'TERM' } = {}) {
   if (target == null) return { error: 'target (PID or process name) is required' }
 
   const sigName = String(sig || 'TERM').replace(/^SIG/i, '').toUpperCase()
+  if (!(`SIG${sigName}` in constants.signals)) return { error: `There is no signal called "${sig}". Use TERM or KILL.` }
   const targetStr = String(target).trim()
 
   // Refuse PID 1
@@ -229,10 +228,10 @@ export async function processKill({ target, signal: sig = 'TERM' } = {}) {
     const pid = parseInt(targetStr, 10)
     if (pid <= 1) return { error: 'Refusing to kill PID 1 or 0.' }
     try {
-      const { stdout } = await execAsync(`ps -p ${pid} -o comm= 2>/dev/null || true`)
+      const { stdout } = await execFileAsync('ps', ['-p', String(pid), '-o', 'comm=']).catch(() => ({ stdout: '' }))
       const commName = stdout.trim().toLowerCase()
       if (PROTECTED.has(commName)) return { error: `Refusing to kill ${commName} (PID ${pid}) — system-critical process.` }
-      await execAsync(`kill -${sigName} ${pid}`)
+      process.kill(pid, `SIG${sigName}`)
       return { success: true, message: `Sent ${sigName} to PID ${pid}${commName ? ` (${commName})` : ''}` }
     } catch (err) {
       return { error: `Failed to kill PID ${pid}: ${err.message}` }
@@ -248,14 +247,11 @@ export async function processKill({ target, signal: sig = 'TERM' } = {}) {
     return { error: `Refusing to kill "${name}" — that would close Ghost-Prime itself.` }
   }
   try {
-    const { stdout } = await execAsync(`pkill -${sigName} -x ${JSON.stringify(targetStr)} 2>&1; echo "exit:$?"`)
-    const exitMatch = stdout.match(/exit:(\d+)/)
-    const exitCode = exitMatch ? parseInt(exitMatch[1], 10) : 0
-    if (exitCode === 0) return { success: true, message: `Sent ${sigName} to process "${targetStr}"` }
-    if (exitCode === 1) return { error: `No process named "${targetStr}" found.` }
-    return { error: `pkill exited with code ${exitCode}` }
+    // pkill reads the name as a pattern: left as it is, "." or ".*" would close everything.
+    await execFileAsync('pkill', [`-${sigName}`, '-x', '--', targetStr.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')])
+    return { success: true, message: `Sent ${sigName} to process "${targetStr}"` }
   } catch (err) {
-    return { error: `Failed to kill "${targetStr}": ${err.message}` }
+    return { error: err.code === 1 ? `No process named "${targetStr}" found.` : `Failed to kill "${targetStr}": ${err.message}` }
   }
 }
 

@@ -1,8 +1,8 @@
 /* "Are you sure?" dialog (components/ConfirmCard.jsx), over everything: the kit's approval card
    (.gp-approve, DesktopApproval board) at dialog size, on a sheet of liquid glass. A scrim dims the
    app, the card springs in, a crimson ring turns round its edge and it breathes a glow every 2.4 s
-   until answered; with reduced motion it is a still 1 px crimson outline. Cancel (focused) sits
-   beside the primary Confirm. */
+   until answered; with reduced motion it is a still 1 px crimson outline. Cancel sits beside the
+   primary Confirm. */
 .confirm-scrim {
   position: fixed;
   inset: 0;
@@ -30,6 +30,10 @@ html.theme-day .confirm-scrim {
   animation:
     gp-approve-in var(--gp-d-5) var(--gp-ease-spring) backwards,
     confirm-attn 2.4s var(--gp-ease-io) 0.6s infinite;
+}
+/* It has the focus, so that no button has it. Its own ring is enough. */
+.confirm-card:focus-visible {
+  outline: none;
 }
 /* The glass stays put; a long card scrolls in here. */
 .confirm-body {
@@ -74,7 +78,7 @@ html.theme-day .confirm-scrim {
   display: grid;
   place-items: center;
   border-radius: 16px;
-  color: #fff;
+  color: var(--gp-text-on-accent);
   background: var(--gp-accent-fill);
   box-shadow: inset 0 1px 0 rgba(255, 220, 220, 0.45), var(--gp-glow-2);
 }
@@ -201,9 +205,8 @@ html.theme-day .confirm-scrim {
   transform: scale(0.96);
   transition-duration: var(--lg-d-press);
 }
-/* Cancel is the focused default: a ring that reads from across the room. */
-.confirm-btn:focus-visible,
-.confirm-btn.cancel:focus {
+/* A ring that reads from across the room. */
+.confirm-btn:focus-visible {
   outline: 2px solid var(--gp-focus);
   outline-offset: 3px;
 }

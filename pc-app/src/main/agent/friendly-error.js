@@ -29,6 +29,7 @@ export function errorDetail(e) {
     s = (s.slice(0, json.index).trim() + (msg ? ` ${msg}` : '')).trim()
   }
   s = s.replace(/(?:\/[\w.@~-]+){2,}(?::\d+)*(?::\d+)?/g, '…') // absolute paths
+  s = s.replace(/(?:\b[A-Za-z]:|\\)\\(?:[^\\:*?"<>|]*\\)*[^\s\\:;*?"'<>|]*/g, '…') // Windows' (C:\… and \\server\…), whose folders can have spaces
   s = s.replace(/\s+/g, ' ').trim()
   return s.length > MAX_DETAIL ? `${s.slice(0, MAX_DETAIL - 1)}…` : s
 }
@@ -36,7 +37,7 @@ export function errorDetail(e) {
 const RULES = [
   [/ghost run cap: time \((\d+) min\)/i, null, 'Stopped: this task hit its time cap, so it stopped instead of using up more of the allowance. Say "continue" to pick it up, or raise GHOST_RUN_MAX_MINUTES in the settings file.'],
   [/error_max_turns|maximum number of turns/i, null, 'Stopped: this task hit its step cap, so it stopped instead of using up more of the allowance. Say "continue" to pick it up, or raise GHOST_RUN_MAX_TURNS in the settings file.'],
-  [/ENOENT|command not found|no such file/i, /claude/i, 'Claude Code is not installed or could not start on this computer. Run `claude` in the terminal once to check, or type /brain gemini to use the free brain.'],
+  [/ENOENT|command not found|no such file|native binary not found/i, /claude/i, 'Claude Code is not installed or could not start on this computer. Run `claude` in the terminal once to check, or type /brain gemini to use the free brain.'],
   [/api key not valid|pass a valid api key|api_key_invalid|api key expired/i, null, "Google Gemini didn't accept its API key (wrong, expired or replaced). Ask the owner to update it in the settings file, or type /brain claude."],
   [/please run \/login|not logged in|invalid api key|authentication|unauthori[sz]ed|\b401\b|oauth|token (?:expired|invalid)|please log ?in/i, null, 'Claude is not signed in on this computer. Run `claude` in the terminal and log in, or type /brain gemini to use the free brain for now.'],
   [/usage limit|(?:hit|reached) your .{0,60}limit|out of (?:extra )?usage|credit|billing|subscription/i, null, "Claude's usage allowance is used up for now. It pauses instead of charging extra. Try again later, or type /brain gemini to use the free brain."],

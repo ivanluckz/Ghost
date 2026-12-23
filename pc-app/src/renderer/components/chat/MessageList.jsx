@@ -39,7 +39,7 @@ function SysLine({ text }) {
 // Keeps the thread at its newest line while you are there and leaves it alone once you scroll up to
 // read; scrolling back down to the end, or sending something yourself, takes it up again. The dock
 // (composer, banners, terminal) floats over the end of the thread, so its height goes to the stylesheet
-// as --dock-h, and a growing dock lifts the newest line with it.
+// as --dock-h, and a growing dock lifts the newest line with it, as a lower window does.
 const NEAR = 80 // px from the end that count as being back there
 function useFollow(messages, chatId, dockRef) {
   const listRef = useRef(null)
@@ -49,11 +49,13 @@ function useFollow(messages, chatId, dockRef) {
   useEffect(() => {
     const list = listRef.current
     const dock = dockRef.current
-    const rest = () => list.scrollHeight - list.clientHeight - list.scrollTop
+    // The start screen is read from its top, however low the window: it has no newest line.
+    const rest = () => (list.querySelector(':scope > .empty') ? 0 : list.scrollHeight - list.clientHeight - list.scrollTop)
     const watched = new WeakSet()
     let following = true
     let last = list.scrollTop
     let frame = 0
+    let wait = 0
 
     // One glide for everything: each frame covers a share of what is left, so text that keeps arriving
     // only moves the goal. (A native smooth scroll starts over with every new line and falls behind.)
@@ -72,7 +74,7 @@ function useFollow(messages, chatId, dockRef) {
     }
     const jump = () => {
       cancelAnimationFrame(frame)
-      list.scrollTop = list.scrollHeight
+      list.scrollTop += rest()
     }
     const set = (on) => {
       following = on
@@ -84,23 +86,31 @@ function useFollow(messages, chatId, dockRef) {
       if (top < last - 1 && rest() > 8) set(false)
       else if (top > last && rest() <= NEAR) set(true)
       else if (!following) set(false)
-      last = top
+      if (Math.abs(top - last) > 1) last = top // a slow pull is many moves of less than a pixel
     }
-    // The wheel says so before anything has moved, so a glide under way never fights it.
+    // The wheel says so before anything has moved, so the glide stands still for a moment and never fights it.
+    // It doesn't count as leaving by itself: the turn may have been for a box in the thread, or sideways.
     const onWheel = (e) => {
-      if (e.deltaY < 0 && list.scrollTop > 0) following = false
+      if (e.deltaY >= 0) return
+      cancelAnimationFrame(frame)
+      clearTimeout(wait)
+      wait = setTimeout(() => {
+        wait = 0
+        if (following) glide()
+      }, 400)
     }
     list.addEventListener('scroll', onScroll, { passive: true })
     list.addEventListener('wheel', onWheel, { passive: true })
 
     const grown = new ResizeObserver((all) => {
-      const dockGrew = all.some((x) => x.target === dock)
-      if (dockGrew) list.parentElement.style.setProperty('--dock-h', `${dock.offsetHeight}px`)
+      const has = (el) => all.some((x) => x.target === el)
+      if (has(dock)) list.parentElement.style.setProperty('--dock-h', `${dock.offsetHeight}px`)
       if (!following) set(false) // further from the end now: the button may be due
-      else if (dockGrew) jump()
-      else glide()
+      else if (has(dock) || has(list)) jump()
+      else if (!wait) glide()
     })
     grown.observe(dock)
+    grown.observe(list, { box: 'border-box' }) // not its padding, which is the dock's height
 
     api.current = {
       // Every message is watched, because it can grow by itself: a picture loads, a card opens.
@@ -115,6 +125,7 @@ function useFollow(messages, chatId, dockRef) {
     }
     return () => {
       cancelAnimationFrame(frame)
+      clearTimeout(wait)
       list.removeEventListener('scroll', onScroll)
       list.removeEventListener('wheel', onWheel)
       grown.disconnect()

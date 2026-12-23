@@ -3,7 +3,8 @@ import { useId } from 'react'
 // The Ghost-Prime mark (Brand board): a ghost with a knife-cut hem and two slanted prime-mark eyes.
 // The same glyph is the logo and the agent, so its state classes come from the kit
 // (styles/kit/ghost-prime.css): idle floats, working shivers with glowing eyes, thinking scans,
-// waiting floats faster, paused goes grey with half-shut eyes. Reduced motion stills all of it.
+// waiting floats faster, paused goes grey with half-shut eyes. Reduced motion stills all of it, and at
+// rest idle stands still (the end of styles/shell.css says why).
 //
 //   <GhostMark size={22} state="working" />          flat crimson, for small sizes
 //   <GhostMark size={96} glass state="idle" />        smoked-glass gradient + specular, for heroes

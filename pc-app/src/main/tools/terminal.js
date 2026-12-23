@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
+import { childEnv } from '../env.js'
 
 // Run a shell command and capture its output. No native deps — reliable in the
 // Crostini container. (node-pty upgrade later for interactive/streaming sessions.)
@@ -13,7 +14,7 @@ export function runCommand({ command, cwd, timeoutMs = 30000, signal }) {
     const isWin = process.platform === 'win32'
     const shellCmd = isWin ? 'powershell.exe' : 'bash'
     const shellArgs = isWin ? ['-NoProfile', '-NonInteractive', '-Command', command] : ['-lc', command]
-    const child = spawn(shellCmd, shellArgs, { cwd: cwd || homedir(), detached: !isWin, windowsHide: true })
+    const child = spawn(shellCmd, shellArgs, { cwd: cwd || homedir(), env: childEnv(), detached: !isWin, windowsHide: true })
 
     let stdout = ''
     let stderr = ''

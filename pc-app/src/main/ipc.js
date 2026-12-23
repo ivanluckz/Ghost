@@ -29,6 +29,8 @@ import { azureLook, setAzure, removeAzure } from './agent/azure-settings.js'
 
 // requestId -> AbortController, so the renderer can cancel an in-flight stream.
 const controllers = new Map()
+// For a window that is reloaded or crashed: it forgot its runs, so nobody could see or stop them, and all others would wait.
+export const stopRuns = () => controllers.forEach((c) => c.abort())
 
 // A user message may be rich content (text + image parts) when files are dropped in. The DB's
 // display column stores plain text, so flatten it — keep the text, note any images.
@@ -120,6 +122,7 @@ export function registerIpc() {
         thinking: settings?.thinking,
         style: settings?.style, // 'instant' = act and stay quiet, from /instant (provider.js)
         capMinutes: settings?.capMinutes, // per-task time cap from /cap (run-cap.js)
+        dueAt: settings?.dueAt, // of a timed action, which isn't worth doing hours late (tools/reminders.js)
         brain: settings?.brain, // 'gemini' | 'claude' | 'azure' | 'auto' — router override from /brain
         surface: 'desktop',
         signal: controller.signal,

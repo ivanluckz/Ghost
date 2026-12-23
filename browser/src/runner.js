@@ -104,6 +104,7 @@ export async function runAgent({
   const signal = abortController.signal;
   const patient = waitMinutes() > 0;
   let did = false; // it has said or done something
+  let doubted = false; // a guess of the watch (internet.js) ended a run, and Claude hasn't been heard since
 
   // One run of Claude Code. → true when it had to end because the internet is gone.
   const run = async (ask) => {
@@ -113,7 +114,8 @@ export async function runAgent({
     let lost = false;
     const lose = () => { lost = true; stop(); };
     const atWork = new Set(); // tools: they may take their time
-    const watch = patient ? watchLine(lose, { busy: () => atWork.size > 0 }) : null;
+    const hangUp = (guess) => { doubted ||= guess; lose(); };
+    const watch = patient ? watchLine(hangUp, { busy: () => atWork.size > 0, sure: () => doubted }) : null;
     let endRetry = null;
     let misused = null;
     let refused = null; // the last thing Claude's API said was no
@@ -149,7 +151,7 @@ export async function runAgent({
         if (msg.type === "system" && msg.subtype === "api_retry") {
           // Claude Code asks about ten times, three minutes in all, and only says so here. No use without internet.
           const line = msg.error_status == null;
-          if (line && patient && !(await online())) { lose(); continue; }
+          if (line && patient && !(await online(null, own.signal))) { lose(); continue; }
           endRetry?.();
           endRetry = waitStep(onEvent, `Claude (${line ? "no answer" : "busy"}, try ${msg.attempt} of ${msg.max_retries})`);
           continue;
@@ -160,6 +162,7 @@ export async function runAgent({
           refused = msg;
         } else if (msg.type === "assistant") {
           refused = null;
+          doubted = false;
           for (const block of msg.message.content) {
             if (block.type === "text" && block.text.trim()) { did = true; onEvent({ type: "text", text: block.text }); }
             if (block.type === "tool_use") {
@@ -191,7 +194,7 @@ export async function runAgent({
       signal.removeEventListener("abort", stop);
     }
     if (signal.aborted) { onEvent({ type: "result", subtype: "stopped" }); return false; }
-    if (lost || (refused && patient && !(await online()))) {
+    if (lost || (refused && patient && !(await online(null, signal)))) {
       endRetry?.();
       for (const id of atWork) onEvent({ type: "tool_end", id, isError: true });
       return true;

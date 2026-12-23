@@ -72,8 +72,10 @@ function chatBody(q, body, limit, quick) {
   return rest;
 }
 
-/** After a refused chat request: what to change, or null when changing its form won't help. */
+/** After a refused chat request (message: the error's code and text): what to change, or null when changing its form won't help. */
 function fromChat(q, message, sent) {
+  // A model that writes code (gpt-…-codex) can be on the Responses API only. Speech, pictures and embeddings are refused there too.
+  if (sent.tools && q.responses == null && /OperationNotSupported|operation does not work with the specified model/i.test(message)) return { responses: true };
   if (sent.tools && /\/v1\/responses|responses api/i.test(message)) {
     if (q.effortNone) return { noTools: true };
     return q.responses === false ? { effortNone: true } : { responses: true }; // there it can think and use tools
@@ -232,7 +234,12 @@ export async function azureChat({ base, key, headers = {}, body, limit = 0, quic
       throw failed("network", `Couldn't reach ${new URL(at).host}. Check the address, and that you're online.`, { cause: err });
     }
     if (r.ok && !modern) { if (refused && !q.works) learn(OTHER_WAY); return r; } // only what worked is remembered
-    const j = await r.json().catch((err) => { if (signal?.aborted) throw err; return {}; });
+    const j = await r.json().catch((err) => {
+      if (signal?.aborted) throw err;
+      // A refusal says enough with its number. Half an answer isn't an empty one: a task would end here and look finished.
+      if (r.ok) throw failed("network", "The connection to Azure broke off halfway through the answer. Ask again.", { cause: err });
+      return {};
+    });
     if (r.ok && j.status !== "failed" && !j.error) {
       if (!q.works) learn({ works: true });
       return new Response(JSON.stringify(asChat(j, id)), { headers: { "content-type": "application/json" } });
@@ -251,7 +258,7 @@ export async function azureChat({ base, key, headers = {}, body, limit = 0, quic
         refused = { kind, text, status, said };
         continue;
       } else {
-        const more = fromChat(q, said, sent);
+        const more = fromChat(q, `${error.code ?? ""} ${said}`, sent);
         if (more?.noTools) {
           // Neither way works. If the first refusal was about something in this request, that is what the user can change.
           if (refused && !notHere(refused.status, refused.said)) throw failed(refused.kind, refused.text, refused);

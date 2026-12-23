@@ -35,6 +35,7 @@ export async function getSystemMcpServer() {
   systemMcpServer = createSdkMcpServer({
     name: SYSTEM_SERVER,
     version: '1.0.0',
+    alwaysLoad: true,
     tools: [
       tool(
         'clipboard_read',

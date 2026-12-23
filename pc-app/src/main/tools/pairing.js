@@ -22,5 +22,10 @@ export async function pairingInfo({ host } = {}) {
     ? `ghostprime://pair?host=${encodeURIComponent(h)}&port=${port}&token=${encodeURIComponent(token)}`
     : ''
   const dataUrl = uri ? await QRCode.toDataURL(uri, { margin: 1, width: 360, errorCorrectionLevel: 'M' }) : ''
-  return { host: h, port, uri, dataUrl, problems }
+  // What the phone's way in still needs, once per computer.
+  const access =
+    process.platform === 'linux'
+      ? `On a Chromebook, port forwarding for ${port} must be on in the Linux settings.`
+      : `The computer's firewall must let TCP ${port} in on private networks.`
+  return { host: h, port, uri, dataUrl, problems, access }
 }

@@ -32,6 +32,7 @@ export async function getExtrasMcpServer() {
   extrasMcpServer = createSdkMcpServer({
     name: EXTRAS_SERVER,
     version: '1.0.0',
+    alwaysLoad: true,
     tools: specs.map((spec) =>
       tool(spec.function.name, spec.function.description, shapeOf(spec.function.parameters), async (args) => {
         const r = await executeTool(spec.function.name, args || {})

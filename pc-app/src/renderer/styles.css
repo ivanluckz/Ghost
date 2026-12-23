@@ -36,6 +36,11 @@
   font-display: swap;
 }
 
+/* The kit's faint grey was made for near-black panels. On glass, with the wallpaper behind it, it needs more light. */
+.gp {
+  --gp-text-3: #a2979a;
+}
+
 /* A custom accent hue (theme.js) sets --gp-accent / -2 / ember inline on <html>; the readable
    "ink" form of it is mixed here, lighter on Night and darker on Day. */
 html.gp.has-hue {
@@ -47,7 +52,7 @@ html.gp.has-hue {
   --gp-mk-4: color-mix(in oklab, var(--gp-accent-2) 24%, #000);
 }
 html.gp.theme-day.has-hue {
-  --gp-accent-ink: color-mix(in oklab, var(--gp-accent) 80%, #000);
+  --gp-accent-ink: oklch(from var(--gp-accent) min(l, 0.5) c h); /* yellow and green have to get darker than red does to be read */
   --gp-mk-4: color-mix(in oklab, var(--gp-accent-2) 74%, #000);
 }
 
@@ -58,6 +63,7 @@ html.gp.theme-day.has-hue {
   --gp-accent-2: #4e3c41;
   --gp-ember: #a4877d;
   --gp-accent-ink: #c4a6ad;
+  --gp-text-on-accent: #fff;
 }
 html.theme-day .main.is-paused {
   --gp-accent: #8a6d73;

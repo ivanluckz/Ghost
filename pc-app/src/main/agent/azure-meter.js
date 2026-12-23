@@ -38,13 +38,14 @@ export function azureUsed(now = new Date()) {
   return { month: now.toLocaleDateString('en-GB', { month: 'long' }), answers: count(m?.answers), tokens: count(m?.read) + count(m?.written), limit }
 }
 
-// usage: what the answer itself says. Some gateways leave it out; then about four characters make a token.
+// usage: what the answer itself says. Some gateways leave it out, and a request without an answer has none (answered is
+// left out then, too); about four characters make a token.
 export function countAzure(usage, asked, answered, now = new Date()) {
   const { months } = load()
   // About four characters make a token, and a picture, which travels as a long line of letters, is about a thousand.
   const guess = (x) => Math.ceil(JSON.stringify(x ?? '').replace(/data:image[^"]+/g, 'x'.repeat(4000)).length / 4)
   const m = (months[monthOf(now)] ??= {})
-  m.answers = count(m.answers) + 1
+  m.answers = count(m.answers) + (answered ? 1 : 0)
   m.read = count(m.read) + (count(usage?.prompt_tokens) || guess(asked))
   m.written = count(m.written) + (count(usage?.completion_tokens) || guess(answered))
   for (const old of Object.keys(months).sort().slice(0, -12)) delete months[old]

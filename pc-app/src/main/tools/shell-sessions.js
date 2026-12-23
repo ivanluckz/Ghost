@@ -3,6 +3,7 @@ import { writeFileSync, mkdirSync, lstatSync, statSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { app, BrowserWindow } from 'electron'
+import { childEnv } from '../env.js'
 
 // node-pty is a native module, compiled at install time on Linux. Load it lazily + defensively: a
 // missing or wrong binary (no compiler, or node_modules copied from another system) must never crash
@@ -147,7 +148,8 @@ export function ensureRc() {
     '  *) PROMPT_COMMAND="__ghost_done${PROMPT_COMMAND:+; $PROMPT_COMMAND}" ;;',
     'esac',
     "PS0='\\e]133;C\\a'",
-    "printf '\\033]133;A\\007'",
+    // No marker of its own here: the first one has to be the first prompt's. A command typed before that prompt would
+    // take the prompt's end marker for its own, and come back empty.
     ''
   ].join('\n')
   const { dir, fallback } = rcDir()
@@ -261,7 +263,7 @@ export async function createSession({ name, cwd, cols = 80, rows = 24, agent = f
     cols,
     rows,
     cwd: startCwd,
-    env: { ...process.env, TERM: 'xterm-256color', GHOST_TERMINAL: '1', ...(agent ? AGENT_ENV : {}) }
+    env: { ...childEnv(), TERM: 'xterm-256color', GHOST_TERMINAL: '1', ...(agent ? AGENT_ENV : {}) }
   })
 
   const session = {

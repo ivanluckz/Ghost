@@ -10,7 +10,7 @@ import { azureAddress } from '../../main/agent/azure.js'
 import { AZURE_VOICES } from '../../main/voice/azure-speech.js'
 import { wikiShot } from './fake-shots.js'
 
-const listeners = { delta: new Set(), tool: new Set(), done: new Set(), error: new Set() }
+const listeners = { delta: new Set(), tool: new Set(), done: new Set(), error: new Set(), 'external-task': new Set() }
 const emit = (kind, payload) => listeners[kind].forEach((cb) => cb(payload))
 const on = (kind) => (cb) => {
   listeners[kind].add(cb)
@@ -116,7 +116,7 @@ if (new URLSearchParams(location.search).get('azure') === 'saved') {
 let reqSeq = 0
 let active = 's-web'
 const running = new Map()
-const confirmListeners = new Set()
+listeners.confirm = new Set() // the "Are you sure?" cards
 
 async function script(requestId, prompt) {
   const aborted = () => !running.has(requestId)
@@ -183,13 +183,10 @@ const ghost = {
     if (!new URLSearchParams(location.search).has('confirm') || window.__confirmShown) return
     window.__confirmShown = true // React StrictMode runs the ready effect twice in dev
     setTimeout(() => {
-      for (const cb of confirmListeners) cb({ id: 'c1', title: 'Delete a file', detail: '~/Downloads/old-screenshots/Screenshot 2026-08-02 at 09.14.png', timeoutMs: 90000 })
+      emit('confirm', { id: 'c1', title: 'Delete a file', detail: '~/Downloads/old-screenshots/Screenshot 2026-08-02 at 09.14.png', timeoutMs: 90000 })
     }, 600)
   },
-  onConfirmRequest(cb) {
-    confirmListeners.add(cb)
-    return () => confirmListeners.delete(cb)
-  },
+  onConfirmRequest: on('confirm'),
   onConfirmClose: () => () => {},
   resolveConfirm(id, accepted) {
     console.info('[design] confirm', id, accepted ? 'confirmed' : 'cancelled')
@@ -247,7 +244,7 @@ const ghost = {
   onProactive: () => () => {},
   onReminder: () => () => {},
   onFocusInput: () => () => {},
-  onExternalTask: () => () => {},
+  onExternalTask: on('external-task'),
   windowControls: { minimize() {}, maximize() {}, close() {} },
   browserTarget: { get: async () => 'group', set: async (t) => t },
   phone: {

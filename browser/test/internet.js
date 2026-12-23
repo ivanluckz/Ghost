@@ -82,7 +82,7 @@ for (const ai of Object.keys(AIS)) {
   assert.match(r.asked.at(-1), /Two tabs are open/, `${ai}: with what it had found out`);
 
   line.down = line.silent = true;
-  r = await run(ai, [SAY[ai]("Two.")]);
+  r = await run(ai, [SAY[ai]("Two.")], { back: 2000 }); // (shorter would count as a false alarm, and the next look takes longer)
   assert.ok(fine(r) && waited(r), `${ai}: a line that is dead without an error is noticed too ${JSON.stringify([r.error?.message, r])}`);
 
   line.down = true;

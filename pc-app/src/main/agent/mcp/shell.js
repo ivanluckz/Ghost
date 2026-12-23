@@ -23,6 +23,7 @@ export async function getShellMcpServer() {
   shellMcpServer = createSdkMcpServer({
     name: SHELL_SERVER,
     version: '1.0.0',
+    alwaysLoad: true,
     tools: [
       tool(
         'shell_run',

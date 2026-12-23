@@ -93,7 +93,9 @@ A task that loses the internet waits, and goes on where it was. The first questi
 all (then it waits, for up to 12 hours or until Stop) or only the AI is down (then the usual second try or the next AI).
 `shared/internet.js` answers it for the PC app and the browser, `Internet.kt` for the phone, which also asks before it uses
 the screen again when it took longer than a minute. A finished step isn't done twice, and the AI is told how long it took.
-The extension doesn't wait: Chrome stops a background worker that has nothing to do.
+"Nothing answers" needs certainty: a school's filter or proxy that answers with its own certificate counts as an answer, and
+on a slow line (no answer yet, but no error either) the request that is under way stays under way.
+The extension keeps trying for five minutes only: Chrome stops a background worker that has nothing to do.
 
 `shared/test/fake-internet.mjs` is a line that can be cut, go silent or come back in the middle of a test.
 

@@ -71,7 +71,7 @@ const HELP = [
   '`!help` — this message',
   '`!reset` — forget this conversation’s history',
   '`!stop` — cancel what I’m doing right now (`!stop all` also cancels a task running on the desktop or in another channel)',
-  '`!mode [plan|auto|full]` — show or set autonomy. `plan` is read-only (no state-changing tools). `auto` and `full` both run tools without asking on the Gemini and Azure brains; on the Claude brain `auto` has a permission classifier and `full` skips it — careful.',
+  '`!mode [plan|auto|full]` — show or set autonomy. `plan` is read-only (no state-changing tools). `auto` asks here, with buttons, before risky steps (deleting, risky commands, paying or sending). `full` asks nothing — careful.',
   '`!brain [auto|gemini|claude|azure]` — which brain answers (auto routes by task; azure is your own deployment, billed by Azure)',
   '`!status` — show brain, mode, and history size'
 ].join('\n')
@@ -249,7 +249,7 @@ async function startBot(token, { onStatus } = {}) {
         ? `⏰ **Reminder:** ${r.text}`
         : missed
           ? `⏰ **Missed scheduled action** (Ghost-Prime was closed when it was due, so it was not done): ${r.text}`
-          : `⏰ **Scheduled action, starting on the desktop now:** ${r.text}`
+          : `⏰ **Scheduled action, due now on the desktop:** ${r.text}`
     if (client?.isReady?.()) notifyDiscord(target, text).catch((e) => console.warn('[discord] reminder delivery failed:', e?.message || e))
     else if (heldReminders.length < 20) heldReminders.push({ target, text })
   })
@@ -443,7 +443,7 @@ function handleCommand(msg, typed) {
         m === 'full'
           ? ' ⚠️ No permission checks in this channel.'
           : m === 'auto'
-            ? ' Tools run without asking on the Gemini and Azure brains (Claude uses a permission classifier).'
+            ? ' I ask here, with buttons, before risky steps (deleting, risky commands, paying or sending).'
             : ' Read-only — I’ll plan but not act.'
       msg.reply(`Mode set to **${m}**.${warn}`).catch(() => {})
     }
@@ -602,11 +602,12 @@ async function respond(msg, content) {
       }
     })
   } catch (e) {
+    const said = liveText.trim() ? liveText.trim() + '\n\n' : '' // it stands in the channel already, so it stays
     if (ac.signal.aborted) {
-      reply = (liveText.trim() ? liveText.trim() + '\n\n' : '') + '🛑 _Stopped._'
+      reply = said + '🛑 _Stopped._'
     } else {
       console.error('[discord] run failed:', e?.stack || e)
-      reply = `⚠️ ${friendlyError(e)}`
+      reply = `${said}⚠️ ${friendlyError(e)}`
     }
   } finally {
     running.delete(channelId)

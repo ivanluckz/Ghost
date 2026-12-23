@@ -144,6 +144,8 @@ try {
   const own = r.tabs.find((t) => /\/two$/.test(t.url))
   r = await cmd('getText', { tabId: own.tabId })
   check('tabId pin', /second page/.test(r.text))
+  r = await cmd('getText', { tabId: 9999, target: 'active' }).catch((e) => ({ err: e.message }))
+  check('a pinned tab that was closed is not replaced by the one you look at', /was closed, so nothing was done/.test(r.err || ''), JSON.stringify(r).slice(0, 200))
   r = await cmd('navigate', { url: 'https://blocked.example/', policy: { mode: 'open', block: ['blocked.example'] } }).catch((e) => ({ err: e.message }))
   check('site policy blocks', /blocked-sites/.test(r.err || ''), r.err)
   r = await cmd('navigate', { url: 'http://127.0.0.1:1/' }, 35000).catch((e) => ({ err: e.message }))

@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 // What is the bridge doing? Asks the running app's /health route and prints a short report.
-//   node scripts/health.mjs            uses GHOST_BRIDGE_HOST/PORT/TOKEN (defaults 127.0.0.1:8731 ghost-local)
+//   node scripts/health.mjs            uses GHOST_BRIDGE_HOST/PORT/TOKEN from .env (defaults 127.0.0.1:8731 and the saved token)
 // Exit code 0 when the bridge answers, 1 when it does not. Warnings do not change the exit code.
+import dotenv from 'dotenv'
+import { fileURLToPath } from 'node:url'
+import { readPersistedToken } from '../src/main/tools/bridge-token.js'
+
+dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true })
 const host = process.env.GHOST_BRIDGE_HOST && process.env.GHOST_BRIDGE_HOST !== '0.0.0.0' ? process.env.GHOST_BRIDGE_HOST : '127.0.0.1'
 const port = process.env.GHOST_BRIDGE_PORT || 8731
-const token = process.env.GHOST_BRIDGE_TOKEN || 'ghost-local'
+const token = process.env.GHOST_BRIDGE_TOKEN || readPersistedToken() || 'ghost-local' // like run-task.mjs
 const url = `http://${host}:${port}/health?token=${encodeURIComponent(token)}`
 
 let h

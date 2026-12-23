@@ -143,10 +143,11 @@
   opacity: var(--lg-lit);
 }
 
-/* Glass that carries the accent: the one button that matters on a surface. */
+/* Glass that carries the accent: the one button that matters on a surface. It is deep and without sheen in the
+   middle, where the words are: white on the bare accent would miss 4.5 to 1. */
 .lg-tinted {
   color: var(--gp-text-on-accent);
-  background: linear-gradient(180deg, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .04) 42%, rgba(255, 255, 255, .12) 100%), linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 38%, var(--gp-accent-2));
+  background: linear-gradient(180deg, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .02) 38%, rgba(255, 255, 255, .1) 100%), linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 20%, var(--gp-accent-2) 80%);
   box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .75), inset 0 -2px 4px -1px rgba(255, 210, 200, .45), inset 0 0 0 1px rgba(255, 255, 255, .14), 0 6px 18px -6px color-mix(in srgb, var(--gp-accent) 75%, transparent);
 }
 .lg-tile { border-radius: var(--lg-r-tile); background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); }

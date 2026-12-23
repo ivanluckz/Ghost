@@ -8,12 +8,13 @@ export const HOST = "my-res.openai.azure.com";
 
 // tools: "none"      Chat Completions takes tools only with reasoning_effort "none"
 //        "responses" tools work on the Responses API only          false: no tools anywhere
-// images: false      no pictures       "chat" none on the Responses API
+// images: false      no pictures       "chat" none on the Responses API        chat: false  no Chat Completions at all
 const DEPLOYMENTS = {
   plain: {},
   luna: { tools: "none" }, // like gpt-6-luna: both ways work
   chatonly: { tools: "none", responses: false }, // a gateway without the Responses API
   astra: { tools: "responses" },
+  codex: { chat: false }, // like gpt-5-codex
   forgetful: { tools: "responses", carry: false }, // can't hand its thinking back
   stuck: { tools: "responses", responses: false }, // no way in for tools
   old: { old: true, responses: false }, // like Mistral or gpt-4o: max_tokens, no thinking
@@ -60,6 +61,7 @@ export async function fakeAzure({ script = once, deployments = {} } = {}) {
     const d = Object.hasOwn(all, b.model) ? all[b.model] : null;
     if (!d) return json(404, { error: { code: "DeploymentNotFound", message: "The API deployment for this resource does not exist. If you created the deployment within the last 5 minutes, please wait a moment and try again." } });
     if (b.model === "strict") return bad("The response was filtered due to the prompt triggering Azure OpenAI's content management policy. Please modify your prompt and retry.", { code: "content_filter", param: "prompt", type: null, innererror: { code: "ResponsibleAIPolicyViolation", content_filter_result: { hate: { filtered: false, severity: "safe" }, jailbreak: { filtered: true, detected: true } } } });
+    if (d.chat === false && path === "/chat/completions") return bad("The requested operation is unsupported.", { code: "OperationNotSupported" });
     if (b.model === "embed") return bad("The chatCompletion operation does not work with the specified model, embed. Please choose different model and try again.", { code: "OperationNotSupported" });
     if (b.model === "long") return bad("This model's maximum context length is 128000 tokens. However, your messages resulted in 200000 tokens.", { code: "context_length_exceeded", param: "messages" });
     if (b.model === "busy" && busy++ % 3 < 2) return json(429, { error: { code: "429", message: "Requests have exceeded the token rate limit of your current pricing tier." } }, { "retry-after-ms": "20", "retry-after": "1" });

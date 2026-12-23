@@ -3,7 +3,21 @@
 // effort. /thinking off, /fast and "Just do it" were therefore slower than a normal message, which runs
 // at low effort. The effort now always goes along (seen on the wire with the real SDK 0.3.356).
 // Run: node --import ./scripts/lib/register-sdk-stub.mjs scripts/smoke-claude-models.mjs
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+// Made-up keys in a .env, read as in the app (env.js), to see which ones Claude's program is given.
+const dir = mkdtempSync(join(tmpdir(), 'ghost-claude-env-'))
+writeFileSync(join(dir, '.env'), 'GEMINI_API_KEY=made-up-key\nDISCORD_BOT_TOKEN=made-up-token\nCLAUDE_CODE_OAUTH_TOKEN=made-up-login\nHTTPS_PROXY=http://made-up-proxy\n')
+for (const k of ['GEMINI_API_KEY', 'DISCORD_BOT_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'HTTPS_PROXY']) delete process.env[k]
+const [here, inElectron] = [process.cwd(), 'electron' in process.versions]
+process.chdir(dir)
+if (!inElectron) process.versions.electron = 'pretended'
+await import('../src/main/env.js')
+if (!inElectron) delete process.versions.electron
+process.chdir(here)
+rmSync(dir, { recursive: true, force: true })
 
 process.env.GHOST_BRAIN_MODE = 'claude'
 process.env.GHOST_PROVIDER = 'claude-agent'
@@ -49,6 +63,12 @@ globalThis.__sdkReply = '["Likes short answers."]'
 const facts = await summarizeConversation([{ role: 'user', content: 'Keep your answers short from now on, please.' }, { role: 'assistant', content: 'I will.' }])
 const job = globalThis.__sdkCalls.at(-1).options
 check(facts.length === 1 && job.model === 'haiku' && job.effort === 'low', 'the background summary: Haiku, low effort', JSON.stringify([facts, job.model, job.effort]))
+
+// Claude's program starts other people's packages (Canva's): the keys in .env are not for them.
+for (const [what, { env = {} }] of [['a message', globalThis.__sdkCalls[0].options], ['the summary', job]]) {
+  check(process.env.GEMINI_API_KEY === 'made-up-key' && !('GEMINI_API_KEY' in env || 'DISCORD_BOT_TOKEN' in env), `${what}: Claude's program gets no other key from .env`, Object.keys(env))
+  check(env.CLAUDE_CODE_OAUTH_TOKEN === 'made-up-login' && env.HTTPS_PROXY === 'http://made-up-proxy' && !!env.PATH, `${what}: …but its own login, the proxy and the rest`)
+}
 
 const { models, default: best } = JSON.parse(readFileSync(new URL('../../shared/models.json', import.meta.url), 'utf8'))
 for (const family of ['opus', 'sonnet', 'haiku', 'fable']) {

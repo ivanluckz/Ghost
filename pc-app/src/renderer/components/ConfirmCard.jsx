@@ -3,8 +3,9 @@ import { IconShield, IconCheck, IconX } from './icons.jsx'
 
 // "Are you sure?" dialog for dangerous actions (main: agent/confirm-gate.js). The action waits in the
 // main process until one of these buttons is pressed; nothing the model writes can press them. There
-// is deliberately no keyboard shortcut for Confirm, so an Enter meant for the chat box can't approve:
-// Cancel takes the focus when the dialog opens, and Esc means Cancel.
+// is deliberately no keyboard shortcut for Confirm, so an Enter meant for the chat box can't approve.
+// The card itself takes the focus when it opens, not a button: whoever is typing just then would press
+// that button with the next space. Tab goes to the buttons, and Esc means Cancel.
 function Countdown({ until }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
@@ -15,13 +16,16 @@ function Countdown({ until }) {
 }
 
 export default function ConfirmStack({ items, onAnswer }) {
-  const cancelRef = useRef(null)
+  const cardRef = useRef(null)
   const c = items[0] // one at a time; the rest wait their turn behind it
   const id = c?.id
 
-  // Cancel gets the focus each time a new card comes up.
+  // Each new card gets the focus, and gives it back when it goes, so you can go on typing where you were.
   useEffect(() => {
-    if (id != null) cancelRef.current?.focus()
+    if (id == null) return
+    const was = document.activeElement
+    cardRef.current.focus()
+    return () => was?.focus({ preventScroll: true })
   }, [id])
 
   // Esc cancels. Captured first, so it doesn't also close Settings or clear the chat box.
@@ -45,6 +49,8 @@ export default function ConfirmStack({ items, onAnswer }) {
     <div className="confirm-scrim" role="presentation">
       <div
         key={c.id}
+        ref={cardRef}
+        tabIndex={-1}
         className="confirm-card"
         data-lg="sheet"
         role="alertdialog"
@@ -90,7 +96,7 @@ export default function ConfirmStack({ items, onAnswer }) {
             )}
           </dl>
           <div className="confirm-actions">
-            <button ref={cancelRef} type="button" className="confirm-btn cancel" onClick={() => onAnswer(c.id, false)}>
+            <button type="button" className="confirm-btn cancel" onClick={() => onAnswer(c.id, false)}>
               <IconX size={16} />
               Cancel
             </button>

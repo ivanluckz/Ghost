@@ -2,6 +2,7 @@
 //  1. With the database unavailable, reminder_set said "Reminder set for …" and nothing ever fired.
 //  2. A Discord reminder that was already due when the app started fired ~3 s after launch, before
 //     the Discord bot had logged in, and was never delivered to Discord.
+// And the rest of the Discord relay: a run there that failed halfway replaced what it had already said by the error alone.
 // Offline (sqlite via node:sqlite, discord.js stubbed). About 8 s.
 // Run: node --import ./scripts/lib/register-offline-stubs.mjs scripts/smoke-reminders.mjs
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -56,6 +57,26 @@ await new Promise((r) => setTimeout(r, 6500))
 check(fired.includes('stand up and stretch'), 'the overdue reminder fired on the desktop at startup', JSON.stringify(fired))
 const sent = globalThis.__discordSent.filter((m) => m.id === '4242')
 check(sent.length === 1 && /stand up and stretch/.test(sent[0].content), 'it was delivered to its Discord channel once the bot was online', JSON.stringify(globalThis.__discordSent))
+
+// ---- 3. a run on Discord that fails halfway: what it said stays, there and in what the AI is told next -----------
+let shown = ''
+const said = []
+const message = (content) => ({ author: { id: '1' }, channelId: '4242', content, reply: async (x) => said.push(x), channel: { sendTyping: async () => {}, send: async () => ({ edit: async (x) => (shown = x) }) } })
+const send = async (content, done) => {
+  globalThis.__discordClient.emit('messageCreate', message(content))
+  for (let i = 0; i < 60 && !done(); i++) await new Promise((r) => setTimeout(r, 100))
+}
+await send('!mode auto', () => said.length)
+check(/ask here, with buttons, before risky steps/.test(said[0]), '!mode auto says that risky steps ask first', said[0])
+await send('!brain claude', () => said.length > 1)
+const delta = (text) => ({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } })
+globalThis.__sdkScript = [delta('The first file is a letter to the school.'), { type: 'result', subtype: 'error_during_execution', is_error: true, result: 'API Error: 500' }]
+await send('What is in my files?', () => /⚠️/.test(shown))
+check(/^The first file is a letter to the school\.\n\n⚠️ \S/.test(shown), 'a run that fails halfway keeps what it said, with the error under it', shown)
+globalThis.__sdkScript = null
+globalThis.__sdkCalls.length = 0
+await send('Go on', () => shown === 'ok')
+check(/letter to the school/.test(JSON.stringify(globalThis.__sdkCalls)), 'and the next question can be about it', JSON.stringify(globalThis.__sdkCalls.at(-1)?.prompt))
 
 stopDiscord()
 reminders.stopReminders()
