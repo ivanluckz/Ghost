@@ -4,14 +4,26 @@
 
 Click the toolbar icon for the **popup** and press **Open side panel** (or press **Ctrl+Shift+E**, or
 right-click the page → *Open Ghost-Prime chat panel*). In the panel open **Settings** (the sliders
-icon), pick **Gemini** (free key from aistudio.google.com/apikey) or **Claude** (API key from
-console.anthropic.com), paste the key and choose a model. Then ask it to do things: it reads the
-page, clicks, types, scrolls, opens sites and switches tabs in the window the panel belongs to.
+icon), pick **Gemini** (free key from aistudio.google.com/apikey), **Claude** (API key from
+console.anthropic.com) or **Azure** (below), paste the key and choose a model. Then ask it to do
+things: it reads the page, clicks, types, scrolls, opens sites and switches tabs in the window the
+panel belongs to.
 Steps show as it goes; anything irreversible (buying, sending, posting, deleting) shows an
 **Approve / Deny** card first (Esc denies), and questions (a code, a choice) show as a card you
 answer. **Take over** pauses it (its next browser action waits until **Resume**); the square button
 or Esc **stops** the task; **New chat** starts a fresh conversation. The key stays in the
 extension's local storage and only goes to that provider.
+
+**Azure** answers with a model on your own Azure resource, billed by Azure. It needs three things: the
+resource's address (its name is enough, and a deployment's whole Target URI fills in the deployment
+too), Key 1 or Key 2 of that resource, and the name you gave the deployment, such as `gpt-6-luna`.
+**Save** first sends one tiny test message (a fraction of a cent); if something is wrong it says what,
+and the old Azure settings stay (when Azure is only too busy to tell, it saves and says so). An address
+that isn't Microsoft's, such as a company gateway, is only used once you turn on **Use this address
+anyway**. The saved key isn't shown again: leave the field blank to keep it, or press **Remove the
+saved key**. The extension needs no new permission for this; if you limited its site access in Chrome,
+Save asks Chrome for that one address. So far this has only been tested against a stand-in for Azure,
+not a real resource.
 
 The toolbar popup shows what the panel's agent is doing in that window (status, last steps,
 Take over / Stop) and a per-site switch: turning a site off makes the panel's agent refuse to act
@@ -21,15 +33,21 @@ While it acts, the page gets the design's red energy edge and an agent cursor wi
 
 Look: the Ghost-Prime UI kit (`ghost-prime.css`, a copy of `design/ghost-prime.css`, keep it
 identical) plus `ext.css` for the extension's own pieces; boards in `design/`. Night and Day follow
-the browser's light/dark setting unless Settings → Appearance says otherwise (`theme.js`). Fonts
+the browser's light/dark setting unless Settings → Appearance says otherwise (`theme.js`). The same
+card has **Liquid glass**: *Auto* (full glass where the computer can keep up), *Full* (bends light),
+*Frosted* (blur only) or *Off*. The side panel uses the shared engine (`liquid-glass.js`, a copy of
+`shared/design/liquid-glass.js`); the popup and the bridge page are small and only need its CSS. Fonts
 come from Google Fonts (allowed by the default MV3 CSP); offline it falls back to system fonts.
 Icons are the kit's inline SVGs (`icons.js`).
 
 Works in Chrome, Edge, Brave, Opera and Vivaldi (any Chromium browser with side panels). Busy
-providers are retried a few times, and a turn that takes over 90 seconds stops with a message.
+providers are retried a few times, and a turn that takes over 90 seconds stops with a message (4
+minutes on Azure, which may ask to wait for up to a minute at a time).
 The agent code is `agent.js` (providers, tools, loop) and `sidepanel.js` (chat, settings, cards);
+`azure.js` is a copy of `shared/azure.js` (keep it identical) and does the talking to Azure;
 the popup is `popup.js`; the browser actions are the same commands the PC app uses, in `background.js`.
-Test: `node ../extension/test/agent-check.mjs` from the `browser/` folder (fake providers).
+Test: `node ../extension/test/agent-check.mjs` from the `browser/` folder (fake providers and a
+stand-in for Azure; nothing leaves the computer).
 
 ## With the Ghost-Prime PC app
 

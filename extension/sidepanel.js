@@ -1,12 +1,13 @@
 // Ghost-Prime chat side panel. Two modes, picked in Settings:
-//   - standalone (Gemini or Claude with the user's API key): agent.js runs the task right here and
-//     acts in the tab this panel belongs to;
+//   - standalone (Gemini, Claude or Azure with the user's API key): agent.js runs the task right here
+//     and acts in the tab this panel belongs to;
 //   - the Ghost-Prime PC app: long-polls the app's local bridge for the mirrored transcript and
 //     sends messages up via /task (same channel as right-click "Ask Ghost"). The app only mirrors
 //     when you turn it on (its Settings → "Mirror chat to Chrome").
 // The look is the Ghost-Prime UI kit's sidebar (ghost-prime.css); the toolbar popup (popup.js) reads
 // this panel's status and can stop or pause its task through runtime messages.
 import { PROVIDERS, runTask, listGeminiModels } from './agent.js'
+import { azureAddress, azureCheck } from './azure.js'
 import { icon, mark, h } from './icons.js'
 
 const DEFAULTS = { host: '127.0.0.1', port: 8731, token: 'ghost-local' }
@@ -210,7 +211,7 @@ chrome.storage.onChanged.addListener((_c, area) => { if (area === 'sync') loadCf
 // ---------- Settings ----------
 
 // Local (not sync) storage: API keys must not travel to other signed-in devices.
-const LOCAL_DEFAULTS = { brain: null, geminiKey: '', anthropicKey: '', geminiModel: PROVIDERS.gemini.defaultModel, anthropicModel: PROVIDERS.anthropic.defaultModel, appControl: null, apiBase: '' }
+const LOCAL_DEFAULTS = { brain: null, geminiKey: '', anthropicKey: '', geminiModel: PROVIDERS.gemini.defaultModel, anthropicModel: PROVIDERS.anthropic.defaultModel, azureBase: '', azureKey: '', azureModel: '', appControl: null, apiBase: '' }
 let local = { ...LOCAL_DEFAULTS }
 let brain = 'gemini'
 const settingsEl = $('settings')
@@ -254,6 +255,7 @@ function segWire(el, onPick) {
 const BRAIN_HINT = {
   gemini: 'Runs right here with your own Google API key.',
   anthropic: 'Runs right here with your own Anthropic API key.',
+  azure: 'Runs right here with a model on your own Azure resource, billed by Azure.',
   app: 'Shows the chat of the Ghost-Prime PC app on this computer. Turn on “Mirror chat to Chrome” in the app.'
 }
 
@@ -265,22 +267,57 @@ function fillModels(list, chosen) {
 
 async function showSettingsFor(b) {
   const p = PROVIDERS[b]
+  const azure = b === 'azure'
   $('brainHint').textContent = BRAIN_HINT[b] || ''
   $('providerCard').hidden = !p
   $('modelHint').textContent = ''
+  askTrust(false)
   if (!p) return
-  $('key').value = local[`${b}Key`] || ''
+  // Azure's saved key stays out of the form: it must not go along when the address is changed.
+  $('key').value = azure ? '' : local[`${b}Key`] || ''
+  $('key').placeholder = azure && local.azureKey ? 'Saved. Leave blank to keep it' : 'Paste your key'
   $('key').type = 'password'
   $('keyHint').textContent = p.keyHint
+  $('forget').hidden = !(azure && local.azureKey)
+  $('addressRow').hidden = $('deploymentRow').hidden = !azure
+  $('modelRow').hidden = azure
+  if (azure) {
+    $('address').value = local.azureBase
+    $('deployment').value = local.azureModel
+    return
+  }
   fillModels(p.models, local[`${b}Model`] || p.defaultModel)
   // Gemini: offer every chat model this key can use.
   if (b === 'gemini' && local.geminiKey) {
-    try {
-      fillModels(await listGeminiModels(local.geminiKey), local.geminiModel)
-    } catch (e) {
-      $('modelHint').textContent = e.message
-    }
+    const list = await listGeminiModels(local.geminiKey).catch((e) => e.message)
+    if (segGet($('brain')) !== b) return // the user picked another AI meanwhile
+    if (Array.isArray(list)) fillModels(list, local.geminiModel)
+    else $('modelHint').textContent = list
   }
+}
+
+// "Use this address anyway": shown once Save finds that the address isn't Microsoft's, and only for that address.
+function askTrust(on) {
+  $('trustRow').hidden = !on
+  $('trust').checked = false
+}
+
+/** The Azure form, tried out on Azure. → { patch, note } (note: it was too busy to tell); throws what is wrong. */
+async function tryAzure() {
+  const { base: address, host, known } = azureAddress($('address').value)
+  const same = !!local.azureBase && new URL(local.azureBase).host === host // accepted before, and the saved key is its key
+  if (!known && !same && !$('trust').checked) {
+    askTrust(true)
+    throw new Error(`${host} isn't one of Microsoft's Azure addresses, so your key would go to whoever runs it. If it's your own gateway, turn on "Use this address anyway" and save again.`)
+  }
+  const key = $('key').value.trim() || (same ? local.azureKey : '')
+  const model = $('deployment').value.trim()
+  if (!key) throw new Error(local.azureKey ? 'The address changed, so paste its key too.' : "Paste the resource's key too.")
+  if (!model) throw new Error("Type the deployment's name. Azure AI Foundry lists it under Deployments.")
+  // As installed, the extension may use every site and this asks nothing. Only if the user limited that does Chrome ask.
+  if (!(await chrome.permissions.request({ origins: [`https://${host}/*`] }))) throw new Error(`Ghost-Prime can't reach ${host} unless Chrome lets it. Save again and choose Allow.`)
+  const note = await azureCheck({ base: address, key, model })
+  return { patch: { azureBase: address, azureKey: key, azureModel: model }, note }
 }
 
 function setSaved(text, warn) {
@@ -288,7 +325,9 @@ function setSaved(text, warn) {
   $('saved').classList.toggle('warn', !!warn)
 }
 
+let saves = 0 // goes up with each Save, when the form is left and when the key is removed: an older check is then too late
 function openSettings(open) {
+  saves++
   settingsEl.hidden = !open
   logEl.hidden = !!open
   composerEl.hidden = footEl.hidden = !!open
@@ -297,6 +336,7 @@ function openSettings(open) {
   $('gear').setAttribute('aria-pressed', String(!!open))
   setSaved('')
   if (open) {
+    settingsEl.scrollTop = 0
     segSet($('brain'), brain)
     segSet($('theme'), window.gpTheme?.get() || 'auto')
     segSet($('glass'), window.gpTheme?.glass() || 'auto')
@@ -315,24 +355,56 @@ $('showKey').onclick = () => {
   $('key').type = show ? 'text' : 'password'
   $('showKey').setAttribute('aria-label', show ? 'Hide key' : 'Show key')
 }
-segWire($('brain'), (b) => showSettingsFor(b))
+segWire($('brain'), (b) => {
+  saves++
+  setSaved('')
+  showSettingsFor(b)
+})
 segWire($('theme'), (v) => window.gpTheme?.set(v))
 segWire($('glass'), (v) => window.gpTheme?.setGlass(v))
+$('address').oninput = () => {
+  askTrust(false)
+  try {
+    const { deployment } = azureAddress($('address').value)
+    if (deployment) $('deployment').value = deployment // a Target URI names it
+  } catch {} // not a whole address yet
+}
+$('forget').onclick = async () => {
+  saves++
+  await chrome.storage.local.set({ azureKey: '' })
+  await loadLocal()
+  showSettingsFor('azure')
+  setSaved('Key removed')
+  if (brain === 'azure') startMode()
+}
 $('save').onclick = async () => {
+  const mine = ++saves
   const b = segGet($('brain')) || brain
-  const patch = { brain: b, appControl: $('appControl').checked }
-  if (PROVIDERS[b]) {
+  // The PC app's switch is saved on its own: a problem with Azure below must not hold it back.
+  local.appControl = $('appControl').checked
+  chrome.storage.local.set({ appControl: local.appControl })
+  const patch = { brain: b }
+  let note = null
+  if (b === 'azure') {
+    setSaved('Checking with Azure…')
+    const tried = await tryAzure().catch((e) => ({ problem: e.message }))
+    if (mine !== saves) return // the user went back or picked another AI: nothing is saved
+    if (tried.problem) return setSaved(tried.problem, true)
+    Object.assign(patch, tried.patch)
+    note = tried.note
+  } else if (PROVIDERS[b]) {
     patch[`${b}Key`] = $('key').value.trim()
     patch[`${b}Model`] = $('model').value
   }
   await chrome.storage.local.set(patch)
   const was = brain
+  const wasReady = !!local[`${brain}Key`]
   await loadLocal()
-  if (PROVIDERS[b] && patch[`${b}Key`] && b === 'gemini') showSettingsFor(b) // refresh the model list for a new key
-  setSaved('Saved')
-  if (was !== brain) startMode()
+  if (b === 'azure' || patch.geminiKey) showSettingsFor(b) // show what was saved; refresh the model list for a new key
+  setSaved(note ? `Saved. ${note}` : 'Saved', !!note)
+  if (was !== brain || (!wasReady && local[`${brain}Key`])) startMode() // a first key also turns the welcome screen around
   else updateModeLabel()
-  setTimeout(() => openSettings(false), 600)
+  if (!note) setTimeout(() => openSettings(false), 600)
 }
 
 // ---------- Standalone chat ----------
@@ -698,7 +770,7 @@ async function sendLocal() {
   const key = local[`${brain}Key`]
   if (!key) {
     openSettings(true)
-    setSaved(`Add your ${p.label} API key first.`, true)
+    setSaved(`Add your ${p.needs} first.`, true)
     return
   }
   if (historyFor !== brain) {
@@ -720,12 +792,18 @@ async function sendLocal() {
   refresh()
   try {
     const answer = await runTask({
-      provider: brain, key, model: local[`${brain}Model`] || p.defaultModel, base: local.apiBase || undefined,
+      provider: brain, key, model: local[`${brain}Model`] || p.defaultModel, base: brain === 'azure' ? local.azureBase : local.apiBase || undefined,
       history, prompt: text, tabId: await panelTab(), signal: running.signal,
       ui: {
         step: addStep,
         approve: (action, details) => card('approve', action, details),
         ask: (question) => card('ask', question),
+        // Azure's limit per minute. The time comes first: a narrow panel cuts the rest off.
+        wait: (ms, why) => {
+          const line = stepLabelNow = `Waiting ${Math.ceil(ms / 1000)} s. ${why}`
+          refresh()
+          setTimeout(() => { if (stepLabelNow === line) { stepLabelNow = ''; refresh() } }, ms)
+        },
         tab: () => updateCtx()
       }
     })
@@ -774,11 +852,15 @@ $('newchat').onclick = () => {
 // ---------- Mode ----------
 
 function updateModeLabel() {
-  $('mode').textContent = PROVIDERS[brain] ? `${PROVIDERS[brain].label.split(' ')[0]} · ${local[`${brain}Model`] || PROVIDERS[brain].defaultModel}` : 'PC app · mirror'
+  const p = PROVIDERS[brain]
+  $('mode').textContent = p ? [p.label.split(' ')[0], local[`${brain}Model`] || p.defaultModel].filter(Boolean).join(' · ') : 'PC app · mirror'
   refresh()
 }
 
 function startMode() {
+  // The screen starts afresh, so the task and the conversation behind it do too.
+  stopTask()
+  history = []
   stopped = brain !== 'app'
   clearLog()
   hintEl.textContent = ''
@@ -796,7 +878,7 @@ function startMode() {
   } else if (hasKey) {
     emptyMsg.replaceChildren('I browse, click, type and fill in forms for you, and ', h('b', { text: 'I always ask before I buy, send, post or delete' }), ' anything.')
   } else {
-    emptyMsg.textContent = `Open Settings and paste your ${PROVIDERS[brain].label} API key to start.`
+    emptyMsg.textContent = `Open Settings and paste your ${PROVIDERS[brain].needs} to start.`
   }
 }
 

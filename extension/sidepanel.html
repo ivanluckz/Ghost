@@ -38,18 +38,23 @@
           <div id="brain" class="gp-seg lg-seg" role="radiogroup" aria-labelledby="brainLabel">
             <button type="button" role="radio" data-value="gemini" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c.6 4.6 3.9 7.9 8.5 8.5-4.6.6-7.9 3.9-8.5 8.5-.6-4.6-3.9-7.9-8.5-8.5 4.6-.6 7.9-3.9 8.5-8.5z"></path></svg><span>Gemini</span></button>
             <button type="button" role="radio" data-value="anthropic" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5.1 8l13.8 8M5.1 16l13.8-8"></path></svg><span>Claude</span></button>
+            <button type="button" role="radio" data-value="azure" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 9.7a4.4 4.4 0 0 1-.1 8.8z"></path></svg><span>Azure</span></button>
             <button type="button" role="radio" data-value="app" aria-checked="false"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"></rect><path d="M9 20h6M12 16v4"></path></svg><span>PC app</span></button>
           </div>
           <p class="gp-set-hint" id="brainHint"></p>
         </div>
 
         <div class="gp-set-card" id="providerCard">
+          <label class="gp-set-group" id="addressRow" hidden><span class="gp-set-label">Address</span>
+            <input id="address" class="gp-field" type="text" autocomplete="off" spellcheck="false" placeholder="https://my-resource.openai.azure.com">
+            <small class="gp-set-hint">The resource's name, its address, or a deployment's whole Target URI.</small>
+          </label>
           <label class="gp-set-group" id="keyRow"><span class="gp-set-label">API key</span>
             <span class="gp-fieldwrap">
               <input id="key" class="gp-field gp-mono" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key">
               <button id="showKey" class="gp-ibtn sm" type="button" aria-label="Show key" title="Show key"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
             </span>
-            <small class="gp-set-hint" id="keyHint"></small>
+            <small class="gp-set-hint"><span id="keyHint"></span> <button id="forget" class="gp-set-link" type="button" hidden>Remove the saved key</button></small>
           </label>
           <label class="gp-set-group" id="modelRow"><span class="gp-set-label">Model</span>
             <span class="gp-selwrap">
@@ -58,11 +63,15 @@
             </span>
             <small class="gp-set-hint" id="modelHint"></small>
           </label>
+          <label class="gp-set-group" id="deploymentRow" hidden><span class="gp-set-label">Deployment name</span>
+            <input id="deployment" class="gp-field" type="text" autocomplete="off" spellcheck="false" placeholder="gpt-6-luna">
+            <small class="gp-set-hint">The name you gave the model when you deployed it. Saving sends one tiny test message (a fraction of a cent).</small>
+          </label>
         </div>
 
         <div class="gp-set-group">
           <span class="gp-set-label">PC app</span>
-          <label class="gp-toggle">
+          <label class="gp-toggle" for="appControl">
             <span>Let the Ghost-Prime PC app control this browser<small>It connects through the local bridge. <button id="bridgeLink" class="gp-set-link" type="button">Bridge settings</button></small></span>
             <input id="appControl" type="checkbox"><span class="ex-switch" aria-hidden="true"></span>
           </label>
@@ -142,6 +151,10 @@
 
       <div id="setBar" class="ex-setbar" data-lg="bar" hidden>
         <span id="saved" role="status"></span>
+        <label class="gp-toggle" id="trustRow" hidden>
+          <span>Use this address anyway<small>Only for a gateway you trust: it gets your key and everything you ask.</small></span>
+          <input id="trust" type="checkbox"><span class="ex-switch" aria-hidden="true"></span>
+        </label>
         <div class="gp-set-actions">
           <button id="cancel" class="gp-btn gp-btn-glass lg-press" type="button">Back</button>
           <button id="save" class="gp-btn gp-btn-primary lg-press" type="button"><svg class="gp-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Save</button>

@@ -78,7 +78,7 @@ function render() {
   $('note').textContent = b === 'app'
     ? 'Answers come from the Ghost-Prime PC app on this computer.'
     : !hasKey
-      ? `Open the side panel and add your ${PROVIDERS[b]?.label || 'Gemini'} API key in Settings to start.`
+      ? `Open the side panel and add your ${PROVIDERS[b]?.needs || 'Gemini API key'} in Settings to start.`
       : 'Open the side panel and ask Ghost-Prime to do something on this page.'
 }
 
@@ -147,7 +147,7 @@ async function init() {
   windowId = win.id
   const pinned = Number(new URLSearchParams(location.search).get('tab')) // tests open the popup as a page
   tab = pinned ? await chrome.tabs.get(pinned) : (await chrome.tabs.query({ active: true, windowId }))[0]
-  const local = await chrome.storage.local.get({ brain: null, geminiKey: '', anthropicKey: '' })
+  const local = await chrome.storage.local.get({ brain: null, geminiKey: '', anthropicKey: '', azureKey: '' })
   brain = local.brain || 'gemini'
   hasKey = !!local[`${brain}Key`]
   const cmd = (await chrome.commands.getAll()).find((c) => c.name === 'open-side-panel')

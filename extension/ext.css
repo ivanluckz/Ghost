@@ -99,6 +99,7 @@ body { overflow: hidden; font-family: var(--gp-ui); color: var(--gp-text-1); }
 .gp-set-actions .gp-btn-primary { flex: 1; }
 #saved { display: block; margin: 4px 10px 10px; font-size: 12.5px; line-height: 1.45; color: var(--gp-success); }
 #saved:empty { display: none; }
+.ex-setbar .gp-toggle { margin: 0 10px 12px; }
 #saved.warn { color: var(--gp-warn); }
 
 /* key field with a show/hide eye */
@@ -118,6 +119,8 @@ body { overflow: hidden; font-family: var(--gp-ui); color: var(--gp-text-1); }
 .gp-seg button > span { overflow: hidden; text-overflow: ellipsis; }
 .gp-seg button .gp-i, .gp-seg button .gp-mark { width: 15px; height: 15px; }
 .gp-seg button[aria-checked="true"] .gp-i { color: var(--gp-accent-ink); }
+/* four names don't fit beside their icons in a panel as wide as Chrome opens it (360px) */
+@media (max-width: 400px) { #brain .gp-i { display: none; } }
 
 /* switch row (a real checkbox underneath) */
 .gp-toggle { display: flex; align-items: center; gap: 12px; cursor: pointer; font-size: 13px; line-height: 1.4; color: var(--gp-text-1); }
