@@ -12,6 +12,8 @@ export const S = {
   everyday: null,
   win: undefined,
   tabs: undefined,
+  tabsBack: false, // whether the window has its first tabs, those of the last session if there are any (electron/main.js openTabs)
+  typedEarly: null, // an address that was entered before there was a tab (electron/page-actions.js navigate)
   store: undefined,
   downloads: undefined,
   suggest: undefined,

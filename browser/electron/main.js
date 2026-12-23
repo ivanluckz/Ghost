@@ -101,7 +101,7 @@ import { MAX_RUNS, TabChats } from "./tab-chats.js";
 import { setupTabLock } from "./tab-lock.js"; // the agent's tab ignores the user's clicks and keys while it works // a sidebar chat per tab, running side by side
 import { askAboutTabs, notify,pickSkillFile, runSkillFlow, saveRecording, saveSkillFile, setupTasks, startRecording } from "./tasks-flow.js";
 import { answerVault, offerSave, vaultChanged, vaultExport, vaultImport } from "./vault-flow.js";
-import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, viewSource } from "./page-actions.js";
+import { clearData, navigate, openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, typedUrl, viewSource } from "./page-actions.js";
 import { modelItems, pageMenuItems, showAppMenu, showExtensionsMenu, showGroupMenu, showProfileMenu, showTabMenu, typingSuggestions } from "./menus.js";
 import { sendLinkStatus, setAppLink, startAppChat } from "./app-link.js";
 import { cleanStale as cleanIncognito, closeAll as closeIncognito, isIncognito, openCount as incognitoCount, openIncognito, prepare as prepareIncognito, startUrl as incognitoStartUrl, wipe as wipeIncognito, wipeAfterExit } from "./incognito.js"; // incognito windows: a throwaway data folder
@@ -1250,6 +1250,7 @@ function createWindow() {
   });
   S.tabs.on("navigated", (url, title) => S.store.addVisit(url, title));
   S.tabs.on("change", (list) => newtabData()?.noteFavicons(list)); // favicons for the new-tab tiles
+  S.tabsBack = false;
   S.tabs.on("change", () => saveSession());
   // A save-password offer goes with its tab.
   S.tabs.on("change", () => { for (const [id, o] of vaultOffers) if (!S.tabs.tabs.has(o.tabId) && !S.panels?.views.has(o.tabId)) answerVault(id, "dismiss"); });
@@ -1284,16 +1285,28 @@ function createWindow() {
     winState();
     // Locked at startup: no tab (and no restored page) is created until it's unlocked (electron/lock.js).
     const openTabs = () => {
+      S.tabsBack = true;
       if (INCOGNITO && incognitoStartUrl()) S.tabs.create(incognitoStartUrl()); // "Open link in incognito window"
-      else if (!restoreSession()) {
+      else if (!restoreSession() && !S.typedEarly) {
         S.tabs.create();
-        send("ui:focus-address");
+        send("ui:focus-address", "start");
+      }
+      if (S.typedEarly) { // an address someone entered before there was a tab
+        S.tabs.create(typedUrl(S.typedEarly));
+        S.tabs.active?.wc.focus();
+        S.typedEarly = null;
       }
       S.panels.restore();
       // Only after restore: a tab the app opened earlier would be saved over the last session.
       if (linkWanted()) S.link.start();
     };
-    if (S.lock) S.lock.whenUnlocked(openTabs); else openTabs();
+    const hold = process.env.GP_TEST_HOLD_TABS; // no tabs before this file is there, as on a slow computer (test/e2e-start.js)
+    const begin = () => {
+      if (hold && !fs.existsSync(hold)) setTimeout(begin, 50);
+      else if (S.lock) S.lock.whenUnlocked(openTabs);
+      else openTabs();
+    };
+    begin();
   });
   // Freeze the session as the window closes, before its tabs shut down one by one.
   S.win.on("close", () => { saveSession(true); S.closing = true; });
@@ -1418,7 +1431,7 @@ const sessionFile = path.join(app.getPath("userData"), "session.json");
 
 function saveSession(now = false) {
   if (S.closing && !now) return;
-  if (S.lock?.holdingTabs) return; // locked at startup: last session's tabs aren't open yet, so keep the saved ones
+  if (!S.tabsBack) return; // just started, or still locked: last session's tabs aren't open yet, so keep the saved ones
   clearTimeout(S.sessionTimer);
   const write = () => { try { writeJsonAtomic(sessionFile, S.tabs.snapshot()); } catch {} };
   if (now) write(); else S.sessionTimer = setTimeout(write, 1000);
