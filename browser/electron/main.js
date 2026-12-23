@@ -93,7 +93,8 @@ import { randomUUID } from "node:crypto";
 import { Permissions, permissionsPage } from "./permissions.js";
 
 import { S } from "./state.js"; // shared mutable state: see state.js
-import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, liveAccent, refreshBackdrops, saveGradient, setAccent, setBackdrop, setDarkPages, setFx,setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
+import { cleanGlass } from "../src/glass.js";
+import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, glassFound, glassNow, liveAccent, refreshBackdrops, saveGradient, setAccent, setBackdrop, setDarkPages, setFx, setGlass, setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
 import { islandAct, islandState, refreshIsland, setupGaming, setupTabNamesAndLimits, stepText, limitCommands } from "./island.js";
 import { agentEvent, anyRunning, authReady, companion, currentAuth, llm, llmSee, llmStream, resetSessions, resolvePending, runTask, setAgentAuth, shownChat, stopAll, stopTask, syncTabChats, visualClaude } from "./agent-run.js";
 import { MAX_RUNS, TabChats } from "./tab-chats.js";
@@ -181,6 +182,7 @@ export const settings = (() => {
     model: null, // the agent's model from the picker; null = BROWSER_AGENT_MODEL or Opus 5.5
     userName: "", wallpaper: "ghost", startupAnimation: true, // new-tab greeting, wallpaper (electron/wallpaper.js), startup animation
     accent: "crimson", // UI accent colour (ui/fx-accent.css): crimson | violet | cyan | mint | amber | rose | auto (match wallpaper)
+    glass: "auto", // liquid glass: auto | full | frosted | solid (electron/appearance.js setGlass)
     sounds: false, // quiet UI sounds (ui/fx-sound.js)
     customGradients: [], // the user's own gradient wallpapers (wallpaper.js cleanGradient)
     webPanels: [], webPanelLast: null, webPanelOpen: false, webPanelsStrip: true, // web panels (panels.js): [{ id, url, title, mobile, width }]
@@ -192,16 +194,19 @@ export const settings = (() => {
   try { saved = JSON.parse(fs.readFileSync(settingsFile, "utf8")); } catch {}
   // appLink used to default to on; an old saved "true" the user never picked goes back to off.
   if (!saved.appLinkChosen) saved.appLink = false;
+  if ("glass" in saved) saved.glass = cleanGlass(saved.glass); // older versions saved other names here
   return { ...defaults, ...saved };
 })();
 export const saveSettings = () => { try { fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2)); } catch {} };
 // ?k= unlocks the page's data on ghost://newtab (electron/newtab-data.js).
 // The hash carries the theme, plus the accent when it isn't the default: #night or #day.violet;
-// a colour taken from the wallpaper travels as .c<hex> (#night.c3366ff, rebuilt by ui/accent-palette.js).
+// a colour taken from the wallpaper travels as .c<hex> (#night.c3366ff, rebuilt by ui/accent-palette.js),
+// and how much liquid glass to draw as .lg-<tier> when that isn't the page's own decision (.lg-frosted).
 export const newTabUrl = () => {
   const look = accentLook();
   const accent = look.name === "custom" ? `.c${look.hex.slice(1)}` : look.name !== "crimson" ? `.${look.name}` : "";
-  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${gradientHash(settings)}`; // .g…: the browser gradient (ui/gradient-theme.js)
+  const glass = glassNow() === "auto" ? "" : `.lg-${glassNow()}`;
+  return `${NEW_TAB_URL}?k=${NEWTAB_KEY}#${settings.theme}${accent}${glass}${gradientHash(settings)}`; // .g…: the browser gradient (ui/gradient-theme.js)
 };
 
 // Theme for the views drawn above the page (palette, tab preview), like the suggestion popup's.
@@ -209,6 +214,7 @@ export function overlayLook() {
   const look = accentLook();
   const accent = look.name !== "crimson" ? `accent-${look.name}` : null; // ui/fx-accent.css
   return { theme: settings.theme, accentClass: accent, vars: look.vars ?? null, grad: overlayGradient(), // grad: the browser gradient (ui/overlay-look.js)
+    glass: glassNow(), // how much liquid glass to draw (ui/liquid-glass.js)
     reduced: !!electronApi.systemPreferences?.getAnimationSettings?.().prefersReducedMotion, // the system's reduced motion, for main-side motion (palette.js, ghost-buddy.js)
     video: S.videoWall?.payload("lock") ?? null }; // the lock screen plays the video wallpaper (ui/lock.js)
 }
@@ -784,7 +790,8 @@ export const linkWanted = () => settings.appLink || S.linkFromApp;
 export const fxSettings = () => ({ sounds: settings.sounds });
 
 
-ipcMain.on("fx:minimap", (e, data) => { if (e.sender === S.win?.webContents) S.minimap?.update(data); });
+ipcMain.on("fx:minimap", (e, data) => { if (e.sender === S.win?.webContents) S.minimap?.update({ ...data, glass: glassNow() }); });
+ipcMain.on("glass:tier", (e, tier) => { if (e.sender === S.win?.webContents) glassFound(tier); }); // what Auto settled on (ui/fx-glass.js)
 ipcMain.on("fx:minimap-click", (e) => {
   if (!S.minimap?.owns(e.sender) || !S.win || S.win.isDestroyed()) return;
   S.win.webContents.focus();
@@ -887,6 +894,7 @@ function createWindow() {
   const ses = session.fromPartition(PARTITION);
   S.store = new Store(app.getPath("userData"));
   S.store.theme = settings.theme;
+  Object.defineProperty(S.store, "glass", { get: glassNow }); // always the current one, for the ghost:// pages (electron/internal.js)
   // Video wallpapers (electron/video-wallpaper.js): gp-wall:// on both sessions, before the first accent.
   try {
     S.videoWall = setupVideoWallpaper({ win: S.win, root: ROOT, userData: app.getPath("userData"), settings, saveSettings, send, sessions: [ses],
@@ -936,7 +944,7 @@ function createWindow() {
     openUrl: (url) => S.tabs.create(url), ask: (payload) => { S.win?.webContents.focus(); send("ui:ask", payload); },
     importSkillFile: pickSkillFile, exportSkillFile: saveSkillFile,
     // ghost://settings: the hub's switches call the same functions as the palette and app menu (electron/settings-hub.js).
-    hub: () => ({ settings, saveSettings, send, nowPlaying: S.nowPlaying, typingSuggestions, setTheme, setAccent, setTabLayout, setDarkPages, setBackdrop, setFx, setAppLink, setMcp, setCli,
+    hub: () => ({ settings, saveSettings, send, nowPlaying: S.nowPlaying, typingSuggestions, setTheme, setAccent, setGlass, setTabLayout, setDarkPages, setBackdrop, setFx, setAppLink, setMcp, setCli,
       gaming: S.gaming, limits: S.limits, showme: S.showme, modelLabel: () => modelInfo().label, voice: () => S.voice, voiceInput: () => S.voiceInput, lock: () => S.lock, videoWall: () => S.videoWall, colours: () => S.colours,
       counts: () => ({ boosts: S.boosts?.boosts?.list().length, userscripts: S.userscripts?.store.list().length, apps: S.miniApps?.apps?.list().length,spaces: S.spaces?.list?.length,
         library: S.library?.items?.length,
@@ -1200,7 +1208,7 @@ function createWindow() {
   S.suggest = new SuggestPopup(S.win, { preload: path.join(ROOT, "electron/preload.cjs"), file: path.join(ROOT, "ui/suggest.html") });
   S.overlays = setupOverlays({ win: S.win, tabs: S.tabs, store: S.store, settings, saveSettings, send, root: ROOT, dataDir: app.getPath("userData"), newTabBase: NEW_TAB_URL,
     actions: ACTIONS, incognitoCount, matchShortcut, look: overlayLook, isBookmarked: (url) => S.store.isBookmarked(url), openInternal,
-    setTheme, setDarkPages, setBackdrop,
+    setTheme, setGlass, setDarkPages, setBackdrop,
     skills: () => S.skills.list(), runSkill: (s) => runSkillFlow(s), startRecording, recording: () => S.recorder.recording, askAboutTabs,
     creations: { commands: (web) => [...mcpCommands(), ...S.boosts.commands(web), ...S.miniApps.commands(), ...(S.library?.commands() ?? []), ...(S.showme?.commands() ?? []), ...(S.voice?.commands() ?? []), ...(S.voiceInput?.commands() ?? []), ...(S.sidekick?.commands() ?? []),...(S.ghostBuddy?.commands() ?? []), ...(S.ghostPet?.commands() ?? []),...(S.tutor?.commands() ?? []),...(S.ghostChat?.commands() ?? []), ...(S.lock?.commands() ?? []), ...(S.videoWall?.commands() ?? []), ...(S.colours?.commands() ?? []), ...(S.everyday?.commands() ?? []), ...(S.watchAlong?.commands() ?? []),
       ...(S.builds?.commands() ?? []), // Ask the ghost to connect an app… (electron/ghost-builds.js)
@@ -1255,6 +1263,7 @@ function createWindow() {
     // The sidebar always starts closed (Ctrl+E or the ghost opens it); e2e tests that type into it start with it open.
     if (process.env.GP_TEST_SIDEBAR === "1") send("ui:sidebar", true);
     send("ui:theme", settings.theme);
+    send("ui:glass", { glass: settings.glass });
     send("ui:accent", accentPayload());
     send("fx:settings", fxSettings());
     send("agent:model", modelInfo());

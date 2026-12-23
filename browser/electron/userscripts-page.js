@@ -1,5 +1,5 @@
 import path from "node:path";
-import { net, clipboard, Notification } from "electron";
+import { net, clipboard, ClipboardItem, Notification } from "electron";
 import { internalKit as K } from "./internal.js";
 import { UserScripts, LIMITS, TEMPLATE, parseMeta, matches, grantedApis, pageWorld, unsupportedGrants, connectAllowed, compareVersions } from "./userscripts.js";
 
@@ -89,7 +89,12 @@ export function setupUserscripts({ session: ses, root, ipcMain, tabs, dir, setti
   ipcMain.on("userscripts:clipboard", (e, { id, data, type } = {}) => {
     if (!caller(e, id, "setClipboard")) return;
     const s = String(data ?? "").slice(0, LIMITS.response);
-    if (/html/i.test(type)) clipboard.write({ html: s, text: s }); else clipboard.writeText(s);
+    // HTML goes on as one item with a plain copy beside it, so fields that only take text can paste it too
+    // (Electron's clipboard is async and web-like, as in src/tools.js).
+    const put = /html/i.test(type)
+      ? clipboard.write([new ClipboardItem({ "text/html": new Blob([s], { type: "text/html" }), "text/plain": new Blob([s], { type: "text/plain" }) })])
+      : clipboard.writeText(s);
+    put.catch((err) => console.warn("[userscripts] clipboard:", err?.message ?? err));
   });
   // GM_registerMenuCommand: kept per tab page, for a menu a later version can show.
   const menus = new WeakMap();

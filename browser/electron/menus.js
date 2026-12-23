@@ -14,7 +14,8 @@ import { incognitoCount, openIncognito, ACCENTS, ACTIONS, addStoreExtension, cla
 import { openInternal, pictureInPicture, savePage, screenshot, toggleBookmark, viewSource } from "./page-actions.js";
 import { askAboutTabs, startRecording } from "./tasks-flow.js";
 import { linkState, sendToApp, setAppLink, setChatSource } from "./app-link.js";
-import { chooseWallpaperImage, openGradientEditor, pointerInWindow, setAccent, setBackdrop, setDarkPages, setFx, setTheme, setWallpaper, toggleDarkException } from "./appearance.js";
+import { GLASS } from "../src/glass.js";
+import { chooseWallpaperImage, openGradientEditor, pointerInWindow, setAccent, setBackdrop, setDarkPages, setFx, setGlass, setTheme, setWallpaper, toggleDarkException } from "./appearance.js";
 import { currentAuth, switchAuth } from "./agent-run.js";
 
 export function showAppMenu({ x, y }) {
@@ -144,6 +145,7 @@ export function showAppMenu({ x, y }) {
       { label: "Accent colour", submenu: [...ACCENTS.map(([id, label]) => ({ label, type: "radio", checked: settings.accent === id, click: () => setAccent(id) })),
         { label: "Match wallpaper", type: "radio", checked: settings.accent === "auto", click: () => setAccent("auto") }] },
       { label: "Browser colours…", click: () => openInternal("appearance") }, // the editable gradient (electron/browser-colours.js)
+      { label: "Liquid glass", submenu: GLASS.map(([id, label]) => ({ label, type: "radio", checked: settings.glass === id, click: () => setGlass(id) })) },
       { label: "Wallpaper", submenu: wallpaperItems() },
       { label: "Dark mode for websites", submenu: [
         { label: "Match theme (sites with a dark mode use it on Night)", type: "radio", checked: settings.darkPages === "match", click: () => setDarkPages("match") },

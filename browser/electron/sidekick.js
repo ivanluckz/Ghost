@@ -292,8 +292,9 @@ export function setupSidekick(ctx) {
   const cses = electronSession.fromPartition(CLIP_PARTITION);
   let clipper = null; // { win, tabId, ready, starting }
   const isClipper = (wc) => !!clipper?.win && !clipper.win.isDestroyed() && wc === clipper.win.webContents;
-  cses.setPermissionRequestHandler((wc, p, cb) => cb(isClipper(wc) && p === "media"));
-  cses.setPermissionCheckHandler((wc, p) => isClipper(wc) && p === "media");
+  // Since Electron 45 the game tab's capture is asked for as "display-capture", not "media".
+  cses.setPermissionRequestHandler((wc, p, cb) => cb(isClipper(wc) && (p === "media" || p === "display-capture")));
+  cses.setPermissionCheckHandler((wc, p) => isClipper(wc) && (p === "media" || p === "display-capture"));
   cses.setDisplayMediaRequestHandler((_req, cb) => {
     const t = clipper && tabs.tabs.get(clipper.tabId);
     if (!t || t.wc.isDestroyed()) return cb({});

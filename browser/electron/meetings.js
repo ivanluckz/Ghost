@@ -202,8 +202,10 @@ export function setupMeetings(ctx) {
   // ---------- Capture (ui/meetings-capture.html in a hidden window) ----------
   const ses = session.fromPartition(PARTITION);
   const isCapture = (wc) => !!rec?.win && !rec.win.isDestroyed() && wc === rec.win.webContents;
-  ses.setPermissionRequestHandler((wc, permission, cb, d) => cb(isCapture(wc) && permission === "media" && (d.mediaTypes ?? []).every((t) => t === "audio")));
-  ses.setPermissionCheckHandler((wc, permission) => isCapture(wc) && permission === "media");
+  // The tab's capture is asked for as "display-capture" (until Electron 45 it was "media" with no types);
+  // "media" is the microphone, so audio only.
+  ses.setPermissionRequestHandler((wc, permission, cb, d) => cb(isCapture(wc) && (permission === "display-capture" || (permission === "media" && (d.mediaTypes ?? []).every((t) => t === "audio")))));
+  ses.setPermissionCheckHandler((wc, permission) => isCapture(wc) && (permission === "media" || permission === "display-capture"));
   // The capture page's getDisplayMedia gets the meeting tab: its audio (still playing for you) and,
   // because Chromium insists on a video track, its picture, which the page stops straight away.
   ses.setDisplayMediaRequestHandler((_req, cb) => {

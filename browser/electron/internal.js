@@ -6,6 +6,7 @@ import path from "node:path";
 import { skillToCode, skillFromCode } from "../src/skills.js";
 import { chrome, CHROME_STYLE, CHROME_SCRIPT, handleHub, PAGES } from "./settings-hub.js";
 import { RECOMMENDED_EXTENSIONS } from "./extensions.js";
+import { cleanGlass } from "../src/glass.js";
 
 // Built-in pages served on ghost:// : history, bookmarks, downloads, vault, extensions, memory. They are
 // rendered here in the main process with the data baked in, and every action is
@@ -50,12 +51,15 @@ const ICON = {
 // and a breadcrumb back to ghost://settings. host: the ghost:// host it belongs to (default: the request's).
 function page({ title, theme, body, refresh, style = "", accent = pageAccent, host = requestHost.getStore() ?? pageHost, wrapClass = "" }) {
   const { side, crumb } = chrome(host);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>
+  // A page that reloads itself every second or two would cut its lenses again each time.
+  const plain = NO_SCRIPT_GLASS.has(host) || !!refresh || body.includes('http-equiv="refresh"');
+  return `<!doctype html><html lang="en"${plain ? glassAttr() : ""}><head><meta charset="utf-8"><title>${esc(title)}</title>
 ${refresh ? '<meta http-equiv="refresh" content="1">' : ""}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap">
 <link rel="stylesheet" href="ghost://assets/ghost-prime.css">
 <link rel="stylesheet" href="ghost://assets/fx-accent.css">
 <link rel="stylesheet" href="ghost://assets/fx-motion.css">
+<link rel="stylesheet" href="ghost://assets/liquid-glass.css">
 <style>
   html, body { margin: 0; min-height: 100%; }
   body.gp { background: var(--gp-au-base); }
@@ -104,8 +108,9 @@ ${refresh ? '<meta http-equiv="refresh" content="1">' : ""}
 ${CHROME_STYLE}
 ${style}
 </style></head>
-<body class="gp${theme === "day" ? " theme-day" : ""}${accent && accent !== "crimson" ? ` accent-${esc(accent)}` : ""}${gradClass()}"${bodyStyle(accent)}>
+<body class="gp${theme === "day" ? " theme-day" : ""}${accent && accent !== "crimson" ? ` accent-${esc(accent)}` : ""}${gradClass()}"${bodyStyle(accent, plain ? "--lg-calm: " : "")}>
 <script>if (matchMedia("(prefers-reduced-motion: reduce)").matches) document.body.classList.add("gp-rm"); // the system's reduced motion (ui/fx-motion.css)</script>
+${plain ? "" : glassScript()}
 <div class="gp-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
 <div class="gp-smoke" aria-hidden="true"></div>
 ${pageBackdrop(host)}
@@ -128,6 +133,13 @@ const favTile = (url) => {
 };
 // The accent of the page being rendered (set per request from the store; main.js setAccent).
 let pageAccent = "crimson";
+// How much liquid glass it draws (electron/appearance.js glassNow).
+let pageGlass = "auto";
+// Pages about keys, passwords and what may run or reach where get no script they can do without: their
+// glass is frosted by the stylesheet alone. (--lg-calm is a filter only the script provides.)
+const NO_SCRIPT_GLASS = new Set(["memory", "vault", "permissions", "connectors", "userscripts", "discord", "lock", "extensions", "profiles"]);
+const glassAttr = () => ` data-glass="${pageGlass === "solid" ? "solid" : "frosted"}"`;
+const glassScript = () => `<script src="ghost://assets/liquid-glass.js"></script><script>GpGlass.start({ quality: ${JSON.stringify(cleanGlass(pageGlass))} })</script>`;
 // A colour from the wallpaper (accent "custom"): its --gpa-* tokens, inlined on <body> for fx-accent.css.
 let pageAccentVars = null;
 // Extra HTML behind every page: the video wallpaper (electron/video-wallpaper.js pageBackdrop), set by main.js.
@@ -142,7 +154,7 @@ let pageHost = "";
 let pageGrad = null;
 const gradClass = () => (pageGrad?.cls ?? []).filter((c) => /^(gp-grad|gp-follow|gpf-[a-z]+)$/.test(c)).map((c) => ` ${c}`).join("");
 const gradStyle = () => Object.entries(pageGrad?.vars ?? {}).filter(([k, v]) => /^--gp[gf]-[a-z0-9-]+$/.test(k) && /^[\w#%.,() -]+$/.test(v)).map(([k, v]) => `${k}:${v}`).join(";");
-const bodyStyle = (accent) => { const st = [accent === "custom" ? accentStyle(pageAccentVars) : "", gradStyle()].filter(Boolean).join(";"); return st ? ` style="${esc(st)}"` : ""; };
+const bodyStyle = (accent, more = "") => { const st = [accent === "custom" ? accentStyle(pageAccentVars) : "", gradStyle(), more].filter(Boolean).join(";"); return st ? ` style="${esc(st)}"` : ""; };
 const GRAD_SCRIPT = `<script>window.__gpGrad = (m) => {
   const b = document.body, g = m && m.grad;
   b.classList.toggle("gp-grad-anim", !!(m && m.anim));
@@ -677,6 +689,7 @@ export function serveInternalPages(ses, ctx) {
     pageAccent = store.accent ?? "crimson";
     pageAccentVars = store.accentVars ?? null;
     pageGrad = store.gradient ?? null;
+    pageGlass = store.glass ?? "auto";
     pageHost = url.host;
     // ghost://hub is another name for ghost://settings (one origin, so its switches can fetch).
     if (url.host === "hub") return back(`ghost://settings${url.search}`);
@@ -695,11 +708,11 @@ export function serveInternalPages(ses, ctx) {
       case "settings": // the Settings hub (electron/settings-hub.js)
         return handleHub({ action, url, ctx, kit: { page, html, back, token: TOKEN, theme: store.theme } });
       case "assets": {
-        // The kit's stylesheets only.
-        const m = /^\/([\w.-]+\.css)$/.exec(url.pathname);
+        // The kit's stylesheets, and the script that draws its glass. Nothing in them is anyone's data.
+        const m = /^\/([\w.-]+\.css|liquid-glass\.js)$/.exec(url.pathname);
         const file = m ? path.join(ctx.uiDir, m[1]) : "";
         if (!m || !fs.existsSync(file)) return new Response("Not found", { status: 404 });
-        return new Response(fs.readFileSync(file), { headers: { "content-type": "text/css" } });
+        return new Response(fs.readFileSync(file), { headers: { "content-type": file.endsWith(".js") ? "text/javascript" : "text/css" } });
       }
       case "history":
         if (action === "delete") { store.deleteVisit(Number(url.searchParams.get("ts"))); return back(`ghost://history${q ? `?q=${encodeURIComponent(q)}` : ""}`); }

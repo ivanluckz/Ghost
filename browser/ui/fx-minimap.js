@@ -32,6 +32,7 @@ let shownIds = "";
 
 function render(d) {
   document.body.className = `gp${d.theme === "day" ? " theme-day" : ""}${d.state === "paused" ? " is-paused" : ""}${d.reduced ? " gp-rm" : ""}`;
+  if (d.glass) window.GpGlass?.start({ quality: d.glass, drift: 0 });
   card.classList.toggle("off", !d.visible);
   if (!d.visible) return;
   const ended = ["done", "stopped", "error"].includes(d.state);
