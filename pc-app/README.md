@@ -159,6 +159,9 @@ GHOST_VOICE_PROVIDER=azure           # chooses the voice above (saving one in Se
   there is no Gemini key (the reply says so then). It uses the same tools as the Gemini brain, so the
   deployment must be able to call tools. Saving checks that with one tiny message (a fraction of a cent).
   `image_analyze` still needs the Gemini key.
+- **What it used** is counted in tokens per month and shown in Settings → Azure, where you can set a monthly stop.
+  Azure's own budgets only send a warning. At the stop nothing more goes to Azure until the next month, also in
+  the middle of a task. Only this app counts: the browser and the phone have their own.
 - **The voice** has a free amount every month on Azure's free tier (F0): 500,000 characters read aloud and 5 hours
   of listening. Past that Azure refuses, and the usual voice takes over (Gemini, else the local one). It listens
   in the language of the voice you pick; Kinyarwanda isn't one of them. On Windows it only talks (there is no

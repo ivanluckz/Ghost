@@ -7,6 +7,7 @@ import * as electron from 'electron' // a namespace, as in env.js: a stand-in wi
 import fs from 'node:fs'
 import { dirname, join } from 'node:path'
 import { azureAddress, azureCheck } from './azure.js'
+import { azureUsed, setAzureLimit } from './azure-meter.js'
 import { friendlyError } from './friendly-error.js'
 import { azureRegion, azureVoices, AZURE_VOICES } from '../voice/azure-speech.js'
 
@@ -164,6 +165,7 @@ export function azureStatus() {
     problem: c.problem,
     voice: { region: v.region || '', voice: v.voice || AZURE_VOICES[0].id, hasKey: !!v.key, source: v.source, problem: v.problem, inUse: !!azureVoice() },
     voices: AZURE_VOICES,
+    used: azureUsed(),
     onlyFile: onlyFile(savedChat) || onlyFile(savedVoice)
   }
 }
@@ -222,10 +224,14 @@ async function saveVoice({ region, key, voice }) {
   return note
 }
 
-// input: { chat: { address, key, deployment, trustHost } } or { voice: { region, key, voice } }. A blank key keeps the
-// saved one. Answers with the new status, plus error (nothing was saved), unknownHost or note.
+// input: { chat: { address, key, deployment, trustHost } }, { voice: { region, key, voice } } or { limit: tokens a month }.
+// A blank key keeps the saved one. Answers with the new status, plus error (nothing was saved), unknownHost or note.
 export async function setAzure(input) {
   try {
+    if (input?.limit !== undefined) {
+      setAzureLimit(input.limit)
+      return azureStatus()
+    }
     const note = input?.voice ? await saveVoice(input.voice) : await saveChat(input?.chat ?? {})
     return { ...azureStatus(), note }
   } catch (e) {

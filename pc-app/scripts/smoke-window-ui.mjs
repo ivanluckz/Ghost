@@ -202,7 +202,7 @@ try {
   const saveAzure = async (part, fields, says) => {
     for (const [name, value] of Object.entries(fields)) await p.fill(`#az-${name}`, value)
     await azure.getByRole('button', { name: 'Save and test' }).nth(part).click()
-    return until(async () => says.test(await azure.locator('[role="status"]').nth(part).innerText()))
+    return until(async () => says.test(await azure.locator('form + [role="status"]').nth(part).innerText()))
   }
   const removable = () => azure.getByRole('button', { name: 'Remove' }).count()
   const mode = await p.locator('.mode').innerText()
@@ -224,6 +224,17 @@ try {
   await p.locator('[aria-label="Close settings"]').click()
   await say(p, '/brain azure')
   check(await chat(/Brain → azure \(your deployment gpt-6-luna, billed by Azure\)/), '/brain azure now names the deployment and who bills it')
+  await p.context().close()
+
+  p = await open({ query: '&azure=saved' })
+  await p.locator('button[aria-label="Settings"]').click()
+  const meter = p.locator('.set-meter')
+  const used = p.locator('.set-section', { has: meter })
+  check(/214 answers, 3,412,880 tokens/.test(await used.innerText()) && (await meter.getAttribute('aria-valuemax')) === '5000000' && Math.round(await meter.locator('i').evaluate((e) => (100 * e.offsetWidth) / e.parentElement.offsetWidth)) === 68, 'Settings, Azure: what was used this month, and how much of the limit that is', await used.innerText())
+  await p.selectOption('#az-limit', '2000000')
+  check(await until(async () => (await p.locator('.set-meter.full').count()) === 1 && /Reached: Azure doesn't answer here any more in December/.test(await used.innerText())), 'a limit below that is reached at once, and says so')
+  await p.selectOption('#az-limit', '0')
+  check((await until(async () => !(await meter.count()))) && (await p.inputValue('#az-limit')) === '0', 'and "No limit" takes it away')
   await p.context().close()
 
   // ---------- No internet ----------

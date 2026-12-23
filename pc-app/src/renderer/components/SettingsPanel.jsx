@@ -517,6 +517,9 @@ export default function SettingsPanel({ onClose, mirror, onMirrorChange, onChats
   )
 }
 
+// One browser task takes a few hundred thousand tokens: every step sends the whole conversation again.
+const LIMITS = [1, 2, 5, 10, 20, 50].map((n) => n * 1_000_000)
+
 // The user's own Azure: a deployment that answers (billed by Azure) and a voice (free up to a monthly amount), each with
 // its own key. The main process tests what is typed before it saves it, and never sends a key back (agent/azure-settings.js).
 function AzureSettings() {
@@ -563,6 +566,13 @@ function AzureSettings() {
     show(part, a, (part === 'chat' ? a : a.voice).source ? 'Removed. The one in pc-app/.env counts again.' : 'Removed.')
   }
 
+  async function limit(tokens) {
+    const a = await window.ghost.azure.set({ limit: tokens }).catch(() => null)
+    if (!a) return setSaid((s) => ({ ...s, limit: { text: "That couldn't be saved. Try again.", bad: true } }))
+    setAz(a)
+    setSaid((s) => ({ ...s, limit: { text: '' } }))
+  }
+
   // Before anything is clicked: how things stand.
   const status = {
     chat: az.source && (az.problem ? { text: az.problem, bad: true } : { text: `Ready${az.source === 'env' ? ', from pc-app/.env' : ''}. Type /brain azure in the chat to use it.` }),
@@ -570,10 +580,18 @@ function AzureSettings() {
       az.voice.source &&
       (az.voice.problem
         ? { text: az.voice.problem, bad: true }
-        : { text: az.voice.inUse ? `Azure is the voice${az.voice.source === 'env' ? ', from pc-app/.env' : ''}.` : 'Found in pc-app/.env, but not in use. Save it to use it.' })
+        : { text: az.voice.inUse ? `Azure is the voice${az.voice.source === 'env' ? ', from pc-app/.env' : ''}.` : 'Found in pc-app/.env, but not in use. Save it to use it.' }),
+    limit: {
+      text: !az.used.limit
+        ? 'Azure itself only warns you when a budget is used up. It goes on answering, and billing.'
+        : az.used.tokens < az.used.limit
+          ? 'Then Azure stops answering here until the next month, also in the middle of a task.'
+          : `Reached: Azure doesn't answer here any more in ${az.used.month}, unless you raise it.`,
+      bad: az.used.limit > 0 && az.used.tokens >= az.used.limit
+    }
   }
   const line = (part) => {
-    const { text, bad } = said[part] || status[part] || {}
+    const { text, bad } = said[part]?.text ? said[part] : status[part] || {}
     return (
       <p className={`set-note ${bad ? 'set-warn' : ''}`} role="status">
         {text}
@@ -651,6 +669,41 @@ function AzureSettings() {
         </label>
       )}
       <p className="set-note">Saving sends one tiny test message (a fraction of a cent).</p>
+      {(az.source || az.used.answers > 0) && (
+        <>
+          <div className="set-sub">Used in {az.used.month}</div>
+          <p className="set-note">
+            {az.used.answers.toLocaleString('en-GB')} {az.used.answers === 1 ? 'answer' : 'answers'}, {az.used.tokens.toLocaleString('en-GB')} tokens
+            on this computer. A token is about three quarters of a word. Azure's price list says what a million of them cost
+            for your model.
+          </p>
+          {az.used.limit > 0 && (
+            <div
+              className={`set-meter ${az.used.tokens >= az.used.limit ? 'full' : ''}`}
+              role="meter"
+              aria-label="Used of this month's limit"
+              aria-valuemin={0}
+              aria-valuemax={az.used.limit}
+              aria-valuenow={Math.min(az.used.tokens, az.used.limit)}
+            >
+              <i style={{ width: `${Math.min(100, (100 * az.used.tokens) / az.used.limit)}%` }} />
+            </div>
+          )}
+          <p className="set-note">
+            <label htmlFor="az-limit">Stop for the month at</label>
+          </p>
+          <div className="set-pair-row">
+            <select id="az-limit" className="set-pair-host" value={az.used.limit} onChange={(e) => limit(Number(e.target.value))}>
+              {[...new Set([0, ...LIMITS, az.used.limit])].sort((a, b) => a - b).map((n) => (
+                <option key={n} value={n}>
+                  {n ? `${n.toLocaleString('en-GB')} tokens` : 'No limit'}
+                </option>
+              ))}
+            </select>
+          </div>
+          {line('limit')}
+        </>
+      )}
 
       <div className="set-sub">Voice (free amount every month)</div>
       <p className="set-note">

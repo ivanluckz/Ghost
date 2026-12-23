@@ -90,8 +90,9 @@ const memories = [
 // Microsoft's asks first, like the real thing (main/agent/azure-settings.js).
 const azureEmpty = { address: '', deployment: '', hasKey: false, source: null, problem: "Azure isn't set up. Add it in Settings → Azure." }
 const azureVoiceEmpty = { region: '', voice: AZURE_VOICES[0].id, hasKey: false, source: null, problem: '', inUse: false }
-let azure = { ...azureEmpty, voice: azureVoiceEmpty, voices: AZURE_VOICES, onlyFile: false }
-function saveDemoAzure({ chat, voice }) {
+let azure = { ...azureEmpty, voice: azureVoiceEmpty, voices: AZURE_VOICES, onlyFile: false, used: { month: 'December', answers: 0, tokens: 0, limit: 0 } }
+function saveDemoAzure({ chat, voice, limit }) {
+  if (limit !== undefined) return (azure = { ...azure, used: { ...azure.used, limit } })
   if (chat?.key === 'bad') return { ...azure, error: "Azure didn't accept the key. The key and the address must belong to the same resource." }
   if (voice?.key === 'bad') return { ...azure, error: "Azure Speech didn't accept the key. The key and the region must belong to the same resource." }
   if (voice) azure = { ...azure, onlyFile: true, voice: { region: voice.region, voice: voice.voice, hasKey: true, source: 'settings', problem: '', inUse: true } }
@@ -109,6 +110,7 @@ function saveDemoAzure({ chat, voice }) {
 if (new URLSearchParams(location.search).get('azure') === 'saved') {
   saveDemoAzure({ chat: { address: 'my-resource', deployment: 'gpt-6-luna' } })
   saveDemoAzure({ voice: { region: 'southafricanorth', voice: 'en-KE-AsiliaNeural' } })
+  azure.used = { month: 'December', answers: 214, tokens: 3_412_880, limit: 5_000_000 }
 }
 
 let reqSeq = 0

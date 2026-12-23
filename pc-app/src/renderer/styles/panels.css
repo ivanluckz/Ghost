@@ -180,6 +180,26 @@
 }
 .set-add,
 .set-hotkey,
+/* How much of the month's limit is used: a groove that fills up. */
+.set-meter {
+  height: 9px;
+  margin-top: 11px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--lg-track);
+  box-shadow: var(--lg-dent), var(--lg-line);
+}
+.set-meter i {
+  display: block;
+  height: 100%;
+  min-width: 9px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--gp-accent-2), var(--gp-accent));
+  transition: width var(--gp-d-4) var(--gp-ease-out);
+}
+.set-meter.full i {
+  background: var(--gp-danger);
+}
 .set-pair-row {
   display: flex;
   align-items: center;

@@ -191,8 +191,8 @@ contextBridge.exposeInMainWorld('ghost', {
       return ipcRenderer.invoke('discord:set', !!on)
     }
   },
-  // The user's own Azure. get() -> { address, deployment, hasKey, source, problem, voice, voices, onlyFile }, never a key;
-  // set({ chat } or { voice }) tests it, saves it and -> the same + { error, unknownHost, note }; remove('chat' | 'voice') -> the same.
+  // The user's own Azure. get() -> { address, deployment, hasKey, source, problem, voice, voices, used, onlyFile }, never a
+  // key; set({ limit }) saves the month's stop; set({ chat } or { voice }) tests it, saves it and -> the same + { error, unknownHost, note }; remove('chat' | 'voice') -> the same.
   azure: {
     get() {
       return ipcRenderer.invoke('azure:get')
