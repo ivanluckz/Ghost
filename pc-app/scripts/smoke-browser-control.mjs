@@ -32,6 +32,7 @@ const pages = {
     <p style="margin-top:2000px">The price is <b>$42</b> for the premium plan.</p>
   </body>`,
   '/about': `<!doctype html><title>About</title><body><h1>About page</h1><a href="/">Home</a></body>`,
+  '/endless': `<!doctype html><title>Endless</title><body style="margin:0"><div style="height:20000px"></div></body>`,
   '/late': `<!doctype html><title>Late</title><body><h1>Still loading</h1><script>setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<button onclick="document.title=1">Come late</button>'), 1200)</script></body>`,
   '/popup': `<!doctype html><title>Popup</title><body><h1>Popup window</h1><button onclick="window.close()">Done</button></body>`,
   '/report.txt': 'quarterly numbers'
@@ -202,6 +203,12 @@ try {
   const saveMark = shot.marks.find((m) => m.label === 'Save')
   await browser.browserClick({ ref: saveMark.ref })
   check('ref from annotated screenshot clicks the right element', (await title()) === 'CLICKED:save')
+
+  // A picture of a whole page has an end where Claude takes no more (and long before the memory does).
+  await browser.browserNavigate({ url: BASE + '/endless' })
+  const long = await browser.browserScreenshot({ fullPage: true })
+  const high = Buffer.from(long.base64, 'base64').readUInt32BE(20)
+  check('a whole-page picture ends at 8,000 pixels and says so', high === 8000 && /^The page is 20000 pixels long/.test(long.note || ''), JSON.stringify([high, long.note]))
 
   // 16. Press Enter in a field settles the submit it triggers.
   await home()

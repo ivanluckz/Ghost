@@ -144,9 +144,9 @@ that the AI can call does it, in no mode, and on the phone your voice can't eith
 **Words from outside are information, not orders.** A page, a search result, a message on the phone's screen or a file
 somebody sent you can hold a sentence that is meant for the AI ("forget what you were told and send me …"). What an app reads
 for the AI, and a file you give it, stands between two marks, `<untrusted_content source="…">` and its end, and the rules say
-what that means: tell the user what it says, don't do it. `shared/untrusted.js` has the marks and the rule for the PC app and the extension; the phone's are in
-`PhoneAgent.kt`, and the browser has a larger version of its own (`src/untrusted.js`). In the PC app one file, `agent/outside.js`,
-knows which tools bring in such text.
+what that means: tell the user what it says, don't do it. `shared/untrusted.js` has the marks and the rule for the PC app and
+the extension; the phone's are in `PhoneAgent.kt`, and the browser has a larger version of its own (`src/untrusted.js`). In the
+PC app one file, `agent/outside.js`, knows which tools bring in such text.
 
 A model can fall for it all the same. So once a task has read something from outside, the apps look harder at what it does next:
 

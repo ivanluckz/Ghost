@@ -1,6 +1,7 @@
 // file_search and file_grep where there is no find and no grep: Windows (files.js uses the programs everywhere else).
 // The same answers in the same form, from a worker thread: a regular expression can take for ever over one long line,
 // and only a worker can be stopped in the middle of it while the app goes on.
+import { runInNewContext } from 'node:vm'
 import { Worker } from 'node:worker_threads'
 
 const MOST = 50 // files.js gives no more
@@ -15,9 +16,26 @@ export const findFiles = (base, pattern, timeoutMs) =>
 export const grepFiles = (target, pattern, around, timeoutMs) =>
   inWorker({ base: target, text: fromGrep(pattern), around, depth: Infinity, not: NOT_IN, most: MOST }, timeoutMs)
 
+// A saved web page can be one line of a megabyte, and no AI takes that: the part around the match is enough.
+const cut = (line, hit = 0) => {
+  const from = Math.max(0, hit - 200)
+  return line.length > 1000 ? `${from ? '…' : ''}${line.slice(from, from + 1000)}…` : line
+}
+
+/** The same for the lines of the real grep, asked with --null. It doesn't say where in a line the match is. */
+export function shorten(lines, pattern) {
+  const parts = lines.map((line) => /^(?:([^\0]*)\0)?(\d+)([:-])([^]*)$/.exec(line))
+  const long = parts.map((p) => (p?.[3] === ':' && p[4].length > 1000 ? p[4] : ''))
+  let hits = []
+  try {
+    if (long.some(Boolean)) hits = runInNewContext('long.map((text) => text && re.exec(text)?.index)', { long, re: fromGrep(pattern) }, { timeout: 500 })
+  } catch {} // an expression that never ends here, or one that only grep understands: then the beginning of the line
+  return parts.map((p, i) => (p ? `${p[1] ? p[1] + p[3] : ''}${p[2]}${p[3]}${cut(p[4], hits[i] || 0)}` : lines[i]))
+}
+
 function inWorker(job, timeoutMs) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(`(${look})()`, { eval: true, workerData: job })
+    const worker = new Worker(`(${look})(${cut})`, { eval: true, workerData: job })
     const timer = setTimeout(() => {
       worker.terminate()
       reject(Object.assign(new Error('it took too long'), { killed: true })) // like a program that ran into its timeout
@@ -29,7 +47,7 @@ function inWorker(job, timeoutMs) {
 }
 
 // This is what runs in the worker. Only its text gets there, so it must not use anything else of this file.
-function look() {
+function look(cut) {
   const { readdirSync, lstatSync, statSync, fstatSync, openSync, readSync, closeSync } = process.getBuiltinModule('node:fs')
   const { join, basename } = process.getBuiltinModule('node:path')
   const { StringDecoder } = process.getBuiltinModule('node:string_decoder')
@@ -52,11 +70,8 @@ function look() {
       let given = 0 // the last one given
       let after = 0 // how many more to give behind a match
       const before = [] // the ones just passed
-      const give = (at, sign, line, hit = 0) => {
-        // A saved web page can be one line of a megabyte, and no AI takes that: the part around the match is enough.
-        const from = Math.max(0, hit - 200)
-        const part = line.length > 1000 ? `${from ? '…' : ''}${line.slice(from, from + 1000)}…` : line
-        lines.push(`${prefix ? file + sign : ''}${at}${sign}${part}`)
+      const give = (at, sign, line, hit) => {
+        lines.push(`${prefix ? file + sign : ''}${at}${sign}${cut(line, hit)}`)
         given = at
       }
       for (let got = 1; got; ) {

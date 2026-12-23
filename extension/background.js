@@ -430,7 +430,7 @@ async function reading(job, read) {
     try {
       const seen = await lookFor(job, true)
       const r = await read(seen)
-      return seen.note ? { ...r, note: seen.note } : r
+      return seen.note ? { ...r, note: r.note ? `${r.note} ${seen.note}` : seen.note } : r
     } catch (e) {
       if (i >= 2 || !(e.again || isGone(e))) throw e
     }
@@ -735,7 +735,7 @@ async function withDebugger(tabId, fn) {
     // A worker that Chrome stopped and started again doesn't know of its session from before, but that one still holds
     // the tab: let go of it first, and try once more.
     await attach(tabId).catch(() => detach(tabId).then(() => attach(tabId)))
-    sessions.set(tabId, { timer: null, pinnedUntil: 0 })
+    sessions.set(tabId, { timer: null, pinnedUntil: 0, since: Date.now() })
     scheduleDetach(tabId)
     // Page events on for the whole session so Page.javascriptDialogOpening reaches the handler above.
     // Raced: a renderer frozen behind a modal dialog never answers, and the attach must still be
@@ -1638,9 +1638,26 @@ function marksOf(snap) {
   return out
 }
 
+// Claude takes no picture with a longer side. And that of a very long page needs so much memory that the whole browser can
+// go down with it (66,000 pixels did it).
+const LONGEST = 8000
+
+// What goes into a picture of all of a page. Chrome measures it in points of the screen, and on a page zoomed with Ctrl +
+// those aren't the page's own pixels: taken for the same, what is right and below is missing. One pixel of the picture is
+// one of the page.
+function wholePage(m) {
+  const { width, height } = m.cssContentSize
+  const zoom = m.cssVisualViewport.zoom || 1
+  const scale = width > height ? width / m.contentSize.width : height / m.contentSize.height // rounded numbers: the longer side says it more exactly
+  const clip = { x: 0, y: 0, width: Math.min(width, LONGEST) * zoom, height: Math.min(height, LONGEST) * zoom, scale }
+  if (height <= LONGEST) return { clip }
+  return { clip, note: `The page is ${Math.round(height)} pixels long, too much for one picture: this is the first ${LONGEST}. For the rest scroll down and take a picture of what is on the screen, or read the page's text.` }
+}
+
 // PNG (base64) of a tab. Cheapest path first: a visible tab's viewport needs no debugger; a
 // background tab or a full-page capture goes over CDP (no banner flicker — the session is reused);
 // quiet mode / a blocked debugger brings the tab forward and captures the visible viewport.
+// What the AI has to know about a picture of a whole page goes into job.about.
 async function captureTab(job, tab, fullPage) {
   // This one shows whichever tab is in front, and the user may have changed to another one by now.
   const inFront = async () => {
@@ -1655,17 +1672,19 @@ async function captureTab(job, tab, fullPage) {
   if (!cfg.quietDebugger) {
     try {
       const shot = await withDebugger(tab.id, async (target) => {
-        const params = { format: 'png', captureBeyondViewport: fullPage }
-        if (fullPage) {
-          const m = await cdpSend(target, 'Page.getLayoutMetrics').catch(() => null)
-          const c = m && (m.cssContentSize || m.contentSize)
-          if (c) params.clip = { x: 0, y: 0, width: Math.ceil(c.width), height: Math.ceil(c.height), scale: 1 }
-        }
-        return cdpSend(target, 'Page.captureScreenshot', params)
+        if (!fullPage) return cdpSend(target, 'Page.captureScreenshot', { format: 'png' })
+        // Chrome says at the top of the window that Ghost-Prime is debugging the browser. That bar comes a moment after the
+        // debugger, the page gets lower, and a picture of all of it that is being taken goes wrong: it is the first screenful
+        // over and over (measured: 7 of 8).
+        await sleep(Math.max(0, (sessions.get(tab.id)?.since || 0) + 1000 - Date.now()))
+        const { clip, note } = wholePage(await cdpSend(target, 'Page.getLayoutMetrics'))
+        job.about = note
+        return cdpSend(target, 'Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip })
       })
       if (shot && shot.data) return shot.data
     } catch {}
   }
+  if (fullPage) job.about = 'Only what is on the screen could be photographed, not the whole page.'
   step(job)
   await chrome.tabs.update(tab.id, { active: true }).catch(() => {})
   await sleep(150)
@@ -1857,6 +1876,7 @@ async function run(job) {
           if (annotate) await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: removeMarksInPage }).catch(() => {})
         }
         const out = { base64, url: tab.url }
+        if (job.about) out.note = job.about
         if (annotate) {
           out.marks = marks.map((m) => ({ ref: m.ref, label: m.label }))
           out.refs = refs

@@ -402,8 +402,8 @@ export function createBrowserServer(browser, {
       "Take a screenshot of the active tab to see the page visually (layout, images, canvas, things the snapshot misses).",
       { fullPage: z.boolean().optional() },
       async ({ fullPage }) => {
-        const png = await browser.screenshot({ fullPage });
-        return { content: [{ type: "image", data: png.toString("base64"), mimeType: "image/png" }] };
+        const { data, note } = await browser.screenshot({ fullPage });
+        return { content: [{ type: "image", data, mimeType: "image/png" }, ...(note ? [{ type: "text", text: note }] : [])] };
       }),
 
     t("get_text", "Read the page's visible text (articles, results, prices). Optionally scope to a CSS selector.",

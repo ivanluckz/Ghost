@@ -50,6 +50,8 @@ const pages = {
     <iframe srcdoc="<button onclick='parent.document.title=&quot;CLICKED:iframe&quot;'>Embedded Action</button>"></iframe>
     <p style="margin-top:2000px">Far below the fold: <a href="/about">Off-screen link</a></p>
   </body>`,
+  '/tall': `<!doctype html><title>Tall</title><body style="margin:0"><div style="height:2960px;background:#fff"></div><div style="height:40px;background:#0f0">The end</div></body>`,
+  '/endless': `<!doctype html><title>Endless</title><body style="margin:0"><div style="height:20000px;background:#fff"></div></body>`,
   '/late': `<!doctype html><title>Late</title><body><h1>Still loading</h1><script>setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<button onclick="document.title=1">Come late</button>'), 1200)</script></body>`,
   '/about': `<!doctype html><title>About</title><body><h1>About page</h1><p>Everything about us, in a few more words.</p><a href="/">Home</a></body>`,
   '/boot-alert': `<!doctype html><title>Boot</title><body><script>alert('boot')</script><p>after</p><button onclick="document.title='CLICKED:after'">After</button></body>`
@@ -135,6 +137,31 @@ try {
   await page.evaluate(() => (document.title = 'reset'))
   await browser.browserClick({ ref: saveRef })
   check('ref from the annotated screenshot clicks the right element', (await title()) === 'CLICKED:save')
+
+  // A picture of a whole page: to its end, also when it is zoomed with Ctrl +, and not of any length.
+  const size = (b64) => { const b = Buffer.from(b64, 'base64'); return [b.readUInt32BE(16), b.readUInt32BE(20)] }
+  const colour = (b64, up) => page.evaluate(async ([b64, up]) => {
+    const i = new Image()
+    i.src = `data:image/png;base64,${b64}`
+    await i.decode()
+    const c = new OffscreenCanvas(i.width, i.height).getContext('2d')
+    c.drawImage(i, 0, 0)
+    return [...c.getImageData(5, i.height - up, 1, 1).data.slice(0, 3)].join()
+  }, [b64, up])
+  const zoomTo = (z) => context.serviceWorkers()[0].evaluate(async (z) => { const [t] = await chrome.tabs.query({ active: true }); await chrome.tabs.setZoom(t.id, z) }, z)
+  await browser.browserNavigate({ url: BASE + '/tall' })
+  for (const z of [1, 1.5]) {
+    await zoomTo(z)
+    await sleep(400)
+    const whole = await browser.browserScreenshot({ fullPage: true })
+    const [, h] = size(whole.base64)
+    check(`a picture of the whole page reaches to its end (zoom ${z * 100} %)`, Math.abs(h - 3000) <= 3 && (await colour(whole.base64, 5)) === '0,255,0' && !whole.note, JSON.stringify([size(whole.base64), whole.note]))
+  }
+  await zoomTo(1)
+  await browser.browserNavigate({ url: BASE + '/endless' })
+  const endless = await browser.browserScreenshot({ fullPage: true })
+  check('of a page that is far too long it is the first 8,000 pixels, and the app is told', size(endless.base64)[1] === 8000 && /^The page is 20000 pixels long, too much for one picture/.test(endless.note || ''), JSON.stringify([size(endless.base64), endless.note]))
+  await browser.browserNavigate({ url: BASE + '/' })
 
   // 4. JS dialogs: answered per policy, reported in the result, page never wedges
   let r = await browser.browserClick({ text: 'Delete' })

@@ -118,6 +118,20 @@ try {
       }
     }
     check(!otherLines.length, `grep gives the same (${patterns.length} patterns)`, otherLines.join('  '))
+
+    // --- Everywhere else grep itself does it, and gives every line whole.
+    Object.defineProperty(process, 'platform', { value: platform })
+    const own = await grep('needle', { path: at('saved page.html') })
+    check(own === long, 'file_grep on Linux and macOS: of a page that is one long line also just the part around the match', `${own.length} ${own.slice(0, 80)}`)
+    put('src/12-3:4/b.txt', 'needle: 5-6\n')
+    const tree = await fileGrep({ pattern: 'needle', directory: at('src') })
+    const skip = ['node_modules', '.git', 'dist', 'out', '.cache', '.npm', '.local'].map((d) => `--exclude-dir=${d}`)
+    const plain = program('grep', ['-rn', '-C', '1', '-i', ...skip, '--', 'needle', at('src')]).split('\n').filter(Boolean).join('\n')
+    check(tree.matches === plain && /12-3:4\/b\.txt:1:needle: 5-6/.test(plain), '…a whole folder comes as grep writes it', tree.matches)
+    put('trap long.txt', `${'a'.repeat(5000)}c\n`)
+    const start = performance.now()
+    const first = await grep('\\(a*\\)*b\\|c', { path: at('trap long.txt') })
+    check(/^1:a{1000}…$/.test(first) && performance.now() - start < 3000, '…and an expression that would never end here gives the beginning of the line', `${Math.round(performance.now() - start)} ms ${first.slice(0, 60)}`)
   }
 } catch (e) {
   check(false, 'the search does not crash', e.stack || e.message)
