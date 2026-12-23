@@ -1,7 +1,6 @@
-/* panels — the Settings popover and the terminal dock (loaded after styles.css). The popover is the
-   kit's menu glass (.gp-menu, solid recipe: it floats over a thread that may be streaming, so no
-   backdrop blur) with .gp-mhead section heads and kit fields and buttons. The terminal is a dark
-   glass well that stays dark in Day too, like any terminal. */
+/* panels — the Settings sheet and the terminal dock (loaded after styles.css). Settings is a sheet of
+   liquid glass over the thread, with .gp-mhead section heads and kit fields and buttons on it. The
+   terminal stays opaque and dark in Day too, like any terminal: code has to be read, not admired. */
 
 :root {
   --pnl-line: var(--gp-line-1);
@@ -11,36 +10,34 @@
 /* ============================================================
    SETTINGS POPOVER
    ============================================================ */
-/* Opens under the bar's own Settings button, over the right of the window. */
-.settings-pop {
+/* Swells out of the bar's own Settings button, over the right of the window. */
+.set-sheet {
   position: absolute;
-  top: calc(var(--shell-bar-h, 56px) + 4px);
-  right: 10px;
+  top: calc(var(--shell-bar-h) + 2px);
+  right: var(--pane-gap);
   z-index: 60;
-  width: min(400px, calc(100% - 20px));
-  max-height: calc(100% - var(--shell-bar-h, 56px) - 16px);
+  width: min(410px, calc(100% - 2 * var(--pane-gap)));
+  max-height: calc(100% - var(--shell-bar-h) - 2px - var(--pane-gap));
+  display: flex;
+  flex-direction: column;
+  --lg-from: calc(100% - 150px) -10px;
+}
+/* The part that scrolls; the sheet and its title stay put. */
+.settings-pop {
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 16px 12px;
-  border-radius: 18px;
-  background: var(--gp-sheen), var(--gp-glass-solid);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-inner-glow), var(--gp-shadow-3);
-  transform-origin: top right;
-  animation: gp-menu-in var(--gp-d-2) var(--gp-ease-out) both;
+  padding: 0 18px;
+  margin-bottom: 14px;
+  mask: linear-gradient(180deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
 }
-/* Sticky header on an opaque fill, so rows never show through it while the panel scrolls. */
 .set-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   height: 54px;
-  margin: 0 -16px;
-  padding: 0 8px 0 18px;
-  background: var(--gp-glass-solid);
-  border-bottom: 1px solid var(--gp-line-1);
+  padding: 0 10px 0 20px;
   font: italic 600 19px/1 var(--gp-display);
   color: var(--gp-text-1);
 }
@@ -51,7 +48,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 50%;
   background: transparent;
   color: var(--gp-text-2);
   cursor: pointer;
@@ -64,9 +61,8 @@
   padding: 14px 0;
   border-top: 1px solid var(--pnl-line);
 }
-.set-head + .set-section {
+.set-section:first-child {
   border-top: 0;
-  padding-top: 12px;
 }
 .set-title {
   margin-bottom: 9px;
@@ -107,48 +103,23 @@
   color: var(--gp-text-3);
 }
 
-/* ---------- Segmented control: the chosen side is lifted glass with a tick ---------- */
-.set-seg {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--gp-hover);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 0 0 1px var(--gp-line-1);
-}
-.set-seg.set-seg-3 {
-  grid-template-columns: 1fr 1fr 1fr;
-}
+/* ---------- A row of choices: one lens glides to the chosen side (.lg-seg), which gets a tick ---------- */
 .set-seg button {
+  flex: 1 1 0;
+  min-width: 0;
   height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--gp-text-2);
+  padding: 0 6px;
   font: 500 13px/1 var(--gp-ui);
-  cursor: pointer;
-  transition: background var(--gp-d-2), color var(--gp-d-2), box-shadow var(--gp-d-2);
-}
-.set-seg button:hover {
-  color: var(--gp-text-1);
-  background: var(--gp-hover);
-}
-.set-seg button.on {
-  color: var(--gp-text-1);
-  font-weight: 600;
-  background: var(--gp-sheen), var(--gp-glass-3);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-shadow-1);
+  white-space: nowrap;
 }
 .set-seg button.on::before {
   content: '';
-  width: 10px;
-  height: 6px;
+  width: 9px;
+  height: 5px;
   margin-top: -3px;
   border-left: 1.8px solid var(--gp-accent-ink);
   border-bottom: 1.8px solid var(--gp-accent-ink);
@@ -159,39 +130,44 @@
   height: 15px;
 }
 
-/* ---------- Switch (the mirror checkbox, restyled; still a native checkbox) ---------- */
+/* ---------- Switch: a native checkbox in the shape of the glass one (.lg-switch); its knob stretches
+   while it is held and on its way across ---------- */
 .set-switch {
   appearance: none;
   flex: 0 0 auto;
   position: relative;
-  width: 42px;
-  height: 24px;
-  margin: 2px 0 0;
+  width: 48px;
+  height: 28px;
+  margin: 0;
   border-radius: 999px;
-  background: var(--gp-press);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px var(--gp-line-2);
+  background: var(--lg-track);
+  box-shadow: var(--lg-dent), var(--lg-line);
   cursor: pointer;
-  transition: background var(--gp-d-2) var(--gp-ease-out), box-shadow var(--gp-d-2);
+  transition: background var(--gp-d-3), box-shadow var(--gp-d-3);
 }
 .set-switch::after {
   content: '';
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--gp-text-2);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  transition: transform var(--gp-d-3) var(--gp-ease-spring), background var(--gp-d-2);
+  inset: 3px 19px 3px 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff, #f1e6e9);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 3px 8px -2px rgba(0, 0, 0, 0.4), inset 0 1px 1px #fff;
+  transition: left 460ms var(--lg-spring-soft), right 340ms var(--lg-spring-soft);
 }
 .set-switch:checked {
-  background: var(--gp-accent-fill);
-  box-shadow: inset 0 1px 0 rgba(255, 225, 228, 0.4), 0 0 0 1px color-mix(in srgb, var(--gp-accent-2) 80%, #000), var(--gp-glow-1);
+  background: linear-gradient(160deg, var(--gp-ember), var(--gp-accent) 40%, var(--gp-accent-2));
+  box-shadow: inset 0 1px 3px rgba(60, 0, 8, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 14px -2px color-mix(in srgb, var(--gp-accent) 60%, transparent);
 }
 .set-switch:checked::after {
-  transform: translateX(18px);
-  background: #fff;
+  left: 19px;
+  right: 3px;
+  transition: left 340ms var(--lg-spring-soft), right 460ms var(--lg-spring-soft);
+}
+.set-switch:active::after {
+  right: 14px;
+}
+.set-switch:checked:active::after {
+  left: 14px;
 }
 
 /* ---------- Buttons + fields: one 36px family (kit: .gp-field / .gp-btn-glass) ---------- */
@@ -199,7 +175,7 @@
 .set-add input,
 .set-pair-host {
   height: var(--pnl-ctl-h);
-  border-radius: 11px;
+  border-radius: 14px;
   font: 500 13px/1 var(--gp-ui);
 }
 .set-add,
@@ -216,8 +192,8 @@
   min-width: 0;
   padding: 0 12px;
   border: 0;
-  background: var(--gp-glass-1);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px var(--gp-line-2);
+  background: var(--lg-well);
+  box-shadow: var(--lg-dent), inset 0 0 0 1px var(--gp-line-2);
   color: var(--gp-text-1);
   outline: none;
 }
@@ -244,22 +220,35 @@ html.theme-day .set-pair-host {
 .set-pair-row button,
 .set-btn {
   flex: 0 0 auto;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 0;
-  background: var(--gp-sheen), var(--gp-glass-3);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1);
+  background: var(--lg-tile);
+  box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-2);
   color: var(--gp-text-1);
   cursor: pointer;
+  transition: transform var(--lg-d-spring) var(--lg-spring), background var(--gp-d-2);
+}
+.set-add button:active,
+.set-hotkey button:active,
+.set-pair-row button:active,
+.set-btn:active {
+  transform: scale(0.96);
+  transition-duration: var(--lg-d-press);
 }
 .set-add button:hover,
 .set-hotkey button:hover,
 .set-pair-row button:hover,
 .set-btn:hover {
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-3), var(--gp-shadow-1);
+  background: var(--lg-tile-hot);
+}
+.set-pair-row button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: progress;
+  transform: none;
 }
 .set-hotkey button.on {
-  background: var(--gp-sheen), var(--gp-accent-tint);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1);
+  background: var(--lg-tile-hot), var(--gp-accent-tint);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg-hi) 40%, transparent), inset 0 0 0 1px var(--gp-line-accent), var(--gp-glow-1);
 }
 .hk-combo {
   flex: 0 1 auto;
@@ -286,8 +275,8 @@ html.theme-day .set-pair-host {
   height: 28px;
   padding: 0 2px 0 10px;
   border-radius: var(--gp-r-pill);
-  background: var(--gp-sheen), var(--gp-glass-1);
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2);
+  background: var(--lg-tile);
+  box-shadow: var(--lg-lip), inset 0 0 0 1px var(--gp-line-2);
   font: 500 12px/1 var(--gp-mono);
   color: var(--gp-text-1);
 }
@@ -329,7 +318,7 @@ html.theme-day .set-pair-host {
 }
 /* Selected: a ring set off by a gap, plus a tick, so it is not colour alone. */
 .set-swatch.on {
-  box-shadow: 0 0 0 2px var(--gp-glass-solid), 0 0 0 4px var(--gp-text-1);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25), 0 0 0 2.5px var(--gp-glass-solid), 0 0 0 4.5px var(--gp-text-1);
 }
 .set-swatch.on::after {
   content: '';
@@ -379,8 +368,8 @@ html.theme-day .set-pair-host {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 4px 6px 10px;
-  border-radius: 10px;
+  padding: 6px 4px 6px 12px;
+  border-radius: 14px;
   background: var(--gp-hover);
   box-shadow: inset 0 0 0 1px var(--gp-line-1);
 }
@@ -468,11 +457,11 @@ html.theme-day .set-pair-host {
   flex-direction: column;
   margin: 0 var(--col-inset) 8px;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 22px;
   background: var(--term-bg); /* = the xterm theme background, so the body reads as one surface */
-  box-shadow: inset 0 1px 0 rgba(255, 232, 236, 0.12), inset 0 0 0 1px rgba(255, 228, 233, 0.12), var(--gp-shadow-2);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 236, 0.22), inset 0 0 0 1px rgba(255, 228, 233, 0.12), var(--gp-shadow-2);
   color: #f6f0f1;
-  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) both;
+  animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) backwards;
 }
 .term-tabs {
   flex: 0 0 auto;
@@ -689,11 +678,6 @@ html.theme-day .set-pair-host {
 @media (max-height: 760px) {
   .term-dock {
     height: 240px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .settings-pop {
-    animation: none;
   }
 }
 .term-dock kbd {

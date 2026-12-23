@@ -5,10 +5,10 @@ const COMMANDS = [
   ['/instant', 'just do it: acts at once, never talks'],
   ['/talk', 'talks with you while it works'],
   ['/live', 'on | off — hands-free voice, keep talking to queue tasks'],
-  ['/fast', 'snappiest — effort low, no thinking'],
+  ['/fast', 'snappiest — effort low, as little thinking as it can'],
   ['/smart', 'most thorough — effort high + thinking'],
-  ['/model', 'claude-opus-5-5 | claude-sonnet-5-5 | claude-haiku-5-5 | claude-fable-5-1 | (or short: opus | sonnet | haiku | fable)'],
-  ['/brain', 'auto | gemini | claude — which brain answers'],
+  ['/model', 'claude-opus-5-6 | claude-sonnet-5-6 | claude-haiku-5-5 | claude-fable-5-2 | (or short: opus | sonnet | haiku | fable)'],
+  ['/brain', 'auto | gemini | claude | azure — which brain answers'],
   ['/effort', 'low | medium | high | xhigh | max'],
   ['/thinking', 'off | adaptive'],
   ['/mode', 'plan | auto | full'],
@@ -56,7 +56,7 @@ export function voiceProblem(error) {
 // `hasAttachments` lets an attachment-only message go out (Main.send substitutes a default prompt).
 // `onStop` stops the running task (and anything queued). Shown whenever a task runs, so it is also
 // there when the Activity panel (with its own ■ buttons) is closed.
-export default function ChatInput({ onSend, onStop, busy, hasAttachments = false, model = '', onVoiceState, live = { state: 'off', heard: '' }, instant = false, onToggleLive }) {
+export default function ChatInput({ onSend, onStop, busy, hasAttachments = false, model = '', onVoiceState, live = { state: 'off', heard: '' }, instant = false, onToggleLive, hints = false }) {
   const [value, setValue] = useState('')
   const [voiceState, setVoiceState] = useState('idle') // idle | listening | transcribing
   const [voiceNote, setVoiceNote] = useState('') // a failed / empty recording, shown for a few seconds
@@ -184,79 +184,83 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
   return (
     <form className="chat-input" onSubmit={submit}>
       {menuOpen && modelQuery !== null && (
-        <div className="cmd-menu model-menu" ref={menuRef} role="listbox" aria-label="Choose a model">
-          <div className="model-head">
-            <span className="model-head-title">Choose a model</span>
-            <span className="model-head-note">Saved for all chats</span>
-          </div>
-          {matches.map(([c, d, id], i) => (
-            <button
-              type="button"
-              key={c}
-              role="option"
-              aria-selected={i === sel}
-              className={`cmd-item model-item${i === sel ? ' sel' : ''}`}
-              onMouseEnter={() => setSel(i)}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                pick(c, id)
-              }}
-            >
-              <span className="model-text">
-                <span className="model-name">
-                  {c.replace(' (recommended)', '')}
-                  {id === '' && <span className="tag tag-ro">recommended</span>}
+        <div className="cmd-menu lg-pop" data-lg="sheet">
+          <div className="cmd-list model-menu" ref={menuRef} role="listbox" aria-label="Choose a model">
+            <div className="model-head">
+              <span className="model-head-title">Choose a model</span>
+              <span className="model-head-note">Saved for all chats</span>
+            </div>
+            {matches.map(([c, d, id], i) => (
+              <button
+                type="button"
+                key={c}
+                role="option"
+                aria-selected={i === sel}
+                className={`cmd-item model-item${i === sel ? ' sel' : ''}`}
+                onMouseEnter={() => setSel(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  pick(c, id)
+                }}
+              >
+                <span className="model-text">
+                  <span className="model-name">
+                    {c.replace(' (recommended)', '')}
+                    {id === '' && <span className="tag tag-ro">recommended</span>}
+                  </span>
+                  <span className="model-desc">{d}</span>
                 </span>
-                <span className="model-desc">{d}</span>
-              </span>
-              {id === current ? (
-                <span className="model-current">
-                  <IconCheck size={15} strokeWidth={2.4} />
-                  current
-                </span>
-              ) : (
-                i === sel && <kbd className="model-enter">Enter</kbd>
-              )}
-            </button>
-          ))}
-          <div className="cmd-hint" aria-hidden="true">
-            <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
-            <span><kbd>Enter</kbd> choose</span>
-            <span><kbd>Esc</kbd> close</span>
+                {id === current ? (
+                  <span className="model-current">
+                    <IconCheck size={15} strokeWidth={2.4} />
+                    current
+                  </span>
+                ) : (
+                  i === sel && <kbd className="model-enter">Enter</kbd>
+                )}
+              </button>
+            ))}
+            <div className="cmd-hint" aria-hidden="true">
+              <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+              <span><kbd>Enter</kbd> choose</span>
+              <span><kbd>Esc</kbd> close</span>
+            </div>
           </div>
         </div>
       )}
       {menuOpen && modelQuery === null && (
-        <div className="cmd-menu" ref={menuRef} role="listbox" aria-label="Commands">
-          {matches.map(([c, d], i) => (
-            <button
-              type="button"
-              key={c}
-              role="option"
-              aria-selected={i === sel}
-              className={`cmd-item${i === sel ? ' sel' : ''}`}
-              onMouseEnter={() => setSel(i)}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                pick(c)
-              }}
-            >
-              <span className="cmd-name">{c}</span>
-              <span className="cmd-desc">{d}</span>
-              {i === sel && <kbd className="cmd-enter">Enter</kbd>}
-            </button>
-          ))}
-          <div className="cmd-hint" aria-hidden="true">
-            <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
-            <span><kbd>Tab</kbd> fill in</span>
-            <span><kbd>Enter</kbd> choose</span>
-            <span><kbd>Esc</kbd> close</span>
+        <div className="cmd-menu lg-pop" data-lg="sheet">
+          <div className="cmd-list" ref={menuRef} role="listbox" aria-label="Commands">
+            {matches.map(([c, d], i) => (
+              <button
+                type="button"
+                key={c}
+                role="option"
+                aria-selected={i === sel}
+                className={`cmd-item${i === sel ? ' sel' : ''}`}
+                onMouseEnter={() => setSel(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  pick(c)
+                }}
+              >
+                <span className="cmd-name">{c}</span>
+                <span className="cmd-desc">{d}</span>
+                {i === sel && <kbd className="cmd-enter">Enter</kbd>}
+              </button>
+            ))}
+            <div className="cmd-hint" aria-hidden="true">
+              <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+              <span><kbd>Tab</kbd> fill in</span>
+              <span><kbd>Enter</kbd> choose</span>
+              <span><kbd>Esc</kbd> close</span>
+            </div>
           </div>
         </div>
       )}
       {/* Voice state, big enough to read from across the room; floats above the composer. */}
       {(voiceState !== 'idle' || voiceNote) && (
-        <div className={`voice-banner voice-banner-${voiceState !== 'idle' ? voiceState : 'note'}`} role="status" aria-live="polite">
+        <div className={`voice-banner voice-banner-${voiceState !== 'idle' ? voiceState : 'note'}`} data-lg="bar" role="status" aria-live="polite">
           {voiceState === 'listening' ? (
             <>
               <span className="voice-banner-dot" aria-hidden="true" />
@@ -278,7 +282,7 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
         </div>
       )}
       {liveOn && voiceState === 'idle' && (
-        <div className="voice-banner voice-banner-live" role="status">
+        <div className="voice-banner voice-banner-live" data-lg="bar" role="status">
           <span className="voice-banner-dot" aria-hidden="true" />
           <span className="voice-banner-text">
             <strong>{live.state === 'on' ? (instant ? 'Live · just does it' : 'Live · talking') : 'Connecting…'}</strong>
@@ -287,13 +291,13 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
         </div>
       )}
       {/* One composer surface: mic, text and Send share a single glass box (focus ring included). */}
-      <div className={`composer composer-${voiceState}`}>
+      <div className={`composer composer-${voiceState}`} data-lg="bar">
         <button
           type="button"
           className={`btn btn-mic mic-${voiceState}`}
           onClick={toggleMic}
           disabled={voiceState === 'transcribing' || liveOn}
-          title="Voice input (local Whisper / Gemini)"
+          title="Voice input (local Whisper / Gemini / Azure)"
           aria-label="Voice input"
         >
           {voiceState === 'transcribing' ? <span className="tool-spinner" aria-hidden="true" /> : <IconMic size={22} />}
@@ -358,17 +362,20 @@ export default function ChatInput({ onSend, onStop, busy, hasAttachments = false
             <span className="btn-send-label">Stop</span>
           </button>
         )}
-        <button type="submit" className="btn btn-send" disabled={!canSend}>
+        <button type="submit" className={`btn btn-send${canSend ? ' lg-tinted' : ''}`} disabled={!canSend}>
           <span className="btn-send-label">Send</span>
           <IconSend size={18} strokeWidth={2.2} />
         </button>
       </div>
-      <div className="input-hint" aria-hidden="true">
-        <span><kbd>Enter</kbd> send</span>
-        <span><kbd>Shift+Enter</kbd> newline</span>
-        <span><kbd>/</kbd> commands</span>
-        <span><kbd>Shift+Tab</kbd> mode</span>
-      </div>
+      {/* Only on the start screen: later the thread itself runs under here. */}
+      {hints && (
+        <div className="input-hint" aria-hidden="true">
+          <span><kbd>Enter</kbd> send</span>
+          <span><kbd>Shift+Enter</kbd> newline</span>
+          <span><kbd>/</kbd> commands</span>
+          <span><kbd>Shift+Tab</kbd> mode</span>
+        </div>
+      )}
     </form>
   )
 }

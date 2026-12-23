@@ -33,7 +33,7 @@ export default function RunBar({ busy, waiting, tookOver, step, steps = 0, onTak
         ? `Step ${steps} · ${bare(step.name)}`
         : 'Thinking about the next step'
     return (
-      <div className="runbar gp-runbar" role="status">
+      <div className="runbar gp-runbar" data-lg="bar" role="status">
         <span className={`gp-live${waiting ? ' wait' : ''}`} aria-hidden="true" />
         <div className="gp-runbar-txt">
           <b>{title}</b>
@@ -48,7 +48,7 @@ export default function RunBar({ busy, waiting, tookOver, step, steps = 0, onTak
   }
   if (tookOver) {
     return (
-      <div className="runbar gp-runbar is-control" role="status">
+      <div className="runbar gp-runbar is-control" data-lg="bar" role="status">
         <IconHand size={18} />
         <div className="gp-runbar-txt">
           <b>You have control.</b>

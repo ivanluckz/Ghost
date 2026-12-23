@@ -191,6 +191,19 @@ contextBridge.exposeInMainWorld('ghost', {
       return ipcRenderer.invoke('discord:set', !!on)
     }
   },
+  // The user's own Azure. get() -> { address, deployment, hasKey, source, problem, voice, voices, onlyFile }, never a key;
+  // set({ chat } or { voice }) tests it, saves it and -> the same + { error, unknownHost, note }; remove('chat' | 'voice') -> the same.
+  azure: {
+    get() {
+      return ipcRenderer.invoke('azure:get')
+    },
+    set(input) {
+      return ipcRenderer.invoke('azure:set', input)
+    },
+    remove(part) {
+      return ipcRenderer.invoke('azure:remove', part)
+    }
+  },
   // Live multi-session terminals (node-pty), shared with the agent. data/sessions arrive as events.
   shell: {
     list() {
@@ -238,7 +251,7 @@ contextBridge.exposeInMainWorld('ghost', {
     stopSpeaking() {
       ipcRenderer.send('voice:stop-speaking')
     },
-    // { gemini, hasKey, voice, voices: [{ name, style }], local }
+    // { azure, gemini, hasKey, voice, voices: [{ name, style }], local }; azure: the Azure voice in use, or ''
     info: () => ipcRenderer.invoke('voice:info'),
     setVoice: (name) => ipcRenderer.invoke('voice:set-voice', name),
     // Live voice: style is 'talk' | 'instant'; messages are listed in main/voice/live.js.

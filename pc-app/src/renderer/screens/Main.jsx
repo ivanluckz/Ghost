@@ -128,7 +128,7 @@ export default function Main() {
   const [dragOver, setDragOver] = useState(false) // show the drop overlay while a file is over the window
   const [confirms, setConfirms] = useState([]) // "Are you sure?" cards waiting for an answer
   const [dropNote, setDropNote] = useState('') // transient message about a rejected/too-big drop
-  const [brainByReq, setBrainByReq] = useState({}) // reqId -> 'gemini' | 'claude' (which brain answered)
+  const [brainByReq, setBrainByReq] = useState({}) // reqId -> 'gemini' | 'claude' | 'azure' (which brain answered)
   // "You have control": set when HE presses Stop / Take over on a running task, cleared by the next
   // message, a new chat or another chat. Purely visual (the kit's paused look); Stop itself is unchanged.
   const [tookOver, setTookOver] = useState(null) // timestamp or null
@@ -173,6 +173,10 @@ export default function Main() {
   }
 
   const busy = Object.keys(running).length > 0
+  const dockRef = useRef(null) // everything that floats over the end of the thread; MessageList measures it
+
+  // The wallpaper drifts while a task runs and rests otherwise.
+  useEffect(() => window.GpGlass.flow(busy), [busy])
   const refreshSessions = () => window.ghost.recentSessions().then(setSessions).catch(() => {})
 
   // Spoken replies on Windows: main sends Gemini's audio here to play (voice-player.js).
@@ -186,18 +190,24 @@ export default function Main() {
     }
   }, [])
 
-  // Initial load: TTS availability, past sessions, current session id.
+  // TTS availability: at the start, and again when Settings closes (an Azure voice may have been added there).
   useEffect(() => {
-    window.ghost.voice?.ttsAvailable().then(setTtsOk).catch(() => setTtsOk(false))
+    if (!settingsOpen) window.ghost.voice?.ttsAvailable().then(setTtsOk).catch(() => setTtsOk(false))
+  }, [settingsOpen])
+
+  // Initial load: past sessions, current session id.
+  useEffect(() => {
     refreshSessions()
     window.ghost.activeSession?.().then(setActiveId).catch(() => {})
     window.ghost.browserTarget?.get().then(setBrowserTarget).catch(() => {})
   }, [])
 
-  // Keyboard: Shift+Tab cycles autonomy mode; Ctrl/Cmd+N starts a new chat.
+  // Keyboard: Shift+Tab cycles autonomy mode; Ctrl/Cmd+N starts a new chat. In Settings and on an "Are you
+  // sure?" card Shift+Tab goes back a field, as everywhere else: what Ghost may do must not change on the way.
   useEffect(() => {
     function onKey(e) {
       if (e.key === 'Tab' && e.shiftKey) {
+        if (e.target.closest?.('[role="dialog"], [role="alertdialog"]')) return
         e.preventDefault()
         setMode((m) => {
           const ids = MODES.map((x) => x.id)
@@ -645,8 +655,14 @@ export default function Main() {
         else { setAgent((a) => ({ ...a, model: arg })); note(`✓ Model → ${arg} (saved)`) }
         return true
       case 'brain':
-        if (!['auto', 'gemini', 'claude'].includes(arg))
-          note(`Brain is ${agent.brain || 'auto'}. Usage: /brain auto | gemini | claude  (auto = cheap Gemini for simple asks, Claude for hard/long ones)`)
+        if (!['auto', 'gemini', 'claude', 'azure'].includes(arg))
+          note(`Brain is ${agent.brain || 'auto'}. Usage: /brain auto | gemini | claude | azure  (auto = cheap Gemini for simple asks, Claude for hard/long ones; azure = your own deployment, billed by Azure)`)
+        else if (arg === 'azure')
+          window.ghost.azure.get().then((az) => {
+            if (az.problem) return note(`${az.problem} The brain stays ${agent.brain || 'auto'}.`)
+            setAgent((a) => ({ ...a, brain: arg }))
+            note(`✓ Brain → azure (your deployment ${az.deployment}, billed by Azure)`)
+          })
         else { setAgent((a) => ({ ...a, brain: arg })); note(`✓ Brain → ${arg}${arg === 'auto' ? ' (routing by task)' : ''}`) }
         return true
       case 'cap': {
@@ -668,7 +684,7 @@ export default function Main() {
         return true
       case 'fast':
         setAgent((a) => ({ ...a, effort: 'low', thinking: 'off' }))
-        note('⚡ Fast mode — effort low, thinking off')
+        note('⚡ Fast mode — effort low, as little thinking as it can')
         return true
       case 'smart':
       case 'thorough':
@@ -744,7 +760,7 @@ export default function Main() {
         note(`model ${agent.model || 'sonnet'} · effort ${agent.effort || 'low'} · thinking ${agent.thinking || 'adaptive'} · mode ${mode} · ${style === 'instant' ? 'just do it' : 'talking'} · /clear · /compact · /export · /theme <hue|color> · /mcp`)
         return true
       case 'help':
-        note('/model claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5|claude-fable-5-1|claude-mythos-5-1 (or short: opus|sonnet|haiku|fable) · /brain auto|gemini|claude · /cap <min>|off · /effort low…max · /thinking off|adaptive · /fast · /smart · /instant · /talk · /live on|off · /mode plan|auto|full · /voice on|off · /showcase on|off · /tab own|current · /mirror on|off · /site … · /hotkey · /settings · /status · /new · /clear · /compact · /export · /theme <hue|color> · /mcp')
+        note('/model claude-opus-5-6|claude-sonnet-5-6|claude-haiku-5-5|claude-fable-5-2 (or short: opus|sonnet|haiku|fable) · /brain auto|gemini|claude|azure · /cap <min>|off · /effort low…max · /thinking off|adaptive · /fast · /smart · /instant · /talk · /live on|off · /mode plan|auto|full · /voice on|off · /showcase on|off · /tab own|current · /mirror on|off · /site … · /hotkey · /settings · /status · /new · /clear · /compact · /export · /theme <hue|color> · /mcp')
         return true
       case 'clear':
         setMessages([])
@@ -969,24 +985,25 @@ export default function Main() {
       <ConfirmStack items={confirms} onAnswer={answerConfirm} />
       {dragOver && (
         <div className="drop-overlay">
-          <div className="drop-overlay-inner">
+          <div className="drop-overlay-inner lg-pop" data-lg="sheet">
             <IconDownload size={22} />
             Drop files to attach — text &amp; code inline, images sent to vision
           </div>
         </div>
       )}
+      {/* Capsules of glass over the thread; the gaps between them still move the window. */}
       <header className="topbar">
-        <button
-          type="button"
-          className="icon-btn sidebar-collapse"
-          onClick={() => setSidebarCollapsed((c) => !c)}
-          title={sidebarCollapsed ? 'Show chat history' : 'Hide chat history'}
-          aria-label={sidebarCollapsed ? 'Show chat history' : 'Hide chat history'}
-          aria-pressed={!sidebarCollapsed}
-        >
-          <IconSidebar />
-        </button>
-        <div className="topbar-drag" title="Drag to move window">
+        <div className="tb-cap tb-id" data-lg="bar">
+          <button
+            type="button"
+            className="icon-btn sidebar-collapse"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            title={sidebarCollapsed ? 'Show chat history' : 'Hide chat history'}
+            aria-label={sidebarCollapsed ? 'Show chat history' : 'Hide chat history'}
+            aria-pressed={!sidebarCollapsed}
+          >
+            <IconSidebar />
+          </button>
           <span className="brand">
             <GhostMark size={22} state={busy ? 'working' : tookOver ? 'paused' : 'idle'} className="brand-mark" />
             <span className="brand-word">Ghost</span>
@@ -1016,17 +1033,17 @@ export default function Main() {
             {GHOST_BUILD ? ` · ${GHOST_BUILD}` : ''}
           </span>
         </div>
+        <div className="topbar-drag" title="Drag to move window" />
         <div className="topbar-right">
-          <span className={`mode mode-${mode}`} title={`${modeInfo.hint}  ·  Shift+Tab to switch`}>
+          <span className={`mode mode-${mode}`} data-lg="bar" title={`${modeInfo.hint}  ·  Shift+Tab to switch`}>
             <modeInfo.Icon size={16} strokeWidth={2.1} />
             <span className="mode-label">{modeInfo.label}</span>
             <span className="mode-label-short">{modeInfo.label.split(' ')[0]}</span>
             <small className="mode-sub">{modeInfo.sub}</small>
             <kbd className="mode-hint" aria-hidden="true">⇧Tab</kbd>
           </span>
-          <span className="tb-sep" aria-hidden="true" />
           {/* One tool strip: sound | view | settings. */}
-          <div className="tb-tools" role="toolbar" aria-label="Window tools">
+          <div className="tb-cap tb-tools" data-lg="bar" role="toolbar" aria-label="Window tools">
             <button
               type="button"
               className={`icon-btn voice-toggle ${style === 'instant' ? 'on' : ''}`}
@@ -1101,8 +1118,7 @@ export default function Main() {
             </button>
           </div>
           {!window.ghost.platform?.nativeFrame && (
-            <div className="win-controls">
-              <span className="tb-sep" aria-hidden="true" />
+            <div className="tb-cap win-controls" data-lg="bar">
               <button className="icon-btn win-btn" onClick={() => window.ghost.windowControls?.minimize()} title="Minimize" aria-label="Minimize">
                 <IconMinimize />
               </button>
@@ -1135,42 +1151,44 @@ export default function Main() {
         collapsed={sidebarCollapsed}
       />
       <div className="chat-pane">
-        <MessageList messages={messages} onExample={send} runningIds={runningIds} brainByReq={brainByReq} />
-        {termOpen && <TerminalPanel sessions={shellSessions} onClose={() => setTermOpen(false)} />}
-        {dropNote && <div className="drop-note">{dropNote}</div>}
-        {attachments.length > 0 && (
-          <div className="attach-row">
-            {attachments.map((a) => (
-              <span className={`attach-chip ${a.kind}`} key={a.id} title={a.name}>
-                {a.kind === 'image' ? (
-                  <img className="attach-thumb" src={a.dataUrl} alt="" />
-                ) : (
-                  <span className="attach-ico">
-                    <IconFile size={16} />
-                  </span>
-                )}
-                <span className="attach-name">{a.name}</span>
-                <button className="attach-del" onClick={() => removeAttachment(a.id)} aria-label={`Remove ${a.name}`}>
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-        {mode === 'plan' && !busy && queue.length === 0 && planDismissedAt !== messages.length && isPlanAnswer(messages) && (
-          <PlanGo onRun={runPlan} onDismiss={() => setPlanDismissedAt(messages.length)} />
-        )}
-        <RunBar
-          busy={busy}
-          waiting={confirms.length > 0}
-          tookOver={tookOver}
-          step={[...tools].reverse().find((t) => t.status === 'running' && runningIds.has(t.reqId))}
-          steps={tools.filter((t) => runningIds.has(t.reqId)).length}
-          onTakeOver={takeOver}
-          onDismiss={() => setTookOver(null)}
-        />
-        <ChatInput onSend={send} onStop={takeOver} busy={busy} hasAttachments={attachments.length > 0} model={agent.model} onVoiceState={setVoiceState}
-          live={live} instant={style === 'instant'} onToggleLive={() => (live.state === 'off' ? startLive() : stopLive())} />
+        <MessageList messages={messages} chatId={activeId} dockRef={dockRef} onExample={send} runningIds={runningIds} brainByReq={brainByReq} />
+        <div className="chat-dock" ref={dockRef}>
+          {termOpen && <TerminalPanel sessions={shellSessions} onClose={() => setTermOpen(false)} />}
+          {dropNote && <div className="drop-note" data-lg="bar">{dropNote}</div>}
+          {attachments.length > 0 && (
+            <div className="attach-row">
+              {attachments.map((a) => (
+                <span className={`attach-chip ${a.kind}`} data-lg="chip" key={a.id} title={a.name}>
+                  {a.kind === 'image' ? (
+                    <img className="attach-thumb" src={a.dataUrl} alt="" />
+                  ) : (
+                    <span className="attach-ico">
+                      <IconFile size={16} />
+                    </span>
+                  )}
+                  <span className="attach-name">{a.name}</span>
+                  <button className="attach-del" onClick={() => removeAttachment(a.id)} aria-label={`Remove ${a.name}`}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {mode === 'plan' && !busy && queue.length === 0 && planDismissedAt !== messages.length && isPlanAnswer(messages) && (
+            <PlanGo onRun={runPlan} onDismiss={() => setPlanDismissedAt(messages.length)} />
+          )}
+          <RunBar
+            busy={busy}
+            waiting={confirms.length > 0}
+            tookOver={tookOver}
+            step={[...tools].reverse().find((t) => t.status === 'running' && runningIds.has(t.reqId))}
+            steps={tools.filter((t) => runningIds.has(t.reqId)).length}
+            onTakeOver={takeOver}
+            onDismiss={() => setTookOver(null)}
+          />
+          <ChatInput onSend={send} onStop={takeOver} busy={busy} hasAttachments={attachments.length > 0} model={agent.model} onVoiceState={setVoiceState}
+            live={live} instant={style === 'instant'} onToggleLive={() => (live.state === 'off' ? startLive() : stopLive())} hints={messages.length === 0} />
+        </div>
       </div>
       {activityOpen && (
         <ActivityPanel

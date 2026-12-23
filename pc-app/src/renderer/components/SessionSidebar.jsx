@@ -137,8 +137,8 @@ export default function SessionSidebar({ sessions, activeId, onSelect, onNew, on
 
   if (collapsed) {
     return (
-      <aside className="sidebar collapsed" aria-label="Chat history (collapsed)">
-        <button className="rail-btn rail-new" onClick={onNew} title="New chat (Ctrl+N)" aria-label="New chat">
+      <aside className="sidebar collapsed" data-lg="panel" aria-label="Chat history (collapsed)">
+        <button className="rail-btn rail-new lg-tile lg-press" onClick={onNew} title="New chat (Ctrl+N)" aria-label="New chat">
           <IconPlus />
         </button>
       </aside>
@@ -146,9 +146,9 @@ export default function SessionSidebar({ sessions, activeId, onSelect, onNew, on
   }
 
   return (
-    <aside className="sidebar" aria-label="Chat history">
+    <aside className="sidebar" data-lg="panel" aria-label="Chat history">
       <div className="sidebar-head">
-        <button className="btn-new" onClick={onNew} title="Start a new chat (Ctrl+N)">
+        <button className="btn-new lg-tile lg-press" onClick={onNew} title="Start a new chat (Ctrl+N)">
           <IconPlus size={18} />
           <span className="btn-new-label">New chat</span>
           <kbd className="btn-new-kbd">Ctrl N</kbd>

@@ -42,7 +42,7 @@ export async function getSystemMcpServer() {
           'or to pick up something they just copied.',
         {},
         async () => {
-          const text = clipboard.readText() || ''
+          const text = (await clipboard.readText()) || ''
           return { content: [{ type: 'text', text: text ? text : '(clipboard is empty)' }] }
         }
       ),
@@ -51,7 +51,7 @@ export async function getSystemMcpServer() {
         "Put text on the user's system clipboard so they can paste it anywhere.",
         { text: z.string() },
         async ({ text }) => {
-          clipboard.writeText(String(text ?? ''))
+          await clipboard.writeText(String(text ?? ''))
           return { content: [{ type: 'text', text: 'Copied to clipboard.' }] }
         }
       ),

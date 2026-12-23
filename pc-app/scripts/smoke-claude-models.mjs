@@ -1,0 +1,64 @@
+// Which Claude model a name means, and how much it is asked to think. Bug found 23 Dec: since Sonnet 5.5
+// and Opus 5.5 Claude always thinks, and for "thinking off" alone the Agent SDK quietly sends medium
+// effort. /thinking off, /fast and "Just do it" were therefore slower than a normal message, which runs
+// at low effort. The effort now always goes along (seen on the wire with the real SDK 0.3.356).
+// Run: node --import ./scripts/lib/register-sdk-stub.mjs scripts/smoke-claude-models.mjs
+import { readFileSync } from 'node:fs'
+
+process.env.GHOST_BRAIN_MODE = 'claude'
+process.env.GHOST_PROVIDER = 'claude-agent'
+for (const k of ['CLAUDE_AGENT_MODEL', 'CLAUDE_AGENT_EFFORT', 'CLAUDE_AGENT_THINKING']) delete process.env[k]
+const { streamChat, resolveModel, KNOWN_MODELS, summarizeConversation } = await import('../src/main/agent/provider.js')
+
+let pass = 0
+let fail = 0
+const check = (ok, label, extra = '') => {
+  if (ok) pass++
+  else fail++
+  console.log(`${ok ? '✓' : '✗'} ${label}${!ok && extra ? `  → ${String(extra).slice(0, 300)}` : ''}`)
+}
+
+/** What the SDK is given for one message: [model, effort, thinking]. */
+async function asked(settings = {}, env = {}) {
+  Object.assign(process.env, env)
+  await streamChat({ messages: [{ role: 'user', content: 'hi' }], mode: 'auto', ...settings, onDelta() {}, onEvent() {} })
+  for (const k of Object.keys(env)) delete process.env[k]
+  const o = globalThis.__sdkCalls.at(-1).options
+  return [o.model, o.effort, o.thinking?.type].join(' ')
+}
+
+const sonnet = 'claude-sonnet-5-6'
+for (const [label, want, settings, env] of [
+  ['a normal message: Sonnet, low effort', `${sonnet} low `],
+  ['/thinking off thinks as little as it can', `${sonnet} low disabled`, { thinking: 'off' }],
+  ['/fast and "Just do it" too', `${sonnet} low disabled`, { effort: 'low', thinking: 'off', style: 'instant' }],
+  ['/smart', `${sonnet} high `, { effort: 'high', thinking: 'adaptive' }],
+  ['an effort asked for wins over thinking off', `${sonnet} high disabled`, { effort: 'high', thinking: 'off' }],
+  ['CLAUDE_AGENT_EFFORT', `${sonnet} high `, {}, { CLAUDE_AGENT_EFFORT: 'high' }],
+  ['CLAUDE_AGENT_EFFORT does not undo /thinking off', `${sonnet} low disabled`, { thinking: 'off' }, { CLAUDE_AGENT_EFFORT: 'high' }],
+  ['CLAUDE_AGENT_THINKING=0', `${sonnet} low disabled`, {}, { CLAUDE_AGENT_THINKING: '0' }],
+  ['/thinking adaptive wins over CLAUDE_AGENT_THINKING=0', `${sonnet} low `, { thinking: 'adaptive' }, { CLAUDE_AGENT_THINKING: '0' }],
+  ['Haiku gets an effort too (5.5 takes one, the SDK drops it for 4.5)', 'claude-haiku-5-5 low ', { model: 'haiku' }],
+  ['CLAUDE_AGENT_MODEL', 'claude-opus-5-6 low ', {}, { CLAUDE_AGENT_MODEL: 'opus' }]
+]) {
+  const got = await asked(settings, env)
+  check(got === want, label, `${got} instead of ${want}`)
+}
+
+globalThis.__sdkReply = '["Likes short answers."]'
+const facts = await summarizeConversation([{ role: 'user', content: 'Keep your answers short from now on, please.' }, { role: 'assistant', content: 'I will.' }])
+const job = globalThis.__sdkCalls.at(-1).options
+check(facts.length === 1 && job.model === 'haiku' && job.effort === 'low', 'the background summary: Haiku, low effort', JSON.stringify([facts, job.model, job.effort]))
+
+const { models, default: best } = JSON.parse(readFileSync(new URL('../../shared/models.json', import.meta.url), 'utf8'))
+for (const family of ['opus', 'sonnet', 'haiku', 'fable']) {
+  const newest = models.filter((m) => m.startsWith(`claude-${family}-`)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0]
+  check(resolveModel(family) === newest, `/model ${family} is the newest one in shared/models.json`, `${resolveModel(family)} instead of ${newest}`)
+}
+check(resolveModel('opus') === best, 'and Opus is the default every app shares', best)
+check(resolveModel(' Opus55 ') === 'claude-opus-5-5' && resolveModel('claude-new-9') === 'claude-new-9', 'an older one by its short name, and an id newer than this app')
+const unknown = KNOWN_MODELS.map(resolveModel).filter((m) => !/mythos/.test(m) && !models.includes(m))
+check(!unknown.length, 'every model offered is in shared/models.json', unknown.join(', '))
+
+console.log(`\n${pass} passed, ${fail} failed`)
+process.exit(fail ? 1 : 0)

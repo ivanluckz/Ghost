@@ -4,8 +4,12 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { app } from 'electron'
 import { withModelLadder, TEXT_MODELS, TTS_MODELS } from '../gemini-ladder.js'
+import { azureSpeech, azureVoice } from '../agent/azure-settings.js'
+import { azureHear, azureSay } from './azure-speech.js'
 
-// Voice I/O. Two backends, chosen at call time:
+// Voice I/O. Three backends, chosen at call time:
+//   azure  — the user's own Azure Speech resource (free up to a monthly amount), only when they chose it: saved in
+//           Settings → Azure, or GHOST_VOICE_PROVIDER=azure. When it fails, one of the next two takes over.
 //   gemini (default when GEMINI_API_KEY is set) — Google's natural neural voices over the REST
 //           API. STT: send the recorded WAV to Gemini for transcription. TTS: Gemini speech
 //           generation → PCM → aplay (Windows: the app window). Free on the AI Studio tier (rate-limited).
@@ -43,8 +47,12 @@ export function setVoice(name) {
   chosenVoice = GEMINI_VOICES.some((v) => v.name === name) ? name : ''
   return ttsVoice()
 }
-// 'gemini' | 'local'. Default to gemini when a key is present, otherwise the offline path.
-const voiceProvider = () => process.env.GHOST_VOICE_PROVIDER || (geminiKey() ? 'gemini' : 'local')
+// 'gemini' | 'local'. Default to gemini when a key is present, otherwise the offline path. (Azure comes before
+// either, see azureVoice(); GHOST_VOICE_PROVIDER=azure leaves the choice behind it to the default.)
+const voiceProvider = () => {
+  const pinned = (process.env.GHOST_VOICE_PROVIDER || '').trim()
+  return pinned && pinned.toLowerCase() !== 'azure' ? pinned : geminiKey() ? 'gemini' : 'local'
+}
 const useGemini = () => voiceProvider() === 'gemini' && !!geminiKey()
 
 let recProc = null
@@ -101,15 +109,17 @@ function hasSapi() {
   return sapiOk
 }
 
-// True if we can speak at all: Gemini (key present), or a local engine.
+// True if we can speak at all: Azure or Gemini (key present), or a local engine.
 export function ttsAvailable() {
-  if (NO_ALSA) return (useGemini() && !!audioOut) || hasSapi() || hasEspeak()
-  return useGemini() || hasPiper() || hasEspeak()
+  const cloud = !!azureVoice() || useGemini()
+  if (NO_ALSA) return (cloud && !!audioOut) || hasSapi() || hasEspeak()
+  return cloud || hasPiper() || hasEspeak()
 }
 
 // For Settings: which voice reads replies, and the choice of Gemini voices.
 export function voiceInfo() {
   return {
+    azure: azureVoice(), // the Azure voice in use, '' when it isn't Azure
     gemini: useGemini(),
     hasKey: !!geminiKey(),
     voice: ttsVoice(),
@@ -201,8 +211,15 @@ export function stopRecordingAndTranscribe() {
   })
 }
 
-// Route to Gemini when enabled, with a clean fall back to local Whisper on any failure.
-function transcribe(wavPath) {
+// Azure when it was chosen, then Gemini when enabled, with a clean fall back to local Whisper on any failure.
+async function transcribe(wavPath) {
+  if (azureVoice()) {
+    try {
+      return spokenWords(await azureTranscribe(wavPath))
+    } catch (e) {
+      console.warn(`[voice] Azure Speech failed → ${useGemini() ? 'Gemini' : 'local Whisper'}:`, e.message)
+    }
+  }
   const heard = useGemini()
     ? geminiTranscribe(wavPath).catch((e) => {
         console.warn('[voice] Gemini STT failed → local Whisper:', e.message)
@@ -218,6 +235,15 @@ export function spokenWords(text) {
   const t = String(text || '').trim()
   const words = t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   return words ? t : ''
+}
+
+// Azure has to be told the language, so it listens in the one its voice speaks. The longest wait grows with the
+// recording: 20 s, and half a second for every second of it (16 kHz, 16-bit: 32,000 bytes).
+async function azureTranscribe(wavPath) {
+  const wav = readFileSync(wavPath)
+  const { region, key, voice } = await azureSpeech()
+  const language = voice.split('-').slice(0, 2).join('-') // en-KE-AsiliaNeural → en-KE
+  return azureHear({ region, key, wav, language, signal: AbortSignal.timeout(20_000 + Math.round(wav.length / 64)) })
 }
 
 async function geminiTranscribe(wavPath) {
@@ -302,14 +328,20 @@ export function speak(text) {
   const seq = ++speakSeq
   const clean = cleanForSpeech(text)
   if (!clean) return
-  // Windows plays Gemini's audio in the app window, so it needs that window to be bound.
-  if (useGemini() && (!NO_ALSA || audioOut)) {
-    speakWithGemini(clean, seq).catch((e) => {
-      console.warn('[voice] Gemini TTS failed → local voice:', e.message)
-      if (seq === speakSeq) speakLocal(clean)
-    })
-  } else {
-    speakLocal(clean)
+  // Windows plays the cloud voices' audio in the app window, so it needs that window to be bound.
+  const clouds = NO_ALSA && !audioOut ? [] : [azureVoice() && ['Azure', azureSynth], useGemini() && ['Gemini', geminiSynth]].filter(Boolean)
+  speakWithFirst(clouds, clean, seq).catch((e) => console.warn("[voice] couldn't speak:", e.message))
+}
+
+// The first cloud voice that works reads the reply, the local one when none of them could start.
+async function speakWithFirst([cloud, ...others], text, seq) {
+  if (!cloud) return speakLocal(text)
+  const [name, synth] = cloud
+  try {
+    await speakWithCloud(text, seq, synth)
+  } catch (e) {
+    console.warn(`[voice] ${name} TTS failed → ${others[0]?.[0] || 'local voice'}:`, e.message)
+    if (seq === speakSeq) await speakWithFirst(others, text, seq)
   }
 }
 
@@ -420,10 +452,24 @@ function playPcm(pcm, rate, seq) {
   })
 }
 
-async function speakWithGemini(text, seq) {
+// One chunk of text → { pcm (16-bit mono), rate }, from either cloud.
+async function geminiSynth(text) {
+  const j = await geminiSpeech(text)
+  const part = (j?.candidates?.[0]?.content?.parts || []).find((p) => p?.inlineData?.data)
+  if (!part) throw new Error('Gemini TTS returned no audio')
+  // The real sample rate (from the WAV header or "audio/L16;rate=24000") keeps the pitch right.
+  return pcmFromAudio(Buffer.from(part.inlineData.data, 'base64'), part.inlineData.mimeType || '')
+}
+
+async function azureSynth(text) {
+  const pcm = await azureSay({ ...(await azureSpeech()), text, signal: AbortSignal.timeout(15_000) })
+  return { pcm, rate: '24000' } // azureSay asks for raw 24 kHz
+}
+
+async function speakWithCloud(text, seq, synth) {
   let played = false
   const chunks = chunkForSpeech(text)
-  // Anything Gemini didn't voice is read by the local engine, so a reply never just stops.
+  // Anything the cloud didn't voice is read by the local engine, so a reply never just stops.
   const rest = (i) => {
     if (seq !== speakSeq) return
     const left = chunks.slice(i).join(' ')
@@ -434,24 +480,16 @@ async function speakWithGemini(text, seq) {
   }
   for (const [i, chunk] of chunks.entries()) {
     if (seq !== speakSeq) return // stopped or superseded
-    let j
+    let said
     try {
-      j = await geminiSpeech(chunk)
+      said = await synth(chunk)
     } catch (e) {
-      if (!played) throw e // nothing spoken yet → let speak() fall back to the local voice
+      if (!played) throw e // nothing spoken yet → let the next voice read all of it
       console.warn('[voice] TTS chunk failed mid-reply → local voice for the rest:', e.message)
       return rest(i)
     }
     if (seq !== speakSeq) return
-    const part = (j?.candidates?.[0]?.content?.parts || []).find((p) => p?.inlineData?.data)
-    if (!part) {
-      console.warn('[voice] Gemini TTS returned no audio → local voice for the rest')
-      if (!played) throw new Error('Gemini TTS returned no audio')
-      return rest(i)
-    }
-    // The real sample rate (from the WAV header or "audio/L16;rate=24000") keeps the pitch right.
-    const { pcm, rate } = pcmFromAudio(Buffer.from(part.inlineData.data, 'base64'), part.inlineData.mimeType || '')
-    await playPcm(pcm, rate, seq)
+    await playPcm(said.pcm, said.rate, seq)
     played = true
   }
 }
@@ -495,7 +533,7 @@ function speakWithSapi(text) {
 }
 
 export function stopSpeaking() {
-  speakSeq++ // invalidate any in-flight Gemini TTS fetch so it won't start playing
+  speakSeq++ // invalidate any in-flight cloud TTS fetch so it won't start playing
   playUntil = 0
   if (audioOut) audioOut({ type: 'stop', seq: speakSeq })
   for (const p of speakProcs) {

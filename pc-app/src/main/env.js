@@ -12,7 +12,7 @@ import { join } from 'node:path'
 // proactive, provider, browser). Only inside a real Electron process — the smoke scripts load
 // main-process modules under plain Node with scripts/lib/electron-stub.mjs and set up exactly the
 // env they want (some `import 'dotenv/config'` themselves), so .env must not leak into them here.
-if (process.versions.electron && electron.app) dotenv.config({ path: join(electron.app.getAppPath(), '.env') })
+if (process.versions.electron && electron.app) dotenv.config({ path: join(electron.app.getAppPath(), '.env'), quiet: true })
 
 // Boolean flag parsing — the ONE spelling every GHOST_*/DISCORD_*/CLAUDE_* on/off flag accepts:
 //   0 / false / off / no  → disabled        1 / true / on / yes (any other value) → enabled

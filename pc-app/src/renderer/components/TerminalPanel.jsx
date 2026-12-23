@@ -169,7 +169,7 @@ export default function TerminalPanel({ sessions = [], onClose, fontSize = 12.5 
       if (r?.id) setActiveId(r.id)
       setErr('')
     } catch (e) {
-      // node-pty failed to load (ABI mismatch after an Electron upgrade) or the spawn failed —
+      // node-pty failed to load (never built, or built on another system) or the spawn failed —
       // say so in the dock instead of a silent 'Uncaught (in promise)' in DevTools.
       const msg = String(e?.message || e || 'Could not open a terminal').replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '')
       setErr(msg)
@@ -233,7 +233,7 @@ export default function TerminalPanel({ sessions = [], onClose, fontSize = 12.5 
               <strong>Couldn't open a terminal.</strong> <span className="term-error-detail">{err}</span>
               {/terminal backend unavailable/i.test(err) && (
                 <div className="term-error-hint">
-                  Rebuild the native module: <kbd>npx electron-rebuild -f -o node-pty</kbd>, then restart Ghost-Prime.
+                  Build the native module in the app's folder: <kbd>npm run rebuild</kbd>, then restart Ghost-Prime.
                 </div>
               )}
               <button type="button" className="term-error-dismiss" onClick={() => setErr('')}>

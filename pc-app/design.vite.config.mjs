@@ -1,6 +1,8 @@
 // Design preview: the renderer alone in a plain browser, with a mock backend
 // (src/renderer/dev/mock-ghost.js). `npm run design` → http://127.0.0.1:5199/?skipIntro=1
 // Edits to CSS/JSX hot-reload; `npm run design:capture <outdir>` screenshots every UI state.
+// `DESIGN_PORT=5299 npm run design` runs a second one beside it: the script passes --bypass-lock,
+// because Vite otherwise refuses two servers for one project, whatever their ports.
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'

@@ -8,7 +8,8 @@ setlocal
 cd /d "%~dp0"
 
 if not exist "node_modules\electron" (
-  echo Ghost-Prime: dependencies are missing. Run: npm install --legacy-peer-deps
+  echo Ghost-Prime: dependencies are missing. Run: npm install
+  echo If that stops with an error, see "Installing" in README.md.
   pause
   exit /b 1
 )

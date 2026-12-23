@@ -1,5 +1,6 @@
 import { streamChat, currentRun, runQueueDepth, abortCurrentRun } from '../agent/provider.js'
 import { friendlyError } from '../agent/friendly-error.js'
+import { azureStatus } from '../agent/azure-settings.js'
 import { onReminderFired } from '../memory/db.js'
 import { ACTION_GRACE_MS } from '../tools/reminders.js'
 import { setRemoteConfirm, resolveConfirmationRemote } from '../agent/confirm-gate.js'
@@ -43,7 +44,7 @@ let offReminders = null // unsubscribe from db.onReminderFired while the bot is 
 const heldReminders = []
 const running = new Map() // channelId -> AbortController (in-flight run, so !stop can cancel it)
 const modes = new Map() // channelId -> 'plan' | 'auto' | 'full' (per-channel autonomy override)
-const brains = new Map() // channelId -> 'auto' | 'gemini' | 'claude' (per-channel brain override)
+const brains = new Map() // channelId -> 'auto' | 'gemini' | 'claude' | 'azure' (per-channel brain override)
 
 const MAX_HISTORY = 20 // messages kept per channel for context
 const DISCORD_LIMIT = 1900 // stay under Discord's 2000-char message cap
@@ -70,8 +71,8 @@ const HELP = [
   '`!help` — this message',
   '`!reset` — forget this conversation’s history',
   '`!stop` — cancel what I’m doing right now (`!stop all` also cancels a task running on the desktop or in another channel)',
-  '`!mode [plan|auto|full]` — show or set autonomy. `plan` is read-only (no state-changing tools). `auto` and `full` both run tools without asking on the Gemini brain; on the Claude brain `auto` has a permission classifier and `full` skips it — careful.',
-  '`!brain [auto|gemini|claude]` — which brain answers (auto routes by task)',
+  '`!mode [plan|auto|full]` — show or set autonomy. `plan` is read-only (no state-changing tools). `auto` and `full` both run tools without asking on the Gemini and Azure brains; on the Claude brain `auto` has a permission classifier and `full` skips it — careful.',
+  '`!brain [auto|gemini|claude|azure]` — which brain answers (auto routes by task; azure is your own deployment, billed by Azure)',
   '`!status` — show brain, mode, and history size'
 ].join('\n')
 
@@ -442,18 +443,20 @@ function handleCommand(msg, typed) {
         m === 'full'
           ? ' ⚠️ No permission checks in this channel.'
           : m === 'auto'
-            ? ' Tools run without asking on the Gemini brain (Claude uses a permission classifier).'
+            ? ' Tools run without asking on the Gemini and Azure brains (Claude uses a permission classifier).'
             : ' Read-only — I’ll plan but not act.'
       msg.reply(`Mode set to **${m}**.${warn}`).catch(() => {})
     }
   } else if (cmd === 'brain') {
     if (!arg) {
-      msg.reply(`Brain is **${brains.get(channelId) || 'auto'}**. Set it with \`!brain auto|gemini|claude\` (auto routes cheap asks to Gemini, hard ones to Claude).`).catch(() => {})
-    } else if (!['auto', 'gemini', 'claude'].includes(arg.toLowerCase())) {
-      msg.reply('Brain must be `auto`, `gemini`, or `claude`.').catch(() => {})
+      msg.reply(`Brain is **${brains.get(channelId) || 'auto'}**. Set it with \`!brain auto|gemini|claude|azure\` (auto routes cheap asks to Gemini, hard ones to Claude).`).catch(() => {})
+    } else if (!['auto', 'gemini', 'claude', 'azure'].includes(arg.toLowerCase())) {
+      msg.reply('Brain must be `auto`, `gemini`, `claude`, or `azure`.').catch(() => {})
+    } else if (arg.toLowerCase() === 'azure' && azureStatus().problem) {
+      msg.reply(`${azureStatus().problem} The brain stays **${brains.get(channelId) || 'auto'}**.`).catch(() => {})
     } else {
       brains.set(channelId, arg.toLowerCase())
-      msg.reply(`Brain set to **${arg.toLowerCase()}**.`).catch(() => {})
+      msg.reply(`Brain set to **${arg.toLowerCase()}**${arg.toLowerCase() === 'azure' ? ' (billed by Azure)' : ''}.`).catch(() => {})
     }
   } else if (cmd === 'status' || cmd === 'ping') {
     const m = modes.get(channelId) || DEFAULT_MODE()

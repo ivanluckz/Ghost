@@ -46,60 +46,63 @@ export default function ConfirmStack({ items, onAnswer }) {
       <div
         key={c.id}
         className="confirm-card"
+        data-lg="sheet"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={`confirm-t-${c.id}`}
         aria-describedby={c.detail ? `confirm-d-${c.id}` : undefined}
       >
         <span className="confirm-ring" aria-hidden="true" />
-        <div className="confirm-head">
-          <span className="confirm-icon" aria-hidden="true">
-            <IconShield size={24} />
-          </span>
-          <div className="confirm-heading">
-            <span className="confirm-eyebrow">Hard to undo · needs your OK</span>
-            <h2 id={`confirm-t-${c.id}`} className="confirm-title">
-              <span className="confirm-ask">Are you sure? </span>
-              {c.title}
-            </h2>
-          </div>
-        </div>
-        <p className="confirm-sub">Ghost-Prime is waiting for your OK before it does this.</p>
-        {c.detail && (
-          <div className="confirm-what">
-            <span className="confirm-verb">Details</span>
-            <span id={`confirm-d-${c.id}`} className="confirm-detail">
-              {c.detail}
+        <div className="confirm-body">
+          <div className="confirm-head">
+            <span className="confirm-icon" aria-hidden="true">
+              <IconShield size={24} />
             </span>
+            <div className="confirm-heading">
+              <span className="confirm-eyebrow">Hard to undo · needs your OK</span>
+              <h2 id={`confirm-t-${c.id}`} className="confirm-title">
+                <span className="confirm-ask">Are you sure? </span>
+                {c.title}
+              </h2>
+            </div>
           </div>
-        )}
-        <dl className="confirm-grid">
-          <div>
-            <dt>If you wait</dt>
-            <dd>
-              It is cancelled in <Countdown until={c.until} />
-            </dd>
-          </div>
-          {items.length > 1 && (
-            <div>
-              <dt>Also waiting</dt>
-              <dd>{items.length - 1} more</dd>
+          <p className="confirm-sub">Ghost-Prime is waiting for your OK before it does this.</p>
+          {c.detail && (
+            <div className="confirm-what">
+              <span className="confirm-verb">Details</span>
+              <span id={`confirm-d-${c.id}`} className="confirm-detail">
+                {c.detail}
+              </span>
             </div>
           )}
-        </dl>
-        <div className="confirm-actions">
-          <button ref={cancelRef} type="button" className="confirm-btn cancel" onClick={() => onAnswer(c.id, false)}>
-            <IconX size={16} />
-            Cancel
-          </button>
-          <button type="button" className="confirm-btn ok" onClick={() => onAnswer(c.id, true)}>
-            <IconCheck size={16} />
-            Confirm
-          </button>
+          <dl className="confirm-grid">
+            <div>
+              <dt>If you wait</dt>
+              <dd>
+                It is cancelled in <Countdown until={c.until} />
+              </dd>
+            </div>
+            {items.length > 1 && (
+              <div>
+                <dt>Also waiting</dt>
+                <dd>{items.length - 1} more</dd>
+              </div>
+            )}
+          </dl>
+          <div className="confirm-actions">
+            <button ref={cancelRef} type="button" className="confirm-btn cancel" onClick={() => onAnswer(c.id, false)}>
+              <IconX size={16} />
+              Cancel
+            </button>
+            <button type="button" className="confirm-btn ok lg-tinted" onClick={() => onAnswer(c.id, true)}>
+              <IconCheck size={16} />
+              Confirm
+            </button>
+          </div>
+          <p className="confirm-esc">
+            Nothing happens until you choose. <kbd>Esc</kbd> cancels.
+          </p>
         </div>
-        <p className="confirm-esc">
-          Nothing happens until you choose. <kbd>Esc</kbd> cancels.
-        </p>
       </div>
     </div>
   )

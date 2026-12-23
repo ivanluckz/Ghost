@@ -73,7 +73,7 @@ export default function ActivityPanel({
   const runSteps = runId ? all.filter((t) => t.reqId === runId) : []
 
   return (
-    <aside className={`activity${busy ? ' is-busy' : ''}`} aria-label="Mission control">
+    <aside className={`activity${busy ? ' is-busy' : ''}`} data-lg="panel" aria-label="Mission control">
       <div className="activity-head">
         <span className="activity-title">Mission control</span>
         {onClose && (
@@ -86,7 +86,7 @@ export default function ActivityPanel({
       <div className="activity-body">
         {/* Status: the mark (it shivers while acting, scans while thinking), the state word, and the
             Listen · Think · Act strip. */}
-        <section className={`act-panel act-status phase-${phase || 'idle'}`} aria-label="Status">
+        <section className={`act-panel lg-tile act-status phase-${phase || 'idle'}`} aria-label="Status">
           <div className="act-status-top">
             <div className="act-core">
               <GhostMark size={34} orbit={busy || listening} state={phase === 'act' ? 'working' : phase === 'think' ? 'thinking' : phase === 'listen' ? 'waiting' : 'idle'} />
@@ -99,7 +99,7 @@ export default function ActivityPanel({
               <span className="act-status-line">{line}</span>
             </div>
           </div>
-          <ol className="act-phases" aria-label="What Ghost-Prime is doing">
+          <ol className="act-phases lg-seg" aria-label="What Ghost-Prime is doing">
             {[
               ['listen', 'Listen'],
               ['think', 'Think'],
@@ -113,7 +113,7 @@ export default function ActivityPanel({
         </section>
 
         {/* What Ghost-Prime is set up with, all from live app state. */}
-        <section className="act-panel" aria-label="Systems">
+        <section className="act-panel lg-tile" aria-label="Systems">
           <div className="act-label">Systems</div>
           <ul className="act-sys">
             <li title={lastUrl || targetLabel}>
@@ -141,7 +141,7 @@ export default function ActivityPanel({
           </ul>
         </section>
 
-        <section className="act-panel" aria-label="Now running">
+        <section className="act-panel lg-tile" aria-label="Now running">
           <div className="act-label">
             Now running
             {busy && runEntries[0] && <Elapsed since={runEntries[0][1].startedAt} />}
@@ -168,7 +168,7 @@ export default function ActivityPanel({
           )}
         </section>
 
-        <section className="act-panel" aria-label="Queue">
+        <section className="act-panel lg-tile" aria-label="Queue">
           <div className="act-label">
             Queue · {queue.length}
             {queue.length > 0 && (
@@ -194,7 +194,7 @@ export default function ActivityPanel({
           )}
         </section>
 
-        <section className="act-panel act-feed-panel" aria-label="Tool feed">
+        <section className="act-panel lg-tile act-feed-panel" aria-label="Tool feed">
           <div className="act-label">
             Tool feed
             {busy && <span className="act-live">Live</span>}

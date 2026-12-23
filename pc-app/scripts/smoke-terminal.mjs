@@ -6,9 +6,9 @@
 // killing work, and df -h (the demo's command) returns a filesystem table. Plus the overnight
 // regressions: the default terminal is reused, bad quoting is refused before it is typed, multi-line
 // commands run as one, lines that run nothing return at once, no pagers, sane working folders.
-// node-pty must match the runtime: on the Chromebook (built for Electron) run it with Electron as Node:
+// node-pty has to be built (npm install does it; by hand: npm run rebuild). The same build works in Node
+// and in Electron; to run this one inside Electron:
 //   ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-terminal.mjs
-// (in a plain-Node environment, rebuild node-pty for Node first: cd node_modules/node-pty && npx node-gyp rebuild).
 // Run: node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-terminal.mjs
 const sh = await import('../src/main/tools/shell-sessions.js')
 

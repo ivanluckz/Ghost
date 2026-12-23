@@ -74,11 +74,13 @@ if (!sw) sw = await context.waitForEvent('serviceworker', { timeout: 15000 })
 const extId = new URL(sw.url()).host
 
 // Point this (fresh-profile) extension at the private port: its options are in storage.sync, and
-// the worker reloads cfg on storage changes. The options page is an extension page, so it has
-// chrome.storage; close it again so the working tab is the active one.
+// the worker reloads cfg on storage changes. A copy the app did not deploy answers it only once "Let
+// the Ghost-Prime PC app control this browser" is switched on in the panel (appControl). The options
+// page is an extension page, so it has chrome.storage; close it again so the working tab is the
+// active one.
 const opts = await context.newPage()
 await opts.goto(`chrome-extension://${extId}/options.html`)
-await opts.evaluate((port) => chrome.storage.sync.set({ port }), PORT)
+await opts.evaluate((port) => Promise.all([chrome.storage.sync.set({ port }), chrome.storage.local.set({ appControl: true })]), PORT)
 await opts.close()
 for (let i = 0; i < 60 && !bridge.bridgeConnected(); i++) await sleep(250)
 check('extension connected to the bridge on the private port', bridge.bridgeConnected())
