@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Ghost-Prime Browser Bridge",
-  "version": "1.8.0",
-  "description": "Ghost-Prime in your browser's side panel: an AI agent that browses, clicks, types and reads pages for you, using your own Gemini or Claude API key. Can also act as the Ghost-Prime PC app's hands.",
+  "version": "1.9.0",
+  "description": "Ghost-Prime in your browser's side panel: an AI agent that browses, clicks, types and reads pages for you, using your own Gemini, Claude or Azure API key. Can also act as the Ghost-Prime PC app's hands.",
   "permissions": ["tabs", "scripting", "storage", "alarms", "contextMenus", "tabGroups", "debugger", "sidePanel"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*", "<all_urls>"],
   "background": { "service_worker": "background.js" },

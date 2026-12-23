@@ -1,23 +1,33 @@
 // Ghost-Prime's own agent, for running the extension on its own (no PC app). It runs in the side
-// panel: each turn goes to the chosen provider (Gemini or Claude, with the user's API key), and the
-// tools it asks for run in the browser through the service worker's existing commands
+// panel: each turn goes to the chosen provider (Gemini, Claude or Azure, with the user's API key), and
+// the tools it asks for run in the browser through the service worker's existing commands
 // (background.js `run`, via chrome.runtime messages). Closing the panel stops the task.
+import { azureChat } from './azure.js'
 
 const MAX_STEPS = 40
 
 // Provider defaults. The Gemini list is refreshed from the key's own model list in the panel.
+// needs: what the user has to fill in, as in "Open Settings and paste your …".
 export const PROVIDERS = {
   gemini: {
     label: 'Gemini (Google)',
+    needs: 'Gemini (Google) API key',
     keyHint: 'Free key from aistudio.google.com/apikey',
     models: ['gemini-3.8-flash'],
     defaultModel: 'gemini-3.8-flash'
   },
   anthropic: {
     label: 'Claude (Anthropic)',
+    needs: 'Claude (Anthropic) API key',
     keyHint: 'API key from console.anthropic.com (billed to the key)',
-    models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-1'],
-    defaultModel: 'claude-opus-5-5'
+    models: ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2'],
+    defaultModel: 'claude-opus-5-6'
+  },
+  // The address and the "model" (the name of a deployment) are the user's own, so there is nothing to default to.
+  azure: {
+    label: 'Azure (Microsoft)',
+    needs: 'Azure address, key and deployment',
+    keyHint: 'Key 1 or Key 2 of that resource, from ai.azure.com or the Azure portal.'
   }
 }
 
@@ -75,11 +85,32 @@ async function post(url, init) {
   }
 }
 
+// Claude checks that a conversation comes back as it was: once an earlier message has changed, it refuses its own
+// thinking from before (Opus 5.6 always, others on some accounts) and the request fails. So nothing is edited until
+// there are more than CLAUDE_PICTURES screenshots, and when the old ones go, the thinking goes with them. It also
+// keeps what Claude already read in its cache, at a fraction of the price.
+const CLAUDE_PICTURES = 4
+const isThinking = (b) => b.type === 'thinking' || b.type === 'redacted_thinking'
+const NO_ANSWER = { type: 'text', text: '(no answer)' } // an empty turn would make the next request fail
+
+function forgetThinking(history) {
+  for (const m of history) {
+    if (m.role !== 'assistant') continue
+    m.content = m.content.filter((b) => !isThinking(b))
+    if (!m.content.length) m.content = [NO_ANSWER]
+  }
+}
+
 const anthropic = {
   tools: () => TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: { type: 'object', properties: t.params, required: t.required || [] } })),
   user: (text) => ({ role: 'user', content: text }),
   async call({ key, model, history, signal, base }) {
-    const r = await post(`${base || 'https://api.anthropic.com'}/v1/messages`, {
+    const looks = history.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === 'tool_result' && Array.isArray(b.content))
+    if (looks.length > CLAUDE_PICTURES) {
+      for (const b of looks.slice(0, -1)) b.content = '(an earlier screenshot, no longer shown)'
+      forgetThinking(history)
+    }
+    const send = () => post(`${base || 'https://api.anthropic.com'}/v1/messages`, {
       method: 'POST',
       signal,
       headers: {
@@ -88,15 +119,23 @@ const anthropic = {
         'anthropic-version': '2023-06-01',
         'anthropic-dangerous-direct-browser-access': 'true'
       },
-      body: JSON.stringify({ model, max_tokens: 16000, system: SYSTEM, tools: anthropic.tools(), messages: history })
+      body: JSON.stringify({ model, max_tokens: 16000, cache_control: { type: 'ephemeral' }, system: SYSTEM, tools: anthropic.tools(), messages: history })
     })
-    const j = await r.json().catch(() => ({}))
+    let r = await send()
+    let j = await r.json().catch(() => ({}))
+    // The one refusal that can be put right from here: go on without the thinking it no longer accepts.
+    if (r.status === 400 && /signature.*thinking|thinking.*signature/i.test(j?.error?.message)) {
+      forgetThinking(history)
+      r = await send()
+      j = await r.json().catch(() => ({}))
+    }
     if (!r.ok) throw new Error(apiError('Claude', r.status, j?.error?.message))
     // The whole content goes back next turn, thinking blocks included, unchanged.
-    history.push({ role: 'assistant', content: j.content })
+    const content = j.content?.length ? j.content : [NO_ANSWER]
+    history.push({ role: 'assistant', content })
     if (j.stop_reason === 'refusal') return { text: 'Claude declined this request.', calls: [] }
-    const text = j.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim()
-    const calls = j.content.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, args: b.input || {} }))
+    const text = content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim()
+    const calls = content.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, args: b.input || {} }))
     return { text, calls }
   },
   // All results of one turn go back in a single user message.
@@ -158,7 +197,74 @@ const gemini = {
   }
 }
 
-const ADAPTERS = { anthropic, gemini }
+// Azure (azure.js) takes ordinary Chat Completions messages, whatever the deployment behind it wants.
+const AZURE_MS = 240000 // longer than the others: it may ask to wait first, up to a minute at a time
+const KEEP_PICTURES = 2
+
+// Screenshots are the bulk of a long task and are sent (and billed) again every turn: all but the newest
+// `keep` become a note. → how many were dropped
+function dropPictures(history, keep, note) {
+  const all = history.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((p) => p.type === 'image_url') : []))
+  const old = keep ? all.slice(0, -keep) : all
+  for (const p of old) {
+    delete p.image_url
+    Object.assign(p, { type: 'text', text: note })
+  }
+  return old.length
+}
+
+const azure = {
+  tools: () => TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: { type: 'object', properties: t.params, required: t.required || [] } } })),
+  user: (text) => ({ role: 'user', content: text }),
+  async call({ key, model, history, signal, base, onWait }) {
+    const timeout = AbortSignal.timeout(AZURE_MS)
+    const stop = AbortSignal.any([signal, timeout])
+    let j
+    try {
+      const r = await azureChat({ base, key, signal: stop, onWait, body: { model, messages: [{ role: 'system', content: SYSTEM }, ...history], tools: azure.tools() } })
+      j = await r.json().catch((e) => {
+        if (stop.aborted) throw e
+        return {}
+      })
+    } catch (e) {
+      if (timeout.aborted) throw new Error(`Azure didn't answer within ${AZURE_MS / 60000} minutes. It may be overloaded: try again, or use another deployment.`)
+      // Not every deployment can see, and each refuses pictures in its own words: ask once more without them.
+      const refused = e.kind === 'other' || e.kind === 'model'
+      if (refused && dropPictures(history, 0, "(a screenshot, but you can't see pictures: use get_page and get_text instead)")) {
+        return azure.call({ key, model, history, signal, base, onWait })
+      }
+      throw e
+    }
+    const choice = j.choices?.[0]
+    const m = choice?.message
+    const cut = choice?.finish_reason === 'content_filter' // what is there may stop halfway, so run none of it
+    const calls = ((!cut && m?.tool_calls) || []).map((c) => ({ id: c.id, type: 'function', function: { name: c.function.name, arguments: c.function.arguments } }))
+    const text = String(m?.content ?? m?.refusal ?? '').replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim() // some models think out loud
+    history.push({ role: 'assistant', content: text || (calls.length ? null : '(no answer)'), ...(calls.length ? { tool_calls: calls } : {}) })
+    if (cut) return { text: `${text && `${text}\n\n`}Azure's content filter stopped this answer. Try other words or a new chat.`, calls }
+    if (!text && !calls.length) return { text: `Azure didn't answer (${choice?.finish_reason || 'empty reply'}).`, calls }
+    return { text, calls: calls.map((c) => ({ id: c.id, name: c.function.name, args: parseArgs(c.function.arguments) })) }
+  },
+  // Each result is a message of its own, with text only: screenshots follow in a user message.
+  results(history, results) {
+    for (const r of results) history.push({ role: 'tool', tool_call_id: r.id, content: r.text })
+    const pictures = results.filter((r) => r.image).map((r) => ({ type: 'image_url', image_url: { url: `data:image/png;base64,${r.image}` } }))
+    if (!pictures.length) return
+    history.push({ role: 'user', content: [{ type: 'text', text: 'The screenshot you just took:' }, ...pictures] })
+    dropPictures(history, KEEP_PICTURES, '(an earlier screenshot, no longer shown)')
+  }
+}
+
+// null: the model wrote something that isn't JSON (runTool tells it so).
+function parseArgs(s) {
+  try {
+    return JSON.parse(s || '{}') ?? {}
+  } catch {
+    return null
+  }
+}
+
+const ADAPTERS = { anthropic, gemini, azure }
 
 function apiError(who, status, message) {
   if (status === 401 || status === 403) return `${who} rejected the API key. Check it in Settings.`
@@ -223,7 +329,7 @@ export async function runTask(opts) {
 
   for (let step = 0; step < MAX_STEPS; step++) {
     if (signal.aborted) throw new DOMException('stopped', 'AbortError')
-    const { text, calls } = await ad.call({ key, model, history, signal, base })
+    const { text, calls } = await ad.call({ key, model, history, signal, base, onWait: ui.wait })
     if (!calls.length) return text || '(done)'
     const results = []
     for (const c of calls) {
@@ -268,6 +374,7 @@ function describe(c, refs) {
 const DECLINED = { text: 'The user declined, so it was NOT done. Do not retry; ask the user how to proceed.' }
 
 async function runTool(c, { refs, at, ui, setTab }) {
+  if (c.args === null) throw new Error("The arguments weren't valid JSON, so nothing was done. Try again.")
   const a = c.args || {}
   const byRef = () => {
     const r = refs.get(Number(a.ref))
