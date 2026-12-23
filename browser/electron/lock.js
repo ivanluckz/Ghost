@@ -21,7 +21,7 @@
 // the last repeats) replaces the PowerShell call. Only when set.
 //
 // ctx: { win, root, userData, look(), openInternal(name), theme() }
-// → { locked, holdingTabs, whenUnlocked(fn), lockNow(), attach({ tabs, jobs, schedules, watchers, pump }), isPaused(),
+// → { locked, whenUnlocked(fn), lockNow(), attach({ tabs, jobs, schedules, watchers, pump }), isPaused(),
 //     page(url, o), commands(), hubControls(), on(event, fn) }   events: "lock", "unlock", "change"
 
 import { app, ipcMain, powerMonitor, WebContentsView } from "electron";
@@ -98,7 +98,6 @@ export function setupLock(ctx) {
   let availability = HELLO_ON ? null : "Off"; // last CheckAvailabilityAsync answer ("Off": password only)
   let attached = null; // { tabs, jobs, schedules, watchers, pump }
   const pending = []; // whenUnlocked callbacks (the startup tabs)
-  let holdingTabs = false;
 
   const hwnd = () => {
     try { const b = win.getNativeWindowHandle(); return (b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0))).toString(); } catch { return "0"; }
@@ -234,7 +233,6 @@ export function setupLock(ctx) {
     view?.setBackgroundColor("#00000000");
     toView("lock:unlocked", { how, text: greetingText(g), speak: g.speak !== false });
     for (const fn of pending.splice(0)) { try { fn(); } catch (err) { console.warn("[lock] after unlock:", err?.message ?? err); } }
-    holdingTabs = false;
     showTabs();
     raise();
     try { attached?.pump?.(); } catch {}
@@ -290,7 +288,7 @@ export function setupLock(ctx) {
   win.once("closed", () => { clearInterval(idleTimer); clearInterval(raiseTimer); clearTimeout(coverTimer); try { powerMonitor.removeListener("lock-screen", onPcLock); } catch {} });
 
   // Starts locked: the cover goes up before anything else is drawn.
-  if (locked) { holdingTabs = true; showCover(); checkHello().then(push, push); }
+  if (locked) { showCover(); checkHello().then(push, push); }
   else if (process.platform === "win32" || tester) checkHello().catch(() => {}); // for the settings page
 
   /** After setupGaming: background work holds while locked (on top of gaming mode's own hold). */
@@ -493,8 +491,6 @@ export function setupLock(ctx) {
 
   return {
     get locked() { return locked; },
-    /** Startup tabs are waiting for the unlock: the saved session must not be overwritten meanwhile. */
-    get holdingTabs() { return holdingTabs; },
     whenUnlocked(fn) { if (!locked) fn(); else pending.push(fn); },
     lockNow, attach, page, commands, hubControls,
     /** The greeting's words as set on ghost://lock (the new-tab page greets with them too). */

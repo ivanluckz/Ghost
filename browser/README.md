@@ -51,6 +51,7 @@ npm run test:providers  # the OpenAI-compatible runner and provider setup, again
 npm run test:azure      # Azure in every place that asks an AI, setting it up, and the other providers' requests unchanged (against a stand-in for Azure)
 npm run test:azure-speech # Azure Speech: its calls, setting it up, dictation through it (against a stand-in)
 npm run test:extensions # .crx/.zip unpacking, Chrome Web Store ids
+npm run e2e:start    # typing or closing the window before the first tab is there
 npm run e2e:tabs     # sleeping, pinned and grouped tabs and the ghost companion in the real app
 npm run e2e:profiles # profiles: separate cookies and windows, shared Ghost-Prime account
 npm run screenshots  # re-render screenshots/ (Night + Day + agent cursor)

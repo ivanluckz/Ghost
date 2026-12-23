@@ -51,7 +51,7 @@ let paused = false;
 let queued = false; // the shown chat waits for a free place (electron/tab-chats.js MAX_RUNS)
 let statusTab = null; // the tab the last agent:status was about
 let tabChats = new Map(); // tab id -> { state: running | waiting | paused | queued, attention: approval | ask | done }: every tab's sidebar chat
-let addressEditing = false;
+let addressEditing = document.activeElement?.id === "address"; // someone can be typing before this script runs
 
 const isNewTab = (url) => !!newTabBase && url.startsWith(newTabBase);
 const activeTab = () => tabList.find((t) => t.active);
@@ -557,7 +557,11 @@ $("#omni").onsubmit = (e) => {
   ipc.send("nav", { action: "go", value: address.value });
   address.blur();
 };
-ipc.on("ui:focus-address", () => { address.focus(); address.select(); });
+ipc.on("ui:focus-address", (when) => {
+  if (when === "start" && addressEditing) return; // typing already: marked, it would all be replaced by the next letter
+  address.focus();
+  address.select();
+});
 
 // ---------- Chat ----------
 
