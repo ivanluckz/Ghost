@@ -417,9 +417,10 @@ export default function Main() {
   // they arrive, and speak them if voice output is on. Main buffers these until we say ui:ready, so
   // subscribe first, then announce readiness (order matters: the flush must not race the listeners).
   useEffect(() => {
-    // With an id it's a task the phone follows, with a time a timed action: like the live call's, straight into the queue.
-    const offT = window.ghost.onExternalTask?.(({ prompt, id, style, mode, dueAt }) => {
-      if (id || dueAt) setQueue((q) => [...q, { text: prompt, liveId: id, style, mode, dueAt }])
+    // With an id it's a task the phone follows, with a time a timed action, with modelContent one that brought a page along:
+    // like the live call's, straight into the queue.
+    const offT = window.ghost.onExternalTask?.(({ prompt, modelContent, id, style, mode, dueAt }) => {
+      if (id || dueAt || modelContent) setQueue((q) => [...q, { text: prompt, modelContent, liveId: id, style, mode, dueAt }])
       else if (prompt) sendRef.current?.(prompt, []) // the files in the message box are for what he is writing there
     })
     const offTs = window.ghost.onExternalStop?.(({ id }) => {
@@ -979,7 +980,7 @@ export default function Main() {
     // FULL AUTO asks nothing, but speech gets misheard and he may not be at this screen: a task from the
     // phone still asks before risky steps, with a card on the phone. So does a timed action, unless FULL AUTO took it.
     const asks = fromPhone(next.liveId) || (next.mode && next.mode !== 'full')
-    dispatch(next.text, undefined, asks && mode === 'full' ? 'auto' : undefined, next)
+    dispatch(next.text, next.modelContent, asks && mode === 'full' ? 'auto' : undefined, next)
   }, [running, queue])
 
   const modeInfo = MODES.find((m) => m.id === mode) || MODES[1]

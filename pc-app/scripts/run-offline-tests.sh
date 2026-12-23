@@ -35,6 +35,8 @@ SUITES=(
   "claude-prompt|$E|smoke-claude-prompt.mjs"
   "plan-mode|$S|smoke-plan-mode.mjs"
   "confirm-gate|$O|smoke-confirm-gate.mjs"
+  "outside|$O|smoke-outside.mjs"
+  "watched||smoke-watched.mjs"
   "mcp-public|$O|smoke-mcp-public.mjs"
   "claude-retry|$S|smoke-claude-retry.mjs"
   "claude-stop|$S|smoke-claude-stop.mjs"

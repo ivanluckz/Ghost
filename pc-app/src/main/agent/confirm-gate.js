@@ -11,7 +11,10 @@
 // nobody uses. A click or a tap at a point ({ x, y }) isn't judged: nothing here knows what is under it.
 //
 // PLAN mode never reaches this (plan-gate.js blocks the call first); FULL AUTO skips it on purpose.
+//
+// Once a run has read text from outside (outside.js), AUTO asks about more: watched.js says what.
 import { bareToolName, isReadOnlyCall } from './plan-gate.js'
+import { answersCard, noteCommand, onWindows, runsDownload, watchedStep } from './watched.js'
 
 export const CONFIRM_TIMEOUT_MS = 90_000
 
@@ -23,7 +26,7 @@ const RISKY_LABEL =
 // Message boxes: filling one and pressing Enter sends the message.
 const MESSAGE_FIELD = /\b(message|reply|comment|chat|tweet|post|write something)\b/i
 
-// Shell commands that delete, power off, change system settings or run downloaded code. Matched as
+// Shell commands that delete, power off or change system settings (for `curl … | sh`: runsDownload). Matched as
 // whole words in the command line, so "address" does not count as "dd". /bin/rm, \rm and rm.exe are "rm" too.
 const FOLDER = `(?:\\\\|[^\\s;&|(\`'"]*[\\\\/](?:s?bin|system32)[\\\\/])?`
 const RISKY_COMMAND = new RegExp(
@@ -41,12 +44,10 @@ const RISKY_COMMAND = new RegExp(
     .join('|'),
   'i'
 )
-// `curl … | sh` style: piping a download straight into a shell.
-const PIPE_TO_SHELL = /\b(curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod)\b[^|]*\|\s*(sh|bash|iex|powershell|pwsh|python)\b/i
 // A file emptied by writing nothing to it (`: > notes.txt`), and the calls that delete from a line of Python, Node or .NET.
 const EMPTIES_FILE = /(?:^|[;(|]|&&)\s*(?:(?::|\$null|cat\s+\/dev\/null)\s*)?>(?![>&|])/i
 const CODE_DELETES = /\b(?:rmtree|os\.remove|rm|rmdir|unlink)(?:Sync)?\(|::Delete\(/
-const isRisky = (cmd) => [RISKY_COMMAND, PIPE_TO_SHELL, EMPTIES_FILE, CODE_DELETES].some((re) => re.test(cmd))
+const isRisky = (cmd) => [RISKY_COMMAND, EMPTIES_FILE, CODE_DELETES].some((re) => re.test(cmd))
 // Programs that run whatever they are given: shells and interpreters, terminal emulators (-e runs a
 // command), and wrappers that start another program. Also the app_launch names that map to a terminal.
 const INTERPRETER = /^(?:.*[\\/])?(?:(?:ba|z|da|k|fi|c|tc)?sh|cmd|powershell|pwsh|python[0-9.]*|node|deno|bun|perl|ruby|php|lua|tclsh|awk|gawk|mawk|busybox|osascript|wscript|cscript|mshta|rundll32|regsvr32|env|xargs|nohup|setsid|sudo|doas|pkexec|su|terminal|xterm|uxterm|gnome-terminal|konsole|x-terminal-emulator|xfce4-terminal|lxterminal|mate-terminal|terminator|tilix|alacritty|kitty|wezterm|foot|wt|conhost)(?:\.exe)?$/i
@@ -84,7 +85,8 @@ export function confirmationFor(name, args = {}, { lookupRef = () => '', field =
     case 'terminal_run':
     case 'shell_run': {
       const cmd = String(a.command || '')
-      return isRisky(cmd) ? { title: 'Run a risky command', detail: short(cmd, 300) } : null
+      const title = runsDownload(cmd, bare) ? 'Run something from the web' : isRisky(cmd) ? 'Run a risky command' : ''
+      return title ? { title, detail: short(cmd, 300) } : null
     }
     // launch_app runs its text through `sh -c`; app_launch spawns a program with arguments. Opening an app
     // by name needs no card; anything more (arguments, a shell or terminal, chaining) is a command and asks.
@@ -98,7 +100,7 @@ export function confirmationFor(name, args = {}, { lookupRef = () => '', field =
       const args = Array.isArray(a.args) ? a.args.map(String) : []
       // One file, folder or link, opened with its default app (xdg-open); not a script or a launcher file. (On Windows
       // "x.bat\" opens x.bat: a slash at the end doesn't make a folder of it.)
-      const opensOne = !args.length && (process.platform === 'win32' ? WINDOWS_SHOWS.test(app.replace(/(?<![\\/])[\\/]+$/, '')) : /^([/~.]|https?:)/i.test(app) && !INTERPRETER.test(app)
+      const opensOne = !args.length && (onWindows() ? WINDOWS_SHOWS.test(app.replace(/(?<![\\/])[\\/]+$/, '')) : /^([/~.]|https?:)/i.test(app) && !INTERPRETER.test(app)
         && !/\.(desktop|sh|bash|zsh|py|pl|rb|php|js|mjs|jar|exe|com|bat|cmd|ps1|vbs|msi|appimage|run|bin|command)$/i.test(app))
       const plain = !args.length && /^[\w+-][\w.+ -]*$/.test(app) && !INTERPRETER.test(app) && !isRisky(app)
       return opensOne || plain ? null : { title: 'Run a program', detail: short([app, ...args].join(' '), 300) }
@@ -205,18 +207,27 @@ const REFUSED = {
   'no-window': 'This needs the user to confirm in the Ghost-Prime window, which is not open, so it was NOT done.'
 }
 
+const ONLY_USER =
+  '[NOT DONE — Answer a card] Only the user answers "Are you sure?" cards: in the Ghost-Prime window, on the phone, or in a terminal they opened themselves. A command that does it, or that reads the key for it, never runs. Do not try it another way; if a card is waiting, tell the user.'
+
 let lastField = '' // see confirmationFor
 
 // The one check both brains call before a tool runs. Returns null to go ahead, or the text to hand
-// back to the model as the (error) result of the call.
-export async function confirmGate(name, args, { mode = 'auto', signal, lookupRef } = {}) {
+// back to the model as the (error) result of the call. `run` is the run's own object (setRunContext).
+export async function confirmGate(name, args, { mode = 'auto', signal, lookupRef, run } = {}) {
+  const bare = bareToolName(name)
+  if (answersCard(bare, args)) return ONLY_USER
   // FULL AUTO skips the card on purpose; PLAN never gets here (plan-gate.js). Any other value, a typo
   // in DISCORD_MODE included, is treated as AUTO: fail closed, never open.
   if (mode === 'full' || mode === 'plan') return null
-  const need = confirmationFor(name, args, { lookupRef, field: lastField })
-  if (/^browser_(click|fill|navigate|use_tab)/.test(bareToolName(name))) lastField = labelOf(args || {}, lookupRef || (() => ''))
-  if (!need) return null
-  const outcome = await askUser(need, { signal })
-  if (outcome === 'confirmed') return null
+  const watched = run?.outside ? watchedStep(bare, args, run) : null
+  const need = confirmationFor(name, args, { lookupRef, field: lastField }) || watched
+  if (/^browser_(click|fill|navigate|use_tab)/.test(bare)) lastField = labelOf(args || {}, lookupRef || (() => ''))
+  if (watched) need.detail = `${short(need.detail, 300)}\nThis task has read text from outside (${short(run.outside, 60)}), so Ghost-Prime asks first.`
+  const outcome = need ? await askUser(need, { signal }) : 'confirmed'
+  if (outcome === 'confirmed') {
+    noteCommand(run, bare, args) // here, as a command that fails has brought its text in all the same
+    return null
+  }
   return `[NOT DONE — ${need.title}] ${REFUSED[outcome] || REFUSED.cancelled}`
 }

@@ -542,9 +542,9 @@ export function startBridge() {
       req.on('data', (d) => (body += d))
       req.on('end', () => {
         try {
-          const { prompt, track, style } = JSON.parse(body || '{}')
+          const { prompt, track, style, page } = JSON.parse(body || '{}') // page: what the user clicked on, { url, title, text, kind }
           if (track !== true) {
-            if (prompt && taskHandler) taskHandler(String(prompt))
+            if (prompt && taskHandler) taskHandler(String(prompt), { page })
             return sendJson(res, 200, { ok: true })
           }
           if (!String(prompt || '').trim()) return sendJson(res, 400, { error: 'empty task' })
@@ -552,7 +552,7 @@ export function startBridge() {
           const id = `remote-${randomUUID()}`
           tasks.set(id, { id, state: 'queued', step: '', reply: '', seq: 0, waiters: [], endedAt: 0 })
           // false = there is no window to run it in. Saying "ok" then would leave the phone waiting forever.
-          if (!taskHandler || taskHandler(String(prompt), { id, style: style === 'instant' ? 'instant' : undefined }) === false) {
+          if (!taskHandler || taskHandler(String(prompt), { id, style: style === 'instant' ? 'instant' : undefined, page }) === false) {
             tasks.delete(id)
             return sendJson(res, 503, { error: 'Ghost-Prime has no window open' })
           }
@@ -650,7 +650,8 @@ export function startBridge() {
         connected: bridgeConnected(),
         browser: bridgeConnected(null, KIND_BROWSER),
         phone: bridgeConnected(null, KIND_PHONE),
-        devices: listDevices()
+        devices: listDevices(),
+        page: true // a task may bring a page along: the extension asks before it sends one
       })
     }
     sendJson(res, 404, { error: 'not found' })
