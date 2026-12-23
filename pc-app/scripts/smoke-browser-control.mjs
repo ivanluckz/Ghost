@@ -32,6 +32,7 @@ const pages = {
     <p style="margin-top:2000px">The price is <b>$42</b> for the premium plan.</p>
   </body>`,
   '/about': `<!doctype html><title>About</title><body><h1>About page</h1><a href="/">Home</a></body>`,
+  '/late': `<!doctype html><title>Late</title><body><h1>Still loading</h1><script>setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<button onclick="document.title=1">Come late</button>'), 1200)</script></body>`,
   '/popup': `<!doctype html><title>Popup</title><body><h1>Popup window</h1><button onclick="window.close()">Done</button></body>`,
   '/report.txt': 'quarterly numbers'
 }
@@ -126,6 +127,12 @@ try {
     msg = e.message
   }
   check('stale ref → re-snapshot guidance', /no longer on the page|Unknown element ref/.test(msg) && /browser_get_page/.test(msg))
+
+  // A page that is still being built when the AI already clicks, as on a slow line.
+  await browser.browserNavigate({ url: BASE + '/late' })
+  msg = ''
+  r = await browser.browserClick({ text: 'Come late' }).catch((e) => ((msg = e.message), {}))
+  check('a button that comes a moment later is still clicked', r.title === '1', msg)
 
   // 8. Popup: target=_blank is followed; closing it returns to the opener.
   await home()

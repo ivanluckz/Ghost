@@ -441,8 +441,15 @@ async function reading(job, read) {
 // the top document if it matched, else the first subframe that did, and run the real action there.
 // Returns the probe results too so callers can build their not-found / options errors as before.
 async function actInOneFrame(job, docs, func, args) {
-  const frames = await inject(job, docs, func, { ...args, probe: true })
-  const hits = frames.filter((f) => f?.result?.ok)
+  let frames
+  let hits = []
+  // A page that is still being built, as right after the click that opened it, gets a moment for the rest.
+  for (let look = 0; look < 6 && !hits.length; look++) {
+    if (look) await new Promise((r) => setTimeout(r, 300))
+    frames = await inject(job, docs, func, { ...args, probe: true })
+    if (frames.some((f) => f?.result?.invalid)) break
+    hits = frames.filter((f) => f?.result?.ok)
+  }
   if (!hits.length) return { frames, result: null }
   const hit = hits.find((f) => f.frameId === 0) || hits[0]
   const [act] = await inject(job, docs.filter((d) => d.id === hit.documentId), func, { ...args, until: job.until })
