@@ -1,5 +1,5 @@
-import fs from "node:fs";
 import path from "node:path";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 /**
  * What Ghost-Prime's AI use adds up to, per month and per provider: tasks, tokens in and out,
@@ -11,7 +11,7 @@ import path from "node:path";
 export class Usage {
   constructor(dir) {
     this.file = path.join(dir, "usage.json");
-    try { this.data = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch { this.data = {}; }
+    this.data = readJson(this.file, {}) ?? {}; // a damaged file is set aside, never overwritten (electron/json-file.js)
     this.timer = null;
   }
 
@@ -59,7 +59,7 @@ export class Usage {
 
   #save(now = false) {
     clearTimeout(this.timer);
-    const write = () => { try { fs.writeFileSync(this.file, JSON.stringify(this.data, null, 1)); } catch {} };
+    const write = () => { try { writeJsonAtomic(this.file, this.data, 1); } catch {} };
     if (now) write(); else this.timer = setTimeout(write, 400);
   }
 }

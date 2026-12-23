@@ -47,10 +47,10 @@ const CITE_SYSTEM = `You are Ghost-Prime's game sidekick. Answer the player's qu
 Reply with ONLY JSON: {"answer": "...", "sources": [numbers of the results you cited]}`;
 
 // Page side (isolated world): Ctrl+Alt+H / Ctrl+Alt+C typed into the page reach us even when the
-// input skipped before-input-event (synthetic input, as in tests). Carries a per-launch token.
-const KEYS_JS = `(() => { if (window.__gpSk) return true; window.__gpSk = 1;
+// input skipped before-input-event (sent over the DevTools protocol, as in tests). Carries a per-launch token.
+export const KEYS_JS = `(() => { if (window.__gpSk) return true; window.__gpSk = 1;
   addEventListener("keydown", (e) => {
-    if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.repeat) return;
+    if (!e.isTrusted || !e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.repeat) return; // isTrusted: not a key the page made up
     const k = e.code === "${ASK_KEY}" ? "ask" : e.code === "${CLIP_KEY}" ? "clip" : null;
     if (!k) return;
     e.preventDefault(); e.stopImmediatePropagation();

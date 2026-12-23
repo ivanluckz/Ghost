@@ -346,7 +346,7 @@ export class WebPanels extends EventEmitter {
     wc.on("audio-state-changed", () => this.notify());
     wc.on("context-menu", (_e, params) => this.#contextMenu(v, params));
     // Popups (OAuth sign-in, target=_blank) open as tabs; adopting the webContents keeps window.opener.
-    wc.setWindowOpenHandler(() => ({
+    wc.setWindowOpenHandler(({ url: u }) => !this.tabs.mayOpen(wc.getURL(), u) ? { action: "deny" } : ({
       action: "allow",
       createWindow: (options) => this.tabs.tabs.get(this.tabs.create(null, { webContents: options.webContents }))?.wc,
     }));

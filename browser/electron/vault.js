@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { parseLogins, toCsv } from "./csv.js";
+import { getDomain } from "tldts-experimental";
 
 // The Vault: saved passwords. One file in the app's data folder, encrypted as a
 // whole with the system keychain (safeStorage) when one is available, like
@@ -23,13 +24,12 @@ export function originOf(url) {
 
 const hostname = (origin) => { try { return new URL(origin).hostname || origin; } catch { return origin; } };
 
-// The registrable part of a host, roughly: "accounts.example.co.uk" -> "example.co.uk".
-const SECOND_LEVEL = new Set(["co", "com", "org", "net", "ac", "gov", "edu", "ne", "or"]);
-function siteOf(host) {
+// The registrable part of a host from the public suffix list, private suffixes included:
+// "accounts.example.co.uk" -> "example.co.uk", but "alice.github.io" stays itself (github.io hosts
+// belong to different people). IP addresses, localhost and the like are their own site.
+export function siteOf(host) {
   if (/^[\d.]+$/.test(host) || host.includes(":") || !host.includes(".")) return host;
-  const parts = host.split(".");
-  const n = parts.length >= 3 && parts.at(-1).length === 2 && SECOND_LEVEL.has(parts.at(-2)) ? 3 : 2;
-  return parts.slice(-n).join(".");
+  return getDomain(host, { allowPrivateDomains: true }) ?? host;
 }
 
 export class Vault {

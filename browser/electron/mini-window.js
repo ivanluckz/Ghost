@@ -125,7 +125,7 @@ export class MiniWindows {
     wc.on("dom-ready", () => this.tabs.hooks.ready?.(wc, wc.getURL()));
     for (const ev of ["page-title-updated", "did-navigate", "did-navigate-in-page", "did-start-loading", "did-stop-loading"]) wc.on(ev, () => this.#state(m));
     // Links that want a new window open as tabs in the main window.
-    wc.setWindowOpenHandler(({ url: u }) => { this.tabs.create(u); return { action: "deny" }; });
+    wc.setWindowOpenHandler(({ url: u }) => { if (this.tabs.mayOpen(wc.getURL(), u)) this.tabs.create(u); return { action: "deny" }; });
     m.onKey = (e, input) => {
       if (input.type !== "keyDown") return;
       const ctrl = input.control || input.meta;

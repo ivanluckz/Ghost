@@ -1,6 +1,6 @@
-import fs from "node:fs";
 import path from "node:path";
 import { internalKit as K } from "./internal.js";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 import { CATEGORIES, POLICIES, IRREVERSIBLE, DEFAULT_RULES, cleanSite, permissionGate } from "../src/permissions.js";
 
 // The agent's permission rules (src/permissions.js has the engine): what Ghost-Prime may do on
@@ -21,8 +21,7 @@ export class Permissions {
   constructor({ dir, onChange = null }) {
     this.file = path.join(dir, "permissions.json");
     this.onChange = onChange;
-    let data = {};
-    try { data = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch {}
+    const data = readJson(this.file, {}) ?? {}; // a damaged file is set aside, never overwritten (electron/json-file.js)
     this.data = {
       // The user's own rules; the defaults (DEFAULT_RULES) are underneath and can be overridden with "*" rules.
       rules: (Array.isArray(data.rules) ? data.rules : []).map(cleanRule).filter(Boolean).slice(0, MAX_RULES),
@@ -34,7 +33,7 @@ export class Permissions {
   #save() {
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
-      try { fs.writeFileSync(this.file, JSON.stringify(this.data, null, 1)); } catch {}
+      try { writeJsonAtomic(this.file, this.data, 1); } catch {}
     }, 200);
   }
 
@@ -76,7 +75,7 @@ export class Permissions {
     return (this.data.rules.find((r) => r.site === "*" && r.category === category) ?? DEFAULT_RULES.find((r) => r.category === category)).policy;
   }
 
-  flush() { clearTimeout(this.saveTimer); try { fs.writeFileSync(this.file, JSON.stringify(this.data, null, 1)); } catch {} }
+  flush() { clearTimeout(this.saveTimer); try { writeJsonAtomic(this.file, this.data, 1); } catch {} }
 }
 
 // ---------- ghost://permissions ----------

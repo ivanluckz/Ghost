@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { internalKit as K } from "./internal.js";
+import { writeJsonAtomic } from "./json-file.js";
 import { parseJson } from "../src/llm.js";
 
 // Deep research, like Perplexity's Deep Research or Genspark's Sparkpages: "Research <question>"
@@ -352,7 +353,7 @@ export class Research {
   }
 
   #save(r) {
-    try { fs.writeFileSync(path.join(this.dir, `${r.id}.json`), JSON.stringify(r, null, 1)); } catch {}
+    try { writeJsonAtomic(path.join(this.dir, `${r.id}.json`), r, 1); } catch {}
   }
 
   // The Library (electron/library.js, when it exists) keeps finished reports too.

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { writeAtomic } from "../electron/json-file.js";
 
 // Ghost-Prime's long-term memory: a GHOST.md file in its own data folder (not
 // your CLAUDE.md, not ~/.claude). It's added to the system prompt of every task;
@@ -36,7 +37,7 @@ export class Memory {
   }
 
   write(content) {
-    fs.writeFileSync(this.file, content.replace(/\r\n/g, "\n"));
+    writeAtomic(this.file, content.replace(/\r\n/g, "\n"));
   }
 
   /** Appends a fact under "## Notes". Returns false (and saves nothing) for secrets. */

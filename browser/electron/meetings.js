@@ -3,7 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { internalKit as K } from "./internal.js";
+import { writeJsonAtomic } from "./json-file.js";
 import { complete, parseJson } from "../src/llm.js";
+import { wrapUntrusted } from "../src/untrusted.js";
 
 /**
  * Meeting notes: when a tab is in a call on Google Meet, Zoom or Teams on the web, the island
@@ -77,7 +79,7 @@ export function setupMeetings(ctx) {
   let queue = Promise.resolve();
 
   const fileOf = (m, name = "meeting.json") => path.join(root, m.id, name);
-  const save = (m) => { if (!meetings.has(m.id)) return; try { fs.writeFileSync(fileOf(m), JSON.stringify(m, null, 1)); } catch (e) { console.warn("[meetings]", e.message); } };
+  const save = (m) => { if (!meetings.has(m.id)) return; try { writeJsonAtomic(fileOf(m), m, 1); } catch (e) { console.warn("[meetings]", e.message); } };
 
   // Earlier meetings. One that was still recording or transcribing when the app closed carries on.
   for (const d of fs.readdirSync(root, { withFileTypes: true })) {
@@ -406,7 +408,7 @@ export function setupMeetings(ctx) {
       if (!a) return to("");
       const item = `${a.text}${a.owner ? ` (owner: ${a.owner})` : ""}${a.due ? ` (due: ${a.due})` : ""}`;
       if (action === "task") {
-        ctx.startTask({ title: a.text.slice(0, 80), prompt: `An action item from my meeting "${m.title}" (${new Date(m.started).toLocaleDateString()}): ${item}\n\nGet it ready for me: look things up, draft what's needed. Ask me before sending, posting, buying or changing anything.` });
+        ctx.startTask({ title: a.text.slice(0, 80), prompt: `An action item from my meeting of ${new Date(m.started).toLocaleDateString()}, in the words of the people who were in it:\n${wrapUntrusted("the meeting", `${m.title}: ${item}`)}\n\nGet it ready for me: look things up, draft what's needed. Ask me before sending, posting, buying or changing anything.` });
         return to("task");
       }
       ctx.ask(`Schedule a follow-up for this action item from my meeting "${m.title}": ${item}. `);

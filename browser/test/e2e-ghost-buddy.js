@@ -117,7 +117,7 @@ async function grab(name, { n = 1, every = 0 } = {}) {
 
 const appLog = [];
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_/.test(k)));
-const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
+const app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["--inspect=127.0.0.1:0", "."], {
   env: { ...env, ELECTRON_ENABLE_LOGGING: "1", GP_USER_DATA: userData, GP_DOWNLOADS: path.join(dir, "dl"), GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_SIDEBAR: "1",
     GP_CUSTOM_BASE: `${web}/v1`, GP_GHOST_HOUR_MS: "1000", GP_GHOST_TICK_MS: "400" },
 });
@@ -171,6 +171,22 @@ try {
   const pageScreen = w.page && { x: w.sx + w.page.x, y: w.sy + w.page.y, w: w.page.w, h: w.page.h };
   check("it rests in the page's bottom-right corner", !!pageScreen && g.cx > pageScreen.x + pageScreen.w * 0.7 && g.cy > pageScreen.y + pageScreen.h * 0.7 && g.cx < pageScreen.x + pageScreen.w && g.cy < pageScreen.y + pageScreen.h, JSON.stringify({ g, pageScreen }));
   check("…idle, at the medium size", g.mood === "idle" && g.size === 62, JSON.stringify(g));
+  // A tab that opens is drawn over every layer that was there before it, so the ghost has to come up again. The order of the
+  // window's layers is only known in the main process: asked over its inspector.
+  const main = new WebSocket(/ws:\/\/127\.0\.0\.1:\d+\/[\w-]+/.exec(appLog.join(""))[0]);
+  await new Promise((ok, no) => { main.onopen = ok; main.onerror = no; });
+  const layers = () => new Promise((ok) => {
+    main.onmessage = (m) => ok(JSON.parse(m.data).result.result.value ?? []);
+    main.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { returnByValue: true, expression: `process.getBuiltinModule("module").createRequire(process.cwd() + "/x.js")("electron").BaseWindow.getAllWindows().flatMap((w) => w.contentView.children.map((v) => v.webContents?.getURL() ?? ""))` } }));
+  });
+  const before = (await layers()).length;
+  await ui.click("#prompt");
+  await ui.keyboard.press("Control+t");
+  const order = await until(async () => { const l = await layers(); return l.length > before && /ghost-buddy\.html/.test(l.at(-1)) && l; }, 6000);
+  check("it stays on top when a new tab opens", !!order, (await layers()).join("\n"));
+  await ui.keyboard.press("Control+w");
+  await until(async () => (await layers()).length === before, 6000);
+  main.close();
   // The 2D ghost (ui/ghost-figure.js): SVG layers moved by CSS animations; no canvas, no WebGL.
   const fig = await until(() => ghost.evaluate(() => {
     const q = (s) => document.querySelector(s), an = (s) => getComputedStyle(q(s)).animationName, r = q("#ghost").getBoundingClientRect();

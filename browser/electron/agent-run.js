@@ -25,7 +25,7 @@ export function toolsFor(session, tabsAdapter, { askUser, requestApproval, contr
   const src = source ?? (job ? "background task" : "sidebar");
   return Object.assign(createBrowserServer(session, {
     tabs: tabsAdapter, control: ctl, askUser, requestApproval, onInjection, // onInjection: a page tried to instruct the AI (src/untrusted.js)
-    memory: S.memory, siteNotes: S.siteNotes, skills: S.skills, plan,
+    memory: S.memory, siteNotes: job?.meta?.app ? null : S.siteNotes, skills: S.skills, plan, // the user's notes on a site aren't for an app's task
     typingDelay: (url) => typingDelay(settings.typing, url), stopped,
     permissions: gate ?? S.permissions?.gate({ source: src }),
     tasks: tasksApi,
@@ -252,10 +252,13 @@ export async function mcpTools() {
   return mcpSet.tools;
 }
 
-export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null, model = null }) { // pinned: the AI a fallback runs on (runTask) · model: a Claude model for this run only (hard tasks: Fable 5.2)
+// pinned: the AI a fallback runs on (runTask) · model: a Claude model for this run only (hard tasks: Fable 5.2) · taint: what a run before this one had read
+// alone: a mini app's task, which gets neither the user's memory (GHOST.md) nor their connectors
+export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEvent, auth: pinned = null, model = null, taint = null, alone = false }) {
   const own = !!pinned && authReady(pinned);
   const auth = own ? pinned : currentAuth();
-  t.newTask();
+  t.newTask({ prompt, taint }); // a prompt quoting a selected passage, a page or an email starts the run tainted
+  const memory = alone ? null : agentMemory();
   if (isProvider(auth)) {
     // Gemini, OpenAI, OpenRouter, Groq…: same tools and events, our own loop.
     const rt = S.aiProviders.runtime(auth);
@@ -263,7 +266,7 @@ export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEv
     const history = providerConvs.get(sid) ?? [];
     providerConvs.set(sid, history);
     const run = rt.kind === "gemini" ? runGemini : runOpenAI;
-    await run({ prompt, history, tools: t.tools, abortController: ac, onEvent, memory: agentMemory(),
+    await run({ prompt, history, tools: t.tools, abortController: ac, onEvent, memory,
       id: rt.id, key: rt.key, base: rt.base, model: rt.model, label: rt.label, headers: rt.headers, vision: rt.vision, extraBody: rt.extraBody });
     return sid;
   }
@@ -282,9 +285,9 @@ export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEv
     },
     env: envFor(auth),
     requireAuth: auth === "login" ? null : auth,
-    memory: agentMemory(),
+    memory,
     // The user's MCP servers (ghost://connectors); their calls wait for this run's approval card.
-    connectors: S.connectors?.forRun({ requestApproval: t.connectorApproval ?? (async () => false), source: t.connectorSource,
+    connectors: alone ? null : S.connectors?.forRun({ requestApproval: t.connectorApproval ?? (async () => false), source: t.connectorSource,
       record: (entry) => S.permissions?.record(entry) }) ?? null,
   });
 }
@@ -350,7 +353,7 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
       try {
         // This tab's conversation continues (its own session id); other tabs' chats have their own.
         const sid = await runOnce({ prompt: i ? continuePrompt(first, steps) : first, sid: i ? undefined : slot.sessionId,
-          tools, abortController: ac, onEvent: tap, auth: step?.escalate ? null : step, model: step?.escalate ? TOP_MODEL : null });
+          tools, abortController: ac, onEvent: tap, auth: step?.escalate ? null : step, model: step?.escalate ? TOP_MODEL : null, taint: i ? tools.taint() : null }); // the next AI goes on where this one was
         if (!failure && i === 0) { slot.sessionId = sid; S.chats.setSession(slot.sessionId, auth, slot); }
       } catch (err) {
         if (ac.signal.aborted) break;
@@ -401,10 +404,10 @@ export async function runJob(job, { tabs: jobTabs, abortController: ac, askUser,
   // A mini app's task (electron/app-agent.js): approvals name the app, irreversible steps always ask, only its declared sites.
   const fromApp = job.meta?.app ? S.miniApps?.agent?.guard(job, { requestApproval, onEvent, abortController: ac }) : null;
   if (job.meta?.app && !fromApp) throw new Error("Apps can't run the agent right now.");
-  if (fromApp) ({ requestApproval, onEvent } = fromApp);
+  if (fromApp) { ({ requestApproval, onEvent } = fromApp); jobTabs = fromApp.tabs(jobTabs); }
   await ensureBrowser();
   const session = S.browser.withTabs(jobTabs);
-  await runOnce({ prompt: fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt, sid: undefined,
+  await runOnce({ prompt: fromApp ? fromApp.prompt : job.plan?.length ? S.plans.withPlan(job.prompt, job.plan) : job.prompt, sid: undefined, taint: job.taint, alone: !!fromApp,
     tools: toolsFor(session, jobTabs, { askUser, requestApproval, job, stopped: () => ac.signal.aborted, gate: fromApp?.gate, plan: job.plan?.length ? S.plans.jobHost(job) : null, onInjection: (i) => onEvent({ type: "injection", ...i }) }), abortController: ac, onEvent });
 }
 

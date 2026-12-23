@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { internalKit as K } from "./internal.js";
 import { setupAppAgent } from "./app-agent.js"; // ghostApp.ai / agent / schedule / notify / save, consent and limits
 import { AppVersions, MAX_HTML, MAX_VERSIONS, checkHtml, replaceOnce, numbered } from "./mini-app-edit.js"; // read_app / edit_app / undo_app
+import { readJson, writeAtomic, writeJsonAtomic } from "./json-file.js";
 
 // Make an app (like Opera Neon's Make): you describe a small tool ("a tracker for my shifts") and
 // the AI writes it as one self-contained HTML page, opened as a tab at ghost://app-<id>/. Each app
@@ -60,7 +61,7 @@ export class MiniApps {
     this.dir = path.join(dir, "apps");
     this.file = path.join(dir, "apps.json");
     fs.mkdirSync(this.dir, { recursive: true });
-    try { this.items = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch { this.items = []; }
+    this.items = readJson(this.file, []); // a damaged file is set aside, never overwritten (electron/json-file.js)
     if (!Array.isArray(this.items)) this.items = [];
     // An app being built when the app quit never finished.
     for (const a of this.items) if (a.status === "building") Object.assign(a, this.hasHtml(a.id) ? { status: "ready" } : { status: "error", error: "It was still being made when Ghost-Prime closed." });
@@ -69,7 +70,7 @@ export class MiniApps {
     this.versions = new AppVersions(this.dir); // earlier documents, for undo
   }
 
-  #save() { try { fs.writeFileSync(this.file, JSON.stringify(this.items, null, 1)); } catch {} }
+  #save() { try { writeJsonAtomic(this.file, this.items, 1); } catch (err) { console.warn("[apps] save:", err.message); } }
   #path(id, ext) { return path.join(this.dir, `${id}.${ext}`); }
 
   list() { return this.items; }
@@ -89,12 +90,12 @@ export class MiniApps {
   setHtml(id, html, note = "") {
     const old = this.html(id);
     if (old != null && old !== html) this.versions.push(id, old, note);
-    fs.writeFileSync(this.#path(id, "html"), html);
+    writeAtomic(this.#path(id, "html"), html);
   }
   /** Back to the previous version: the restored entry, or null when there's none. */
   undo(id) {
     const v = this.versions.pop(id);
-    if (v) fs.writeFileSync(this.#path(id, "html"), v.html);
+    if (v) writeAtomic(this.#path(id, "html"), v.html);
     return v;
   }
 
@@ -107,7 +108,7 @@ export class MiniApps {
 
   // ---------- Each app's own storage (window.ghostApp) ----------
   load(id) {
-    if (!this.data.has(id)) { let d = {}; try { d = JSON.parse(fs.readFileSync(this.#path(id, "data.json"), "utf8")); } catch {} this.data.set(id, d && typeof d === "object" ? d : {}); }
+    if (!this.data.has(id)) { const d = readJson(this.#path(id, "data.json"), {}); this.data.set(id, d && typeof d === "object" ? d : {}); }
     return this.data.get(id);
   }
   set(id, key, value) {
@@ -121,7 +122,7 @@ export class MiniApps {
   }
   flush(id) {
     this.timers.delete(id);
-    if (this.get(id) && this.data.has(id)) try { fs.writeFileSync(this.#path(id, "data.json"), JSON.stringify(this.data.get(id))); } catch {}
+    if (this.get(id) && this.data.has(id)) try { writeJsonAtomic(this.#path(id, "data.json"), this.data.get(id)); } catch {}
   }
   flushAll() { for (const id of [...this.timers.keys()]) { clearTimeout(this.timers.get(id)); this.flush(id); } }
 }
