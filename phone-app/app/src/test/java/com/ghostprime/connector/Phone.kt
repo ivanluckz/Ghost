@@ -230,7 +230,7 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
 
     /** An API key is saved, and [ai] answers instead of the real thing. */
     fun ai(ai: Provider) {
-        Prefs.saveAi(app, "gemini", "test-key", AiClient.MODELS.getValue("gemini").first())
+        Prefs.saveAi(app, "gemini", "test-key", Models.first("gemini"))
         Engine.makeProvider = { _, _, _, _ -> ai }
     }
 

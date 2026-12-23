@@ -25,6 +25,7 @@ import { discordStatus, setDiscordEnabled } from './discord/index.js'
 import * as shell from './tools/shell-sessions.js'
 import { maybeSummarizeSession } from './memory/auto-summary.js'
 import { friendlyError } from './agent/friendly-error.js'
+import { modelsLook } from './agent/models.js'
 import { azureLook, setAzure, removeAzure } from './agent/azure-settings.js'
 
 // requestId -> AbortController, so the renderer can cancel an in-flight stream.
@@ -118,6 +119,7 @@ export function registerIpc() {
         messages: forBrain(messages),
         mode,
         model: settings?.model,
+        geminiModel: settings?.geminiModel, // which Gemini, from the model button (`model` is Claude's)
         effort: settings?.effort,
         thinking: settings?.thinking,
         style: settings?.style, // 'instant' = act and stay quiet, from /instant (provider.js)
@@ -244,6 +246,7 @@ export function registerIpc() {
   ipcMain.handle('discord:set', (_event, on) => setDiscordEnabled(on === true))
 
   // --- Azure: the chat resource and the voice (agent/azure-settings.js). Keys go in here and never come back out ---
+  ipcMain.handle('models:get', () => modelsLook()) // for the model button: no key in it either
   ipcMain.handle('azure:get', () => azureLook())
   ipcMain.handle('azure:set', (_event, input) => setAzure(input))
   ipcMain.handle('azure:remove', (_event, part) => removeAzure(part))

@@ -40,10 +40,6 @@ object AiClient {
         "anthropic" to "Claude (Anthropic)",
         "azure" to "Azure (Microsoft)"
     )
-    val MODELS = mapOf(
-        "gemini" to listOf("gemini-3.8-flash", "gemini-flash-latest", "gemini-pro-latest"),
-        "anthropic" to listOf("claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2")
-    )
     val KEY_HINT = mapOf(
         "gemini" to "Free key from aistudio.google.com/apikey",
         "anthropic" to "API key from console.anthropic.com (billed to the key)",
@@ -91,24 +87,26 @@ object AiClient {
     const val NOT_A_KEY = "That can't be the key: it has characters in it that no key has. Copy it again."
     fun canBeKey(k: String) = k.all { it in '!'..'~' }
 
-    /** One request and its whole answer, good or bad; [NoLine] when there is none. [follow]: off for an address the user typed, or Java sends the key along to wherever it redirects. */
-    internal fun once(url: String, headers: Map<String, String>, body: JSONObject, who: String, follow: Boolean = true): Reply {
+    /** One request and its whole answer, good or bad; [NoLine] when there is none. Without a [body] it only asks for what is there. [follow]: off for an address the user typed, or Java sends the key along to wherever it redirects. */
+    internal fun once(url: String, headers: Map<String, String>, body: JSONObject?, who: String, follow: Boolean = true): Reply {
         if (!headers.values.all(::canBeKey)) throw IOException(NOT_A_KEY)
         var sent = false
         fun lost(e: IOException) = NoLine(url, "I couldn't reach $who. Try again in a moment.", e, sent)
         val c = try { open(url) } catch (e: IOException) { throw lost(e) }
         var through = false
         try { return on(c) {
-            c.requestMethod = "POST"
+            c.requestMethod = if (body == null) "GET" else "POST"
             c.instanceFollowRedirects = follow
             c.connectTimeout = 15000
             c.readTimeout = 90000
-            c.doOutput = true
-            c.setRequestProperty("content-type", "application/json")
             for ((k, v) in headers) c.setRequestProperty(k, v)
-            val all = body.toString().toByteArray()
-            c.setFixedLengthStreamingMode(all.size) // sent as it is written. Android would keep it otherwise, and send it while we wait for the answer.
-            c.outputStream.use { through = true; send(all, it, c) } // this is what connects
+            if (body != null) {
+                c.doOutput = true
+                c.setRequestProperty("content-type", "application/json")
+                val all = body.toString().toByteArray()
+                c.setFixedLengthStreamingMode(all.size) // sent as it is written. Android would keep it otherwise, and send it while we wait for the answer.
+                c.outputStream.use { through = true; send(all, it, c) } // this is what connects
+            }
             sent = true
             val code = c.responseCode
             // Read to the end and not disconnected: the next step then reuses this connection, which
@@ -199,7 +197,7 @@ object AiClient {
     }
 
     // The provider's own message is kept: a 403 can be a disabled API or region.
-    private fun errorText(who: String, code: Int, body: JSONObject): String {
+    internal fun errorText(who: String, code: Int, body: JSONObject): String {
         val msg = body.optJSONObject("error")?.optString("message")
         val detail = if (!msg.isNullOrBlank()) " ($who said: ${msg.take(300)})" else ""
         return when (code) {

@@ -261,6 +261,13 @@ const ghost = {
     get: async () => ({ accelerator: 'CommandOrControl+Shift+G', default: 'CommandOrControl+Shift+G' }),
     set: async (accelerator) => ({ ok: true, accelerator, default: 'CommandOrControl+Shift+G' })
   },
+  models: {
+    get: async () => ({
+      gemini: { ready: true, first: 'gemini-2.5-flash', models: [['gemini-3.8-flash', 'Gemini 3.8 Flash'], ['gemini-3.1-pro', 'Gemini 3.1 Pro'], ['gemini-2.5-flash', 'Gemini 2.5 Flash']].map(([id, name]) => ({ id, name })) },
+      azure: { ready: !azure.problem, deployment: azure.deployment },
+      mode: 'auto'
+    })
+  },
   azure: {
     get: async () => azure,
     async set(input) {
