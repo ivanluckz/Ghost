@@ -223,7 +223,7 @@ body.is-maximized.gp-window::after { box-shadow: none; }
 /* Renaming a tab (tab-names.js) or a group: the field stands in the name's place, sunk in the glass like the volume slider,
    with one ring round it. What it replaces is out of sight meanwhile: the old name showed through under the new one. */
 .gp-tab-rename { position: absolute; inset: 4px 30px 4px 32px; min-width: 0; padding: 0 9px; border: 0; border-radius: 11px; color: var(--gp-text-1); background: var(--lg-well); box-shadow: var(--lg-dent); font: 500 12.5px/1 var(--gp-ui); z-index: 2; }
-.gp-tab:has(> .gp-tab-rename) .gp-tab-title, .gp-tgroup:has(> .gp-tgroup-input) > :not(.gp-tgroup-input) { visibility: hidden; }
+.gp-tab:has(> .gp-tab-rename) .gp-tab-title, .gp-tgroup:has(> .gp-tgroup-input) > :is(.gp-tgroup-dot, .gp-tgroup-name, .gp-tgroup-count) { visibility: hidden; }
 .gp :is(.gp-tab-rename, .gp-tgroup-input):focus-visible { outline-offset: -2px; }
 /* A page tried to instruct the AI (src/untrusted.js): a warning, not an error. */
 .gp-note-inject { background: color-mix(in srgb, var(--gp-warn) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gp-warn) 32%, transparent); }
@@ -283,7 +283,7 @@ body.is-maximized.gp-window::after { box-shadow: none; }
 
 /* The window itself never scrolls: a focus() into the sliding sidebar used to scroll the root sideways
    (hidden scrollbars, so it stuck). clip also stops programmatic scrolling; app.js snaps back as well. */
-html:has(body.gp-window), body.gp-window { overflow: clip; }
+html, body.gp-window { overflow: clip; }
 
 /* An AI failed and the task moved to the next one (main.js fallbackChain). */
 .gp-note-fallback { display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; font-size: 12.5px; animation: gp-msg-in var(--gp-d-3) var(--gp-ease-out) backwards; }

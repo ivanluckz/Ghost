@@ -213,14 +213,17 @@
   });
 
   // Night and Day calm different things, so a new theme means new lenses. (The class is on <html> in
-  // some apps and on <body> in others.)
-  let mood = "";
-  const themes = new MutationObserver(() => {
+  // some apps and on <body> in others.) Asked once, right before the next frame: asked at every change of
+  // a class, each question would have the browser work out all styles on the spot.
+  let mood = "", due = 0;
+  const themes = new MutationObserver(() => { if (tier === "full") due ||= requestAnimationFrame(remood); });
+  function remood() {
+    due = 0;
     const now = moodOf(document.body ?? root);
     if (now === mood) return;
     mood = now;
     for (const el of [...pieces.keys()]) cut(el);
-  });
+  }
 
   // ---------- Light that follows the pointer ----------
   const REACH = 170; // px from a piece at which its rim starts to catch the light

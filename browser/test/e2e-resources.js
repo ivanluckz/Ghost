@@ -198,6 +198,7 @@ try {
   perf = await perfPage();
   await saveLimits({ cpu: 5 });
   await until(async () => /paused/.test(appLog.join("")), 15000);
+  await sleep(500); // a tick that was under way still ends
   const burnTicks = await measure("burn", 3000);
   check("over the CPU limit, the busiest background tab is paused", burnTicks === 0 && /\[limits\] CPU over/.test(appLog.join("")), `${burnTicks} ticks; ${appLog.join("").match(/\[limits\][^\n]*/g)?.join(" | ")}`);
   perf = await perfPage();

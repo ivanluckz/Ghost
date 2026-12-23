@@ -1,6 +1,7 @@
 // End-to-end test of the first seconds after the start. The window is there before its tabs are, on a slow computer for long
 // enough to type an address or to close it again: neither the address nor the tabs of the last time may get lost.
-// The tabs come only when this test says so (GP_TEST_HOLD_TABS).
+// The tabs come only when this test says so (GP_TEST_HOLD_TABS). And the first picture: it waits for the last script, except
+// for the startup animation, which is there at once, plays to its end and then leaves the window to the page.
 //   node test/e2e-start.js
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -37,11 +38,11 @@ const tabs = () => ui.evaluate(() => tabList.map((t) => ({ url: t.url, active: !
 const bar = () => ui.evaluate(() => { const a = document.querySelector("#address"); return { text: a.value, here: document.activeElement === a, marked: a.selectionEnd - a.selectionStart }; });
 
 /** Starts the app and types into the address bar while there is no tab yet (tabsMayCome). */
-async function start(text) {
+async function start(text, extra = {}) {
   fs.rmSync(portFile, { force: true });
   fs.rmSync(go, { force: true });
   app = spawn(process.env.GP_ELECTRON || path.resolve("node_modules/electron/dist/electron"), ["."], {
-    env: { ...process.env, GP_USER_DATA: userData, GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_HOLD_TABS: go }, stdio: "ignore",
+    env: { ...process.env, GP_USER_DATA: userData, GP_OFFLINE: "1", GP_NO_INTRO: "1", GP_TEST_HOLD_TABS: go, ...extra }, stdio: "ignore",
   });
   const port = await until(async () => fs.existsSync(portFile) && fs.readFileSync(portFile, "utf8").split("\n")[0].trim(), 60000);
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
@@ -100,6 +101,18 @@ try {
   await sleep(500);
   tabsMayCome();
   check("without any it is the only tab", await until(async () => { const t = await tabs(); return t.length === 1 && /^ghost:\/\/bookmarks/.test(t[0].url); }), JSON.stringify([await bar(), await tabs()]));
+
+  // ---------- The first picture ----------
+  const first = () => ui.evaluate(() => ({ picture: performance.getEntriesByName("first-paint")[0]?.startTime, scripts: performance.getEntriesByType("navigation")[0].domInteractive, intro: document.documentElement.dataset.intro }));
+  const plain = await until(async () => { const f = await first(); return f.picture && f; });
+  check("the first picture waits for the last script", plain?.intro === "skipped" && plain.picture >= plain.scripts, JSON.stringify(plain));
+  await quit();
+  await start("", { GP_NO_INTRO: "0" });
+  tabsMayCome();
+  const over = await until(async () => { const f = await first(); return f.intro === "played" && await ui.evaluate(() => !document.querySelector(".gp-intro")) && f; }, 8000);
+  check("the startup animation plays, waits for nothing and is over by itself", !!over && await ui.evaluate(() => !document.querySelector('link[rel="expect"]')), JSON.stringify(await first()));
+  const page = await until(async () => { const p = browser.contexts().flatMap((c) => c.pages()).find((x) => /^ghost:\/\/bookmarks/.test(x.url())); return p && await p.evaluate(() => innerWidth > 400 && innerHeight > 300); }, 8000);
+  check("then the page has its place", !!page);
 } catch (err) {
   check(err.message.slice(0, 300), false, err.stack);
 } finally {

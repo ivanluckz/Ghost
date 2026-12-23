@@ -1359,6 +1359,7 @@ function renderStatus() {
   const state = paused ? "paused" : waiting ? "waiting" : working ? "working" : queued ? "waiting" : "idle";
 
   $("#sb").className = `gp-sb is-${state}`;
+  body.classList.toggle("agent-waits", state === "waiting"); // for what lies outside the sidebar (fx-agent.css, fx-glass.css)
   $("#sb-mark").setAttribute("class", `gp-mark is-${isThinking ? "thinking" : state}`);
   const approval = !!log.querySelector(".gp-approve:not([data-resolved])");
   // In "PC app" chat mode (ui/fx-appchat.js) the status line is the app connection's.

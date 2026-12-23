@@ -72,8 +72,8 @@
 .gp.gp-rm .fx-w { animation: none !important; }
 
 /* Needs you (approval or a question): an amber dot on the agent's tab, springing in. */
-.gp:has(#sb.is-waiting) .gp-tab.is-agent .gp-fav { position: relative; }
-.gp:has(#sb.is-waiting) .gp-tab.is-agent .gp-fav::after {
+.gp.agent-waits .gp-tab.is-agent .gp-fav { position: relative; }
+.gp.agent-waits .gp-tab.is-agent .gp-fav::after {
   content: ""; position: absolute; right: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; z-index: 1;
   background: var(--gp-warn); box-shadow: 0 0 0 1.5px var(--gp-void), 0 0 6px var(--gp-warn);
   animation: gp-badge-in var(--gp-d-4) var(--gp-ease-spring) both;
