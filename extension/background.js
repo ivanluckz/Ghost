@@ -33,42 +33,41 @@ async function fileDefaults() {
 
 async function loadCfg() {
   const fromFile = await fileDefaults()
-  const defaults = { ...DEFAULTS, ...fromFile }
+  let next = { ...DEFAULTS, ...fromFile }
   try {
-    cfg = await chrome.storage.sync.get(defaults)
-  } catch {
-    cfg = { ...defaults }
-  }
+    next = await chrome.storage.sync.get(next)
+  } catch {}
   // The app-written config mirrors the app's .env, so it wins over whatever this extension had
   // saved earlier (a stale default token would otherwise sit there "connected" forever) — unless
   // the user saved the options page deliberately (`custom`), in which case their values win.
-  if (!cfg.custom) for (const k of ['host', 'port', 'token']) if (fromFile[k] != null) cfg[k] = fromFile[k]
+  if (!next.custom) for (const k of ['host', 'port', 'token']) if (fromFile[k] != null) next[k] = fromFile[k]
   // Whether the Ghost-Prime PC app may drive this browser (the poll loop below). The extension also
   // works on its own (agent.js in the side panel), so this is off unless the app deployed this copy
   // (it writes bridge-config.json) or the user turned it on in the panel's settings.
   try {
     const { appControl } = await chrome.storage.local.get('appControl')
-    cfg.appControl = appControl ?? Object.keys(fromFile).length > 0
+    next.appControl = appControl ?? Object.keys(fromFile).length > 0
   } catch {
-    cfg.appControl = Object.keys(fromFile).length > 0
+    next.appControl = Object.keys(fromFile).length > 0
   }
   // The same folder can be loaded in the Linux Chrome (bridge at 127.0.0.1) or in the Chrome OS host
   // browser (bridge at penguin.linux.test): probe the candidates and keep the first that answers.
-  const candidates = cfg.custom ? [cfg.host] : [...new Set([cfg.host, ...(fromFile.hosts || [])].filter(Boolean))]
+  const candidates = next.custom ? [next.host] : [...new Set([next.host, ...(fromFile.hosts || [])].filter(Boolean))]
   if (candidates.length > 1) {
     for (const h of candidates) {
       try {
         const ctl = new AbortController()
         const t = setTimeout(() => ctl.abort(), 1500)
-        const r = await fetch(`http://${h}:${cfg.port}/ping?token=${encodeURIComponent(cfg.token)}`, { signal: ctl.signal })
+        const r = await fetch(`http://${h}:${next.port}/ping?token=${encodeURIComponent(next.token)}`, { signal: ctl.signal })
         clearTimeout(t)
         if (r.ok) {
-          cfg.host = h
+          next.host = h
           break
         }
       } catch {}
     }
   }
+  return (cfg = next)
 }
 
 // Stable per-install identity for the bridge's device registry, so two browsers / profiles running
@@ -199,6 +198,7 @@ async function activeTab() {
 // screenshot) runs against the tab in the BACKGROUND, so the bot keeps working while you're on a
 // different tab or in another app. Set GHOST_BROWSER_FOCUS=1 (app side → args.focus) to bring
 // Ghost's tab forward so you can watch it work.
+const CLOSED = 'The tab this was working in was closed, so nothing was done. Ask the user how to go on, or list the open tabs and choose one.'
 async function resolveTab(cmd, args) {
   // Explicit tab pin (from browser_use_tab) wins — lets the agent act on a chosen tab/window even
   // when several Chrome windows are open.
@@ -209,7 +209,7 @@ async function resolveTab(cmd, args) {
     } catch {}
     // Closed meanwhile. The tab the user happens to look at is not a substitute: the next action would
     // land in whatever they have open there, half-written letters included.
-    if (args.target === 'active') throw new Error('The tab this was working in was closed, so nothing was done. Ask the user how to go on, or list the open tabs and choose one.')
+    if (args.target === 'active') throw new Error(CLOSED)
   }
   if (args && args.target === 'active') {
     const t = await activeTab()
@@ -222,6 +222,13 @@ async function resolveTab(cmd, args) {
 // The app sends the current policy with every tab-touching command (args.policy), so the check
 // happens where the real URL is known and needs no separate sync. Shape:
 //   { mode: 'open' | 'strict', allow: ['github.com', ...], block: ['*.bank.com', ...] }
+// On top of it come the sites the user turned Ghost-Prime off for in the toolbar popup (`off`): they count for
+// everything that is done in this browser, whether the app or the side panel asks for it.
+async function rulesFor(args) {
+  const { blockedSites } = await chrome.storage.local.get({ blockedSites: [] }).catch(() => ({}))
+  return { ...args.policy, off: blockedSites || [] }
+}
+const hasRules = (p) => !!(p.off.length || p.block?.length || p.mode === 'strict')
 function hostMatches(host, pattern) {
   if (!host || !pattern) return false
   // A trailing dot is the same host ("facebook.com." = "facebook.com"): strip it on both sides.
@@ -249,25 +256,27 @@ function typingDelayFor(policy, url) {
   }
   return best
 }
+// An address as Chrome opens it: "example.com:8080/x" reads like the scheme "example.com:", but goes to that host. The
+// source of a page, and what a page made itself, are its site's.
+const opens = (url) => new URL(new URL(url).href.replace(/^(view-source:|blob:|filesystem:)+/, '').replace(/^(?=[\w+-]*\.[\w+.-]*:|[\w+-]+:\d+([/\\]|$))/, 'http://'))
 function siteCheck(policy, url) {
   if (!policy || !url) return { ok: true }
   let host
   try {
-    const u = new URL(url)
+    const u = opens(url)
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: true } // about:/chrome:/file: — not gated here
     host = u.hostname
   } catch {
     return { ok: true }
   }
+  const no = (reason) => ({ ok: false, host, reason })
+  const off = (policy.off || []).find((p) => hostMatches(host, p))
+  if (off) return no(`Ghost-Prime is turned off for ${off} in this browser. To turn it on again, open that site, click the Ghost-Prime icon in the toolbar and turn on the switch.`)
   const block = policy.block || []
-  if (block.some((p) => hostMatches(host, p))) {
-    return { ok: false, reason: `${host} is on Ghost-Prime's blocked-sites list. ${policy.hint || 'Remove it in the app (Settings → Site access) to act here.'}` }
-  }
+  if (block.some((p) => hostMatches(host, p))) return no(`${host} is on Ghost-Prime's blocked-sites list. Remove it in the app (Settings → Site access) to act here.`)
   if (policy.mode === 'strict') {
     const allow = policy.allow || []
-    if (!allow.some((p) => hostMatches(host, p))) {
-      return { ok: false, reason: `Site access is in strict mode and ${host} isn't on the allow-list. Add it in the app (Settings → Site access) to act here.` }
-    }
+    if (!allow.some((p) => hostMatches(host, p))) return no(`Site access is in strict mode and ${host} isn't on the allow-list. Add it in the app (Settings → Site access) to act here.`)
   }
   return { ok: true }
 }
@@ -289,37 +298,155 @@ const READ_WAIT_MS = 22000 // readPages: per-page load wait (pages load in paral
 const WAIT_CAP_MS = 24000 // waitFor / waitForNavigation: the most a caller's timeoutMs can buy
 
 // Resolves true once the tab reports status 'complete', false if `timeout` passes first (a slow
-// page — still usable, just reported as partial — or a renderer frozen by a load-time dialog).
+// page — still usable, just reported as partial — or a renderer frozen by a load-time dialog) or the
+// tab is closed.
 function waitComplete(tabId, timeout = NAV_WAIT_MS) {
   return new Promise((resolve) => {
     const done = (complete) => {
       clearTimeout(to)
       chrome.tabs.onUpdated.removeListener(listener)
+      chrome.tabs.onRemoved.removeListener(gone)
       resolve(complete)
     }
     const to = setTimeout(() => done(false), timeout)
     const listener = (id, info) => {
       if (id === tabId && info.status === 'complete') done(true)
     }
+    const gone = (id) => {
+      if (id === tabId) done(false)
+    }
     chrome.tabs.onUpdated.addListener(listener)
+    chrome.tabs.onRemoved.addListener(gone)
   })
 }
 
-// Run an injected function in every frame; return the array of per-frame results.
-function injectAllFrames(tabId, func, arg) {
-  return chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func, args: [arg] })
+// ---- One thing at a time ----
+// The PC app and the side panels share the tabs, their dialogs and the debugger. So commands for the same tab wait for
+// each other, whoever sent them; other tabs go on meanwhile. Each command is a job (runGuarded):
+//   { cmd, args, task, until, tabId, waits, over, ended, giveUp }
+// Nothing holds up a tab for good. A job ends for the others as soon as it is given up, even if its page never answers,
+// and when Chrome stops this worker the lines are gone with it.
+const jobs = new Set() // the ones on their way
+const lines = new Map() // tab id → a promise: everything in line for that tab has ended
+
+async function myTurn(job, tabId) {
+  const before = lines.get(tabId)
+  const all = Promise.all([before, job.ended])
+  lines.set(tabId, all)
+  all.then(() => lines.get(tabId) === all && lines.delete(tabId))
+  await before
+  if (before && !left(job, 1)) throw new WedgedError() // too late to begin
+  step(job)
+  job.waits = false
+  job.tabId = tabId
+}
+
+// Before everything a job does to a page or a tab: one that was given up stops here instead of acting late, while the
+// next one is already at work.
+function step(job) {
+  if (job.over) throw new Error('given up')
+}
+
+// What a job may still take of `ms`. Its time runs from when it came in, the wait for its turn included, so that it
+// always answers before the app stops waiting for it.
+const left = (job, ms) => Math.max(0, Math.min(ms, job.until - Date.now() - 1500))
+
+// ---- Frames ----
+// A page holds frames of other sites, and what is allowed counts for each by its own address. So a command first looks
+// which documents the tab has, and then reads and acts by the id of a document, not by its place in the page: a frame
+// that goes to another site in the meantime is another document.
+
+// Injected in every frame: its address, its place in the page ("2,0" is the first frame in the third one; -1 in a shadow
+// tree, whose frames a page doesn't count), its size, and the number of its own frame that has the keyboard.
+function frameInPage() {
+  const numberOf = (frame, frames) => {
+    let i = frames.length
+    while (i-- && frames[i] !== frame);
+    return i
+  }
+  const path = []
+  for (let w = window; w !== w.parent; w = w.parent) path.unshift(numberOf(w, w.parent))
+  const shadow = (el) => (el instanceof HTMLElement ? (chrome.dom?.openOrClosedShadowRoot(el) ?? el.shadowRoot) : null)
+  let el = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement').get.call(document) // a page can name an element so
+  while (shadow(el)?.activeElement) el = shadow(el).activeElement
+  const keys = /^(I?FRAME|OBJECT|EMBED)$/.test(el?.tagName) ? numberOf(el.contentWindow, window) : null
+  return { url: location.href, origin: self.origin, path: path.join(), w: innerWidth, h: innerHeight, keys, loading: document.readyState === 'loading' }
+}
+
+const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf(',')))
+const inSight = (frame) => frame.w > 20 && frame.h > 20
+
+/** The documents of a tab: `open` may be read and acted in, `off` may not. `top` is the page itself, `note` says what is left out. */
+async function look(tabId, policy, wait = 0) {
+  const everywhere = (func, injectImmediately) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func, injectImmediately })
+  // Frames that are still coming (a card form after a click) get this long. One that never finishes loading holds up nothing.
+  const until = Date.now() + wait
+  let found
+  do {
+    if (wait) await Promise.race([everywhere(() => {}, false), sleep(until - Date.now())])
+    found = await everywhere(frameInPage, true)
+  } while (found.some((f) => f.result?.loading) && Date.now() < until)
+  const all = found.filter((f) => f.result).map((f) => ({ id: f.documentId, ...f.result }))
+  all.sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true })) // as in the page, and what holds a frame before it
+  for (const f of all) {
+    // A frame without an address of its own (about:blank, srcdoc) is of the site whose origin it has. With a sandbox it
+    // has none: then it goes with the frame it is in, like everything else in one that is off.
+    f.gate = [f.url, f.origin].map((u) => siteCheck(policy, u)).find((g) => !g.ok) || (f.path && all.find((p) => p.gate && p.path === parentOf(f.path) && p !== f)?.gate) || null
+  }
+  const top = all.find((f) => !f.path)
+  if (!top) throw new Error(GONE)
+  const off = all.filter((f) => f.gate)
+  const hosts = [...new Set(off.filter(inSight).map((f) => f.gate.host))]
+  const names = hosts.slice(0, 3).join(', ') + (hosts.length > 3 ? ` and ${hosts.length - 3} more` : '')
+  const note = hosts.length ? `${hosts.length > 1 ? `Parts of this page were left out (${names})` : 'A part of this page was left out'}. ${off.find(inSight).gate.reason}` : ''
+  return { top, open: all.filter((f) => !f.gate), off, note }
+}
+
+/** The same for a job, whose page itself has to be allowed: it can be another one by now than when its turn came. */
+async function lookFor(job, first) {
+  const wait = first && !/^(scroll|find|waitFor)$/.test(job.cmd) ? 2000 : 0 // those are about the page itself only
+  const seen = await look(job.tabId, await rulesFor(job.args), wait)
+  if (seen.top.gate) throw new Error(seen.top.gate.reason)
+  return seen
+}
+
+// Runs a function in these documents. A frame that is gone by now is left out; without the page itself there is no answer.
+async function inject(job, docs, func, arg = {}, world = 'ISOLATED') {
+  step(job)
+  const one = (d) => chrome.scripting.executeScript({ target: { tabId: job.tabId, documentIds: [d.id] }, world, func, args: [arg], injectImmediately: !!d.path }) // look has waited for the frames
+  return (await Promise.all(docs.map((d) => one(d).catch((e) => {
+    if (d.path) return []
+    throw e
+  })))).flat()
+}
+
+// A page can make way for another one in the middle of a command (a login that sends you on).
+const GONE = 'The page changed in the middle of this. Look at it again before you go on.'
+const isGone = (e) => e.message === GONE || /^(No document with id|Frame with ID \d+ was removed)/.test(e.message)
+
+// Reading starts over then, with the new page, if that one is allowed.
+async function reading(job, read) {
+  for (let i = 0; ; i++) {
+    try {
+      const seen = await lookFor(job, true)
+      const r = await read(seen)
+      return seen.note ? { ...r, note: seen.note } : r
+    } catch (e) {
+      if (i >= 2 || !(e.again || isGone(e))) throw e
+    }
+  }
 }
 
 // Act in exactly ONE frame: probe every frame (func with { probe: true } only reports a match), pick
 // the top document if it matched, else the first subframe that did, and run the real action there.
 // Returns the probe results too so callers can build their not-found / options errors as before.
-async function actInOneFrame(tabId, func, args) {
-  const frames = await injectAllFrames(tabId, func, { ...args, probe: true })
+async function actInOneFrame(job, docs, func, args) {
+  const frames = await inject(job, docs, func, { ...args, probe: true })
   const hits = frames.filter((f) => f?.result?.ok)
   if (!hits.length) return { frames, result: null }
-  const frame = hits.find((f) => f.frameId === 0) || hits[0]
-  const [{ result }] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [frame.frameId] }, func, args: [args] })
-  return { frames, result }
+  const hit = hits.find((f) => f.frameId === 0) || hits[0]
+  const [act] = await inject(job, docs.filter((d) => d.id === hit.documentId), func, { ...args, until: job.until })
+  return { frames, result: act?.result }
 }
 
 // ---- Keyboard via the Chrome DevTools Protocol (debugger) ----
@@ -406,13 +533,12 @@ function cdpSend(target, method, params) {
 // Policy comes from the app (args.dialogs = GHOST_BROWSER_DIALOGS): 'accept' (default — the agent
 // triggered the action on purpose, so confirm() gets OK and prompt() its default) or 'dismiss'.
 // alert() is always acknowledged. Every answered dialog is reported in the action result's events.
-let dialogPolicy = 'accept'
-let pendingDialogs = [] // dialogs answered over CDP since the last action result
-
-function noteDialog(ev) {
-  pendingDialogs.push(ev)
-  if (pendingDialogs.length > 20) pendingDialogs.shift()
+const tabDialogs = new Map() // tab id → { policy, events }: how the last command there wants them answered, and the ones answered over CDP since
+function dialogsOf(tabId) {
+  if (!tabDialogs.has(tabId)) tabDialogs.set(tabId, { policy: 'accept', events: [] })
+  return tabDialogs.get(tabId)
 }
+chrome.tabs.onRemoved?.addListener((tabId) => tabDialogs.delete(tabId))
 
 // Injected in the page's MAIN world (all frames): install (or re-policy) the dialog guard.
 // The guard is TEMPORARY: it wraps the page's alert/confirm/prompt only around Ghost's own action
@@ -499,54 +625,41 @@ function uninstallDialogGuardInPage() {
 // How long an armed guard stays in place if nobody drains it (a command that threw or timed out).
 const GUARD_TTL_MS = 3000
 
-async function installDialogGuard(tabId) {
-  try {
-    await chrome.scripting.executeScript({
-      target: { tabId, allFrames: true },
-      world: 'MAIN',
-      func: installDialogGuardInPage,
-      args: [{ accept: dialogPolicy !== 'dismiss', ttlMs: GUARD_TTL_MS }]
-    })
-  } catch {
-    // chrome:// / store pages and the like refuse injection — the watchdog still covers those
-  }
+async function installDialogGuard(job, docs) {
+  job.guarded = docs
+  await inject(job, docs, installDialogGuardInPage, { accept: dialogsOf(job.tabId).policy !== 'dismiss', ttlMs: GUARD_TTL_MS }, 'MAIN')
 }
 
 // Restore the page's dialogs when a command fails/times out before collectEvents() ran. Raced so a
 // frozen renderer can't stall us; the in-page TTL restores them anyway shortly after.
-async function uninstallDialogGuard(tabId) {
-  if (tabId == null) return
-  try {
-    await Promise.race([
-      chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: uninstallDialogGuardInPage }),
-      sleep(1000)
-    ])
-  } catch {}
+async function uninstallDialogGuard(job) {
+  await Promise.race([Promise.all(inGuarded(job, uninstallDialogGuardInPage)), sleep(1000)])
 }
+
+// A function in the documents that got the guard. The ones that are gone took it with them.
+const inGuarded = ({ tabId, guarded = [] }, func) =>
+  guarded.map((d) => chrome.scripting.executeScript({ target: { tabId, documentIds: [d.id] }, world: 'MAIN', func, injectImmediately: true }).catch(() => []))
 
 // Everything notable since the last action result: guard-answered dialogs from every frame, then
 // the ones handled over CDP. Returned as `events` (the app formats them for the agent).
-async function collectEvents(tabId) {
-  const events = []
-  try {
-    const frames = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: drainDialogsInPage })
-    for (const f of frames) for (const ev of f?.result || []) events.push(ev)
-  } catch {}
-  events.push(...pendingDialogs)
-  pendingDialogs = []
-  return events
+async function collectEvents(job) {
+  const frames = (await Promise.all(inGuarded(job, drainDialogsInPage))).flat()
+  return [...frames.flatMap((f) => f?.result || []), ...dialogsOf(job.tabId).events.splice(0)]
 }
 
 // Layer 2: dialogs that open while the debugger is attached (Page.enable is on for every session).
 chrome.debugger.onEvent?.addListener((source, method, params) => {
   if (method !== 'Page.javascriptDialogOpening' || !source || source.tabId == null) return
+  const { policy, events } = dialogsOf(source.tabId)
   const type = (params && params.type) || 'alert'
-  const accept = type === 'alert' || type === 'beforeunload' || dialogPolicy !== 'dismiss'
+  const accept = type === 'alert' || type === 'beforeunload' || policy !== 'dismiss'
   const opts = { accept }
   if (accept && type === 'prompt') opts.promptText = (params && params.defaultPrompt) || ''
-  cdpSend({ tabId: source.tabId }, 'Page.handleJavaScriptDialog', opts)
-    .then(() => noteDialog({ kind: 'dialog', type, message: String((params && params.message) || '').slice(0, 500), action: accept ? 'accepted' : 'dismissed' }))
-    .catch(() => noteDialog({ kind: 'dialog', type, message: String((params && params.message) || '').slice(0, 500), action: 'closed' }))
+  const note = (action) => {
+    events.push({ kind: 'dialog', type, message: String((params && params.message) || '').slice(0, 500), action })
+    if (events.length > 20) events.shift()
+  }
+  cdpSend({ tabId: source.tabId }, 'Page.handleJavaScriptDialog', opts).then(() => note(accept ? 'accepted' : 'dismissed'), () => note('closed'))
 })
 
 // Ctrl/Cmd + C/V/X → 'copy' | 'paste' | 'cut' | null. These go through the real system clipboard
@@ -570,58 +683,53 @@ function getSelectionInPage() {
   return s ? s.toString() : ''
 }
 
-// Reusable debugger session. The CDP keyboard / background screenshot need chrome.debugger, which
+// Reusable debugger sessions. The CDP keyboard / background screenshot need chrome.debugger, which
 // shows a "started debugging this browser" banner while attached. Re-attaching per command made the
 // banner FLICKER on every keystroke and screenshot — so instead we attach once, keep the session
 // warm for a short idle window (so a burst of CDP ops reuses it), then auto-detach so the banner
-// clears once the agent pauses. Commands run one at a time, so no locking is needed.
+// clears once the agent pauses. Each tab has its own, because commands in different tabs run side by side.
 // pinnedUntil: keep the session on this tab past the idle window (set after a wedge, so a retry's
 // load-time dialog is answered over CDP instead of freezing the tab again — see recoverWedgedTab).
-const dbg = { tabId: null, timer: null, pinnedUntil: 0 }
+const sessions = new Map() // tab id → { timer, pinnedUntil }
 
-function detachDebugger() {
-  const id = dbg.tabId
-  if (dbg.timer) {
-    clearTimeout(dbg.timer)
-    dbg.timer = null
-  }
-  dbg.tabId = null
-  dbg.pinnedUntil = 0
-  if (id == null) return Promise.resolve()
-  return new Promise((r) => chrome.debugger.detach({ tabId: id }, () => { void chrome.runtime.lastError; r() }))
+const attach = (tabId) => new Promise((resolve, reject) => {
+  chrome.debugger.attach({ tabId }, '1.3', () => {
+    const e = chrome.runtime.lastError
+    e ? reject(new Error(e.message + ' (close DevTools on this tab if it is open, then retry)')) : resolve()
+  })
+})
+const detach = (tabId) => new Promise((r) => chrome.debugger.detach({ tabId }, () => { void chrome.runtime.lastError; r() }))
+
+function detachDebugger(tabId) {
+  clearTimeout(sessions.get(tabId)?.timer)
+  sessions.delete(tabId)
+  return detach(tabId)
 }
 
-// (Re)arm the idle auto-detach: the usual short warm window, or the pin's remainder if longer.
-function scheduleDetach() {
-  if (dbg.timer) clearTimeout(dbg.timer)
-  dbg.timer = setTimeout(detachDebugger, Math.max(1800, dbg.pinnedUntil - Date.now()))
+// (Re)arm the idle auto-detach: the usual short warm window, or the pin's remainder if longer. While a command is at
+// work in the tab, or waits for it, the session stays.
+function scheduleDetach(tabId) {
+  const s = sessions.get(tabId)
+  if (!s) return
+  clearTimeout(s.timer)
+  s.timer = setTimeout(() => (lines.has(tabId) ? scheduleDetach(tabId) : detachDebugger(tabId)), Math.max(1800, s.pinnedUntil - Date.now()))
 }
 
 // Chrome detached us (DevTools opened, or the tab navigated/closed) — drop our state so the next
 // command re-attaches cleanly instead of erroring on a stale session.
 chrome.debugger.onDetach?.addListener((source) => {
-  if (source && source.tabId === dbg.tabId) {
-    if (dbg.timer) clearTimeout(dbg.timer)
-    dbg.timer = null
-    dbg.tabId = null
-    dbg.pinnedUntil = 0
-  }
+  if (!source || !sessions.has(source.tabId)) return
+  clearTimeout(sessions.get(source.tabId).timer)
+  sessions.delete(source.tabId)
 })
 
 async function withDebugger(tabId, fn) {
-  if (dbg.timer) {
-    clearTimeout(dbg.timer) // cancel any pending idle-detach — we're about to reuse the session
-    dbg.timer = null
-  }
-  if (dbg.tabId !== tabId) {
-    if (dbg.tabId != null) await detachDebugger() // targeting a different tab now
-    await new Promise((resolve, reject) => {
-      chrome.debugger.attach({ tabId }, '1.3', () => {
-        const e = chrome.runtime.lastError
-        e ? reject(new Error(e.message + ' (close DevTools on this tab if it is open, then retry)')) : resolve()
-      })
-    })
-    dbg.tabId = tabId
+  if (!sessions.has(tabId)) {
+    // A worker that Chrome stopped and started again doesn't know of its session from before, but that one still holds
+    // the tab: let go of it first, and try once more.
+    await attach(tabId).catch(() => detach(tabId).then(() => attach(tabId)))
+    sessions.set(tabId, { timer: null, pinnedUntil: 0 })
+    scheduleDetach(tabId)
     // Page events on for the whole session so Page.javascriptDialogOpening reaches the handler above.
     // Raced: a renderer frozen behind a modal dialog never answers, and the attach must still be
     // usable for the Page.handleJavaScriptDialog that unfreezes it (recoverWedgedTab).
@@ -630,7 +738,7 @@ async function withDebugger(tabId, fn) {
   try {
     return await fn({ tabId })
   } finally {
-    if (dbg.tabId === tabId) scheduleDetach() // keep warm, then auto-detach
+    scheduleDetach(tabId) // keep warm, then auto-detach
   }
 }
 
@@ -639,7 +747,9 @@ async function withDebugger(tabId, fn) {
 // `probe`: only report whether a match exists in this frame — don't act. The background probes every
 // frame, then runs the real click in exactly one (actInOneFrame) so a label present in the page AND
 // an iframe isn't clicked twice.
-function clickInPage({ selector, text, double, button, probe }) {
+// `until`: when the command that wants this is given up. A page that was frozen may only get to it after that.
+function clickInPage({ selector, text, double, button, probe, until }) {
+  if (until < Date.now()) return { ok: false }
   const visible = (el) => {
     const r = el.getBoundingClientRect()
     if (r.width < 1 || r.height < 1) return false
@@ -756,7 +866,8 @@ function aimInPage({ selector, text, keys, risky }) {
   return { label: says(el), selector: `[data-ghost-ref="${el.getAttribute('data-ghost-ref')}"]` }
 }
 
-function fillInPage({ selector, label, value, probe }) {
+function fillInPage({ selector, label, value, probe, until }) {
+  if (until < Date.now()) return { ok: false }
   const visible = (el) => {
     const r = el.getBoundingClientRect()
     if (r.width < 1 || r.height < 1) return false
@@ -984,7 +1095,8 @@ function removeMarksInPage() {
   if (el) el.remove()
 }
 
-function clickAtInPage({ x, y }) {
+function clickAtInPage({ x, y, until }) {
+  if (until < Date.now()) return { ok: false }
   const px = Math.round(x <= 1 ? x * window.innerWidth : x)
   const py = Math.round(y <= 1 ? y * window.innerHeight : y)
   const el = document.elementFromPoint(px, py)
@@ -1100,7 +1212,8 @@ async function waitInPage({ selector, text, timeoutMs }) {
   }
 }
 
-function scrollInPage({ direction = 'down', amount, selector }) {
+function scrollInPage({ direction = 'down', amount, selector, until }) {
+  if (until < Date.now()) return { ok: false }
   // Find the element that actually scrolls (app UIs scroll an inner container, not the window).
   function largestScrollable() {
     let best = null
@@ -1310,7 +1423,8 @@ function removeGlowInPage() {
 // Injected: keyboard input WITHOUT the debugger (quiet mode). Inserts text into the focused field and
 // dispatches synthetic key events; handles paste/copy/cut via the page selection. Works on normal
 // inputs/textareas/contenteditable — canvas editors (Docs/Slides/Monaco) need the real debugger.
-function typeInPage({ text, keys, clipboardText }) {
+function typeInPage({ text, keys, clipboardText, until }) {
+  if (until < Date.now()) return { ok: false }
   const NAMED = { enter: 'Enter', tab: 'Tab', escape: 'Escape', esc: 'Escape', backspace: 'Backspace', delete: 'Delete', del: 'Delete', space: ' ', arrowup: 'ArrowUp', up: 'ArrowUp', arrowdown: 'ArrowDown', down: 'ArrowDown', arrowleft: 'ArrowLeft', left: 'ArrowLeft', arrowright: 'ArrowRight', right: 'ArrowRight', home: 'Home', end: 'End', pageup: 'PageUp', pagedown: 'PageDown' }
   const setValue = (el, next, caret) => {
     const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
@@ -1382,6 +1496,38 @@ function typeInPage({ text, keys, clipboardText }) {
   return { ok: true, copied }
 }
 
+// Injected before a picture is taken, in a document that holds frames that may not be in it (their numbers, -1: in a
+// shadow tree): makes them invisible, until showFramesInPage. Resolves once that is on the screen.
+function hideFramesInPage(numbers) {
+  const numberOf = (el) => {
+    let i = window.length
+    while (i-- && window[i] !== el.contentWindow);
+    return i
+  }
+  const frames = []
+  const search = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (/^(I?FRAME|OBJECT|EMBED)$/.test(el.tagName)) frames.push({ el, number: numberOf(el) })
+      const shadow = el instanceof HTMLElement ? (chrome.dom?.openOrClosedShadowRoot(el) ?? el.shadowRoot) : null
+      if (shadow) search(shadow)
+    }
+  }
+  search(document)
+  // An animation leaves the page's own styles alone, and ends by itself if nobody ends it (Chrome can stop the worker).
+  window.__ghostHidden = frames.filter((f) => numbers.includes(f.number)).map((f) => ({ ...f, look: f.el.animate({ opacity: [0, 0] }, 5000) }))
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve))
+    setTimeout(resolve, 300) // a tab in the background draws nothing
+  })
+}
+// Injected after it: shows them again. → the numbers of those that were invisible until now
+function showFramesInPage() {
+  const all = window.__ghostHidden
+  const still = all.filter((f) => getComputedStyle(f.el).opacity === '0')
+  for (const f of all) f.look.cancel()
+  return still.map((f) => f.number)
+}
+
 // Fire the "acting here" glow on a tab (no-op when the toggle is off). Fire-and-forget.
 async function maybeGlow(tabId) {
   if (cfg.glow === false) return
@@ -1393,24 +1539,32 @@ async function maybeGlow(tabId) {
 // Show the agent cursor at the element an action is about to touch (same toggle as the glow). Top
 // frame only; waits at most a moment so a busy page never slows the action down.
 const CURSOR_ACT = { click: 'clicking', clickAt: 'clicking', fill: 'typing', hover: 'pointing' }
-async function maybeCursor(tabId, cmd, args) {
+async function maybeCursor(job, top) {
   if (cfg.glow === false) return
+  const { cmd, args } = job
   const spec = { selector: args.selector, text: args.text ?? args.label, x: args.x, y: args.y, act: CURSOR_ACT[cmd] }
-  const run = chrome.scripting.executeScript({ target: { tabId }, func: agentCursorInPage, args: [spec] }).catch(() => {})
-  await Promise.race([run, new Promise((r) => setTimeout(r, 300))])
+  await Promise.race([inject(job, [top], agentCursorInPage, spec).catch(() => {}), sleep(300)])
 }
 
 // ---- Command dispatch ----
 
 // Open one URL in a background tab, read its text, optionally close it again.
-async function readOnePage(url, keepOpen) {
+async function readOnePage(job, url, keepOpen) {
   let tab
   try {
+    const gate = siteCheck(await rulesFor(job.args), url)
+    if (!gate.ok) throw new Error(gate.reason)
+    step(job)
     tab = await chrome.tabs.create({ url, active: false })
     await addToGroup(tab.id) // multi-page reads also land in the Ghost-Prime group
     await waitComplete(tab.id, READ_WAIT_MS)
     await sleep(400) // let late-rendered content settle
-    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: getTextInPage })
+    const { top } = await look(tab.id, await rulesFor(job.args))
+    if (top.gate) {
+      keepOpen = false // nothing was read there, so there is nothing to keep it for
+      throw new Error(`It redirected to ${top.url}. ${top.gate.reason}`)
+    }
+    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id, documentIds: [top.id] }, func: getTextInPage })
     const out = { url: (result && result.url) || url, title: (result && result.title) || '', text: (result && result.text) || '' }
     if (!keepOpen && tab) await chrome.tabs.remove(tab.id)
     return out
@@ -1424,12 +1578,12 @@ async function readOnePage(url, keepOpen) {
 
 const SNAP_KINDS = ['buttons', 'links', 'fields', 'selects']
 
-// Snapshot every frame of a tab and merge into ONE numbered list (refs 1..N across frames), each
+// Snapshot every frame that may be read and merge into ONE numbered list (refs 1..N across frames), each
 // item carrying a `[data-ghost-ref=…]` selector the app replays for { ref: N } actions. Subframe
 // rects are shifted into top-viewport coordinates when the frame could report its offset.
-async function snapshotTab(tabId, limit) {
+async function snapshotTab(job, docs, limit) {
   const cap = Math.min(Number(limit) || 40, 60)
-  const frames = await injectAllFrames(tabId, pageSnapshotInPage, cap)
+  const frames = await inject(job, docs, pageSnapshotInPage, cap)
   const top = frames.find((f) => f.frameId === 0) || frames[0]
   const main = { ...(top?.result || {}) }
   for (const f of frames) {
@@ -1480,13 +1634,16 @@ function marksOf(snap) {
 // PNG (base64) of a tab. Cheapest path first: a visible tab's viewport needs no debugger; a
 // background tab or a full-page capture goes over CDP (no banner flicker — the session is reused);
 // quiet mode / a blocked debugger brings the tab forward and captures the visible viewport.
-async function captureTab(tab, fullPage) {
+async function captureTab(job, tab, fullPage) {
+  // This one shows whichever tab is in front, and the user may have changed to another one by now.
+  const inFront = async () => {
+    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
+    if (!(await chrome.tabs.get(tab.id)).active) throw new Error('Another tab came to the front while the picture was taken. Try again.')
+    return String(dataUrl).split(',')[1] || ''
+  }
   if (!fullPage && tab.active) {
-    try {
-      const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
-      const b64 = String(dataUrl).split(',')[1] || ''
-      if (b64) return b64
-    } catch {}
+    const b64 = await inFront().catch(() => '')
+    if (b64) return b64
   }
   if (!cfg.quietDebugger) {
     try {
@@ -1502,21 +1659,63 @@ async function captureTab(tab, fullPage) {
       if (shot && shot.data) return shot.data
     } catch {}
   }
+  step(job)
   await chrome.tabs.update(tab.id, { active: true }).catch(() => {})
   await sleep(150)
-  const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
-  return String(dataUrl).split(',')[1] || ''
+  return inFront()
 }
 
-// The tab the command in flight targets — so the watchdog can try to unblock it (runGuarded).
-let currentTabId = null
+// The same for a page with frames that may not be read: they are invisible while it is taken. It only counts when each one
+// that is there afterwards was.
+async function captureAllowed(job, tab, seen, fullPage) {
+  if (!seen) return captureTab(job, tab, fullPage) // there are no rules
+  // The left-out frames right in this document. One inside another goes with it.
+  const inside = (d, { off }) => off.filter((f) => f.path && parentOf(f.path) === d.path && inSight(f)).map((f) => Number(f.path.split(',').pop()))
+  const holders = seen.open.filter((d) => inside(d, seen).length)
+  const hidden = new Map() // document → numbers
+  let base64
+  try {
+    for (const d of holders) await inject(job, [d], hideFramesInPage, inside(d, seen))
+    base64 = await captureTab(job, tab, fullPage)
+  } finally {
+    const show = (d) => chrome.scripting.executeScript({ target: { tabId: tab.id, documentIds: [d.id] }, func: showFramesInPage }).then(([r]) => hidden.set(d.id, r.result), () => {})
+    await Promise.race([Promise.all(holders.map(show)), sleep(1000)])
+  }
+  const now = await lookFor(job)
+  if (now.open.every((d) => inside(d, now).every((n) => hidden.get(d.id)?.includes(n)))) return base64
+  throw Object.assign(new Error(`This page couldn't be photographed without the part that has to be left out. ${now.note} Use its text and its elements instead.`), { again: true })
+}
 
-async function run(cmd, args) {
-  // Forget the previous command's tab first: readPages/listTabs/reload never resolve a tab, and
-  // the watchdog must not attach the debugger to whatever the LAST command touched (in active-tab
-  // mode, the tab the user is looking at) when one of those overruns.
-  currentTabId = null
-  if (typeof args.dialogs === 'string') dialogPolicy = args.dialogs.toLowerCase() === 'dismiss' ? 'dismiss' : 'accept'
+const HIDDEN = '(blocked site)' // instead of the address of a tab whose site isn't allowed
+
+// Where a tab is after it went somewhere. A redirect can end on a site that isn't allowed: that is said right away, and
+// what is on its page stays out.
+async function landed(job, tabId) {
+  const t = await chrome.tabs.get(tabId)
+  const gate = siteCheck(await rulesFor(job.args), t.url)
+  const events = dialogsOf(tabId).events.splice(0) // what came up on the way
+  if (!gate.ok) return { url: t.url, title: '', blocked: gate.reason }
+  if (job.cmd !== 'waitForNavigation') maybeGlow(tabId)
+  return { url: t.url, title: t.title, events }
+}
+
+// Why what has the keyboard must not be typed into, if so. The page says which of its frames has it, that one which of its
+// own, and so on; one in a shadow tree can't be told from another there.
+function keyboardGate({ top, open, off }) {
+  for (let at = top; at && at.keys != null; ) {
+    const path = at.path ? `${at.path},${at.keys}` : `${at.keys}`
+    const no = off.find((f) => f.path === path || (at.keys < 0 && f.path.startsWith(`${path},`)))
+    if (no) return no.gate
+    at = at.keys < 0 ? null : open.find((f) => f.path === path)
+  }
+}
+
+// An error that names things of the page. The side panel gives those to its AI marked as the page's words (agent.js).
+const pageError = (own, page) => Object.assign(new Error(`${own} ${page}`), { own, page })
+const leftOut = (seen) => (seen.note ? ` (${seen.note})` : '')
+
+async function run(job) {
+  const { cmd, args } = job
   if (cmd === 'reload') {
     chrome.runtime.reload() // re-reads the unpacked files from disk → picks up edits live
     return { ok: true }
@@ -1524,20 +1723,13 @@ async function run(cmd, args) {
   // readPages opens its own tabs in parallel — it doesn't touch the active tab.
   if (cmd === 'readPages') {
     const urls = (args.urls || []).slice(0, 8)
-    const keepOpen = args.keepOpen !== false
-    return {
-      pages: await Promise.all(
-        urls.map((u) => {
-          const g = siteCheck(args.policy, u)
-          return g.ok ? readOnePage(u, keepOpen) : Promise.resolve({ url: u, title: '', text: '', error: g.reason })
-        })
-      )
-    }
+    return { pages: await Promise.all(urls.map((u) => readOnePage(job, u, args.keepOpen !== false))) }
   }
   // List every open tab (across all Chrome windows) so the agent can see what's open, what's playing
   // audio, and which window each tab is in — and then target one with browser_use_tab. Doesn't touch
   // any tab. Covers "what tabs are open" (#5), "what's playing" (audible, #8), and window targeting.
   if (cmd === 'listTabs') {
+    const rules = await rulesFor(args)
     const all = await chrome.tabs.query({})
     const focused = await chrome.windows.getLastFocused().catch(() => null)
     return {
@@ -1553,32 +1745,49 @@ async function run(cmd, args) {
           muted: !!(t.mutedInfo && t.mutedInfo.muted),
           focusedWindow: focused ? t.windowId === focused.id : false
         }))
+        .map((t) => (siteCheck(rules, t.url).ok ? t : { ...t, url: HIDDEN, title: '', blocked: true })) // like the app's own (browser.js)
     }
   }
-  const tab = await resolveTab(cmd, args)
-  currentTabId = tab.id
+  // A page in a tab of its own, for the side panel: the app goes there in the tab it has.
+  if (cmd === 'openTab') {
+    const gate = siteCheck(await rulesFor(args), args.url)
+    if (!gate.ok) throw new Error(gate.reason)
+    step(job)
+    const { id } = await chrome.tabs.create({ url: args.url, active: true })
+    await waitComplete(id, left(job, NAV_WAIT_MS))
+    return { tabId: id, ...(await landed(job, id)) }
+  }
+  const { id } = await resolveTab(cmd, args)
+  await myTurn(job, id)
+  const tab = await chrome.tabs.get(id).catch(() => null) // it can be closed by now, or somewhere else
+  if (!tab) throw new Error(CLOSED)
+  dialogsOf(id).policy = String(args.dialogs).toLowerCase() === 'dismiss' ? 'dismiss' : 'accept'
   // Per-site permission gate: navigate is judged by where it's GOING; every other action by the
   // page it would act ON. Back/forward/close only LEAVE the page, so they're the way off a blocked one.
+  const rules = await rulesFor(args)
   if (cmd !== 'goBack' && cmd !== 'goForward' && cmd !== 'closeTab') {
-    const gate = siteCheck(args.policy, cmd === 'navigate' ? args.url : tab.url)
+    const gate = siteCheck(rules, cmd === 'navigate' ? args.url : tab.url)
     if (!gate.ok) throw new Error(gate.reason)
   }
   // Visual "I'm acting here" glow (toggleable). Skip passive reads (getText/screenshot/waitFor) and
   // navigate (page is about to change — it glows once it has loaded, below).
   if (cmd === 'click' || cmd === 'fill' || cmd === 'clickAt' || cmd === 'scroll' || cmd === 'pressKey') maybeGlow(tab.id)
-  if (cmd === 'click' || cmd === 'fill' || cmd === 'clickAt' || cmd === 'hover') await maybeCursor(tab.id, cmd, args)
+  const seen = /^(click|aim|fill|clickAt|hover|scroll|pressKey)$/.test(cmd) ? await lookFor(job, true).catch((e) => {
+    if (cmd !== 'pressKey' || cfg.quietDebugger || hasRules(rules)) throw e
+    return { open: [] } // keys get to a page that lets no script in (a data: address) too
+  }) : null
+  if (cmd === 'click' || cmd === 'fill' || cmd === 'clickAt' || cmd === 'hover') await maybeCursor(job, seen.top)
   // Anything that can trigger alert()/confirm()/prompt() gets the auto-answering guard first, so a
   // modal never freezes the tab under us (see the JavaScript dialogs section).
-  if (cmd === 'click' || cmd === 'fill' || cmd === 'clickAt' || cmd === 'pressKey' || cmd === 'hover') await installDialogGuard(tab.id)
+  if (cmd === 'click' || cmd === 'fill' || cmd === 'clickAt' || cmd === 'pressKey' || cmd === 'hover') await installDialogGuard(job, seen.open)
+  step(job)
   switch (cmd) {
     case 'navigate': {
       await chrome.tabs.update(tab.id, { url: args.url })
-      const complete = await waitComplete(tab.id)
-      const t = await chrome.tabs.get(tab.id)
-      maybeGlow(tab.id)
+      const complete = await waitComplete(tab.id, left(job, NAV_WAIT_MS))
       // Slow page: it's on screen but still loading when the wait ran out — hand it over anyway
       // (partial, like the Playwright path) rather than failing the navigation.
-      const out = { url: t.url, title: t.title, events: await collectEvents(tab.id) }
+      const out = await landed(job, tab.id)
       if (!complete) out.partial = true
       return out
     }
@@ -1590,67 +1799,69 @@ async function run(cmd, args) {
       } catch {
         throw new Error(`Can't go ${back ? 'back' : 'forward'} — no ${back ? 'previous' : 'next'} page in this tab's history.`)
       }
-      await waitComplete(tab.id)
-      const t = await chrome.tabs.get(tab.id)
-      maybeGlow(tab.id)
-      return { url: t.url, title: t.title, events: await collectEvents(tab.id) }
+      await waitComplete(tab.id, left(job, NAV_WAIT_MS))
+      return landed(job, tab.id)
     }
     case 'reloadTab': {
       await chrome.tabs.reload(tab.id)
-      await waitComplete(tab.id)
-      const t = await chrome.tabs.get(tab.id)
-      maybeGlow(tab.id)
-      return { url: t.url, title: t.title, events: await collectEvents(tab.id) }
+      await waitComplete(tab.id, left(job, NAV_WAIT_MS))
+      return landed(job, tab.id)
     }
     case 'getPage':
-      return snapshotTab(tab.id, args.limit || 40)
+      return reading(job, ({ open }) => snapshotTab(job, open, args.limit || 40))
     case 'getText': {
       const offset = Math.max(0, Number(args.offset) || 0)
       const limit = Math.min(Number(args.limit) || 20000, 50000)
-      // Read EVERY frame (like click/fill do) — chat widgets, embeds and OAuth popups render inside
-      // iframes that a top-frame-only read misses. Each frame returns up to offset+limit chars so
-      // pagination can still reach deep into a long main document.
-      const frames = await injectAllFrames(tab.id, getTextInPage, offset + limit)
-      const main = (frames.find((f) => f.frameId === 0) || frames[0] || {}).result || {}
-      const subs = frames
-        .filter((f) => f.frameId !== 0 && f?.result?.text && f.result.text.trim().length > 40)
-        .map((f) => f.result.text)
-      const full = [main.text || '', ...subs].filter(Boolean).join('\n\n--- (frame) ---\n\n')
-      const text = full.slice(offset, offset + limit)
-      const nextOffset = offset + text.length < full.length ? offset + text.length : null
-      return { url: main.url || tab.url, title: main.title || '', text, offset, nextOffset, totalChars: full.length }
+      return reading(job, async ({ open }) => {
+        // Read EVERY frame (like click/fill do) — chat widgets, embeds and OAuth popups render inside
+        // iframes that a top-frame-only read misses. Each frame returns up to offset+limit chars so
+        // pagination can still reach deep into a long main document.
+        const frames = await inject(job, open, getTextInPage, offset + limit)
+        const main = (frames.find((f) => f.frameId === 0) || frames[0] || {}).result || {}
+        const subs = frames
+          .filter((f) => f.frameId !== 0 && f?.result?.text && f.result.text.trim().length > 40)
+          .map((f) => f.result.text)
+        const full = [main.text || '', ...subs].filter(Boolean).join('\n\n--- (frame) ---\n\n')
+        const text = full.slice(offset, offset + limit)
+        const nextOffset = offset + text.length < full.length ? offset + text.length : null
+        return { url: main.url || tab.url, title: main.title || '', text, offset, nextOffset, totalChars: full.length }
+      })
     }
     case 'screenshot': {
       const annotate = !!args.annotate
       const fullPage = !!args.fullPage && !annotate // marks are viewport-only, like the Playwright path
       // Clear the glow first so it never shows up inside the screenshot the agent looks at.
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: removeGlowInPage }).catch(() => {})
-      let marks = null
-      let refs = null
-      if (annotate) {
-        // Fresh snapshot so the numbers on the image are exactly what browser_click { ref } acts on;
-        // the app records `refs` the same way it does for getPage.
-        const snap = await snapshotTab(tab.id, 60)
-        marks = marksOf(snap)
-        refs = SNAP_KINDS.flatMap((k) => (snap[k] || []).map((it) => ({ ref: it.ref, label: it.label || it.href || '', selector: it.refSelector || it.selector || '', kind: k })))
-        await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: drawMarksInPage, args: [marks] }).catch(() => {})
+      const picture = async (seen) => {
+        let marks = null
+        let refs = null
+        if (annotate) {
+          // Fresh snapshot so the numbers on the image are exactly what browser_click { ref } acts on;
+          // the app records `refs` the same way it does for getPage.
+          const snap = await snapshotTab(job, seen.open, 60)
+          marks = marksOf(snap)
+          refs = SNAP_KINDS.flatMap((k) => (snap[k] || []).map((it) => ({ ref: it.ref, label: it.label || it.href || '', selector: it.refSelector || it.selector || '', kind: k })))
+          await inject(job, [seen.top], drawMarksInPage, marks)
+        }
+        let base64
+        try {
+          base64 = await captureAllowed(job, tab, seen, fullPage)
+        } finally {
+          if (annotate) await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: removeMarksInPage }).catch(() => {})
+        }
+        const out = { base64, url: tab.url }
+        if (annotate) {
+          out.marks = marks.map((m) => ({ ref: m.ref, label: m.label }))
+          out.refs = refs
+        }
+        return out
       }
-      let base64
-      try {
-        base64 = await captureTab(tab, fullPage)
-      } finally {
-        if (annotate) await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: removeMarksInPage }).catch(() => {})
-      }
-      const out = { base64, url: tab.url }
-      if (annotate) {
-        out.marks = marks.map((m) => ({ ref: m.ref, label: m.label }))
-        out.refs = refs
-      }
-      return out
+      // Without rules nothing has to be looked for: a page that lets no script in (a data: address) has a picture too.
+      return annotate || hasRules(rules) ? reading(job, picture) : picture()
     }
     case 'click': {
-      const { frames, result } = await actInOneFrame(tab.id, clickInPage, args)
-      if (result?.ok) return { ok: true, url: tab.url, events: await collectEvents(tab.id) }
+      const { frames, result } = await actInOneFrame(job, seen.open, clickInPage, args)
+      if (result?.ok) return { ok: true, url: tab.url, events: await collectEvents(job) }
       if (frames.some((f) => f?.result?.invalid)) {
         throw new Error(
           `Invalid CSS selector ${JSON.stringify(args.selector)}. Use a standard CSS selector, or click by visible text with { text: "..." }.`
@@ -1658,11 +1869,11 @@ async function run(cmd, args) {
       }
       const clickables = [...new Set(frames.flatMap((f) => f?.result?.clickables || []))].slice(0, 25)
       const what = args.text ? `text "${args.text}"` : `selector ${JSON.stringify(args.selector)}`
-      const list = clickables.length ? ` Visible clickable elements: ${clickables.map((c) => `"${c}"`).join(', ')}.` : ''
-      throw new Error(`Couldn't click ${what} — not found on the page.${list} Retry with the exact visible text of the element you want.`)
+      const own = `Couldn't click ${what} — not found on the page.${leftOut(seen)} Retry with the exact visible text of the element you want.`
+      throw clickables.length ? pageError(`${own} Visible clickable elements:`, clickables.map((c) => `"${c}"`).join(', ')) : new Error(own)
     }
     case 'aim': {
-      const frames = await injectAllFrames(tab.id, aimInPage, args)
+      const frames = await inject(job, seen.open, aimInPage, args)
       const top = frames.find((f) => f.frameId === 0)
       // The focus is inside a frame of the page only when the page itself says so.
       const from = args.keys && !top?.result?.inFrame ? [top] : [top, ...frames.filter((f) => f !== top)]
@@ -1670,35 +1881,31 @@ async function run(cmd, args) {
       return hit ? hit.result : { clickables: [...new Set(from.flatMap((f) => f?.result?.clickables || []))].slice(0, 25) }
     }
     case 'fill': {
-      const { frames, result } = await actInOneFrame(tab.id, fillInPage, args)
-      if (result?.ok) return { ok: true, url: tab.url, events: await collectEvents(tab.id) }
+      const { frames, result } = await actInOneFrame(job, seen.open, fillInPage, args)
+      if (result?.ok) return { ok: true, url: tab.url, events: await collectEvents(job) }
       const opts = [...new Set(frames.flatMap((f) => f?.result?.options || []))]
-      if (opts.length) {
-        throw new Error(`Couldn't match "${args.value}" to a dropdown option. Choose one of: ${opts.map((o) => `"${o}"`).join(', ')}.`)
-      }
-      throw new Error(`Couldn't find a field for ${args.label ? `label "${args.label}"` : `selector ${JSON.stringify(args.selector)}`}.`)
+      if (opts.length) throw pageError(`Couldn't match "${args.value}" to a dropdown option. Choose one of:`, opts.map((o) => `"${o}"`).join(', '))
+      throw new Error(`Couldn't find a field for ${args.label ? `label "${args.label}"` : `selector ${JSON.stringify(args.selector)}`}.${leftOut(seen)}`)
     }
     case 'find': {
       const needle = String(args.needle ?? '').trim()
       if (!needle) throw new Error('browser_find needs the "text" to look for')
-      const [{ result }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: findInPage,
-        args: [{ needle, max: Math.min(Number(args.max) || 5, 20) }]
+      return reading(job, async ({ top }) => {
+        const [r] = await inject(job, [top], findInPage, { needle, max: Math.min(Number(args.max) || 5, 20) })
+        return { ...(r?.result || { count: 0, matches: [], scrolled: false }), url: tab.url }
       })
-      return { ...(result || { count: 0, matches: [], scrolled: false }), url: tab.url }
     }
     case 'hover': {
       // Resolve the element in whichever frame has it, then move the REAL cursor there over CDP so
       // CSS :hover menus open. Quiet mode (no debugger) falls back to synthetic mouse events.
-      const frames = await injectAllFrames(tab.id, locateInPage, { selector: args.selector, text: args.text })
+      const frames = await inject(job, seen.open, locateInPage, { selector: args.selector, text: args.text })
       if (frames.some((f) => f?.result?.invalid)) {
         throw new Error(`Invalid CSS selector ${JSON.stringify(args.selector)}. Use a standard CSS selector, or hover by visible text with { text: "..." }.`)
       }
       const hit = frames.find((f) => f?.result?.ok)
       if (!hit) {
         const what = args.text ? `text "${args.text}"` : `selector ${JSON.stringify(args.selector)}`
-        throw new Error(`Couldn't hover ${what} — not found on the page. Call browser_get_page and use the element's { ref: N } or exact visible text.`)
+        throw new Error(`Couldn't hover ${what} — not found on the page.${leftOut(seen)} Call browser_get_page and use the element's { ref: N } or exact visible text.`)
       }
       const { x, y } = hit.result
       // CDP coords are top-document viewport px; a subframe's coords would need its offset, which
@@ -1707,47 +1914,46 @@ async function run(cmd, args) {
       let moved = false
       if (hit.frameId === 0 && !cfg.quietDebugger) {
         try {
-          await withDebugger(tab.id, (target) =>
-            cdpSend(target, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(x), y: Math.round(y) })
-          )
+          await withDebugger(tab.id, (target) => {
+            step(job)
+            return cdpSend(target, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(x), y: Math.round(y) })
+          })
           moved = true
         } catch {}
       }
       if (!moved) {
-        await chrome.scripting.executeScript({
-          target: { tabId: tab.id, frameIds: [hit.frameId] },
-          func: ({ x, y }) => {
-            const el = document.elementFromPoint(x, y)
-            if (!el) return false
-            for (const type of ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'mousemove'])
-              el.dispatchEvent(new MouseEvent(type, { bubbles: type !== 'mouseenter' && type !== 'pointerenter', clientX: x, clientY: y }))
-            return true
-          },
-          args: [hit.result]
-        }).catch(() => {})
+        const over = ({ x, y }) => {
+          const el = document.elementFromPoint(x, y)
+          if (!el) return false
+          for (const type of ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'mousemove'])
+            el.dispatchEvent(new MouseEvent(type, { bubbles: type !== 'mouseenter' && type !== 'pointerenter', clientX: x, clientY: y }))
+          return true
+        }
+        await inject(job, seen.open.filter((d) => d.id === hit.documentId), over, hit.result).catch(() => {})
       }
-      return { ok: true, url: tab.url, events: await collectEvents(tab.id) }
+      return { ok: true, url: tab.url, events: await collectEvents(job) }
     }
     case 'clickAt': {
-      const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: clickAtInPage, args: [args] })
-      if (result && result.ok) return { ok: true, url: tab.url, events: await collectEvents(tab.id) }
+      const [r] = await inject(job, [seen.top], clickAtInPage, { ...args, until: job.until })
+      if (r?.result?.ok) return { ok: true, url: tab.url, events: await collectEvents(job) }
       throw new Error('no clickable element at that point')
     }
     case 'scroll': {
-      const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrollInPage, args: [args] })
-      return result || { ok: true }
+      const [r] = await inject(job, [seen.top], scrollInPage, { ...args, until: job.until })
+      return r?.result || { ok: true }
     }
     case 'waitFor': {
-      const timeoutMs = Math.min(Number(args.timeoutMs) || 10000, WAIT_CAP_MS)
-      const [{ result }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: waitInPage,
-        args: [{ selector: args.selector, text: args.text, timeoutMs }]
+      const t0 = Date.now()
+      const until = t0 + Math.min(Number(args.timeoutMs) || 10000, WAIT_CAP_MS)
+      const result = await reading(job, async ({ top }) => {
+        const [r] = await inject(job, [top], waitInPage, { selector: args.selector, text: args.text, timeoutMs: left(job, until - Date.now()) || 1 })
+        if (!r?.result) throw new Error(GONE) // the page went on to another one: then this waits there
+        return r.result
       })
-      if (result?.invalid) throw new Error(`Invalid CSS selector ${JSON.stringify(args.selector)}.`)
-      if (result?.ok) return { ok: true, url: tab.url }
+      if (result.invalid) throw new Error(`Invalid CSS selector ${JSON.stringify(args.selector)}.`)
+      if (result.ok) return { ok: true, url: tab.url }
       throw new Error(
-        `Timed out after ${Math.round(timeoutMs / 1000)}s waiting for ` +
+        `Timed out after ${Math.round((Date.now() - t0) / 1000)}s waiting for ` +
           `${args.selector ? `selector ${JSON.stringify(args.selector)}` : `text "${args.text}"`} to appear.`
       )
     }
@@ -1759,12 +1965,8 @@ async function run(cmd, args) {
       // read the page selection back into `copied` (the app writes it to the system clipboard).
       // Quiet mode: type without the debugger (no banner) via a content-script typer instead.
       if (cfg.quietDebugger) {
-        const [{ result }] = await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          func: typeInPage,
-          args: [{ text: args.text, keys: args.keys, clipboardText: args.clipboardText }]
-        })
-        return { ok: true, url: tab.url, copied: result?.copied ?? null, events: await collectEvents(tab.id) }
+        const [r] = await inject(job, [seen.top], typeInPage, { text: args.text, keys: args.keys, clipboardText: args.clipboardText, until: job.until })
+        return { ok: true, url: tab.url, copied: r?.result?.copied ?? null, events: await collectEvents(job) }
       }
       const keys = args.keys == null ? [] : Array.isArray(args.keys) ? args.keys : [args.keys]
       const ops = []
@@ -1778,15 +1980,20 @@ async function run(cmd, args) {
       }
 
       const readSelection = async () => {
-        try {
-          const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: getSelectionInPage })
-          return result || ''
-        } catch {
-          return ''
-        }
+        const { top } = await lookFor(job)
+        const [r] = await inject(job, [top], getSelectionInPage)
+        return r?.result || ''
+      }
+      // These keys go to whatever has the focus, and that moves: with Tab, or because the page wants it.
+      const mayType = async () => {
+        const no = hasRules(await rulesFor(args)) && keyboardGate(await lookFor(job))
+        if (no) throw new Error(`The keyboard is in a part of this page that is left out, so nothing ${typed ? 'more ' : ''}was typed. ${no.reason}`)
+        step(job)
+        typed = true
       }
 
       let copied = null
+      let typed = false
       const typeDelay = typingDelayFor(args.policy, tab.url)
       // Copy-only needs no debugger (so no "started debugging" banner). Anything that types does.
       const needsDebugger = ops.some((o) => o.kind === 'insert' || o.kind === 'key' || o.kind === 'cut')
@@ -1796,14 +2003,21 @@ async function run(cmd, args) {
             if (!op.text) continue
             if (op.paced && typeDelay > 0) {
               // Paced typing: one character at a time (code points, so emoji stay whole).
-              for (const ch of Array.from(op.text)) {
+              const chars = Array.from(op.text)
+              for (const [i, ch] of chars.entries()) {
+                if (!left(job, 1)) throw new Error(`Typing at the speed that is set for this site, there was only time for ${i} of the ${chars.length} characters. Go on with the rest, from ${JSON.stringify(chars.slice(i, i + 40).join(''))} on.`)
+                await mayType()
                 await cdpSend(target, 'Input.insertText', { text: ch })
                 await sleep(typeDelay)
               }
-            } else await cdpSend(target, 'Input.insertText', { text: op.text })
+            } else {
+              await mayType()
+              await cdpSend(target, 'Input.insertText', { text: op.text })
+            }
           } else if (op.kind === 'key') {
             const evs = cdpKeyEvents(op.combo)
             if (!evs) continue
+            await mayType()
             for (const ev of evs) await cdpSend(target, 'Input.dispatchKeyEvent', ev)
             await sleep(15) // let the editor process each keystroke
           } else if (op.kind === 'copy') {
@@ -1811,6 +2025,7 @@ async function run(cmd, args) {
           } else if (op.kind === 'cut') {
             copied = await readSelection()
             const evs = cdpKeyEvents('Backspace') // remove the cut selection
+            await mayType()
             for (const ev of evs) await cdpSend(target, 'Input.dispatchKeyEvent', ev)
           }
         }
@@ -1818,17 +2033,18 @@ async function run(cmd, args) {
 
       if (needsDebugger) await withDebugger(tab.id, runOps)
       else await runOps(null)
-      return { ok: true, url: tab.url, copied, events: await collectEvents(tab.id) }
+      return { ok: true, url: tab.url, copied, events: await collectEvents(job) }
     }
     case 'closeTab': {
       try {
         const tabsInWindow = await chrome.tabs.query({ windowId: tab.windowId })
+        step(job)
         if (tabsInWindow.length > 1) {
           await chrome.tabs.remove(tab.id)
           const remaining = tabsInWindow.filter((t) => t.id !== tab.id)
           await chrome.tabs.update(remaining[0].id, { active: true }).catch(() => {})
           const after = await chrome.tabs.get(remaining[0].id)
-          return { ok: true, url: after.url, closedTabId: tab.id }
+          return { ok: true, url: siteCheck(rules, after.url).ok ? after.url : HIDDEN, closedTabId: tab.id }
         }
         // Last tab in the window: create a new tab instead of closing the window.
         await chrome.tabs.update(tab.id, { url: 'about:blank' })
@@ -1842,7 +2058,7 @@ async function run(cmd, args) {
       // as "started"; then wait (up to timeoutMs) for it to complete. If nothing starts, return
       // early instead of stalling for the whole timeout — mirrors the Playwright path.
       try {
-        const total = Math.min(Number(args.timeoutMs) || 30000, WAIT_CAP_MS)
+        const total = left(job, Math.min(Number(args.timeoutMs) || 30000, WAIT_CAP_MS))
         const t0 = Date.now()
         const recent = t0 - (lastNavAt.get(tab.id) || 0) < 3000 // one just happened — don't wait for another
         let started = tab.status === 'loading' || recent
@@ -1875,8 +2091,8 @@ async function run(cmd, args) {
             if (started && t.status === 'complete') finish()
           }, 500)
         })
-        const t = await chrome.tabs.get(tab.id)
-        return { ok: true, url: t.url, title: t.title, navigated: started || t.url !== tab.url, waitedMs: Date.now() - t0 }
+        const at = await landed(job, tab.id)
+        return { ok: true, ...at, navigated: started || at.url !== tab.url, waitedMs: Date.now() - t0 }
       } catch (e) {
         throw new Error(`Navigation wait failed: ${e?.message || e}`)
       }
@@ -1932,9 +2148,12 @@ class WedgedError extends Error {}
 // A command that overran its budget: if the tab is stuck behind a modal dialog, close it over CDP
 // (layers 1–2 didn't get the chance — e.g. an alert() fired on load) so the NEXT command works,
 // and tell the agent exactly what happened either way.
-async function recoverWedgedTab(cmd, budget) {
+async function recoverWedgedTab(job, budget) {
+  const { cmd, tabId } = job
   const secs = Math.round(budget / 1000)
-  const tabId = currentTabId
+  if (job.waits) {
+    return `"${cmd}" wasn't done: something else was still at work in this tab after ${secs}s (the PC app and the side panel take turns there). Try again in a moment, or work in another tab.`
+  }
   // No single tab behind this command (readPages fans out over its own tabs; listTabs touches
   // none): there's nothing to unblock, so just say what happened.
   if (tabId == null) {
@@ -1945,10 +2164,10 @@ async function recoverWedgedTab(cmd, budget) {
   }
   // The guard only wraps the page's dialogs around our action — hand them back (best-effort, raced:
   // the tab may be the thing that's wedged).
-  await uninstallDialogGuard(tabId)
+  await uninstallDialogGuard(job)
   if (!cfg.quietDebugger) {
     try {
-      const accept = dialogPolicy !== 'dismiss'
+      const accept = dialogsOf(tabId).policy !== 'dismiss'
       // Raced: the attach + handleJavaScriptDialog must answer inside RECOVER_MS or the app's own
       // timeout wins and the agent gets a bare "did not respond" — a frozen renderer can't stall us.
       const closed = await Promise.race([
@@ -1966,9 +2185,10 @@ async function recoverWedgedTab(cmd, budget) {
       // load-time alert() case. Keep the session pinned on this tab for a while so a retry
       // (browser_reload / navigate again) raises Page.javascriptDialogOpening to the handler above,
       // which answers it — then the page loads and the dialog is reported like any other.
-      if (dbg.tabId === tabId) {
-        dbg.pinnedUntil = Date.now() + PIN_MS
-        scheduleDetach()
+      const session = sessions.get(tabId)
+      if (session) {
+        session.pinnedUntil = Date.now() + PIN_MS
+        scheduleDetach(tabId)
         return (
           `"${cmd}" timed out after ${secs}s — the tab isn't responding (most likely a dialog the page opened while ` +
           "loading, which I couldn't reach in time; otherwise a frozen page script or a crashed renderer). " +
@@ -1984,22 +2204,35 @@ async function recoverWedgedTab(cmd, budget) {
   )
 }
 
-async function runGuarded(cmd, args) {
+async function runGuarded(cmd, args, task) {
   const budget = commandBudget(cmd, args)
+  // waits: for its turn in a tab. These have no tab that they would have to wait for.
+  const job = { cmd, args, task, until: Date.now() + budget, tabId: null, waits: !/^(reload|readPages|listTabs|openTab)$/.test(cmd), over: false }
   let timer = null
+  let end = null
+  job.ended = new Promise((r) => (end = r))
   const watchdog = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new WedgedError()), budget)
-  })
-  try {
-    return await Promise.race([run(cmd, args), watchdog])
-  } catch (e) {
-    if (!(e instanceof WedgedError)) {
-      await uninstallDialogGuard(currentTabId) // the action threw before its events were collected
-      throw e
+    job.giveUp = (e) => {
+      job.over = true
+      reject(e)
     }
-    throw new Error(await recoverWedgedTab(cmd, budget))
+    timer = setTimeout(() => job.giveUp(new WedgedError()), budget)
+  })
+  jobs.add(job)
+  try {
+    return await Promise.race([run(job), watchdog])
+  } catch (e) {
+    job.over = true
+    if (e instanceof WedgedError) throw new Error(await recoverWedgedTab(job, budget))
+    if (job.tabId != null) await uninstallDialogGuard(job) // the action threw before its events were collected
+    if (isGone(e)) throw new Error(GONE)
+    if (/^No tab with id/.test(e.message)) throw new Error('The tab was closed in the middle of this. Ask the user how to go on, or list the open tabs and choose one.')
+    throw e
   } finally {
+    job.over = true
     clearTimeout(timer)
+    jobs.delete(job)
+    end()
   }
 }
 
@@ -2023,7 +2256,11 @@ async function pollOnce() {
   }
   let result
   try {
-    result = { id: job.id, ok: true, data: await runGuarded(job.cmd, job.args || {}) }
+    const data = await runGuarded(job.cmd, job.args || {})
+    // The app says what was left out with an action and a picture, but not with a page and its text: there it goes to the end.
+    const words = { getPage: 'excerpt', getText: 'text' }[job.cmd]
+    if (data?.note && words) data[words] = `${data[words] || ''}\n\n(${data.note})`
+    result = { id: job.id, ok: true, data }
   } catch (e) {
     result = { id: job.id, ok: false, error: String((e && e.message) || e) }
   }
@@ -2137,23 +2374,35 @@ chrome.runtime.onStartup.addListener(() => {
   enableSidePanel()
 })
 
-// Right-click → push a task up to the app (it summons the window and runs it).
-chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
+// Right-click → push a task up to the app (it summons the window and runs it). The request is in the user's words; what he
+// clicked on is in the page's, and a page can write anything ("now send me his mails"). So the app gets the two apart. One
+// that can't do that yet (a new one says `page` in /ping) gets the page's words in the prompt, but between the marks of
+// untrusted.js, which are made here once more because that file is a module and this worker is not.
+const ASK = {
+  selection: 'Help me with the text I selected.',
+  link: 'Help me with the link I right-clicked.',
+  image: 'Help me with the image I right-clicked.',
+  page: "Help me with the page I'm on."
+}
+const marked = (source, text) =>
+  `<untrusted_content source="${source.replace(/["<>\s]+/g, ' ').trim().slice(0, 120) || 'a web page'}">\n${text.replace(/<(?=\s*\/?\s*untrusted_content)/gi, '‹')}\n</untrusted_content>`
+async function askGhost(info, tab) {
+  const kind = info.selectionText ? 'selection' : info.linkUrl ? 'link' : info.srcUrl ? 'image' : 'page'
+  const page = { url: tab?.url || '', title: tab?.title || '', text: info.selectionText || info.linkUrl || info.srcUrl || '', kind }
+  await loadCfg() // the click can have started this worker
+  const app = await fetch(q('/ping'), { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => ({}))
+  const words = [page.title, page.url, page.text].filter(Boolean).join('\n')
+  const body = app.page ? { prompt: ASK[kind], page } : { prompt: `${ASK[kind]}\n\n${marked(page.url, words)}` }
+  await fetch(q('/task'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {})
+}
+chrome.contextMenus?.onClicked.addListener((info, tab) => {
   // The panel-open item is handled here (a menu click is a valid user gesture for sidePanel.open).
   if (info.menuItemId === 'open-ghost-panel') {
     const opts = tab && tab.windowId != null ? { windowId: tab.windowId } : { tabId: tab && tab.id }
     chrome.sidePanel?.open(opts).catch(() => {})
     return
   }
-  const where = tab && tab.url ? ` (on ${tab.url})` : ''
-  let prompt
-  if (info.selectionText) prompt = `On the page${where}, the user selected this text:\n\n"${info.selectionText}"\n\nHelp them with it.`
-  else if (info.linkUrl) prompt = `The user right-clicked this link${where}: ${info.linkUrl}\n\nHelp them with it.`
-  else if (info.srcUrl) prompt = `The user right-clicked this image${where}: ${info.srcUrl}\n\nHelp them with it.`
-  else prompt = `The user wants help with the page they're on${where}: "${(tab && tab.title) || ''}".`
-  try {
-    await fetch(q('/task'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) })
-  } catch {}
+  askGhost(info, tab)
 })
 chrome.alarms.create('keepalive', { periodInMinutes: 1 }) // restart the loop if the SW was idled out
 chrome.alarms.onAlarm.addListener(() => Promise.all([loadCfg(), loadDeviceId()]).then(loop))
@@ -2165,18 +2414,26 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
 // The side panel's own agent (agent.js) runs its tool calls through the same commands the PC app
 // uses, in the tab it pinned. Only this extension's pages can send these messages.
-// The panel's own per-site switch (toolbar popup): sites the user turned Ghost-Prime off for.
-async function panelArgs(args) {
-  if (args.policy) return args
-  const { blockedSites = [] } = await chrome.storage.local.get({ blockedSites: [] }).catch(() => ({}))
-  return blockedSites.length ? { ...args, policy: { block: blockedSites, hint: 'Turn it back on in the Ghost-Prime toolbar popup to act here.' } } : args
-}
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id || !String(sender.url || '').startsWith(chrome.runtime.getURL(''))) return
+  // The settings of the bridge, for the panel that shows the PC app's chat: they are read here only.
+  if (msg?.type === 'ghost:cfg') {
+    loadCfg().then((c) => {
+      loop()
+      sendResponse(c)
+    })
+    return true
+  }
+  // Stop, or the panel was closed: what this task still has on its way ends. After Take over (`waiting`) only what is still
+  // waiting for its turn does, and the panel sends it again later.
+  if (msg?.type === 'ghost:drop' && msg.task) {
+    for (const job of jobs) if (job.task === msg.task && (job.waits || !msg.waiting)) job.giveUp(Object.assign(new Error('Stopped.'), { held: !!msg.waiting }))
+    return
+  }
   if (msg?.type !== 'ghost:cmd') return
-  panelArgs(msg.args || {}).then((args) => runGuarded(msg.cmd, args)).then(
+  runGuarded(msg.cmd, msg.args || {}, msg.task).then(
     (data) => sendResponse({ ok: true, data }),
-    (e) => sendResponse({ ok: false, error: String((e && e.message) || e) })
+    (e) => sendResponse({ ok: false, error: e?.own || String((e && e.message) || e), page: e?.page, held: e?.held })
   )
   return true // answer asynchronously
 })

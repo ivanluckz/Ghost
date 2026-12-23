@@ -49,7 +49,7 @@ const pages = {
     <iframe srcdoc="<button onclick='parent.document.title=&quot;CLICKED:iframe&quot;'>Embedded Action</button>"></iframe>
     <p style="margin-top:2000px">Far below the fold: <a href="/about">Off-screen link</a></p>
   </body>`,
-  '/about': `<!doctype html><title>About</title><body><h1>About page</h1><a href="/">Home</a></body>`,
+  '/about': `<!doctype html><title>About</title><body><h1>About page</h1><p>Everything about us, in a few more words.</p><a href="/">Home</a></body>`,
   '/boot-alert': `<!doctype html><title>Boot</title><body><script>alert('boot')</script><p>after</p><button onclick="document.title='CLICKED:after'">After</button></body>`
 }
 const server = createServer((req, res) => {
@@ -60,6 +60,8 @@ const server = createServer((req, res) => {
 })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const BASE = `http://127.0.0.1:${server.address().port}`
+pages['/frames'] = `<!doctype html><title>Frames</title><body><p>The page itself</p><button>Own button</button>
+  <iframe src="http://localhost:${server.address().port}/about" width="300" height="200"></iframe></body>`
 
 // ---- bridge + a real Chromium with the extension ----
 bridge.startBridge()
@@ -87,6 +89,7 @@ check('extension connected to the bridge on the private port', bridge.bridgeConn
 
 const page = context.pages()[0]
 const title = async () => (await browser.browserGetText()).title
+let err = null
 const refOf = (snap, label) => {
   for (const k of ['buttons', 'links', 'fields', 'selects']) {
     const hit = (snap[k] || []).find((it) => it.label === label)
@@ -157,12 +160,26 @@ try {
   r = await browser.browserWaitForNavigation({ timeoutMs: 3000 })
   check('waitForNavigation → navigated:false when nothing happens', r.navigated === false, JSON.stringify(r))
 
+  // A site that is turned off in the toolbar popup counts for the app too, also as a frame of another page.
+  const turnOff = (blockedSites) => context.serviceWorkers()[0].evaluate((blockedSites) => chrome.storage.local.set({ blockedSites }), blockedSites)
+  await turnOff(['localhost'])
+  const off = /A part of this page was left out\. Ghost-Prime is turned off for localhost in this browser\. To turn it on again, open that site/
+  err = await browser.browserNavigate({ url: BASE.replace('127.0.0.1', 'localhost') + '/about' }).then(() => null, (e) => e.message)
+  check('a site that is off is not opened, and the app learns how to turn it on', /^Ghost-Prime is turned off for localhost in this browser\. To turn it on again/.test(err || ''), err)
+  await browser.browserNavigate({ url: BASE + '/frames' })
+  const seen = await browser.browserGetText()
+  snap = await browser.browserGetPage()
+  check('nor is its frame in another page read, and the app is told', /The page itself/.test(seen.text) && !/About page/.test(seen.text) && refOf(snap, 'Home') == null && off.test(seen.text) && off.test(snap.formatted), seen.text)
+  const marked = await browser.browserScreenshot({ annotate: true })
+  check('nor is it in an annotated picture, and the app is told', marked.marks.length === 1 && off.test(marked.note || ''), JSON.stringify([marked.marks, marked.note]))
+  await turnOff([])
+
   // 7. Watchdog: a load-time alert (no guard installed yet) wedges the renderer. Playwright would
   // auto-dismiss it, so hold it open with a no-op listener — like a real background tab where nobody
   // clicks OK. The extension must time the command out with a clear error and keep polling.
   page.on('dialog', () => {})
   const t0 = Date.now()
-  let err = null
+  err = null
   try {
     await browser.browserNavigate({ url: BASE + '/boot-alert' })
     await browser.browserClick({ text: 'After' })
