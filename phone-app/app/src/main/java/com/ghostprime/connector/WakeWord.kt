@@ -276,8 +276,8 @@ class WakeService : Service() {
     }
 }
 
-/** "Stop", "cancel that": said, these end the work instead of becoming a task. */
-val STOP = Regex("(stop|cancel)( (it|that|everything))?[.!]?", RegexOption.IGNORE_CASE)
+/** "Stop", "cancel that": said, these end the work instead of becoming a task. Also in Kinyarwanda, French, Swahili and German (Spoken). */
+val STOP = Regex("((stop|cancel)( (it|that|everything))?|hagarara|hagarika|arrête|annule|simama|acha|stopp|halt)[.!]?", RegexOption.IGNORE_CASE)
 
 /** After a restart or an update the mic can't start by itself: ask for the one tap it needs. */
 class BootReceiver : android.content.BroadcastReceiver() {

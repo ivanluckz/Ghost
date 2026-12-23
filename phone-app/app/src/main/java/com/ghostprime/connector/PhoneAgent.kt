@@ -183,7 +183,8 @@ INSTANT MODE is ON (chosen by the user): do it, don't talk about it.
             }
             if (see != null) append("\n\nThe screen now:\n$see")
         }, sketch?.image)
-        val system = if (locked) LOCKED_SYSTEM else if (instant) SYSTEM + INSTANT_NOTE else SYSTEM
+        val system = (if (locked) LOCKED_SYSTEM else if (instant) SYSTEM + INSTANT_NOTE else SYSTEM) + if (Prefs.spoken(ctx).isEmpty()) ""
+            else "\n\nThe user speaks ${Spoken.name(ctx)}. Write your answers, questions and approvals in the language of their last message."
         laptop = !locked && Laptop.paired(ctx) && Laptop.mentioned(prompt)
         val tools = if (locked) LOCKED_TOOLS else if (laptop) TOOLS + LAPTOP_TOOL else TOOLS
         var started = false
