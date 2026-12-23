@@ -354,7 +354,8 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
         if (!failure && i === 0) { slot.sessionId = sid; S.chats.setSession(slot.sessionId, auth, slot); }
       } catch (err) {
         if (ac.signal.aborted) break;
-        if (last || err.kind === "filter") throw err; // what a content filter blocked isn't handed to another AI
+        // What a content filter blocked isn't handed to another AI, and without internet no other one answers either.
+        if (last || err.kind === "filter" || err.kind === "offline") throw err;
         failure = err.message;
       }
       if (!failure || ac.signal.aborted) break;

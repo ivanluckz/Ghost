@@ -65,8 +65,8 @@ Booting the real app for a check: `DISCORD_BOT_TOKEN= timeout 30 npx electron . 
   system prompt (`buildSystemPrompt`, `nowSection`), router (`pickBrain`, `isComputerControl`),
   run queue (`withRunSlot`). Gemini = OpenAI-compatible endpoint. Azure = the user's own deployment with
   Gemini's loop and tools; it costs them money, so `auto` never picks it.
-- `src/main/agent/internet.js`: a task that loses the internet waits and goes on (`sendWhenOnline`, `waitForInternet`,
-  `watchLine`). The brains send the window `offline`, `online` and `take_back` (letters to remove from a half-written
+- `src/main/agent/internet.js` (a copy of `../shared/internet.js`, change it there): a task that loses the internet
+  waits and goes on (`sendWhenOnline`, `waitForInternet`, `watchLine`). The brains send the window `offline`, `online` and `take_back` (letters to remove from a half-written
   answer). The test loaders turn waiting off; `smoke-internet` turns it on, with the real Claude CLI against a stand-in.
 - `src/main/agent/azure-meter.js`: Azure's tokens per month and the user's monthly stop (`userData/azure-usage.json`).
 - `src/main/agent/azure-settings.js`: the address, deployment, voice and keys (Settings → Azure first, then `.env`;

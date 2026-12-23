@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { systemPrompt } from "./runner.js";
 import { chatPost, filterText, isAzure } from "./providers.js";
+import { sendPatiently } from "./wait-steps.js";
 
 // Ghost-Prime's agent on any provider that speaks the OpenAI Chat Completions API with tool
 // calls: OpenAI, OpenRouter, Groq, Mistral, xAI, DeepSeek, Azure, custom servers… (src/providers.js).
@@ -40,16 +41,19 @@ const showWait = (onEvent, signal) => (ms, why) => {
   setTimeout(() => { if (!signal.aborted) onEvent({ type: "tool_end", id }); }, ms);
 };
 
-async function complete(p, body, signal, onEvent) {
+async function complete(p, body, { signal, onEvent, onBack }) {
   const { label, base } = p;
+  const ask = async (sig) => {
+    // Azure is asked again inside chatPost while it's busy, so there the waits count too.
+    const r = await chatPost(p, body, { signal: AbortSignal.any([sig, AbortSignal.timeout(isAzure(p) ? 2 * REQUEST_MS : REQUEST_MS)]), onWait: showWait(onEvent, signal) });
+    return [r, await r.json().catch((err) => { if (err instanceof SyntaxError) return {}; throw err; })];
+  };
   for (let i = 0; ; i++) {
     let r, j;
     try {
-      // Azure is asked again inside chatPost while it's busy, so there the waits count too.
-      r = await chatPost(p, body, { signal: AbortSignal.any([signal, AbortSignal.timeout(isAzure(p) ? 2 * REQUEST_MS : REQUEST_MS)]), onWait: showWait(onEvent, signal) });
-      j = await r.json().catch((err) => { if (/^(Abort|Timeout)Error$/.test(err.name)) throw err; return {}; });
+      [r, j] = await sendPatiently(ask, { base, signal, onEvent, onBack });
     } catch (err) {
-      if (signal.aborted) throw err;
+      if (signal.aborted || err.kind === "offline") throw err;
       if (err.kind) { // from Azure: final, and already in plain words
         err.noVision = err.status === 400 && err.kind !== "filter" && NO_VISION.test(err.said ?? "");
         throw err;
@@ -111,10 +115,12 @@ export async function runOpenAI({
     for (; turn < maxTurns; turn++) {
       if (signal.aborted) throw new DOMException("stopped", "AbortError");
       trimImages(history, seeImages ? KEEP_IMAGES : 0);
+      const body = { model, messages: [{ role: "system", content: system }, ...history], tools: toolDefs, tool_choice: "auto", ...extraBody };
+      // After a wait for the internet. As the user's words: some providers refuse a system message this late.
+      const onBack = (note) => { for (const list of [history, body.messages]) list.push({ role: "user", content: note }); };
       let j;
       try {
-        j = await complete({ id, label, base, key, headers },
-          { model, messages: [{ role: "system", content: system }, ...history], tools: toolDefs, tool_choice: "auto", ...extraBody }, signal, onEvent);
+        j = await complete({ id, label, base, key, headers }, body, { signal, onEvent, onBack });
       } catch (err) {
         // This model can't take images: drop them for the rest of the run and ask again.
         if (!err.noVision || !seeImages) throw err;

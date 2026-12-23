@@ -1,5 +1,7 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { sdkSaid } from "./llm.js";
+import { online, waitForInternet, waitMinutes, watchLine } from "./internet.js";
+import { internetStep, waitStep } from "./wait-steps.js";
 
 export const DEFAULT_MODEL = process.env.BROWSER_AGENT_MODEL || "claude-opus-5-6";
 
@@ -84,6 +86,7 @@ const PREFIX = "mcp__browser__";
  *   { type: "text", text } | { type: "tool_start", id, name, input }
  *   { type: "tool_end", id, isError } | { type: "result", subtype, turns, durationMs, cost }
  * Returns the session id so the next call can resume the conversation.
+ * Without internet it waits and goes on where it was (src/internet.js), which shows as a step too.
  *
  * Isolation (used by the app): pass `env` to replace the Claude Code subprocess's
  * environment, and `requireAuth` to refuse to run unless the credential in use is
@@ -98,65 +101,116 @@ export async function runAgent({
   model = DEFAULT_MODEL, maxTurns = 150, abortController = new AbortController(),
   env, requireAuth = null, memory, connectors = null,
 }) {
-  const q = query({
-    prompt,
-    options: {
-      model,
-      systemPrompt: systemPrompt(memory),
-      ...(env && { env }),
-      tools: [], // no shell/file tools: the browser is the agent's whole world
-      mcpServers: { browser: server, ...connectors?.servers },
-      allowedTools: [...toolNames, ...(connectors?.allowedTools ?? [])],
-      ...(connectors?.disallowedTools?.length && { disallowedTools: connectors.disallowedTools }),
-      ...(connectors?.hooks && { hooks: connectors.hooks }), // approvals for connector calls
-      permissionMode: "dontAsk",
-      settingSources: [], // ignore local Claude Code settings/CLAUDE.md
-      maxTurns,
-      abortController,
-      executable: "node", // inside Electron, process.execPath is the Electron binary
-      ...(sessionId && { resume: sessionId }),
-    },
-  });
+  const signal = abortController.signal;
+  const patient = waitMinutes() > 0;
+  let did = false; // it has said or done something
 
-  let refusal = null;
-  let refused = false; // by Claude's API, and reported: the SDK then ends with an error result, and throws the same once more
-  try {
-    for await (const msg of q) {
-      if (msg.session_id) sessionId = msg.session_id;
-      const wanted = { key: "ANTHROPIC_API_KEY", token: "none" }[requireAuth];
-      if (msg.type === "system" && msg.subtype === "init" && wanted && msg.apiKeySource !== wanted) {
-        refusal = new Error(`Refusing to run: Ghost-Prime must use its own ${requireAuth === "key" ? "API key" : "login token"}, but the credential in use is "${msg.apiKeySource}".`);
-        abortController.abort();
-        throw refusal;
-      }
-      if (msg.type === "assistant" && msg.error) {
-        // A synthetic message from Claude Code reporting an API failure, not a reply.
-        refused = true;
-        onEvent({ type: "api_error", code: msg.error, said: sdkSaid(msg) });
-      } else if (msg.type === "assistant") {
-        refused = false;
-        for (const block of msg.message.content) {
-          if (block.type === "text" && block.text.trim()) onEvent({ type: "text", text: block.text });
-          if (block.type === "tool_use") {
-            onEvent({ type: "tool_start", id: block.id, name: connectors?.label?.(block.name) ?? block.name.replace(PREFIX, ""), input: block.input });
+  // One run of Claude Code. → true when it had to end because the internet is gone.
+  const run = async (ask) => {
+    const own = new AbortController();
+    const stop = () => own.abort();
+    if (signal.aborted) stop(); else signal.addEventListener("abort", stop, { once: true });
+    let lost = false;
+    const lose = () => { lost = true; stop(); };
+    const atWork = new Set(); // tools: they may take their time
+    const watch = patient ? watchLine(lose, { busy: () => atWork.size > 0 }) : null;
+    let endRetry = null;
+    let misused = null;
+    let refused = null; // the last thing Claude's API said was no
+    const q = query({
+      prompt: ask,
+      options: {
+        model,
+        systemPrompt: systemPrompt(memory),
+        ...(env && { env }),
+        tools: [], // no shell/file tools: the browser is the agent's whole world
+        mcpServers: { browser: server, ...connectors?.servers },
+        allowedTools: [...toolNames, ...(connectors?.allowedTools ?? [])],
+        ...(connectors?.disallowedTools?.length && { disallowedTools: connectors.disallowedTools }),
+        ...(connectors?.hooks && { hooks: connectors.hooks }), // approvals for connector calls
+        permissionMode: "dontAsk",
+        settingSources: [], // ignore local Claude Code settings/CLAUDE.md
+        maxTurns,
+        abortController: own,
+        executable: "node", // inside Electron, process.execPath is the Electron binary
+        ...(sessionId && { resume: sessionId }),
+      },
+    });
+    try {
+      for await (const msg of q) {
+        watch?.heard();
+        if (msg.session_id) sessionId = msg.session_id;
+        const wanted = { key: "ANTHROPIC_API_KEY", token: "none" }[requireAuth];
+        if (msg.type === "system" && msg.subtype === "init" && wanted && msg.apiKeySource !== wanted) {
+          misused = new Error(`Refusing to run: Ghost-Prime must use its own ${requireAuth === "key" ? "API key" : "login token"}, but the credential in use is "${msg.apiKeySource}".`);
+          stop();
+          throw misused;
+        }
+        if (msg.type === "system" && msg.subtype === "api_retry") {
+          // Claude Code asks about ten times, three minutes in all, and only says so here. No use without internet.
+          const line = msg.error_status == null;
+          if (line && patient && !(await online())) { lose(); continue; }
+          endRetry?.();
+          endRetry = waitStep(onEvent, `Claude (${line ? "no answer" : "busy"}, try ${msg.attempt} of ${msg.max_retries})`);
+          continue;
+        }
+        if (msg.type === "assistant") { endRetry?.(!!msg.error); endRetry = null; }
+        if (msg.type === "assistant" && msg.error) {
+          // Written by Claude Code itself: the API failed. Not always the end: after a break in the line it asks again.
+          refused = msg;
+        } else if (msg.type === "assistant") {
+          refused = null;
+          for (const block of msg.message.content) {
+            if (block.type === "text" && block.text.trim()) { did = true; onEvent({ type: "text", text: block.text }); }
+            if (block.type === "tool_use") {
+              did = true;
+              atWork.add(block.id);
+              onEvent({ type: "tool_start", id: block.id, name: connectors?.label?.(block.name) ?? block.name.replace(PREFIX, ""), input: block.input });
+            }
           }
+        } else if (msg.type === "user" && Array.isArray(msg.message?.content)) {
+          for (const block of msg.message.content) {
+            if (block.type !== "tool_result") continue;
+            atWork.delete(block.tool_use_id);
+            onEvent({ type: "tool_end", id: block.tool_use_id, isError: !!block.is_error });
+          }
+        } else if (msg.type === "result" && !refused) {
+          onEvent({
+            type: "result", subtype: msg.subtype, turns: msg.num_turns,
+            durationMs: msg.duration_ms, cost: msg.total_cost_usd,
+            input: (msg.usage?.input_tokens ?? 0) + (msg.usage?.cache_creation_input_tokens ?? 0) + (msg.usage?.cache_read_input_tokens ?? 0),
+            output: msg.usage?.output_tokens ?? 0,
+          });
         }
-      } else if (msg.type === "user" && Array.isArray(msg.message?.content)) {
-        for (const block of msg.message.content) {
-          if (block.type === "tool_result") onEvent({ type: "tool_end", id: block.tool_use_id, isError: !!block.is_error });
-        }
-      } else if (msg.type === "result" && !refused) {
-        onEvent({
-          type: "result", subtype: msg.subtype, turns: msg.num_turns,
-          durationMs: msg.duration_ms, cost: msg.total_cost_usd,
-          input: (msg.usage?.input_tokens ?? 0) + (msg.usage?.cache_creation_input_tokens ?? 0) + (msg.usage?.cache_read_input_tokens ?? 0),
-          output: msg.usage?.output_tokens ?? 0,
-        });
       }
+    } catch (err) {
+      // After a refusal the SDK ends with an error result, and throws the same once more.
+      if (err === misused || (!own.signal.aborted && !refused)) throw err;
+    } finally {
+      watch?.end();
+      signal.removeEventListener("abort", stop);
     }
-  } catch (err) {
-    if (err === refusal || (!abortController.signal.aborted && !refused)) throw err;
-    if (abortController.signal.aborted) onEvent({ type: "result", subtype: "stopped" });
+    if (signal.aborted) { onEvent({ type: "result", subtype: "stopped" }); return false; }
+    if (lost || (refused && patient && !(await online()))) {
+      endRetry?.();
+      for (const id of atWork) onEvent({ type: "tool_end", id, isError: true });
+      return true;
+    }
+    if (refused) onEvent({ type: "api_error", code: refused.error, said: sdkSaid(refused) });
+    return false;
+  };
+
+  let ask = prompt;
+  while (await run(ask)) {
+    let note;
+    try {
+      note = await waitForInternet({ signal, onEvent: internetStep(onEvent) });
+    } catch (err) {
+      if (!signal.aborted) throw err;
+      onEvent({ type: "result", subtype: "stopped" });
+      break;
+    }
+    ask = did ? `${note}\n\nGo on where you left off. What you had finished stays done.` : `${prompt}\n\n${note}`;
   }
   return sessionId;
 }

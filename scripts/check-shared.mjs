@@ -22,7 +22,8 @@ const targets = [] // [original, copy]
 for (const d of DESIGN_DIRS) for (const f of sharedFiles) if (existsSync(join(root, d, f))) targets.push([`shared/design/${f}`, `${d}/${f}`])
 for (const [f, dirs] of Object.entries(EXTRA)) for (const d of dirs) targets.push([`shared/design/${f}`, `${d}/${f}`])
 // Code that several apps run, each from its own folder (an app's package can't reach outside it).
-const CODE = { 'azure.js': ['browser/src', 'pc-app/src/main/agent', 'extension'], 'azure-speech.js': ['browser/src', 'pc-app/src/main/voice'] }
+const CODE = { 'azure.js': ['browser/src', 'pc-app/src/main/agent', 'extension'], 'azure-speech.js': ['browser/src', 'pc-app/src/main/voice'],
+  'internet.js': ['browser/src', 'pc-app/src/main/agent'] }
 for (const [f, dirs] of Object.entries(CODE)) for (const d of dirs) targets.push([`shared/${f}`, `${d}/${f}`])
 for (const [from, to] of targets) {
   const src = readFileSync(join(root, from))

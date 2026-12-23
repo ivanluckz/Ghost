@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { systemPrompt } from "./runner.js";
+import { sendPatiently } from "./wait-steps.js";
 
 // Ghost-Prime's agent on Google's Gemini instead of Claude, with a free AI Studio key. It
 // drives the same browser tools as runAgent (src/tools.js: the handlers are called directly,
@@ -57,21 +58,24 @@ function friendly(status, message) {
   return `Gemini error ${status}${message ? `: ${message}` : ""}`;
 }
 
-async function generate({ key, model, body, signal }) {
+async function generate({ key, model, body, signal, onEvent, onBack }) {
+  const ask = async (sig) => {
+    const r = await fetch(`${BASE()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify(body),
+      signal: AbortSignal.any([sig, AbortSignal.timeout(REQUEST_MS)]),
+    });
+    return [r, await r.json().catch((err) => { if (err instanceof SyntaxError) return {}; throw err; })];
+  };
   for (let i = 0; ; i++) {
-    let r;
+    let r, j;
     try {
-      r = await fetch(`${BASE()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify(body),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_MS)]),
-      });
+      [r, j] = await sendPatiently(ask, { base: BASE(), signal, onEvent, onBack });
     } catch (err) {
-      if (signal.aborted) throw err;
+      if (signal.aborted || err.kind === "offline") throw err;
       throw new Error(err.name === "TimeoutError" ? "Gemini didn't answer in time. Try again, or pick another Gemini model." : "Couldn't reach Gemini. Are you online?");
     }
-    const j = await r.json().catch(() => ({}));
     if (r.ok) return j;
     if (BUSY.has(r.status) && i < RETRY_WAITS.length) {
       await new Promise((res) => setTimeout(res, RETRY_WAITS[i]));
@@ -116,7 +120,9 @@ export async function runGemini({
     for (; turn < maxTurns; turn++) {
       if (signal.aborted) throw new DOMException("stopped", "AbortError");
       trimImages(history);
-      const j = await generate({ key, model, body: { ...body, contents: history }, signal });
+      // The last entry is always the user's side: the request, or what the tools gave back.
+      const onBack = (note) => history.at(-1).parts.push({ text: note });
+      const j = await generate({ key, model, body: { ...body, contents: history }, signal, onEvent, onBack });
       input += j.usageMetadata?.promptTokenCount ?? 0;
       output += (j.usageMetadata?.candidatesTokenCount ?? 0) + (j.usageMetadata?.thoughtsTokenCount ?? 0);
       const cand = j.candidates?.[0];
