@@ -25,6 +25,7 @@
   let followOff = 0, lastWheel = 0; // the open lyrics stop following the song for a moment after you scroll them
   let scrub = null; // { f } while dragging the progress bar
   let readoutUntil = 0;
+  let up = false; // the window's glass has opened (main shows and hides the window around that)
   const clock = createClock({ seekHold: WEB ? 2500 : 1600 }); // a seek round-trips over HTTP in Chrome's copy
   const now = clock.now;
   const setArt = artSetter($("art"));
@@ -53,6 +54,7 @@
 
   function render() {
     const st = s;
+    if (st.look) window.applyLook(st.look);
     applyTint(st);
     const b = document.body.classList;
     b.toggle("nolyrics", !lyricsOn());
@@ -91,6 +93,7 @@
     s = clock.take(st);
     if (!WEB && typeof st.open === "boolean" && st.open !== open) { open = st.open; applyOpen(); }
     render();
+    if (!up && !WEB) { up = true; window.GpOverlay.open($("dp"), { from: { x: innerWidth / 2, y: innerHeight } }); }
     if (st.key !== prevKey) { cur = -2; gap = null; followOff = 0; $("back").hidden = true; }
     if (WEB) dp.fit?.(height());
     tick(true);
@@ -380,8 +383,16 @@
 
   // Right-click: the player's menu (shuffle, repeat, lyrics, Float in Chrome, hide…). Electron window only.
   addEventListener("contextmenu", (e) => { if (dp.menu) { e.preventDefault(); dp.menu(); } });
-  dp.onLeave?.(() => { document.body.classList.add("leaving"); setTimeout(() => document.body.classList.remove("leaving"), 450); });
-  addEventListener("resize", () => requestAnimationFrame(() => fitTitle($("t"))));
+  dp.onLeave?.(() => { up = false; window.GpOverlay.shut($("dp")); });
+  if (!WEB) window.GpOverlay.light($("dp"));
+  let tall = innerHeight;
+  addEventListener("resize", () => {
+    requestAnimationFrame(() => fitTitle($("t")));
+    // The window jumps to the size of the open lyrics; the glass flows there, away from the controls.
+    const was = tall;
+    tall = innerHeight;
+    if (!WEB && tall > was) window.GpOverlay.flow($("dp"), was - 16, { list: $("lyrics"), up: !s?.down });
+  });
 
   // Last, once everything above exists: in Chrome's copy the first update can already be waiting.
   dp.onState(onState);

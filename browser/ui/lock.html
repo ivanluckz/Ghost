@@ -7,13 +7,14 @@
   <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="fx-accent.css">
+  <link rel="stylesheet" href="liquid-glass.css">
   <link rel="stylesheet" href="lock.css">
   <link rel="stylesheet" href="fx-video-wall.css">
 </head>
 <body class="gp lk-body">
   <!-- The lock screen (electron/lock.js): drawn above everything in the window; tabs aren't created
        (at startup) or are hidden (later) until it's unlocked. -->
-  <div class="lk-bg" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+  <div class="lk-bg" aria-hidden="true"><div class="lg-wall"><i class="w1"></i><i class="w2"></i></div></div>
   <header class="lk-bar">
     <span class="lk-brand">Ghost-Prime Browser</span>
     <span class="lk-wc">
@@ -30,7 +31,7 @@
       <span class="lk-hand"></span>
     </div>
 
-    <section class="lk-card" id="card" aria-labelledby="lk-title">
+    <section class="lk-card" id="card" data-lg="sheet" data-lg-cut='{"frost":13}' aria-labelledby="lk-title">
       <h1 id="lk-title">Ghost-Prime is locked</h1>
       <p class="lk-sub" id="sub">Confirm it's you to open your tabs.</p>
 
@@ -58,10 +59,11 @@
       <p class="lk-status" id="status" role="status" aria-live="polite"></p>
     </section>
 
-    <p class="lk-greet" id="greet" aria-live="polite"></p>
+    <p class="lk-greet" id="greet" data-lg="panel" aria-live="polite"></p>
   </main>
   <p class="lk-foot">An app lock: it keeps Ghost-Prime's tabs and settings private on this PC. Windows only tells Ghost-Prime yes or no.</p>
 
+  <script src="liquid-glass.js"></script>
   <script src="overlay-look.js"></script>
   <script src="gp-voice.js"></script>
   <script src="fx-video-wall.js"></script>

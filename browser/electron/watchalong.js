@@ -2,6 +2,7 @@ import { ipcMain, WebContentsView, BrowserWindow, session as electronSession } f
 import fs from "node:fs";
 import path from "node:path";
 import { parseJson } from "../src/llm.js";
+import { passThrough } from "./lazy-view.js";
 import { SYSTEM as SHOWME_SYSTEM } from "./showme-ai.js";
 import { GRS_SYSTEM } from "./ghost-render-ai.js"; // Ghost Render answers for "Wait, what?" and auto-explain
 import { INFO, CAPTIONS, act as actCode } from "./watchalong-page.js";
@@ -36,6 +37,8 @@ const CHUNK_S = Math.max(5, Number(process.env.GP_WATCH_CHUNK_S) || 20);
 const ASK_BACK_S = 60;
 const DENSE = 0.35;
 const CARD_W = 320;
+const EDGE = { top: 6, side: 10, bottom: 20 }; // around the card in its view, for its shadow (ui/watchalong.css)
+const CLOSING = 190; // ms the card needs to go (ui/overlay-glass.css)
 const POLL_MS = 1000;
 const PARTITION = "gp-watchalong"; // the card's and the audio capture's own in-memory session
 const SILENT_RMS = 0.001;
@@ -62,6 +65,8 @@ export function setupWatchAlong(deps) {
     wc.setWindowOpenHandler(() => ({ action: "deny" }));
     wc.on("before-input-event", (e, input) => keys(e, input));
     wc.loadFile(path.join(root, "ui/watchalong.html"));
+    // Around the card (and while it goes) the video and the page keep the mouse.
+    passThrough(win, card, (x, y) => { const b = card.getBounds(); return !!W && x >= EDGE.side && x < b.width - EDGE.side && y >= EDGE.top && y < b.height - EDGE.bottom; });
     win.contentView.addChildView(card);
     return card;
   }
@@ -86,7 +91,7 @@ export function setupWatchAlong(deps) {
       else beside = false; // no room beside it: the card starts folded
     }
     if (compact || (!beside && !W.expanded)) { h = 96; if (showing()) { x = pad; y = tb.height - h - pad; } }
-    card.setBounds({ x: tb.x + Math.round(x), y: tb.y + Math.round(y), width: CARD_W, height: Math.max(96, Math.round(h)) });
+    card.setBounds({ x: tb.x + Math.round(x) - EDGE.side, y: tb.y + Math.round(y) - EDGE.top, width: CARD_W + EDGE.side * 2, height: Math.max(96, Math.round(h)) + EDGE.top + EDGE.bottom });
     card.setVisible(true);
     const folded = compact || (!beside && !W.expanded);
     if (folded !== W.folded) { W.folded = folded; push(); }
@@ -213,7 +218,10 @@ export function setupWatchAlong(deps) {
       s.wc.removeListener("did-navigate-in-page", s.onInPage ?? (() => {}));
       s.wc.removeListener("destroyed", s.onGone ?? (() => {}));
     }
-    if (card && !card.webContents.isDestroyed()) { card.webContents.send("wa:state", { phase: "closed" }); card.setVisible(false); }
+    if (card && !card.webContents.isDestroyed()) {
+      card.webContents.send("wa:state", { phase: "closed" });
+      setTimeout(() => { if (!W && !win.isDestroyed() && !card.webContents.isDestroyed()) card.setVisible(false); }, CLOSING);
+    }
   }
 
   // ---------- Following the video ----------

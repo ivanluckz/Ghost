@@ -6,10 +6,13 @@
 import { ipcMain } from "electron";
 import path from "node:path";
 import { InAppLayer } from "./in-app-layer.js";
+import { passThrough } from "./lazy-view.js";
 import { watchSpotifyApp } from "./mpris-app.js";
 import { albumTint, keyOf, lyricsService, mediaAct, volumeOf } from "./song-info.js";
 
-const W = 300, H = 64, MARGIN = 14;
+const EDGE = { top: 6, side: 12, bottom: 20 }; // around the pill in its layer, for its shadow (ui/now-playing.html)
+const W = 292 + EDGE.side * 2, H = 56 + EDGE.top + EDGE.bottom, MARGIN = 18; // MARGIN: from the pill to the window's edges
+const CLOSING = 190; // ms the pill needs to go (ui/overlay-glass.css)
 import { combine, isSpotify, wantsPill } from "../src/now-playing-rules.js";
 export { combine, isSpotify, wantsPill };
 
@@ -34,7 +37,7 @@ export function setupNowPlaying({ win, root, media: tabMedia, settings, saveSett
   // The pill's album colours and controls, as the floating player's (electron/song-info.js).
   const sendPill = () => { if (layer && !layer.isDestroyed() && last) layer.webContents.send("np:state", pillState(last)); };
   const tint = albumTint({ onChange: sendPill });
-  const pillState = (s) => s && ({ ...s, key: keyOf(s), theme: look()?.theme === "day" ? "day" : "night", tint: tint.palette(s.artwork), volume: volumeOf(s, volume) });
+  const pillState = (s) => s && ({ ...s, key: keyOf(s), look: look(), theme: look()?.theme === "day" ? "day" : "night", tint: tint.palette(s.artwork), volume: volumeOf(s, volume) });
   const mode = () => (["spotify", "any", "island", "off"].includes(settings.nowPlaying) ? settings.nowPlaying : "spotify");
 
   function ensure() {
@@ -44,6 +47,7 @@ export function setupNowPlaying({ win, root, media: tabMedia, settings, saveSett
     layer.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     ready = new Promise((r) => layer.webContents.once("did-finish-load", r));
     layer.webContents.loadFile(path.join(root, "ui/now-playing.html"));
+    passThrough(win, layer.view, (x, y) => !leaving && x >= EDGE.side && x < W - EDGE.side && y >= EDGE.top && y < H - EDGE.bottom); // around the pill the page keeps the mouse
     layer.on("closed", () => { layer = null; });
     return layer;
   }
@@ -51,7 +55,16 @@ export function setupNowPlaying({ win, root, media: tabMedia, settings, saveSett
   function place() {
     if (!layer || layer.isDestroyed() || win.isDestroyed()) return;
     const cb = win.getContentBounds();
-    layer.setBounds({ x: cb.x + MARGIN, y: cb.y + cb.height - H - MARGIN, width: W, height: H });
+    layer.setBounds({ x: cb.x + MARGIN - EDGE.side, y: cb.y + cb.height - H - MARGIN + EDGE.bottom, width: W, height: H });
+  }
+  const up = () => !!layer && !layer.isDestroyed() && layer.isVisible() && !leaving;
+  let leaving = null;
+  function leave() {
+    if (!up()) return;
+    const l = layer;
+    if (look()?.reduced) return l.hide();
+    l.webContents.send("np:state", { gone: true });
+    leaving = setTimeout(() => { leaving = null; if (!l.isDestroyed()) l.hide(); }, CLOSING);
   }
   let pauseTimer = null;
   function update(state = last) {
@@ -59,17 +72,18 @@ export function setupNowPlaying({ win, root, media: tabMedia, settings, saveSett
     if (win.isDestroyed()) return;
     if (desktopOn()) { // over every app: the desktop player shows it; this one hides
       clearTimeout(pauseTimer);
-      if (layer && !layer.isDestroyed() && layer.isVisible()) layer.hide();
+      leave();
       getDesktop().then((d) => d.update(state, wantsPill(state, mode()))).catch((err) => console.warn("[now-playing]", err?.message ?? err));
       return;
     }
     desktop?.suspend(); // "over every app" off: the desktop player stops (hidden, no retries, no Chrome copy)
     clearTimeout(pauseTimer);
     // Paused (from the pill or the page): it stays a little while so play is one click away, then goes.
-    const paused = state && !state.playing && wantsPill({ ...state, playing: true }, mode()) && layer && !layer.isDestroyed() && layer.isVisible();
-    if (paused) { pauseTimer = setTimeout(() => { if (!last?.playing && layer && !layer.isDestroyed()) layer.hide(); }, 15_000); }
-    else if (!wantsPill(state, mode())) { if (layer && !layer.isDestroyed() && layer.isVisible()) layer.hide(); return; }
+    const paused = state && !state.playing && wantsPill({ ...state, playing: true }, mode()) && up();
+    if (paused) { pauseTimer = setTimeout(() => { if (!last?.playing) leave(); }, 15_000); }
+    else if (!wantsPill(state, mode())) { leave(); return; }
     const l = ensure();
+    clearTimeout(leaving); leaving = null;
     place();
     tint.follow(state);
     ready.then(() => { if (l.isDestroyed()) return; l.webContents.send("np:state", pillState(state)); if (wantsPill(last, mode())) l.showInactive(); });
@@ -87,5 +101,5 @@ export function setupNowPlaying({ win, root, media: tabMedia, settings, saveSett
     delete settings.lyricsOffsets;
     saveSettings();
   }
-  return { update, clearHistory, source: media, get desktop() { return desktop; }, get visible() { return !!layer && !layer.isDestroyed() && layer.isVisible(); }, get layer() { return layer; } };
+  return { update, clearHistory, source: media, get desktop() { return desktop; }, get visible() { return up(); }, get layer() { return layer; } };
 }

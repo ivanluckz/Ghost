@@ -25,6 +25,7 @@
   const list = el("div", { className: "gp-wp-list", role: "toolbar", ariaLabel: "Web panels", ariaOrientation: "vertical" });
   const add = el("button", { className: "gp-wp-add", type: "button", title: "Add a web panel", ariaLabel: "Add a web panel" }, ic("plus"));
   const strip = el("aside", { id: "wp-strip", className: "gp-wpstrip", ariaLabel: "Web panels" }, list, el("span", { className: "gp-wp-flex" }), add);
+  strip.dataset.lg = "bar";
 
   const favBox = el("span", { className: "gp-wp-hfav" });
   const title = el("span", { className: "gp-wp-htitle" });
@@ -38,6 +39,7 @@
     btn("reload", "Reload", "reload"), btn("tab", "Open in a new tab", "newtab"), uaBtn, btn("x", "Close panel (Ctrl+Shift+P)", "close"));
   const pageBox = el("div", { id: "wp-body", className: "gp-wp-body" }, el("i", { className: "gp-wp-loadline" }));
   const grip = el("div", { className: "gp-wp-grip", role: "separator", ariaLabel: "Resize web panel", ariaOrientation: "vertical", tabIndex: 0 }, el("i"));
+  head.dataset.lg = "bar";
   const inner = el("div", { className: "gp-wp-inner" }, head, pageBox);
   const slot = el("section", { id: "wp-panel", className: "gp-wppanel", ariaLabel: "Web panel" }, grip, inner);
   document.body.append(strip, slot);

@@ -6,7 +6,7 @@ const { ipcRenderer } = require("electron");
 
 if (window.top === window && /^https?:$/.test(location.protocol)) {
   const shadowMode = (() => { try { return ipcRenderer.sendSync("boosts:mode") === "open" ? "open" : "closed"; } catch { return "closed"; } })();
-  let host = null, root, input, make, status, result, nameEl, codeEl, list, busy = false, pending = false;
+  let host = null, root, panel, input, make, status, result, nameEl, codeEl, list, busy = false, pending = false;
 
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(Boolean)); return e; };
   const ghost = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 32 32"); s.classList.add("ghost");
@@ -20,36 +20,62 @@ if (window.top === window && /^https?:$/.test(location.protocol)) {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`
       :host { all: initial; }
-      * { box-sizing: border-box; font: 500 12.5px/1.35 "Segoe UI", system-ui, sans-serif; color: #fff; }
-      .panel { position: fixed; top: 14px; right: 14px; width: 360px; padding: 12px; border-radius: 16px;
-        background: linear-gradient(160deg, rgba(40,10,18,.94), rgba(16,6,10,.96)); backdrop-filter: blur(16px) saturate(1.6);
-        box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,80,100,.28), 0 14px 40px rgba(0,0,0,.5);
-        animation: in .18s cubic-bezier(.2,.9,.3,1.2) both; }
-      @keyframes in { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
-      header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+      * { box-sizing: border-box; font: 500 12.5px/1.35 "Segoe UI", system-ui, sans-serif; color: #f6f0f1; }
+      /* A sheet of the browser's glass over the page: real frost, the rim and light of ui/liquid-glass.css written out,
+         since a website can load nothing of the app's (and no lens: that needs a picture its policy may forbid). The glass
+         is a plate of its own behind the words, so it can spring open and change height without squeezing them. */
+      .panel { position: fixed; top: 14px; right: 14px; width: 360px; padding: 14px; border-radius: 26px; isolation: isolate; }
+      .glass { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; transform-origin: 100% 0;
+        background: linear-gradient(180deg, rgba(255,238,241,.1), rgba(255,238,241,.025) 44%, rgba(255,238,241,.05)), rgba(23,11,14,.8);
+        backdrop-filter: blur(20px) saturate(1.3) brightness(.86);
+        box-shadow: inset 0 1.5px 2px -.5px rgba(255,238,241,.3), inset 0 -2px 3px -1px rgba(255,238,241,.13), inset 0 0 16px rgba(255,238,241,.05), 0 0 0 .5px rgba(0,0,0,.42), 0 2px 6px rgba(0,0,0,.28), 0 24px 54px -20px rgba(0,0,0,.75);
+        animation: open .42s linear(0, .037, .127, .245, .371, .494, .607, .706, .788, .855, .907, .946, .975, .995, 1.008, 1.015, 1.019, 1.02, 1.019, 1.017, 1.015, 1.013, 1.01, 1.008, 1) backwards; }
+      .glass::before { content: ""; position: absolute; inset: 0; padding: 1.2px; border-radius: inherit;
+        background: linear-gradient(to bottom right, rgba(255,238,241,.88), rgba(255,238,241,.3) 16%, rgba(255,238,241,.09) 40%, rgba(255,238,241,.09) 62%, rgba(255,238,241,.3) 84%, rgba(255,238,241,.63));
+        mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+      .panel > :not(.glass) { animation: ink .2s ease-out .1s backwards; }
+      .panel > form { animation-delay: .14s; } .panel > .foot { animation-delay: .2s; }
+      @keyframes open { from { transform: scale(.4, .14); } }
+      @keyframes ink { from { opacity: 0; } }
+      .panel.out { pointer-events: none; }
+      .panel.out > .glass { animation: shut .17s cubic-bezier(.45, 0, .8, .35) both; }
+      .panel.out > :not(.glass) { animation: dry .07s linear both; }
+      @keyframes shut { to { transform: scale(.3, 0); } }
+      @keyframes dry { to { opacity: 0; } }
+      header { display: flex; align-items: center; gap: 8px; margin: 0 0 11px 6px; }
       header b { font-weight: 650; font-size: 13.5px; }
-      header small { color: rgba(255,255,255,.55); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      header small { color: #d2c7ca; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .ghost { width: 16px; height: 16px; flex: none; }
-      button { all: unset; cursor: pointer; padding: 7px 12px; border-radius: 10px; background: rgba(255,255,255,.1); white-space: nowrap; }
-      button:hover { background: rgba(255,255,255,.16); }
-      button.primary { background: linear-gradient(135deg, #ff4d6a, #d6143a); }
+      button { all: unset; cursor: pointer; padding: 8px 13px; border-radius: 12px; white-space: nowrap; transition: background .16s, scale .3s;
+        background: linear-gradient(180deg, rgba(255,238,241,.1), rgba(255,238,241,.045)); box-shadow: inset 0 1px 0 rgba(255,238,241,.22), inset 0 0 0 1px rgba(255,238,241,.085); }
+      button:hover { background: linear-gradient(180deg, rgba(255,238,241,.18), rgba(255,238,241,.09)); }
+      button:active:not([disabled]) { scale: .95; transition-duration: .1s; }
+      button:focus-visible { outline: 2px solid #ff7d90; outline-offset: 1px; }
+      button.primary { font-weight: 600; background: linear-gradient(180deg, rgba(255,255,255,.26), rgba(255,255,255,.02) 44%, rgba(255,255,255,.1)), linear-gradient(160deg, #d00a26, #b00018);
+        box-shadow: inset 0 1.5px 1.5px -.5px rgba(255,255,255,.75), inset 0 0 0 1px rgba(255,255,255,.14), 0 6px 18px -6px rgba(255,26,60,.7); }
+      button.primary:hover { box-shadow: inset 0 1.5px 1.5px -.5px #fff, inset 0 0 0 1px rgba(255,255,255,.32), 0 6px 20px -5px rgba(255,26,60,.85); }
       button[disabled] { opacity: .5; cursor: default; }
-      .x { padding: 2px 8px; font-size: 15px; background: none; }
-      form { display: flex; gap: 6px; }
-      input { all: unset; flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
-      input:focus { box-shadow: inset 0 0 0 1px rgba(255,90,110,.7); }
-      .status { margin: 8px 2px 0; color: rgba(255,255,255,.7); display: flex; align-items: center; gap: 8px; }
+      .x { padding: 3px 9px; font-size: 15px; border-radius: 10px; }
+      .x:not(:hover) { background: none; box-shadow: none; }
+      form { display: flex; gap: 7px; }
+      input { all: unset; flex: 1; min-width: 0; padding: 9px 12px; border-radius: 12px; background: rgba(8,2,4,.34); box-shadow: inset 0 1px 3px rgba(0,0,0,.24), inset 0 0 0 1px rgba(255,238,241,.085); }
+      input::placeholder { color: #c4b8bb; }
+      input:placeholder-shown { text-overflow: ellipsis; }
+      input:focus { box-shadow: inset 0 1px 3px rgba(0,0,0,.24), inset 0 0 0 1px rgba(255,70,95,.8), 0 0 0 3px rgba(255,26,60,.2); }
+      .status { margin: 10px 6px 0; color: #d9cfd1; display: flex; align-items: center; gap: 8px; }
       .status:empty { display: none; }
-      .status.err { color: #ff9aa8; }
-      .result { margin-top: 10px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.06); }
+      .status.err, .status.err span { color: #ffb0bb; }
+      .result { margin-top: 11px; padding: 12px; border-radius: 14px; background: linear-gradient(180deg, rgba(255,238,241,.085), rgba(255,238,241,.035)); box-shadow: inset 0 1px 0 rgba(255,238,241,.22), inset 0 0 0 1px rgba(255,238,241,.085); }
       .result[hidden], .list[hidden] { display: none; }
       .result .name { font-weight: 650; }
-      .result small, .foot { display: block; margin-top: 3px; color: rgba(255,255,255,.55); }
+      .result small, .foot { display: block; margin-top: 3px; color: #d2c7ca; }
       .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
-      .foot { margin-top: 10px; }
-      .foot a { color: #ff8a9c; cursor: pointer; text-decoration: none; }
+      .foot { margin: 11px 6px 1px; }
+      .foot a { color: #ffb0bb; cursor: pointer; text-decoration: none; }
+      .foot a:hover { text-decoration: underline; }
       .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: #ff6a80; animation: spin .8s linear infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .panel > * { animation: none !important; } button:active:not([disabled]) { scale: none; } }
     `);
     root.adoptedStyleSheets = [sheet];
     input = el("input", { id: "gpb-input", placeholder: "Make this page… (hide Shorts, wider, serif font)", autocomplete: "off", spellcheck: false });
@@ -64,7 +90,8 @@ if (window.top === window && /^https?:$/.test(location.protocol)) {
         el("button", { id: "gpb-keep", className: "primary", textContent: "Keep", onclick: keep })));
     list = el("small", { className: "foot", id: "gpb-list" });
     const form = el("form", { onsubmit: (e) => { e.preventDefault(); generate(); } }, input, make);
-    const panel = el("div", { className: "panel" },
+    const glass = el("i", { className: "glass" });
+    panel = el("div", { className: "panel" }, glass,
       el("header", {}, ghost(), el("b", { textContent: "Boost" }), el("small", { textContent: location.hostname.replace(/^www\./, "") }),
         el("button", { className: "x", title: "Close", textContent: "×", onclick: close })),
       form, status, result, list);
@@ -72,6 +99,14 @@ if (window.top === window && /^https?:$/.test(location.protocol)) {
     panel.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); });
     root.append(panel);
     document.documentElement.appendChild(host);
+    // The result comes and goes: the glass flows to the new height, it doesn't jump there.
+    let tall = panel.offsetHeight;
+    new ResizeObserver(() => {
+      const was = tall;
+      tall = panel.offsetHeight;
+      if (Math.abs(was - tall) < 2 || !tall || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      glass.animate([{ transformOrigin: "50% 0", transform: `scaleY(${was / tall})` }, { transformOrigin: "50% 0", transform: "none" }], { duration: 340, easing: "cubic-bezier(.3, 1.25, .5, 1)" });
+    }).observe(panel);
   }
 
   const setStatus = (text, { spin = false, err = false } = {}) => {
@@ -125,8 +160,11 @@ if (window.top === window && /^https?:$/.test(location.protocol)) {
   function close() {
     if (pending) ipcRenderer.invoke("boosts:discard").catch(() => {});
     pending = false;
-    host?.remove();
+    const gone = host;
     host = null;
+    if (!gone) return;
+    panel.classList.add("out"); // it draws back into the corner first
+    setTimeout(() => gone.remove(), 170);
   }
 
   ipcRenderer.on("boosts:open", () => {

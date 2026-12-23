@@ -272,6 +272,8 @@ export function setupTutor(deps) {
       body: `<link rel="stylesheet" href="ghost://assets/ghost-render.css"><link rel="stylesheet" href="ghost://assets/tutor.css">
 <div id="tu-app" class="tu-app" data-view="${K.esc(b.view)}"><p class="tu-loading">Loading…</p></div>
 <script id="tu-boot" type="application/json">${data}</script>
+<script>// The bar with the clock and the invigilator's note come later, from tutor-page.js: they are the two pieces of glass here.
+new MutationObserver(() => document.querySelectorAll(".tu-examhead:not([data-lg]), .tu-toast:not([data-lg])").forEach((el) => { el.dataset.lg = "bar"; })).observe(document.body, { childList: true, subtree: true });</script>
 <script src="ghost://exam/m/ghost-render-core.js?t=${t}"></script>
 <script src="ghost://exam/m/ghost-render.js?t=${t}"></script>
 <script src="ghost://exam/m/tutor-page.js?t=${t}"></script>` });

@@ -39,6 +39,7 @@ const input = $("#q");
 const list = $("#list");
 const pal = $("#pal");
 let items = [];
+let rows = []; // one element per item
 let sel = 0;
 let query = "";
 let lastPt = null; // Chromium sends mousemove when rows change under a still pointer
@@ -97,29 +98,56 @@ function keyCaps(keys) {
 }
 
 function render() {
-  const rows = [];
+  const all = [];
   let section = null;
-  items.forEach((it, i) => {
+  rows = items.map((it, i) => {
     // The empty palette comes in sections (Recent, Open tabs, then each group); headers aren't options.
     if (it.section && it.section !== section) {
       section = it.section;
-      rows.push(Object.assign(document.createElement("div"), { className: "pal-head", textContent: section, role: "presentation" }));
+      all.push(Object.assign(document.createElement("div"), { className: "pal-head", textContent: section, role: "presentation" }));
     }
-    rows.push(rowFor(it, i));
+    const row = rowFor(it, i);
+    all.push(row);
+    return row;
   });
-  list.replaceChildren(...rows);
+  list.replaceChildren(...all);
   if (!items.length) list.append(Object.assign(document.createElement("div"), { className: "pal-empty", textContent: "No matches" }));
+  if (items.length) mark(sel, true);
+  settle();
+}
+
+// The chosen row: only these few things change, and the bright piece under it glides there by itself
+// (.ov-list in ui/overlay-glass.css).
+function mark(i, on) {
+  const it = items[i], row = rows[i];
+  row.classList.toggle("sel", on);
+  row.setAttribute("aria-selected", String(on));
+  // Under a group's header "Command" says nothing new, so only the selected row names its action.
+  const kind = it.section && it.kind === "command" ? "" : KIND_LABEL[it.kind];
+  row.querySelector(".pal-kind").textContent = on ? (it.hint ?? KIND_LABEL[it.kind]) : kind;
+}
+
+function choose(i) {
+  if (i === sel || !rows[i]) return;
+  list.classList.toggle("goes-up", i < sel); // the edge that points where it goes leaves first
+  mark(sel, false);
+  sel = i;
+  mark(sel, true);
+  settle();
+}
+
+function settle() {
   input.setAttribute("aria-activedescendant", items.length ? `opt${sel}` : "");
   if (sel === 0) list.scrollTop = 0; // keeps the first section's header in view
-  else list.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+  else rows[sel]?.scrollIntoView({ block: "nearest" });
 }
 
 function rowFor(it, i) {
   const row = document.createElement("div");
-  row.className = `pal-row k-${it.kind}${i === sel ? " sel" : ""}`;
+  row.className = `pal-row k-${it.kind}`;
   row.id = `opt${i}`;
   row.setAttribute("role", "option");
-  row.setAttribute("aria-selected", String(i === sel));
+  row.setAttribute("aria-selected", "false");
   const txt = document.createElement("span");
   txt.className = "pal-txt";
   txt.append(highlighted(String(it.title ?? ""), "pal-title"));
@@ -129,16 +157,14 @@ function rowFor(it, i) {
   // Search results are ranked across groups, so a command says which group it's from.
   if (!it.section && it.kind === "command" && it.group) right.append(Object.assign(document.createElement("span"), { className: "pal-tag", textContent: it.group }));
   if (it.keys) right.append(keyCaps(it.keys));
-  // Under a group's header "Command" says nothing new, so only the selected row names its action.
-  const kind = it.section && it.kind === "command" ? "" : KIND_LABEL[it.kind];
-  right.append(Object.assign(document.createElement("span"), { className: "pal-kind", textContent: i === sel ? (it.hint ?? KIND_LABEL[it.kind]) : kind }));
+  right.append(Object.assign(document.createElement("span"), { className: "pal-kind", textContent: it.section && it.kind === "command" ? "" : KIND_LABEL[it.kind] }));
   row.append(iconFor(it), txt, right);
   row.addEventListener("mousedown", (e) => { e.preventDefault(); pick(i); });
   // Only real pointer movement selects, so typing never fights a resting mouse.
   row.addEventListener("mousemove", (e) => {
     const moved = lastPt && (e.screenX !== lastPt.x || e.screenY !== lastPt.y);
     lastPt = { x: e.screenX, y: e.screenY };
-    if (moved && sel !== i) { sel = i; render(); }
+    if (moved) choose(i);
   });
   return row;
 }
@@ -160,26 +186,26 @@ window.overlay.on("palette:open", (data) => {
   items = data.items;
   sel = 0;
   render();
-  // Replay the entrance animation each time it opens.
-  pal.classList.remove("in", "out");
-  $("#dim").classList.remove("out");
-  void pal.offsetWidth;
-  pal.classList.add("in");
+  // Out of the address bar (data.from: its middle, in the window, which this page covers).
+  window.GpOverlay.open(pal, { from: data.from, list });
+  document.body.classList.add("is-open");
   input.focus();
 });
 
-// main.js hides the view a moment after sending this, once the fade has played.
+// main.js hides the view a moment after sending this, once the sheet has gone back into the bar.
 window.overlay.on("palette:hide", () => {
-  pal.classList.add("out");
-  $("#dim").classList.add("out");
+  window.GpOverlay.shut(pal);
+  document.body.classList.remove("is-open");
 });
 
 window.overlay.on("palette:items", (data) => {
   if (data.q !== input.value) return; // an older answer; a newer one is on its way
+  const was = window.GpOverlay.height(pal);
   query = data.q.trim();
   items = data.items;
   sel = 0;
   render();
+  window.GpOverlay.flow(pal, was, { list, foot: $("#foot") });
 });
 
 input.addEventListener("input", () => window.overlay.send("palette:query", input.value));
@@ -187,13 +213,13 @@ input.addEventListener("keydown", (e) => {
   const n = items.length;
   if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) {
     e.preventDefault();
-    if (n) { sel = (sel + 1) % n; render(); }
+    if (n) choose((sel + 1) % n);
   } else if (e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey)) {
     e.preventDefault();
-    if (n) { sel = (sel - 1 + n) % n; render(); }
+    if (n) choose((sel - 1 + n) % n);
   } else if (e.key === "PageDown" || e.key === "PageUp") {
     e.preventDefault();
-    if (n) { sel = Math.max(0, Math.min(n - 1, sel + (e.key === "PageDown" ? 6 : -6))); render(); }
+    if (n) choose(Math.max(0, Math.min(n - 1, sel + (e.key === "PageDown" ? 6 : -6))));
   } else if (e.key === "Enter") {
     e.preventDefault();
     pick(sel);

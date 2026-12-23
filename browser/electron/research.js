@@ -484,7 +484,7 @@ export class Research {
         <span class="main"><b>${esc(r.title)}</b><small>${st ? `${esc(st)} · ` : ""}${r.sources.length ? `${r.sources.length} sources · ` : ""}${esc(new Date(r.created).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}${r.title !== r.question ? ` · ${esc(clip(r.question, 90))}` : ""}</small></span></a>`;
     }).join("");
     return `<h1>Research<span>.</span></h1><p class="lede">Ask a question; Ghost-Prime searches the web, reads 6–15 sources and writes a report with citations you can check.</p>
-      <form method="post" action="ghost://research/new" class="bar rs-ask"><input type="hidden" name="t" value="${token}">
+      <form method="post" action="ghost://research/new" class="bar rs-ask pg-ask" data-lg="bar"><input type="hidden" name="t" value="${token}">
         <label class="search">${K.ICON.search}<input name="q" placeholder="What should Ghost-Prime research?" autocomplete="off" required></label>
         <button class="gp-btn gp-btn-primary sm" type="submit">Research</button></form>
       <div class="card"><p class="day">Reports</p>${rows || K.emptyState("No research yet.", "Type “Research” and a question in the sidebar, or use Deep research… in the command palette (Ctrl+K).")}</div>`;
@@ -545,13 +545,13 @@ export class Research {
     const parent = this.get(r.parent);
     const hosts = [...new Set(r.sources.map((s) => hostOf(s.url)))];
     const sections = r.sections.map((s, i) => `<section class="rs-sec" id="s${i + 1}"><h2>${esc(s.heading)}</h2>${this.#body(s.body, r)}</section>`).join("");
-    const toc = r.sections.length > 2 ? `<nav class="rs-toc">${r.sections.map((s, i) => `<a href="#s${i + 1}">${esc(s.heading)}</a>`).join("")}</nav>` : "";
+    const toc = r.sections.length > 2 ? `<nav class="rs-toc" data-lg="bar" aria-label="In this report"><div>${r.sections.map((s, i) => `<a href="#s${i + 1}">${esc(s.heading)}</a>`).join("")}</div></nav>` : "";
     const disagree = r.disagreements.length ? `<section class="card rs-disagree"><h2>Things sources disagree on</h2><ul>${r.disagreements.map((d) => `<li>${d.topic ? `<b>${esc(d.topic)}</b> ` : ""}${this.#inline(d.detail, r)}</li>`).join("")}</ul></section>` : "";
     const sources = r.sources.map((s) => `<li id="src${s.n}"><span class="rs-n">${s.n}</span>${this.#favicon(s)}<div class="main"><a href="${esc(s.url)}" target="_blank">${esc(s.title || s.url)}</a>
         <small>${esc(s.site || hostOf(s.url))}${s.flagged ? ` · <span class="rs-flag" title="This page contains text aimed at AI. Ghost-Prime read it as data and ignored it.">tried to instruct the AI</span>` : ""}</small>
         ${s.facts[0]?.quote ? `<q>${esc(clip(s.facts[0].quote, 220))}</q>` : ""}</div></li>`).join("");
     const follow = r.followUps.length ? `<div class="rs-follow"><p class="day">Research next</p><div class="rs-chips">${r.followUps.map((q) => `<a class="gp-btn gp-btn-glass sm" href="ghost://research/${r.id}/follow?t=${token}&q=${encodeURIComponent(q)}">${esc(q)}</a>`).join("")}</div>
-      <form method="post" action="ghost://research/${r.id}/follow" class="bar rs-ask"><input type="hidden" name="t" value="${token}"><label class="search">${K.ICON.search}<input name="q" placeholder="Ask a follow-up…" autocomplete="off" required></label>
+      <form method="post" action="ghost://research/${r.id}/follow" class="bar rs-ask pg-ask" data-lg="bar"><input type="hidden" name="t" value="${token}"><label class="search">${K.ICON.search}<input name="q" placeholder="Ask a follow-up…" autocomplete="off" required></label>
         <button class="gp-btn gp-btn-primary sm" type="submit">Research</button></form></div>` : "";
     return `${notice ? `<div class="confirm" role="status"><p>${esc(notice)}</p></div>` : ""}
       <header class="rs-head"><p class="rs-kicker">Research${parent ? ` · follows up <a href="ghost://research/${parent.id}">${esc(clip(parent.title, 60))}</a>` : ""}</p>

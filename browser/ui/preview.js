@@ -36,7 +36,7 @@ function setThumb(thumb) {
 
 window.overlay.on("preview:card", (d) => {
   if (!d) { current = null; card.hidden = true; return; }
-  const same = current?.id === d.id && !card.hidden;
+  const same = current?.id === d.id && !card.hidden, next = !card.hidden && !same;
   current = d;
   window.applyLook(d.look);
   $("#fav").replaceChildren(icon(d));
@@ -44,8 +44,10 @@ window.overlay.on("preview:card", (d) => {
   $("#host").textContent = d.newTab ? "Ghost-Prime" : hostOf(d.url) || d.url;
   setThumb(d.thumb);
   card.hidden = false;
-  card.classList.toggle("side-right", d.side === "right");
-  if (!same) { card.classList.remove("in"); void card.offsetWidth; card.classList.add("in"); }
+  // Out of the tab: above the card, or left of it when the tabs are a list at the side.
+  if (!same && !next) window.GpOverlay.open(card, { from: d.side === "right" ? { x: -6, y: 28 } : { x: 70, y: -4 } });
+  card.classList.remove("is-next");
+  if (next) { void card.offsetWidth; card.classList.add("is-next"); }
 });
 
 window.overlay.on("preview:thumb", ({ id, thumb }) => {

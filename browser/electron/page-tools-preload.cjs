@@ -20,15 +20,27 @@ if (window.top === window && /^(https?|file):/.test(location.protocol)) {
     sheet.replaceSync(`
       :host { all: initial; }
       * { box-sizing: border-box; font: 500 12.5px/1.2 "Segoe UI", system-ui, sans-serif; }
-      .bar { position: fixed; pointer-events: auto; color: #fff; border-radius: 14px;
-        background: linear-gradient(160deg, rgba(40,10,18,.92), rgba(16,6,10,.94)); backdrop-filter: blur(16px) saturate(1.6);
-        box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,80,100,.28), 0 12px 32px rgba(0,0,0,.45);
-        animation: in .18s cubic-bezier(.2,.9,.3,1.2) both; }
-      @keyframes in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
-      .bar { display: flex; align-items: center; gap: 2px; padding: 4px; }
-      .bar button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 10px; white-space: nowrap; }
-      .bar button:hover { background: rgba(255,255,255,.1); }
+      /* A piece of the browser's glass over the page: real frost, the rim and light of ui/liquid-glass.css written out,
+         since a website can load nothing of the app's (and no lens: that needs a picture its policy may forbid). The glass
+         is a plate of its own behind the words, so it can spring open out of the selection without squeezing them. */
+      .bar { position: fixed; pointer-events: auto; color: #f6f0f1; border-radius: 17px; isolation: isolate; display: flex; align-items: center; gap: 2px; padding: 5px; }
+      .glass { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; transform-origin: var(--from, 50% 100%);
+        background: linear-gradient(180deg, rgba(255,238,241,.1), rgba(255,238,241,.025) 44%, rgba(255,238,241,.05)), rgba(23,11,14,.68);
+        backdrop-filter: blur(14px) saturate(1.3) brightness(.86);
+        box-shadow: inset 0 1.5px 2px -.5px rgba(255,238,241,.3), inset 0 -2px 3px -1px rgba(255,238,241,.13), inset 0 0 16px rgba(255,238,241,.05), 0 0 0 .5px rgba(0,0,0,.42), 0 2px 6px rgba(0,0,0,.28), 0 14px 30px -12px rgba(0,0,0,.6);
+        animation: open .42s linear(0, .037, .127, .245, .371, .494, .607, .706, .788, .855, .907, .946, .975, .995, 1.008, 1.015, 1.019, 1.02, 1.019, 1.017, 1.015, 1.013, 1.01, 1.008, 1) backwards; }
+      .glass::before { content: ""; position: absolute; inset: 0; padding: 1.2px; border-radius: inherit;
+        background: linear-gradient(to bottom right, rgba(255,238,241,.88), rgba(255,238,241,.3) 16%, rgba(255,238,241,.09) 40%, rgba(255,238,241,.09) 62%, rgba(255,238,241,.3) 84%, rgba(255,238,241,.63));
+        mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+      .bar > button { animation: ink .2s ease-out .08s backwards; }
+      @keyframes open { from { transform: scale(.34, .5); } }
+      @keyframes ink { from { opacity: 0; } }
+      .bar button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 12px; white-space: nowrap; transition: background .16s, scale .3s; }
+      .bar button:hover { background: rgba(255,238,241,.15); box-shadow: inset 0 1px 0 rgba(255,238,241,.24); }
+      .bar button:active { scale: .95; transition-duration: .1s; }
+      .bar button:focus-visible { outline: 2px solid #ff7d90; }
       .bar .ghost { width: 14px; height: 14px; }
+      @media (prefers-reduced-motion: reduce) { .glass, .bar > button { animation: none; } .bar button:active { scale: none; } }
     `);
     root.adoptedStyleSheets = [sheet];
     document.documentElement.appendChild(host);
@@ -41,7 +53,9 @@ if (window.top === window && /^(https?|file):/.test(location.protocol)) {
   const place = (node, rect) => {
     const w = node.offsetWidth, h = node.offsetHeight;
     node.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, rect.left + rect.width / 2 - w / 2))}px`;
-    node.style.top = `${rect.top - h - 10 > 8 ? rect.top - h - 10 : Math.min(innerHeight - h - 8, rect.bottom + 10)}px`;
+    const above = rect.top - h - 10 > 8;
+    node.style.top = `${above ? rect.top - h - 10 : Math.min(innerHeight - h - 8, rect.bottom + 10)}px`;
+    node.style.setProperty("--from", `${Math.round(Math.min(Math.max(rect.left + rect.width / 2 - parseFloat(node.style.left), 0), w))}px ${above ? "100%" : "0"}`); // the glass comes out of the selection
   };
 
   // ---------- The selection toolbar ----------
@@ -55,7 +69,7 @@ if (window.top === window && /^(https?|file):/.test(location.protocol)) {
     const rect = sel.getRangeAt(0).getBoundingClientRect();
     const btn = (label, onclick, ...pre) => el("button", { onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (e.isTrusted) onclick(); } }, ...pre, label);
     const act = (action) => { ipcRenderer.send("pagetools:act", { action, text: text.slice(0, 4000), title: document.title }); bar = close(bar); };
-    bar = el("div", { className: "bar" },
+    bar = el("div", { className: "bar" }, el("i", { className: "glass" }),
       btn("Summarize", () => act("summarize"), ghost()),
       btn("Explain", () => act("explain")),
       PRICE.test(text) ? btn("Find cheaper", () => act("cheaper")) : null,

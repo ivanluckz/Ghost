@@ -271,7 +271,7 @@ export function setupBrowserColours(ctx) {
       <p class="lede">The gradient behind the whole browser: tabs, toolbar, sidebar, menus, these pages and the new tab. Night and Day each have their own.
         Drag a colour and everything follows as you go. A wallpaper other than <b>Ghost</b> sits on top of the background (glass and text still follow).</p>
       <div class="ap-top">
-        <div class="ap-themes" role="tablist" aria-label="Which theme">
+        <div class="ap-themes lg-seg" role="tablist" aria-label="Which theme">
           <button type="button" role="tab" data-theme="night">Night</button><button type="button" role="tab" data-theme="day">Day</button>
         </div>
         <span class="ap-note" id="theme-note"></span>
@@ -329,52 +329,70 @@ export function setupBrowserColours(ctx) {
 }
 
 const PAGE_STYLE = `
-  .ap-top { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
-  .ap-themes { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--gp-glass-2); box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .ap-themes button { border: 0; background: none; color: var(--gp-text-2); font: 600 12.5px var(--gp-ui); padding: 7px 16px; border-radius: 9px; cursor: pointer; }
-  .ap-themes button[aria-selected="true"] { color: var(--gp-text-on-accent); background: var(--gp-accent-fill); }
-  .ap-note { color: var(--gp-text-3); font-size: 12px; }
+  .wrap { max-width: 980px; }
+  .ap-top { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; flex-wrap: wrap; }
+  .ap-themes button { min-width: 88px; height: 34px; padding: 0 18px; font: 550 13px/1 var(--gp-ui); }
+  .ap-note { color: var(--gp-text-3); font-size: 13px; }
   .ap-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-  @media (max-width: 760px) { .ap-grid { grid-template-columns: 1fr; } }
-  .ap-edit, .ap-opts, .ap-saved { padding: 14px 16px; }
-  .ap-bar { height: 44px; border-radius: 12px; margin-bottom: 12px; box-shadow: inset 0 0 0 1px var(--gp-line-2); }
-  .ap-stops { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
-  .ap-stop { display: flex; align-items: center; gap: 10px; }
-  .ap-stop input[type=color] { width: 44px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; }
-  .ap-stop span { flex: 1; font-size: 12.5px; color: var(--gp-text-2); }
-  .ap-stop code { font: 11.5px var(--gp-mono); color: var(--gp-text-3); }
-  .ap-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--gp-line-1); }
-  .ap-row > span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
-  .ap-row small { color: var(--gp-text-3); font-size: 12px; }
-  .ap-row input[type=range] { width: 160px; accent-color: var(--gp-accent); }
-  .ap-row input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gp-accent); }
-  .ap-row output { width: 44px; text-align: right; font: 11.5px var(--gp-mono); color: var(--gp-text-3); }
-  .ap-in { height: 32px; padding: 0 10px; border: 0; border-radius: 10px; color: var(--gp-text-1); background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); font: 500 12.5px var(--gp-ui); }
-  .ap-check { margin: 8px 0; font-size: 12px; color: var(--gp-text-3); }
+  @media (max-width: 1100px) { .ap-grid { grid-template-columns: 1fr; } .ap-previews { flex-direction: row !important; } .ap-mock { flex: 1; } }
+  @media (max-width: 620px) { .ap-previews { flex-direction: column !important; } .ap-mock { flex: none; } }
+  .ap-edit, .ap-opts, .ap-saved { padding: 18px 20px; }
+  .ap-bar { height: 52px; border-radius: 16px; margin-bottom: 16px; box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .5), inset 0 0 0 1px rgba(255, 255, 255, .14); }
+  .ap-stops { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 12px; }
+  .ap-stops > .gp-btn { align-self: flex-start; }
+  .ap-stop { display: flex; align-items: center; gap: 12px; min-height: 34px; }
+  .ap-stop span { flex: 1; font-size: 13.5px; color: var(--gp-text-1); }
+  .ap-stop code { font: 12px var(--gp-mono); color: var(--gp-text-3); }
+  .ap-row { position: relative; display: flex; align-items: center; gap: 16px; min-height: 56px; box-sizing: border-box; padding: 9px 0; border-top: 1px solid var(--pg-hair); }
+  .ap-opts > .ap-row:first-child { border-top: 0; }
+  .ap-row > span { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+  .ap-row b { font-size: 14px; font-weight: 500; }
+  .ap-row small { color: var(--gp-text-2); font-size: 12.5px; line-height: 1.45; }
+  .ap-row input[type=range] { width: 150px; }
+  .ap-row output { width: 42px; text-align: right; font: 12px var(--gp-mono); color: var(--gp-text-2); }
+  .ap-check { margin: 10px 0 14px; font-size: 13px; line-height: 1.5; color: var(--gp-text-2); }
   .ap-check b { color: var(--gp-text-1); }
   .ap-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
-  .ap-h { margin: 26px 0 10px; font: 600 12px var(--gp-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--gp-text-3); }
-  .ap-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
-  .ap-preset { border: 0; padding: 0; border-radius: 14px; overflow: hidden; cursor: pointer; text-align: left; color: var(--gp-text-1); background: var(--gp-glass-2); box-shadow: inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-1); }
-  .ap-preset i { display: block; height: 54px; }
-  .ap-preset b { display: block; padding: 7px 10px; font: 600 12px var(--gp-ui); }
-  .ap-preset.on { box-shadow: inset 0 0 0 2px var(--gp-accent), var(--gp-glow-1); }
-  .ap-saverow { display: flex; gap: 8px; margin-bottom: 8px; } .ap-saverow .ap-in { flex: 1; }
-  .ap-item { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--gp-line-1); }
-  .ap-item i { width: 46px; height: 22px; border-radius: 7px; flex: none; }
-  .ap-item span { flex: 1; font-size: 13px; }
-  .ap-now { margin: 10px 0 4px; font-size: 12.5px; color: var(--gp-text-2); }
-  .ap-now i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -2px; margin-right: 4px; box-shadow: inset 0 0 0 1px var(--gp-line-3); }
-  .ap-previews { display: flex; flex-direction: column; gap: 12px; }
-  .ap-mock { position: relative; overflow: hidden; border-radius: 14px; height: 190px; box-shadow: inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-2); font: 10px var(--gp-ui); }
+  .ap-h { margin: 30px 0 10px 4px; font: 600 14px/1.3 var(--gp-ui); color: var(--gp-text-2); }
+  .ap-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 12px; }
+  .ap-preset { border: 0; padding: 6px 6px 0; border-radius: 20px; cursor: pointer; text-align: left; color: var(--gp-text-1); background: var(--pg-card); box-shadow: var(--lg-lip), var(--lg-line); transition: transform var(--lg-d-spring) var(--lg-spring), box-shadow var(--gp-d-2); }
+  .ap-preset:hover { transform: translateY(-3px); } .ap-preset:active { transform: scale(.955); transition-duration: var(--lg-d-press); }
+  .ap-preset i { display: block; height: 60px; border-radius: 14px; box-shadow: inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .5), inset 0 0 0 1px rgba(255, 255, 255, .12); }
+  .ap-preset b { display: block; padding: 10px 8px 12px; font: 550 13px var(--gp-ui); }
+  .ap-preset.on { box-shadow: var(--lg-lip), inset 0 0 0 2px var(--gp-accent), 0 8px 22px -10px color-mix(in srgb, var(--gp-accent) 70%, transparent); }
+  .ap-saverow { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; } .ap-saverow .ap-in { flex: 1; }
+  .ap-saved .ap-note { margin: 0; }
+  .ap-item { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--pg-hair); }
+  .ap-item i { width: 52px; height: 28px; border-radius: 10px; flex: none; box-shadow: inset 0 1px 1px -.5px rgba(255, 255, 255, .6), inset 0 0 0 1px rgba(255, 255, 255, .14); }
+  .ap-item span { flex: 1; font-size: 14px; }
+  .ap-now { margin: 12px 0 6px; font-size: 13px; color: var(--gp-text-2); }
+  .ap-now i { display: inline-block; width: 14px; height: 14px; border-radius: 5px; vertical-align: -2px; margin-right: 5px; box-shadow: inset 0 0 0 1px var(--gp-line-3); }
+  .ap-previews { display: flex; flex-direction: column; gap: 14px; }
+  /* The window in small. Its parts are glass in miniature: a blur, a rim of light and the theme's own tint. */
+  .ap-mock { position: relative; overflow: hidden; border-radius: 20px; height: 236px; box-sizing: border-box; box-shadow: inset 0 0 0 1px var(--gp-line-2), 0 16px 34px -22px rgba(0, 0, 0, .6); font: 10px/1.2 var(--gp-ui); --m-hi: rgba(255, 255, 255, .5); --m-raise: rgba(255, 255, 255, .13); }
+  .ap-mock.is-day { --m-hi: #fff; --m-raise: rgba(255, 255, 255, .8); }
+  .ap-mock i { font-style: normal; }
   .ap-mock .bg { position: absolute; inset: 0; }
-  .ap-mock .tabs { position: absolute; left: 10px; right: 10px; top: 8px; height: 20px; display: flex; gap: 5px; }
-  .ap-mock .tab { width: 70px; border-radius: 7px; padding: 4px 7px; }
-  .ap-mock .tool { position: absolute; left: 10px; right: 112px; top: 34px; height: 20px; border-radius: 10px; padding: 4px 9px; }
-  .ap-mock .pagebox { position: absolute; left: 10px; right: 112px; top: 60px; bottom: 10px; border-radius: 8px; background: #fff; opacity: .9; }
-  .ap-mock .side { position: absolute; right: 10px; width: 94px; top: 34px; bottom: 10px; border-radius: 10px; padding: 8px; }
-  .ap-mock .btn { margin-top: 8px; border-radius: 6px; padding: 3px 6px; display: inline-block; font-weight: 600; }
-  .ap-mock .lbl { position: absolute; left: 12px; bottom: 12px; font: 600 11px var(--gp-ui); padding: 2px 8px; border-radius: 6px; background: rgba(0,0,0,.35); color: #fff; }
+  .ap-mock .lg-wall { position: absolute; } .ap-mock.is-own .lg-wall { display: none; } .ap-mock .lg-wall::after { background: rgba(5, 3, 4, .22); } .ap-mock.is-day .lg-wall::after { background: rgba(250, 246, 247, .2); }
+  .ap-mock .w2 { scale: -1 1; }
+  .ap-mock :is(.orb, .tabs, .nav, .tool, .side) { position: absolute; box-sizing: border-box; background: var(--m-tint); backdrop-filter: blur(7px) saturate(1.5); box-shadow: inset 0 1px 1px -.5px var(--m-hi), inset 0 0 0 .75px var(--m-line), 0 3px 9px -4px rgba(0, 0, 0, .5); }
+  .ap-mock .orb { left: 9px; top: 8px; width: 20px; height: 20px; border-radius: 50%; }
+  .ap-mock .orb::after { content: ""; position: absolute; inset: 6px 6.5px; border-radius: 4px 4px 1px 1px; background: var(--gp-accent); }
+  .ap-mock .tabs { left: 33px; top: 8px; height: 20px; padding: 2px; border-radius: 10px; display: flex; gap: 2px; }
+  .ap-mock .tab { width: 66px; box-sizing: border-box; border-radius: 8px; padding: 2.5px 8px; white-space: nowrap; overflow: hidden; }
+  .ap-mock .tab.a { background: var(--m-raise); box-shadow: inset 0 1px 1px -.5px var(--m-hi); }
+  .ap-mock .nav { left: 9px; top: 33px; width: 42px; height: 20px; border-radius: 10px; }
+  .ap-mock .nav::after { content: ""; position: absolute; inset: 9px 9px auto; height: 2px; border-radius: 2px; background: currentColor; opacity: .5; }
+  .ap-mock .tool { left: 55px; right: 118px; top: 33px; height: 20px; border-radius: 10px; padding: 4.5px 10px; white-space: nowrap; overflow: hidden; }
+  .ap-mock .pagebox { position: absolute; left: 9px; right: 118px; top: 58px; bottom: 9px; border-radius: 10px; background: #fff; box-sizing: border-box; padding: 14px; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 40px; gap: 7px; }
+  .ap-mock .pagebox i { border-radius: 7px; background: #e9e7ec; } .ap-mock .pagebox::before { content: ""; grid-column: 1 / -1; height: 9px; width: 46%; align-self: center; border-radius: 5px; background: #cfccd4; }
+  .ap-mock .side { right: 9px; width: 103px; top: 33px; bottom: 9px; border-radius: 14px; padding: 9px; display: flex; flex-direction: column; gap: 6px; }
+  .ap-mock .side b { font: italic 600 13px/1 var(--gp-display); }
+  .ap-mock .side .ask { align-self: flex-end; max-width: 88%; margin-top: auto; padding: 5px 7px; border-radius: 9px; background: var(--m-raise); box-shadow: inset 0 1px 1px -.5px var(--m-hi); line-height: 1.3; }
+  .ap-mock .side i { display: block; height: 4px; border-radius: 3px; background: currentColor; opacity: .26; } .ap-mock .side i + i { width: 66%; }
+  .ap-mock .side .say { display: flex; justify-content: flex-end; padding: 4px; margin: 3px -4px -4px; border-radius: 10px; background: rgba(0, 0, 0, .16); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .25), inset 0 0 0 .75px var(--m-line); } .ap-mock.is-day .side .say { background: rgba(0, 0, 0, .045); }
+  .ap-mock .btn { border-radius: 7px; padding: 4px 8px; font-weight: 600; box-shadow: inset 0 1px 1px -.5px rgba(255, 255, 255, .7); }
+  .ap-mock .lbl { position: absolute; left: 17px; bottom: 16px; font: 600 11.5px var(--gp-ui); padding: 4px 10px; border-radius: 999px; background: rgba(20, 14, 18, .62); color: #fff; }
 `;
 
 // The editor page's script: keeps one request in flight while dragging, and redraws its preview
@@ -402,9 +420,16 @@ const PAGE_SCRIPT = (token) => `(() => {
     el.className = "ap-mock";
     const glow = (c, x, y, r) => "radial-gradient(" + r + "% " + r + "% at " + x + "% " + y + "%, " + c + ", transparent 70%)";
     const op = +k["au-op"];
-    el.innerHTML = '<div class="bg"></div><div class="tabs"><span class="tab a">Ghost-Prime</span><span class="tab">News</span></div><div class="tool">ghost://appearance</div><div class="pagebox"></div><div class="side">Sidebar<br><span class="btn">Send</span></div><span class="lbl">' + (day ? "Day" : "Night") + '</span>';
-    el.querySelector(".bg").style.cssText = "background:" + [glow(k["au-2"], 15, 0, 70), glow(k["au-1"], 95, 100, 75), glow(k["au-3"], 80, 0, 40)].join(",") + ", linear-gradient(" + k["au-angle"] + ", " + k["au-wash"] + ", " + k["au-base"] + " 75%); opacity:1; filter:saturate(" + (0.4 + op * 0.6) + ")";
-    for (const s of el.querySelectorAll(".tab, .tool, .side")) { s.style.background = k["glass-3"]; s.style.color = k["text-2"]; s.style.boxShadow = "inset 0 0 0 1px " + k["line-2"]; }
+    // The window in small: tabs, address and sidebar as glass over its wall. The wall is the silk, or the
+    // colours alone once they are your own (as in the window itself).
+    const own = !G.isDefault(g, theme), c = G.canonical(g, theme);
+    el.innerHTML = '<div class="bg"></div><div class="lg-wall"><i class="w2"></i></div><i class="orb"></i><div class="tabs"><span class="tab a">Ghost-Prime</span><span class="tab">News</span></div><i class="nav"></i><div class="tool">ghost://appearance</div><div class="pagebox"><i></i><i></i><i></i></div>' +
+      '<div class="side"><b>Ghost-Prime</b><span class="ask">Find me a quiet cafe</span><i></i><i></i><span class="say"><span class="btn">Send</span></span></div><span class="lbl">' + (day ? "Day" : "Night") + '</span>';
+    el.classList.toggle("is-day", day); el.classList.toggle("is-own", own);
+    el.querySelector(".bg").style.cssText = !own ? "background:" + k["au-base"] : "background:" + [glow(k["au-2"], 15, 0, 70), glow(k["au-1"], 95, 100, 75), glow(k["au-3"], 80, 0, 40)].join(",") + ", linear-gradient(" + k["au-angle"] + ", " + k["au-wash"] + ", " + k["au-base"] + " 75%); opacity:1; filter:saturate(" + (0.4 + op * 0.6) + ")";
+    el.querySelector(".w2").style.background = "linear-gradient(112deg, " + c[1] + ", " + c[0] + " 34%, " + c[2] + " 66%, " + c[0] + ")";
+    el.style.setProperty("--m-tint", k["glass-2"]); el.style.setProperty("--m-line", k["line-2"]);
+    for (const s of el.querySelectorAll(".tab, .tool, .side")) s.style.color = k["text-2"];
     el.querySelector(".tab.a").style.color = k["text-1"];
     el.querySelector(".side").style.color = k["text-1"];
     const b = el.querySelector(".btn"); b.style.background = acc || "var(--gp-accent)"; b.style.color = (accentVars && accentVars[day ? "--gpa-day-text-on-accent" : "--gpa-text-on-accent"]) || "#fff";

@@ -3,11 +3,11 @@
 (() => {
   if (!$("#log")) return;
   document.head.append(el("style", { textContent: `
-    .gp-trick { margin: 6px 12px; padding: 12px; border-radius: 14px; background: var(--gp-glass-1); box-shadow: inset 0 0 0 1px var(--gp-line-2); font: 400 12.5px/1.45 var(--gp-ui); color: var(--gp-text-1); }
+    .gp-trick { margin: 6px 12px; padding: 13px 14px; border-radius: 18px; background: var(--lg-tile); box-shadow: var(--lg-lip), var(--lg-line); font: 400 12.5px/1.45 var(--gp-ui); color: var(--gp-text-1); }
     .gp-trick-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; } .gp-trick-head b { font-size: 13px; }
     .gp-trick-head span { color: var(--gp-text-3); font-size: 11px; }
     .gp-trick label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--gp-text-2); margin: 4px 0; }
-    .gp-trick input { box-sizing: border-box; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; color: var(--gp-text-1); background: var(--gp-hover); box-shadow: inset 0 0 0 1px var(--gp-line-2); font: 400 12.5px var(--gp-ui); outline: 0; }
+    .gp-trick input { box-sizing: border-box; width: 100%; height: 30px; padding: 0 11px; border: 0; border-radius: 15px; color: var(--gp-text-1); background: var(--lg-well); box-shadow: var(--lg-dent), var(--lg-line); font: 400 12.5px var(--gp-ui); outline: 0; }
     .gp-trick ol { margin: 6px 0; padding-left: 20px; } .gp-trick li { margin: 2px 0; }
     .gp-trick-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .gp-trick-note { color: var(--gp-text-3); font-size: 11px; margin: 4px 0 0; } .gp-trick-err { color: var(--gp-danger); font-size: 11.5px; margin: 4px 0 0; white-space: pre-line; }

@@ -1,7 +1,8 @@
 // Theme for the overlay views (palette, tab preview): the same Night/Day classes
 // and accent the main UI uses, sent by main with every open (electron/main.js overlayLook).
 window.applyLook = (look = {}) => {
-  const b = document.body;
+  // (The two players carry the kit's class on <html>, where ui/player-core.js puts the album's colours.)
+  const b = document.documentElement.classList.contains("gp") ? document.documentElement : document.body;
   b.classList.toggle("theme-day", look.theme === "day");
   // Accent: either a class the kit styles or explicit token values.
   for (const c of [...b.classList]) if (c.startsWith("accent-") && c !== look.accentClass) b.classList.remove(c);

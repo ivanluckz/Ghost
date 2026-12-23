@@ -34,7 +34,7 @@
 
   api.on("videowall:toast", ({ text } = {}) => {
     let t = document.querySelector(".gp-vw-toast");
-    if (!t) { t = document.createElement("div"); t.className = "gp-vw-toast"; t.setAttribute("role", "status"); body.append(t); }
+    if (!t) { t = document.createElement("div"); t.className = "gp-vw-toast"; t.dataset.lg = "bar"; t.setAttribute("role", "status"); body.append(t); }
     t.textContent = text ?? "";
     t.classList.add("is-on");
     clearTimeout(toastTimer);

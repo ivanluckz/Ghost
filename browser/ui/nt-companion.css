@@ -21,12 +21,11 @@
 /* Blink: the eyes squash for a moment. */
 .ntc.is-blink .ntc-eyes { transform: translate(var(--ex), var(--ey)) scaleY(.1); transition-duration: .07s; }
 
-/* Speech bubble above the head. */
-.ntc-bubble { position: absolute; left: 6px; bottom: 82px; width: max-content; max-width: 230px; margin: 0; padding: 9px 12px; border-radius: 14px 14px 14px 4px;
+/* Speech bubble above the head: a drop of glass (data-lg), a shade deeper so its words read over any wallpaper. */
+.ntc-bubble { position: absolute; left: 6px; bottom: 82px; width: max-content; max-width: 230px; margin: 0; padding: 10px 14px; border-radius: 18px 18px 18px 6px;
   font: 500 12.5px/1.35 var(--gp-ui); color: var(--gp-text-1); pointer-events: none;
-  background: var(--gp-sheen), var(--gp-glass-3); backdrop-filter: blur(var(--gp-blur-2)) saturate(var(--gp-sat));
-  box-shadow: inset 0 1px 0 var(--gp-spec), inset 0 0 0 1px var(--gp-line-2), var(--gp-shadow-2);
-  opacity: 0; transform: translateY(6px) scale(.92); transform-origin: 10px 100%; transition: opacity .2s, transform .25s cubic-bezier(.2,.9,.3,1.3); }
+  opacity: 0; transform: translateY(6px) scale(.86); transform-origin: 10px 100%; transition: opacity .2s, transform 520ms var(--lg-spring); }
+.nt .ntc-bubble[data-lg] { --lg-fog: 10px; --nt-body: color-mix(in srgb, var(--gp-glass-solid) calc(20% + var(--nt-need) * 24%), transparent); }
 .ntc.is-talking .ntc-bubble { opacity: 1; transform: none; }
 
 /* Asleep: eyes shut, slow breathing, z's drifting up. */
@@ -49,7 +48,7 @@
 /* Working: eyes narrow, a ring orbits. */
 .ntc-orbit { position: absolute; inset: 2px; border-radius: 50%; opacity: 0; transition: opacity .3s;
   background: conic-gradient(from 0deg, transparent 0 70%, var(--gp-accent) 85%, transparent 100%);
-  -webkit-mask: radial-gradient(closest-side, transparent 88%, #000 90%); mask: radial-gradient(closest-side, transparent 88%, #000 90%); animation: ntc-spin 1.4s linear infinite; }
+  mask: radial-gradient(closest-side, transparent 88%, #000 90%); animation: ntc-spin 1.4s linear infinite; }
 .ntc.is-working .ntc-orbit { opacity: 1; }
 .ntc.is-working .ntc-eyes { transform: translate(var(--ex), var(--ey)) scaleY(.6); }
 @keyframes ntc-spin { to { transform: rotate(360deg); } }
