@@ -344,7 +344,7 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
         if (e.type === "tool_start") steps.push(`${e.name} ${JSON.stringify(e.input ?? {}).slice(0, 160)}`);
         if (e.type === "error" && !last) { failure ??= e.message; return; } // held: the next AI may take over
         if (e.type === "result" && failure) return; // not a finish
-        if (e.type === "result" && e.subtype !== "stopped") S.usage?.add(who, aiLabel(who), e); // the monthly usage meter
+        if (e.type === "result" && e.subtype !== "stopped") S.usage?.add(who, aiLabel(who), who === "azure" ? {} : e); // the monthly usage meter (Azure's tokens are counted request by request)
         onEvent(e);
       };
       try {

@@ -89,6 +89,26 @@ export function isAzure(p) {
   try { return AZURE_HOST.test(new URL(p.base).hostname); } catch { return false; }
 }
 
+// Azure bills every request, and its own budgets only send a warning. So the app can put a meter here, where all of them
+// pass, the agent's and the small jobs': stop() says why this one isn't sent (the user's stop for the month), or "", and
+// count({ input, output }) hears what it used. The numbers are kept by electron/usage.js.
+let azureMeter = null;
+export const meterAzure = (meter) => { azureMeter = meter; };
+
+/** What a request used: the answer says it. When it doesn't (some gateways, and a stream stopped halfway), about four characters make a token. */
+async function tokensOf(r, asked) {
+  let all = "";
+  try { for await (const part of r.body.pipeThrough(new TextDecoderStream())) all += part; } catch {}
+  const parts = (/event-stream/.test(r.headers.get("content-type") ?? "") ? all.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)) : [all])
+    .map((json) => { try { return JSON.parse(json) ?? {}; } catch { return {}; } });
+  const used = parts.findLast((j) => j.usage)?.usage;
+  const words = parts.map((j) => { const m = j.choices?.[0]?.delta ?? j.choices?.[0]?.message; return (m?.content ?? "") + (m?.tool_calls ? JSON.stringify(m.tool_calls) : ""); }).join("");
+  return {
+    input: used?.prompt_tokens ?? Math.ceil(JSON.stringify(asked).replace(/data:image[^"]+/g, " ".repeat(4000)).length / 4), // a picture is about a thousand
+    output: used?.completion_tokens ?? Math.ceil(words.length / 4),
+  };
+}
+
 /**
  * Sends one chat completions request → its Response. How the key travels, what the output limit is called and where
  * tools are taken differ per provider: that is decided here, for the agent's runner and the small jobs alike.
@@ -99,8 +119,12 @@ export function isAzure(p) {
 export async function chatPost(p, body, { signal, limit, quick = false, onWait } = {}) {
   const base = p.base.replace(/\/+$/, ""), key = p.key ?? "", headers = p.headers ?? {};
   if (isAzure(p)) {
-    return azureChat({ base: p.id === "azure" ? base : azureAddress(base).base, key, headers, body, limit, quick, onWait, signal,
+    const meter = p.id === "azure" ? azureMeter : null, stop = meter?.stop();
+    if (stop) throw Object.assign(new Error(stop), { kind: "quota" });
+    const r = await azureChat({ base: p.id === "azure" ? base : azureAddress(base).base, key, headers, body, limit, quick, onWait, signal,
       retries: quick ? 1 : 3 }); // a small job has a deadline: better to hear that Azure is busy than to wait it out
+    if (meter) tokensOf(r.clone(), body).then(meter.count);
+    return r;
   }
   // OpenAI's newest models take tools on its Responses API only, the rule Azure has for them too, so they share the
   // sender. A refusal goes back as the answer it was: the runner has its own words and waits for those.

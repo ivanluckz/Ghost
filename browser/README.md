@@ -496,6 +496,8 @@ Each key is checked with the provider (by listing its models, which costs nothin
 
 **Azure's address.** Paste the resource's address, just its name, or the target URI of a deployment. An address that isn't Microsoft's is refused before anything is sent, because whoever runs it would get your key; if it's your own gateway, tick **Use this address anyway**. Changing the address to another one asks for the key again.
 
+**A monthly stop for Azure.** `ghost://memory` counts the tokens of every request to your deployment (tasks, tab groups, chats, everything that asks an AI) and can stop at a number you pick, also in the middle of a task; then the next AI takes over, or the task ends and says why. Azure's own budgets only send a warning. `meterAzure` in `src/providers.js`, `azureStop` in `electron/usage.js`.
+
 **Usage.** Every finished task's tokens (in and out) are counted per provider per month, with the cost where the provider reports it (Claude and OpenRouter do; for others, check the provider's billing page, since their prices change too often to guess). The sidebar footer shows the task's tokens, the model chip's menu shows this month's total, and `ghost://memory` has a **Usage** card per provider with a reset. Kept in `usage.json` in Ghost-Prime's folder.
 
 For tests, `GP_<PROVIDER>_KEY` and `GP_<PROVIDER>_BASE` (e.g. `GP_OPENAI_BASE`) override a provider's key and address.

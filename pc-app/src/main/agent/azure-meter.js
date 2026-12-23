@@ -41,7 +41,8 @@ export function azureUsed(now = new Date()) {
 // usage: what the answer itself says. Some gateways leave it out; then about four characters make a token.
 export function countAzure(usage, asked, answered, now = new Date()) {
   const { months } = load()
-  const guess = (x) => Math.ceil(JSON.stringify(x ?? '').length / 4)
+  // About four characters make a token, and a picture, which travels as a long line of letters, is about a thousand.
+  const guess = (x) => Math.ceil(JSON.stringify(x ?? '').replace(/data:image[^"]+/g, 'x'.repeat(4000)).length / 4)
   const m = (months[monthOf(now)] ??= {})
   m.answers = count(m.answers) + 1
   m.read = count(m.read) + (count(usage?.prompt_tokens) || guess(asked))

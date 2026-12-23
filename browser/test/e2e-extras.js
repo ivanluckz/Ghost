@@ -246,6 +246,20 @@ try {
   check("…and Back from there shows no empty error", await until(async () => (await liveUrl(page)).includes("n=refused") && !(await page.locator(".prov .confirm").count())));
   await ask("open the target page on Azure");
   check("a task runs on Azure, its tools through the Responses API", await until(async () => (await ui.locator("#log").textContent()).includes("Azure says: Target reached.")) && azure.seen.some((s) => s.path === "/responses" && s.body.tools?.some((t) => t.name === "snapshot")));
+  // The user's stop for the month. What it used so far is more than five tokens, so from here on Azure isn't asked.
+  page = await openPage("ghost://memory");
+  const stop = page.locator("form[action='ghost://memory/azure-limit']"), limitNow = () => JSON.parse(fs.readFileSync(path.join(userData, "settings.json"), "utf8")).azureLimit;
+  const setStop = async (tokens) => { await stop.locator("select").selectOption(tokens); await stop.locator("button").click(); return until(async () => limitNow() === Number(tokens)); };
+  check("what Azure used this month is on ghost://memory, and there is no stop yet", /[1-9]\d* tokens so far/.test(await page.locator("#azure-stop + p").textContent()) && (await stop.locator("select").inputValue()) === "0");
+  await stop.locator("select").evaluate((s) => s.add(new Option("At 5 tokens", "5")));
+  check("…one can be set", (await setStop("5")) && (await until(async () => (await stop.locator("select").inputValue()) === "5" && (await page.locator(".meter[role=meter]").getAttribute("aria-valuenow")) === "5")));
+  await page.locator("#azure-stop").scrollIntoViewIfNeeded();
+  await shot(page, "memory-azure-stop");
+  const spent = azure.seen.length;
+  await ask("open the target page once more");
+  check("…and past it the next AI does the task, with the reason, and Azure isn't asked", await until(async () => /Azure stops at 5 tokens a month/.test((await ui.locator(".gp-note-fallback").allTextContents()).join(" ")) && !(await ui.evaluate(() => document.body.classList.contains("is-running")))) && azure.seen.length === spent, (await ui.locator(".gp-note-fallback").allTextContents()).join(" | "));
+  page = await openPage("ghost://memory");
+  await setStop("0");
   azureBlocks = true;
   const others = chats.length, fallbacks = await ui.locator(".gp-note-fallback").count();
   await ask("something the filter blocks");
