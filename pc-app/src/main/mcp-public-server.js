@@ -76,15 +76,22 @@ async function handleRpc(req) {
   return err(-32601, `Method not found: ${method}`)
 }
 
+/** True for requests from a local MCP client: no Origin header, and Host is this machine on this port. */
+export function localRequest(req, port) {
+  if (req.headers.origin) return false
+  const host = String(req.headers.host || '').toLowerCase()
+  return host === `127.0.0.1:${port}` || host === `localhost:${port}` || host === `[::1]:${port}`
+}
+
 export function startMcpServer() {
   const port = parseInt(process.env.GHOST_MCP_PORT || '3749', 10)
 
   server = http.createServer(async (req, res) => {
-    // CORS for local tooling
-    res.setHeader('Access-Control-Allow-Origin', '*')
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
-    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return }
+    // Local MCP clients only (Claude Code and the like send no Origin). Any request a web page makes
+    // carries an Origin, and a Host other than this machine means DNS rebinding: refuse both, with no
+    // CORS headers, so no page can call the tools behind this server.
+    if (!localRequest(req, port)) { res.writeHead(403); res.end('Forbidden'); return }
+    if (req.method === 'OPTIONS') { res.writeHead(403); res.end(); return }
 
     // SSE endpoint: client connects and subscribes
     if (req.method === 'GET' && req.url === '/sse') {
@@ -114,9 +121,11 @@ export function startMcpServer() {
       const clientIdStr = new URL(req.url, `http://localhost`).searchParams.get('clientId')
       const clientId = Number(clientIdStr)
       const clientRes = clients.get(clientId)
+      if (!clientRes) { res.writeHead(404); res.end('Unknown session: connect to /sse first'); return }
+      if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) { res.writeHead(415); res.end('Send application/json'); return }
 
       let body = ''
-      for await (const chunk of req) body += chunk
+      for await (const chunk of req) { body += chunk; if (body.length > 4_000_000) { res.writeHead(413); res.end('Too large'); return } }
       let rpc
       try { rpc = JSON.parse(body) } catch { res.writeHead(400); res.end('Bad JSON'); return }
       res.writeHead(202); res.end()
