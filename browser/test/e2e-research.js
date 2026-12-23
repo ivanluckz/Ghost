@@ -295,10 +295,8 @@ try {
   }, 20000, 1000)), await work.textContent("body").catch(() => ""));
   // (Pressed in the page: it loads itself again every 2 s, and Playwright's click first waits for it to lie still, longer than that on a busy machine.)
   await until(() => work.evaluate(() => { const a = [...document.querySelectorAll(".rs-stages a")].find((x) => x.textContent.includes("Stop")); a?.click(); return !!a; }), 10000);
-  check("Stop cancels the research", !!(await until(async () => {
-    await work.goto(`ghost://research/${slow.id}`).catch(() => {});
-    return (await work.textContent("body")).includes("Stopped before it finished");
-  }, 15000, 1000)), await work.textContent("body").catch(() => ""));
+  // (The page then says so by itself. Opened again right here, it would overtake the click on a busy machine.)
+  check("Stop cancels the research", !!(await until(async () => (await work.textContent("body")).includes("Stopped before it finished"), 15000, 300)), await work.textContent("body").catch(() => ""));
 
   // ---------- About Ghost-Prime itself: its own manual, not the web ----------
   const searchesBefore = searches.length;

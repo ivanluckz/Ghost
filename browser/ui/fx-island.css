@@ -27,8 +27,8 @@
    tabs for a moment. */
 .gp:not(.tabs-vertical) .gp-tray { max-width: 100%; transition: max-width 340ms var(--lg-spring-soft); }
 body.has-island:not(.tabs-vertical) .gp-tray { max-width: calc(50vw - 54px - var(--gp-spaces-w, 0px) - var(--isl-half, 125px) - var(--isl-chips, 0px) / 2 - 14px); }
-body.has-island:has(#island:is(.is-activity, .is-gaming)) { --isl-half: 150px; }
-body.has-island:has(#island.show-lyrics) { --isl-half: 160px; }
+.gp-tray:has(~ #island:is(.is-activity, .is-gaming)) { --isl-half: 150px; }
+.gp-tray:has(~ #island.show-lyrics) { --isl-half: 160px; }
 .gp-island.is-open { --isl-w: 440px; }
 .gp-isl-text { cursor: pointer; }
 

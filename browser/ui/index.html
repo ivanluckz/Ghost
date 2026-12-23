@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; media-src gp-wall:; connect-src 'self' gp-wall:; style-src 'self' 'unsafe-inline'; font-src 'self'">
   <title>Ghost-Prime Browser</title>
+  <link rel="expect" href="#all-here" blocking="render"><!-- The first picture waits for the last script: a picture drawn in between holds up the scripts after it. (Not with the startup animation, ui/fx-intro.js.) -->
   <link rel="stylesheet" href="fonts/fonts.css"><!-- on disk: no network wait (ui/fonts) -->
   <link rel="stylesheet" href="ghost-prime.css">
   <link rel="stylesheet" href="app.css">
@@ -293,5 +294,6 @@
   <script src="gp-build-card.js"></script>
   <script src="liquid-glass.js"></script>
   <script src="fx-glass.js"></script>
+  <i id="all-here" hidden></i>
 </body>
 </html>

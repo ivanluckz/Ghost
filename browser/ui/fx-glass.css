@@ -37,8 +37,12 @@
 /* ---------- 1. Behind everything: the silk ---------- */
 /* It takes the aurora's place, so the glass has something to bend. A wallpaper, a video, the user's own colours
    and gaming mode bring their own ground: the silk steps aside there, as the aurora's blobs do under the silk. */
-.gp-window:is(.gp-grad, .gaming) > .lg-wall, .gp-window:has(> .gp-wall:not([hidden])) > .lg-wall { display: none; }
-.gp-window:not(.gp-grad, .gaming):not(:has(> .gp-wall:not([hidden]))) > .gp-aurora i { display: none; }
+/* (Its class comes from ui/fx-wallpaper.js. A :has() on <body> or <html> that looks for something hidden or for a class
+   deep in the window makes Chromium work out the styles of the whole window at every small change: ten times the
+   work for a change of tab. :has() is fine on a small piece, for its own children, and if what it styles has a class:
+   one rule that ends in "> *" or "> :not(…)" spreads to all of them. test/e2e-shell-glass.js counts.) */
+.gp-window:is(.gp-grad, .gaming, .has-wall) > .lg-wall { display: none; }
+.gp-window:not(.gp-grad, .gaming, .has-wall) > .gp-aurora i { display: none; }
 /* Nothing drifts for its own sake behind glass: the glass would be redrawn for ever. The ground moves while the
    agent works (ui/fx-glass.js sets data-lg-flow) and rests in between. */
 :root:not([data-lg-flow]) .gp-window > .gp-wall, :root:not([data-lg-flow]) .gp-window > .gp-aurora i { animation-play-state: paused; }
@@ -378,7 +382,7 @@ html.is-incognito .gp-window.theme-day > .lg-wall .w2 { background: linear-gradi
 /* It covers the chat and the message box completely, so they go out under it as it arrives: the red button shone through
    as a block, and the rim drew every line of text as a speck of dirt. They come back at once: a fade would blind the
    glass of the message box. */
-.gp-sb:has(> .gp-chats:not([hidden])) > :is(.gp-sb-scroll, .gp-dock) { opacity: 0; transition: opacity 260ms var(--gp-ease-out) 160ms; }
+.gp-sb > .gp-chats:not([hidden]) ~ :is(.gp-sb-scroll, .gp-dock) { opacity: 0; transition: opacity 260ms var(--gp-ease-out) 160ms; }
 .gp-chats-head { padding: 15px 14px 9px 16px; }
 .gp-chat-row:hover { background: var(--lg-tile); }
 .gp-chat-row.is-current { background: var(--glass-on); box-shadow: var(--glass-on-edge); }
@@ -501,14 +505,14 @@ html.is-incognito .gp-window.theme-day > .lg-wall .w2 { background: linear-gradi
 .gp-mark-eyes { animation: none; }
 /* While the agent waits for your answer, only what asks for it moves: the frame round the page and the rings stay lit
    and stand still, as the silk does. And when you took over, its unfinished step stops turning. */
-.gp:has(#sb.is-waiting) .gp-energy:not(.fx-hit) i, .gp:has(#sb.is-waiting) .gp-send-ring,
-.gp:has(#sb.is-waiting) :is(#sb, #agent-badge) .gp-orbit::after, .gp-tab.needs-you .gp-orbit::after,
+.gp.agent-waits .gp-energy:not(.fx-hit) i, .gp.agent-waits .gp-send-ring,
+.gp.agent-waits :is(#sb, #agent-badge) .gp-orbit::after, .gp-tab.needs-you .gp-orbit::after,
 .gp.is-paused .gp-sb :is(.gp-spin, .gp-shimmer, .gp-send-ring) { animation-play-state: paused; }
 /* A comet that stands still looks like a scratch. So the ring closes, the way it is drawn with less motion
    (ui/fx-motion.css), and the one round the stop button goes out: that button has a rim of its own. */
-.gp:has(#sb.is-waiting) :is(#sb, #agent-badge) .gp-orbit::before, .gp-tab.needs-you .gp-orbit::before, .gp.is-paused .gp-orbit::before {
+.gp.agent-waits :is(#sb, #agent-badge) .gp-orbit::before, .gp-tab.needs-you .gp-orbit::before, .gp.is-paused .gp-orbit::before {
   animation: none; opacity: .6; background: conic-gradient(var(--gp-accent), var(--gp-ember), var(--gp-accent)); }
-.gp:has(#sb.is-waiting) .gp-sb .gp-send-ring, .gp.is-paused .gp-sb .gp-send-ring { opacity: 0; }
+.gp.agent-waits .gp-sb .gp-send-ring, .gp.is-paused .gp-sb .gp-send-ring { opacity: 0; }
 
 /* The window is in the background: everything that runs for ever (ui/app.js restEndless marks it) holds still. */
 [data-still], [data-still]::before, [data-still]::after { animation-play-state: paused !important; }

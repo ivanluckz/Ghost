@@ -25,6 +25,8 @@
    - An app's own background, box-shadow or backdrop-filter on the same element wins over the
      material, so take those off wherever data-lg goes on.
    - A state's colour goes in as --lg-tint (one gradient, laid into the glass), so it survives every tier.
+   - Never ask <html>, <body> or the whole window with :has() about something deep inside it: Chromium then works out
+     the styles of everything at every small change, and each click gets slower. Put a class there with a script.
    - In the browser a web page is drawn above the shell's document, so the shell's glass never sees page
      pixels. Panels that float over the page are views of their own, and they do.
    ===================================================================== */

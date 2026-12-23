@@ -15,6 +15,7 @@
     const id = w?.id ?? "ghost";
     // An image without its thumbnail falls back to the aurora rather than a flat colour.
     wall.hidden = id === "ghost" || (id === "image" && !w.thumb);
+    document.body.classList.toggle("has-wall", !wall.hidden); // the silk steps aside (fx-glass.css)
     wall.dataset.wp = id;
     wall.style.backgroundImage = id === "image" && w.thumb ? `url("${w.thumb}")` : "";
     // A live scene behind the chrome is a still frame: animating under the blurred glass costs battery.

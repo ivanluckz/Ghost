@@ -285,6 +285,34 @@ try {
   await ui.keyboard.press("Control+Shift+Comma");
   await until(async () => !(await has("tabs-vertical")));
 
+  // ---------- What a small change costs ----------
+  // One rule can make Chromium work out the styles of the whole window at every small change (a :has() on <body> that
+  // looks for something hidden, ui/fx-glass.css), and nothing looks wrong: every click is only slower. So Chromium counts
+  // the elements it works out for one small change. Each change is undone at once.
+  const count = await ui.context().newCDPSession(ui);
+  const CHANGES = {
+    "something in the chat is shown": () => { const e = document.querySelector("#log-end"); e.hidden = !e.hidden; return () => { e.hidden = !e.hidden; }; },
+    "a line comes into the chat": () => { const e = Object.assign(document.createElement("div"), { className: "gp-msg-agent", textContent: "Done." }); document.querySelector("#log").append(e); return () => e.remove(); },
+    "a tab makes a sound": () => { const e = document.querySelector(".gp-tab-audio"); e.hidden = !e.hidden; return () => { e.hidden = !e.hidden; }; },
+    "a tab is chosen": () => { const e = document.querySelector(".gp-tab"); e.classList.toggle("is-active"); return () => e.classList.toggle("is-active"); },
+    "the page starts to load": () => { document.body.classList.toggle("is-loading"); return () => document.body.classList.toggle("is-loading"); },
+  };
+  const touched = {};
+  for (const [name, change] of Object.entries(CHANGES)) {
+    await count.send("Tracing.start", { transferMode: "ReturnAsStream", traceConfig: { includedCategories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "blink.user_timing"] } });
+    await ui.evaluate(`(() => { const now = () => document.body.offsetWidth; now(); performance.mark("gp-from"); const undo = (${change})(); now(); performance.mark("gp-to"); undo(); now(); })()`);
+    const over = new Promise((r) => count.once("Tracing.tracingComplete", r));
+    await count.send("Tracing.end");
+    const { stream } = await over;
+    let text = "";
+    for (let r = {}; !r.eof;) { r = await count.send("IO.read", { handle: stream }); text += r.base64Encoded ? Buffer.from(r.data, "base64") : r.data; }
+    const events = JSON.parse(text).traceEvents, from = events.find((e) => e.name === "gp-from"), to = events.find((e) => e.name === "gp-to");
+    touched[name] = events.filter((e) => e.name === "UpdateLayoutTree" && e.tid === from.tid && e.pid === from.pid && e.ts >= from.ts && e.ts <= to.ts).reduce((n, e) => n + (e.args.elementCount ?? 0), 0);
+  }
+  const all = await ui.evaluate(() => document.querySelectorAll("*").length);
+  console.log(`   (of ${all} elements in the window: ${Object.entries(touched).map(([k, n]) => `${k}: ${n}`).join(", ")})`);
+  check("a small change leaves the rest of the window alone", Object.values(touched).every((n) => n > 0 && n < 60), touched);
+
   // ---------- The page's place ----------
   await ui.locator(".gp-tab").first().click();
   await ui.fill("#address", "ghost://settings");
