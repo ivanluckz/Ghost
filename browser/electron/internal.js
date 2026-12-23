@@ -31,6 +31,18 @@ export function registerInternalScheme() {
   ]);
 }
 
+/**
+ * Keeps websites out of ghost://. Chromium checks no CORS headers on an app's own scheme, so any site could fetch()
+ * a page here and read it, the token included. So a page is only given to the tab itself; whatever else is asked for,
+ * by these pages' own scripts, has to bring the token. (Who asks can't be relied on: when a page has just opened, its
+ * frame may still show the address before. The stylesheets are for everyone; the new tab's data has its own key.)
+ */
+function keepSitesOut(ses) {
+  ses.webRequest.onBeforeRequest({ urls: ["ghost://*/*"] }, ({ url, resourceType, uploadData }, done) => done({
+    cancel: resourceType !== "mainFrame" && !/^ghost:\/\/(assets|newtab)\//.test(url) && !url.includes(TOKEN) && !uploadData?.some((d) => d.bytes?.includes(TOKEN)),
+  }));
+}
+
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hostOf = (url) => { try { return new URL(url).host.replace(/^www\./, ""); } catch { return url; } };
 const fmtBytes = (n) => (n == null || n <= 0 ? "" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
@@ -276,21 +288,24 @@ function usageCard({ usage, fallback }) {
 }
 
 // Every other AI provider (src/providers.js): one row each, opened to connect or change it.
-function providersCard({ providers, getAuth }) {
+function providersCard({ providers, getAuth }, tried) {
   if (!providers) return "";
   const auth = getAuth();
   const rows = providers.list().map((p) => {
     const using = auth === p.id;
+    const again = tried?.id === p.id ? tried : null; // just refused: its form stays open with what was typed, except the key
     const status = p.connected ? `${using ? "In use" : "Connected"} · <code class="gp-code">${esc(p.model ?? "")}</code>` : "Not connected";
     const keyField = `<label class="search"><input name="key" type="password" autocomplete="off" placeholder="${esc(p.hasKey ? `Replace key (blank keeps it): ${p.keyHint}` : p.keyHint)}"${p.hasKey || p.optionalKey ? "" : " required"}></label>`;
-    const baseField = p.editBase ? `<label class="search"><input name="base" value="${esc(p.base)}" placeholder="http://localhost:1234/v1" spellcheck="false"${p.needsBase ? " required" : ""}></label>` : "";
+    const baseField = p.editBase ? `<label class="search"><input name="base" value="${esc(again?.base ?? p.base)}" placeholder="${esc(p.baseHint)}" aria-label="Address" spellcheck="false"${p.needsBase ? " required" : ""}></label>` : "";
     const list = p.models.length ? `<datalist id="models-${p.id}">${p.models.map((m) => `<option value="${esc(m)}">`).join("")}</datalist>` : "";
-    return `<details class="prov"${using ? " open" : ""}><summary><b>${esc(p.label)}</b><span class="prov-st${p.connected ? " on" : ""}">${status}</span></summary>
+    return `<details class="prov" id="prov-${p.id}"${using || again ? " open" : ""}><summary><b>${esc(p.label)}</b><span class="prov-st${p.connected ? " on" : ""}">${status}</span></summary>
       <p>${esc(p.note)}${p.keyUrl ? ` <a href="${esc(p.keyUrl)}" style="color:var(--gp-accent-ink)">Get a key</a>` : ""}</p>
+      ${again ? `<div class="confirm" role="alert"><p>${esc(again.error)}</p></div>` : ""}
       <form method="post" action="ghost://memory/provider" class="bar" style="margin:0 0 8px">
         <input type="hidden" name="t" value="${TOKEN}"><input type="hidden" name="id" value="${p.id}">
         ${baseField}${keyField}
-        <label class="search" style="max-width:260px"><input name="model" list="models-${p.id}" value="${esc(p.connected ? p.model ?? "" : "")}" placeholder="Model (blank picks one)" spellcheck="false"></label>${list}
+        <label class="search" style="max-width:260px"><input name="model" list="models-${p.id}" value="${esc(again?.model ?? (p.connected ? p.model ?? "" : ""))}" placeholder="${esc(p.modelHint ?? "Model (blank picks one)")}" spellcheck="false"></label>${list}
+        ${again?.host ? `<label class="prov-trust"><input type="checkbox" name="trust" value="${esc(again.host)}"${again.trust === again.host ? " checked" : ""}> Use this address anyway</label>` : ""}
         <button class="gp-btn gp-btn-primary sm" type="submit">${p.connected ? "Save" : "Connect"}</button>
         ${p.connected && !using ? `<a class="gp-btn gp-btn-glass sm" href="ghost://memory/use-provider?id=${p.id}&t=${TOKEN}">Use ${esc(p.short)}</a>` : ""}
         ${p.connected ? `<a class="gp-btn gp-btn-ghost sm" href="ghost://memory/remove-provider?id=${p.id}&t=${TOKEN}">Remove</a>` : ""}
@@ -311,19 +326,22 @@ const PROVIDER_STYLE = `
   .prov-st { margin-left: auto; font-size: 12px; color: var(--gp-text-3); }
   .prov-st.on { color: var(--gp-text-2); }
   .prov p { margin: 0 0 10px; }
+  .prov .confirm p { margin: 0; }
+  .prov-trust { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--gp-text-2); }
+  .prov-trust input { width: 16px; height: 16px; margin: 0; accent-color: var(--gp-accent); }
   .row.use { gap: 14px; }
   .row.use .main a { font-size: 13px; }
   .row.use .meta { min-width: 64px; text-align: right; }
   .row.use .cost { min-width: 54px; color: var(--gp-text-1); }
   .row.use.total { box-shadow: inset 0 1px 0 var(--gp-line-2); border-radius: 0; font-weight: 600; }`;
 
-function memoryPage(store, { memory, account, getAuth, providers, usage, fallback }, notice) {
+function memoryPage(store, { memory, account, getAuth, providers, usage, fallback }, notice, tried) {
   const key = account.hasKey();
   const auth = getAuth();
   const storage = account.storage() === "keychain" ? "encrypted with your system keychain" : "stored in the app's data folder (no system keychain is available to encrypt it)";
   const notes = { saved: "Memory saved.", key: "API key saved. Ghost-Prime now uses it.", removed: "Removed.", login: "Ghost-Prime now uses your Claude Code login directly.",
     token: "Claude login token saved. Ghost-Prime now uses it, isolated from Claude Code.",
-    provider: "Provider saved. Ghost-Prime now uses it." };
+    provider: `Provider saved. ${tried?.note ?? "Ghost-Prime now uses it."}` };
   const err = notice?.startsWith("error:") ? notice.slice(6) : null;
   const using = providers?.list().find((p) => p.id === auth);
   return page({ title: "Memory", theme: store.theme, style: PROVIDER_STYLE, body: `
@@ -360,7 +378,7 @@ function memoryPage(store, { memory, account, getAuth, providers, usage, fallbac
       </form>
       <p style="margin:10px 0 0">Get a key at <a href="https://console.anthropic.com/settings/keys" style="color:var(--gp-accent-ink)">console.anthropic.com</a>.</p>
     </div>
-    ${providersCard({ providers, getAuth })}
+    ${providersCard({ providers, getAuth }, notice === "refused" && tried?.error ? tried : null)}
     ${usageCard({ usage, fallback })}
     <div class="card danger-zone">
       <h2>Memory · GHOST.md</h2>
@@ -676,6 +694,10 @@ export const internalKit = { page: (o) => page(o), esc, html, back, emptyState, 
  * ctx: { store, downloads, uiDir, clearData(what) }
  */
 export function serveInternalPages(ses, ctx) {
+  // What came of the last provider form on ghost://memory. It waits here for the page that follows: an address would
+  // be kept in the history, and answering the form directly would put it, key and all, in the saved tabs.
+  let tried = null;
+  keepSitesOut(ses);
   ses.protocol.handle("ghost", (req) => {
     let host = "";
     try { host = new URL(req.url).host; } catch {}
@@ -694,7 +716,7 @@ export function serveInternalPages(ses, ctx) {
     // ghost://hub is another name for ghost://settings (one origin, so its switches can fetch).
     if (url.host === "hub") return back(`ghost://settings${url.search}`);
     const form = req.method === "POST" ? new URLSearchParams(await req.text()) : null;
-    const token = form ? form.get("t") : url.searchParams.get("t");
+    const token = form?.get("t") ?? url.searchParams.get("t"); // (ghost://voice posts with it in the address)
     // The new-tab page's data routes check their own key (electron/newtab-data.js).
     if (url.host === "newtab") return ctx.newtab ? ctx.newtab.handle(url) : new Response("Not found", { status: 404 });
     // ghost://research/<id> is a report, not an action; its actions check the token themselves (electron/research.js).
@@ -769,12 +791,16 @@ export function serveInternalPages(ses, ctx) {
         if (action === "provider" && form && ctx.providers) {
           const id = form.get("id");
           try {
-            await ctx.providers.connect(id, { key: form.get("key"), base: form.get("base"), model: form.get("model") });
+            const { note } = await ctx.providers.connect(id, { key: form.get("key"), base: form.get("base"), model: form.get("model"), trust: form.get("trust") });
             ctx.setAuth(id); ctx.onKeyChange?.();
+            tried = { id, note };
             return back("ghost://memory?n=provider");
-          } catch (e) { return back(`ghost://memory?n=${encodeURIComponent(`error:${e.message}`)}`); }
+          } catch (e) {
+            tried = { id, error: e.message, base: form.get("base"), model: form.get("model"), trust: form.get("trust"), host: e.host ?? form.get("trust") }; // host: one the user has to agree to
+            return back(`ghost://memory?n=refused#prov-${encodeURIComponent(id)}`);
+          }
         }
-        if (action === "use-provider" && ctx.providers?.connected(url.searchParams.get("id"))) { ctx.setAuth(url.searchParams.get("id")); return back("ghost://memory?n=provider"); }
+        if (action === "use-provider" && ctx.providers?.connected(url.searchParams.get("id"))) { tried = null; ctx.setAuth(url.searchParams.get("id")); return back("ghost://memory?n=provider"); }
         if (action === "remove-provider" && ctx.providers) {
           const id = url.searchParams.get("id");
           ctx.providers.remove(id);
@@ -785,7 +811,7 @@ export function serveInternalPages(ses, ctx) {
         if (action === "fallback") { ctx.fallback?.set(url.searchParams.get("on") === "1"); return back("ghost://memory#usage"); }
         if (action === "clear-usage") { ctx.usage?.clear(); return back("ghost://memory"); }
         if (action === "remove-token") { ctx.account.clearToken(); if (ctx.getAuth() === "token") ctx.setAuth(null); ctx.onKeyChange?.(); return back("ghost://memory?n=removed"); }
-        return html(memoryPage(store, ctx, url.searchParams.get("n")));
+        return html(memoryPage(store, ctx, url.searchParams.get("n"), tried));
       }
       case "extensions": {
         const ext = ctx.extensions;

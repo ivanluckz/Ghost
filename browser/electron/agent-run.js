@@ -3,12 +3,12 @@
 import { createBrowserServer } from "../src/tools.js";
 import { typingDelay } from "../src/typing-speed.js";
 import { BrowserSession } from "../src/browser.js";
-import { fastModel, isProvider } from "../src/providers.js";
+import { fastModel, isAzure, isProvider } from "../src/providers.js";
 import { FAST_MODE_MODEL, HAIKU_MODEL, TOP_MODEL, VISUAL_MODEL } from "../src/llm-stream.js";
 import { randomUUID } from "node:crypto";
 import { runGemini } from "../src/gemini-runner.js";
 import { runOpenAI } from "../src/openai-runner.js";
-import { runAgent } from "../src/runner.js";
+import { claudeProblem, runAgent } from "../src/runner.js";
 import { complete } from "../src/llm.js";
 import { streamSee } from "../src/llm-stream.js";
 import { completeSee } from "../src/llm-vision.js";
@@ -259,12 +259,12 @@ export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEv
   if (isProvider(auth)) {
     // Gemini, OpenAI, OpenRouter, Groq…: same tools and events, our own loop.
     const rt = S.aiProviders.runtime(auth);
-    if (!providerConvs.has(sid)) sid = `mem:${randomUUID()}`;
+    if (!providerConvs.has(sid) || !sid.startsWith(`mem:${auth}:`)) sid = `mem:${auth}:${randomUUID()}`; // each AI keeps its own: another one couldn't read it
     const history = providerConvs.get(sid) ?? [];
     providerConvs.set(sid, history);
     const run = rt.kind === "gemini" ? runGemini : runOpenAI;
     await run({ prompt, history, tools: t.tools, abortController: ac, onEvent, memory: agentMemory(),
-      key: rt.key, base: rt.base, model: rt.model, label: rt.label, headers: rt.headers, vision: rt.vision, extraBody: rt.extraBody });
+      id: rt.id, key: rt.key, base: rt.base, model: rt.model, label: rt.label, headers: rt.headers, vision: rt.vision, extraBody: rt.extraBody });
     return sid;
   }
   if (sid?.startsWith("mem:")) sid = undefined; // a provider's conversation can't continue on Claude
@@ -275,13 +275,7 @@ export async function runOnce({ prompt, sid, tools: t, abortController: ac, onEv
     onEvent: (e) => {
       // Turn API failures into something actionable instead of a chat message.
       if (e.type === "api_error") {
-        const rejected = { key: "Ghost-Prime's API key was rejected. Update it under Memory & account (app menu).",
-          token: "Ghost-Prime's Claude login token was rejected or expired. Run `claude setup-token` again and paste the new token under Memory & account (app menu).",
-          login: "Your Claude Code login was rejected. Run `claude` in a terminal to sign in again." }[auth];
-        const fix = { authentication_failed: rejected,
-          billing_error: "The Anthropic account for Ghost-Prime's key has a billing problem (check credits at console.anthropic.com).",
-          rate_limit: "Ghost-Prime's key hit a rate limit. Try again in a moment.", overloaded: "Anthropic is overloaded right now. Try again shortly." }[e.code];
-        if (fix) onEvent({ type: "error", message: fix });
+        onEvent({ type: "error", message: claudeProblem(e, auth) });
         return;
       }
       onEvent(e);
@@ -360,7 +354,7 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
         if (!failure && i === 0) { slot.sessionId = sid; S.chats.setSession(slot.sessionId, auth, slot); }
       } catch (err) {
         if (ac.signal.aborted) break;
-        if (last) throw err;
+        if (last || err.kind === "filter") throw err; // what a content filter blocked isn't handed to another AI
         failure = err.message;
       }
       if (!failure || ac.signal.aborted) break;
@@ -382,13 +376,14 @@ export async function runTask(prompt, { plan = null, hint = "", tabId = null, vi
 }
 
 // Which AIs a task may fall back to, in order: the user's own order if they set one, else
-// Claude (if set up) and then every connected provider. At most three.
+// Claude (if set up) and then every connected provider. At most three. Azure only when that
+// order names it: it is billed, so it never steps in unasked.
 export function fallbackChain(auth) {
   if (!settings.fallback) return [];
   const claude = claudeAuth();
   const all = [...(claude ? [claude] : []), ...S.aiProviders.list().filter((p) => p.connected).map((p) => p.id)];
   const order = (settings.fallbackOrder ?? []).map((id) => (id === "claude" ? claude : id)).filter((id) => all.includes(id));
-  const chain = [...new Set([...order, ...all])].filter((id) => id && id !== auth && authReady(id));
+  const chain = [...new Set([...order, ...all.filter((id) => id !== "azure")])].filter((id) => id && id !== auth && authReady(id));
   return chain.slice(0, 3);
 }
 
@@ -436,7 +431,8 @@ export async function llmStream(opts) {
   const auth = currentAuth();
   if (!authReady(auth)) throw new Error("Connect Ghost-Prime to an AI first (Memory & account in the app menu).");
   // auto on Gemini/OpenRouter: a fast Flash (or Haiku) from the provider's list (src/providers.js fastModel); GP_VISUAL_MODEL or settings.visualModelId override it.
-  if (isProvider(auth)) { const rt = S.aiProviders.runtime(auth); if (settings.visualModel !== "main") rt.model = process.env.GP_VISUAL_MODEL || settings.visualModelId || fastModel(auth, S.aiProviders.models(auth), rt.model); return streamSee({ ...opts, provider: rt }); }
+  // Azure only knows the names of its own deployments, so there it stays the chosen one.
+  if (isProvider(auth)) { const rt = S.aiProviders.runtime(auth); if (settings.visualModel !== "main" && !isAzure(rt)) rt.model = process.env.GP_VISUAL_MODEL || settings.visualModelId || fastModel(auth, S.aiProviders.models(auth), rt.model); return streamSee({ ...opts, provider: rt }); }
   return streamSee({ ...opts, auth, apiKey: auth === "key" ? S.account.getKey() : null, env: envFor(auth), ...visualClaude() });
 }
 

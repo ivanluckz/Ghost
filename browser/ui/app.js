@@ -758,6 +758,11 @@ function onAgentEvent(e) {
       card.querySelector(".gp-setup-err").hidden = false;
       card.querySelector("button[type=submit]").disabled = false;
       card.querySelector("button[type=submit]").lastChild.textContent = "Save";
+      if (e.kind === "key") card.querySelector("#setup-key").value = "";
+      if (e.host) { // an address that isn't Microsoft's: only when the user says so
+        card.querySelector(".gp-setup-trust").hidden = false;
+        Object.assign(card.querySelector(".gp-setup-trust input"), { checked: false, value: e.host });
+      }
     }
   } else if (e.type === "setup-done") {
     const card = log.querySelector(".gp-setup:not([data-resolved])");
@@ -771,6 +776,7 @@ function onAgentEvent(e) {
           : resolvedRow("key", "lock", "API key saved", "Ghost-Prime now runs on its own account");
       row.dataset.resolved = "1";
       card.replaceWith(row);
+      if (e.note) noteLine(e.note);
     }
   }
   updateThinking();
@@ -945,7 +951,7 @@ function setupCard(prompt) {
   // chosen with the chips; the less common ones sit behind "More". Using the Claude Code
   // login directly is offered last, as it shares Claude Code's config folder.
   const provider = (id, chip, text, placeholder, help, extra = {}) => ({ chip, text, placeholder, help, ...extra,
-    send: (value, base, model) => ipc.send("agent:provider", { id, key: value, base, model, prompt }) });
+    send: (value, base, model, trust) => ipc.send("agent:provider", { id, key: value, base, model, trust, prompt }) });
   const MODES = {
     token: {
       chip: "Claude login (isolated)",
@@ -975,13 +981,18 @@ function setupCard(prompt) {
       "Checked with xAI, then encrypted on this device. Get a key at console.x.ai.", { more: true }),
     deepseek: provider("deepseek", "DeepSeek", "Low-cost DeepSeek models. They can't see screenshots, so Ghost-Prime works from the page's text.", "sk-…",
       "Checked with DeepSeek, then encrypted on this device. Get a key at platform.deepseek.com.", { more: true }),
-    custom: provider("custom", "Custom server", "Any OpenAI-compatible server: vLLM, Together, Azure… Enter its address, a key if it needs one, and the model.", "API key (optional)",
-      "The key is encrypted on this device.", { more: true, optionalKey: true, base: "", needsBase: true }),
+    azure: provider("azure", "Azure", "Models in your own Azure OpenAI or AI Foundry resource, billed by Azure. Enter its address, the name you gave the deployment, and one of the resource's two keys.", "Key 1 or Key 2",
+      "Address and keys are on your project's page at ai.azure.com. Saving sends one tiny test message (a fraction of a cent); the key is encrypted on this device.",
+      { more: true, base: "", needsBase: true, keepKey: true, baseHint: "https://my-resource.openai.azure.com", modelHint: "Deployment name, e.g. gpt-6-luna" }),
+    custom: provider("custom", "Custom server", "Any OpenAI-compatible server: vLLM, Together, LM Studio… Enter its address, a key if it needs one, and the model.", "API key (optional)",
+      "The key is encrypted on this device.", { more: true, optionalKey: true, base: "", needsBase: true, baseHint: "http://localhost:1234/v1", modelHint: "Model name" }),
   };
   let mode = "token";
   const input = el("input", { className: "gp-field", id: "setup-key", type: "password", autocomplete: "off", spellcheck: false });
-  const baseIn = el("input", { className: "gp-field", type: "url", placeholder: "http://localhost:1234/v1", spellcheck: false, hidden: true, ariaLabel: "Server address" });
-  const modelIn = el("input", { className: "gp-field", placeholder: "Model name", spellcheck: false, hidden: true, ariaLabel: "Model" });
+  const baseIn = el("input", { className: "gp-field", type: "url", spellcheck: false, hidden: true, ariaLabel: "Server address" });
+  const modelIn = el("input", { className: "gp-field", spellcheck: false, hidden: true, ariaLabel: "Model" });
+  const trustIn = el("input", { type: "checkbox", style: "margin:0;accent-color:var(--gp-accent)" });
+  const trust = el("label", { className: "gp-ask-help gp-setup-trust", hidden: true, style: "color:var(--gp-text-2)" }, trustIn, "Use this address anyway");
   const submit = el("button", { className: "gp-btn gp-btn-primary", type: "submit", style: "height:38px" }, "Save");
   const err = el("p", { className: "gp-ask-help gp-setup-err", hidden: true, style: "color:var(--gp-danger)" });
   const form = el("form", { className: "gp-ask-row" }, el("label", { className: "gp-sr", htmlFor: "setup-key", textContent: "Token or API key" }), input, submit);
@@ -999,14 +1010,17 @@ function setupCard(prompt) {
   const chips = el("div", { className: "gp-setup-modes" },
     ...Object.entries(MODES).filter(([, m]) => !m.more).map(([id, m]) => chip(id, m)), moreBtn);
   function setMode(id) {
+    const was = MODES[mode], m = MODES[id];
+    if (was.needsBase) Object.assign(was, { base: baseIn.value, model: modelIn.value }); // each keeps what was typed for it
     mode = id;
-    const m = MODES[id];
     text.textContent = m.text;
     help.replaceChildren(icon("lock"), m.help);
     input.placeholder = m.placeholder;
-    baseIn.hidden = m.base == null;
-    if (m.base != null && !baseIn.value) baseIn.value = m.base;
-    modelIn.hidden = !m.needsBase;
+    baseIn.hidden = modelIn.hidden = !m.needsBase;
+    Object.assign(baseIn, { value: m.base ?? "", placeholder: m.baseHint ?? "" });
+    Object.assign(modelIn, { value: m.model ?? "", placeholder: m.modelHint ?? "" });
+    if (was.keepKey && was !== m) input.value = "";
+    trust.hidden = true; trustIn.checked = false;
     submit.lastChild.textContent = "Save";
     err.hidden = true;
     for (const c of card.querySelectorAll(".gp-chip[data-mode]")) c.classList.toggle("is-selected", c.dataset.mode === id);
@@ -1014,7 +1028,7 @@ function setupCard(prompt) {
   }
   const card = el("section", { className: "gp-ask gp-setup" },
     el("div", { className: "gp-ask-head" }, icon("key"), el("p", { className: "gp-kicker", textContent: "Connect Ghost-Prime" })),
-    chips, moreRow, text, baseIn, modelIn, form, err, help,
+    chips, moreRow, text, baseIn, modelIn, form, err, trust, help,
     el("div", { className: "gp-note-line", textContent: "or" }),
     el("button", { className: "gp-btn gp-btn-ghost sm gp-setup-login", type: "button", onclick: () => ipc.send("agent:use-login", { prompt }) },
       "Use my Claude Code login directly"),
@@ -1027,8 +1041,8 @@ function setupCard(prompt) {
     err.hidden = true;
     submit.disabled = true;
     submit.lastChild.textContent = "Checking…";
-    m.send(input.value, baseIn.hidden ? undefined : baseIn.value, modelIn.hidden ? undefined : modelIn.value);
-    input.value = "";
+    m.send(input.value, baseIn.hidden ? undefined : baseIn.value, modelIn.hidden ? undefined : modelIn.value, trustIn.checked ? trustIn.value : undefined);
+    if (!m.keepKey) input.value = "";
   };
   setMode("token");
   setTimeout(() => input.focus(), 60);

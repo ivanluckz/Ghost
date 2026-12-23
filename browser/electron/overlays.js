@@ -137,7 +137,7 @@ function paletteCommands(ctx) {
         keywords: "agent permissions allow ask block rules approve purchase send delete safety agent actions" },
       // ghost://memory holds the AI providers, the agent's memory and the account (was two entries).
       { id: "memory", title: "Open AI providers, memory & account", sub: "OpenAI, Gemini, OpenRouter, Groq…", icon: "brain", run: () => ctx.openInternal("memory"),
-        keywords: "ghost-prime memory account agent api key login providers model gpt grok mistral deepseek llama switch" },
+        keywords: "ghost-prime memory account agent api key login providers model gpt grok mistral deepseek llama azure foundry switch" },
     ]),
     ...section("Create", [
       ...(ctx.creations?.commands(web) ?? []), // Boost this site…, Make an app…, your apps, library, Show me, connectors (main.js)

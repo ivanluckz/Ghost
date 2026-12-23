@@ -1,23 +1,26 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
+import { sdkSaid } from "./llm.js";
 
-export const DEFAULT_MODEL = process.env.BROWSER_AGENT_MODEL || "claude-opus-5-5";
+export const DEFAULT_MODEL = process.env.BROWSER_AGENT_MODEL || "claude-opus-5-6";
 
 // What the model picker offers (sidebar chip and app menu): every model the API still serves.
-// Opus 5.5 is the default. Left out: retired models (Claude 2 and 3.x, Opus 4/4.1, Sonnet 4, Sonnet 4.5),
+// Opus 5.6 is the default. Left out: retired models (Claude 2 and 3.x, Opus 4/4.1, Sonnet 4, Sonnet 4.5),
 // which the API rejects, and Mythos 5 to 5.2, which only Project Glasswing members can use.
 export const MODELS = [
   { id: "claude-fable-5-2", label: "Fable 5.2", note: "Most capable, slowest and priciest", group: "latest" },
-  { id: "claude-opus-5-5", label: "Opus 5.5", note: "Best balance (default)", group: "latest" },
-  { id: "claude-sonnet-5-5", label: "Sonnet 5.5", note: "Faster, about half the cost", group: "latest" },
+  { id: "claude-opus-5-6", label: "Opus 5.6", note: "Best balance (default)", group: "latest" },
+  { id: "claude-sonnet-5-6", label: "Sonnet 5.6", note: "Faster, about half the cost", group: "latest" },
   { id: "claude-haiku-5-5", label: "Haiku 5.5", note: "Fastest and cheapest, for simple tasks", group: "latest" },
   { id: "claude-fable-5-1", label: "Fable 5.1", note: "Previous Fable", group: "older" },
   { id: "claude-fable-5", label: "Fable 5", note: "", group: "older" },
-  { id: "claude-opus-5", label: "Opus 5", note: "Previous Opus", group: "older" },
+  { id: "claude-opus-5-5", label: "Opus 5.5", note: "Previous Opus", group: "older" },
+  { id: "claude-opus-5", label: "Opus 5", note: "", group: "older" },
   { id: "claude-opus-4-8", label: "Opus 4.8", note: "", group: "older" },
   { id: "claude-opus-4-7", label: "Opus 4.7", note: "", group: "older" },
   { id: "claude-opus-4-6", label: "Opus 4.6", note: "", group: "older" },
   { id: "claude-opus-4-5", label: "Opus 4.5", note: "Retires 22 Jan 2027", group: "older" },
-  { id: "claude-sonnet-5", label: "Sonnet 5", note: "Previous Sonnet", group: "older" },
+  { id: "claude-sonnet-5-5", label: "Sonnet 5.5", note: "Previous Sonnet", group: "older" },
+  { id: "claude-sonnet-5", label: "Sonnet 5", note: "", group: "older" },
   { id: "claude-sonnet-4-6", label: "Sonnet 4.6", note: "", group: "older" },
   { id: "claude-haiku-4-5", label: "Haiku 4.5", note: "Previous Haiku", group: "older" },
 ];
@@ -116,6 +119,7 @@ export async function runAgent({
   });
 
   let refusal = null;
+  let refused = false; // by Claude's API, and reported: the SDK then ends with an error result, and throws the same once more
   try {
     for await (const msg of q) {
       if (msg.session_id) sessionId = msg.session_id;
@@ -127,8 +131,10 @@ export async function runAgent({
       }
       if (msg.type === "assistant" && msg.error) {
         // A synthetic message from Claude Code reporting an API failure, not a reply.
-        onEvent({ type: "api_error", code: msg.error });
+        refused = true;
+        onEvent({ type: "api_error", code: msg.error, said: sdkSaid(msg) });
       } else if (msg.type === "assistant") {
+        refused = false;
         for (const block of msg.message.content) {
           if (block.type === "text" && block.text.trim()) onEvent({ type: "text", text: block.text });
           if (block.type === "tool_use") {
@@ -139,7 +145,7 @@ export async function runAgent({
         for (const block of msg.message.content) {
           if (block.type === "tool_result") onEvent({ type: "tool_end", id: block.tool_use_id, isError: !!block.is_error });
         }
-      } else if (msg.type === "result") {
+      } else if (msg.type === "result" && !refused) {
         onEvent({
           type: "result", subtype: msg.subtype, turns: msg.num_turns,
           durationMs: msg.duration_ms, cost: msg.total_cost_usd,
@@ -149,8 +155,26 @@ export async function runAgent({
       }
     }
   } catch (err) {
-    if (err === refusal || !abortController.signal.aborted) throw err;
-    onEvent({ type: "result", subtype: "stopped" });
+    if (err === refusal || (!abortController.signal.aborted && !refused)) throw err;
+    if (abortController.signal.aborted) onEvent({ type: "result", subtype: "stopped" });
   }
   return sessionId;
+}
+
+/**
+ * What to tell the user when Claude's API refused (runAgent's "api_error"). auth: "key" | "token" | "login".
+ * `said` is Claude Code's own sentence; for a used-up allowance it knows when that is back.
+ */
+export function claudeProblem({ code, said = "" }, auth) {
+  if (/\b(?:hit|reached) your\b|\bout of (?:extra )?usage\b/i.test(said))
+    return `${said.replace(/\.$/, "")}. To go on before that, pick another AI under Memory & account (app menu).`;
+  const known = {
+    authentication_failed: { key: "Ghost-Prime's API key was rejected. Update it under Memory & account (app menu).",
+      token: "Ghost-Prime's Claude login token was rejected or expired. Run `claude setup-token` again and paste the new token under Memory & account (app menu).",
+      login: "Your Claude Code login was rejected. Run `claude` in a terminal to sign in again." }[auth],
+    billing_error: auth === "key" && "The Anthropic account for Ghost-Prime's key has a billing problem (check credits at console.anthropic.com).",
+    rate_limit: "Claude gets too many requests at the moment. Try again in a minute.",
+    overloaded: "Anthropic is overloaded right now. Try again shortly.",
+  }[code];
+  return known || `Claude couldn't answer: ${said || code}`;
 }

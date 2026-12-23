@@ -1,15 +1,16 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import Anthropic from "@anthropic-ai/sdk";
-import { maxTokens as tokenLimit, deadline, slowOr } from "./providers.js";
+import { chatPost, deadline, filterStop, isAzure, slowOr } from "./providers.js";
+import { notTheImage } from "./llm-vision.js";
+import { claudeQuick, FAST_CLAUDE, quickFields, sdkSaid } from "./llm.js";
 
 // Streaming one-shot completions, for Ghost Render (electron/showme.js): the text arrives in pieces
 // (onText) so each GRS line can be drawn the moment it's complete. The same routes as complete() in
 // src/llm.js and completeSee() in src/llm-vision.js — Ghost-Prime's Anthropic key, the Claude login
 // through the Agent SDK (partial messages), OpenAI-compatible chat completions (OpenAI, OpenRouter,
-// Groq, custom servers: stream: true, SSE) and Gemini (streamGenerateContent, SSE) — with an optional
+// Groq, Azure, custom servers: stream: true, SSE) and Gemini (streamGenerateContent, SSE) — with an optional
 // screenshot. A model that refuses the image is asked again without it, and remembered.
 
-const FAST_CLAUDE = "claude-haiku-5-5";
 export const HAIKU_MODEL = FAST_CLAUDE; // the cheapest and quickest; also the fall-back when the visual model fails
 // Show me's default on Claude (electron/agent-run.js visualClaude): Opus 5.5 at low effort, normal speed — good
 // visuals, quick. Fast mode stays opt-in: on a Claude subscription it draws on paid usage credits.
@@ -18,17 +19,6 @@ export const VISUAL_MODEL = "claude-opus-5-5";
 // models with fast mode are Opus 5.5 and Fable 5.2; Haiku has none (it's already the quickest).
 export const FAST_MODE_MODEL = "claude-opus-5-5";
 export const TOP_MODEL = "claude-fable-5-2"; // the most capable; fast mode too (Show me's "Fable 5.2" choice, hard agent tasks)
-/**
- * How much a Claude model thinks before drawing: as little as it accepts, so the first element comes sooner.
- * Haiku: thinking off. Opus 5.5, Sonnet 5.5 and Fable refuse "off" (a 400), so they get low effort instead.
- * Older models that don't think unless asked get nothing. → { thinking?, effort? }
- */
-export function claudeQuick(model) {
-  const m = String(model ?? FAST_CLAUDE);
-  if (/haiku/.test(m)) return { thinking: { type: "disabled" } };
-  if (/fable|mythos|opus-5|sonnet-5|opus-4-[678]/.test(m)) return { effort: "low" };
-  return {};
-}
 const blind = new Set();
 const STREAM_MS = 150_000; // a whole streamed answer (Ghost Render's lines), longer than a one-shot
 
@@ -69,7 +59,7 @@ export function openaiReasoning(base, model, level = "minimal", id = null) {
     const minimal = level === "minimal" && /^gpt-5(-mini|-nano)?(-\d{4}-\d\d-\d\d)?$/.test(m);
     return [...(minimal ? [{ reasoning_effort: "minimal" }] : []), { reasoning_effort: "low" }, null];
   }
-  return [null]; // Groq, Mistral, custom servers… : never sent
+  return [null]; // Groq, Mistral, custom servers… : never sent (Azure: src/azure.js does its own)
 }
 const thinkingRejected = (status, msg) => status === 400 && /think|reason|effort|budget/i.test(msg ?? "");
 /** Runs send(rung) down a ladder: a 400 about thinking moves to the next rung (and is remembered). */
@@ -122,7 +112,7 @@ export async function streamSee(opts) {
       await route({ ...o, image: withImage ? o.image : null, prompt: withImage || !o.blindPrompt ? o.prompt : o.blindPrompt }, onText);
       return { text: all, saw: withImage, firstTokenMs: first, ms: Date.now() - t0, usage: o.meta.usage ?? null, model: o.provider?.model ?? o.model ?? FAST_CLAUDE, fast: !!o.fast && !o.meta.slowed };
     } catch (err) {
-      if (!withImage || o.signal?.aborted || all || err.timedOut) throw err;
+      if (!withImage || o.signal?.aborted || all || err.timedOut || notTheImage(err)) throw err;
       console.warn("[llm-stream] no image this time:", err?.message ?? err);
       blind.add(key);
       await route({ ...o, image: null, prompt: o.blindPrompt ?? o.prompt }, onText);
@@ -181,22 +171,24 @@ async function openaiOnce({ system, prompt, image, provider: p, maxTokens = 2000
   const content = image ? [{ type: "image_url", image_url: { url: `data:${image.type || "image/jpeg"};base64,${image.data}` } }, { type: "text", text: prompt }] : prompt;
   // A thinking model's reasoning counts against the limit: headroom so it can't starve the scene.
   const limit = maxTokens + (thinker ? HEADROOM[reasoning ? "low" : "model"] : 0);
-  const usage = p.id === "openai" || p.id === "openrouter" || /\/\/(api\.openai\.com|openrouter\.ai)\//.test(p.base) ?{ stream_options: { include_usage: true } } : {};
-  const r = await fetch(`${p.base.replace(/\/+$/, "")}/chat/completions`, {
-    method: "POST", signal,
-    headers: { "content-type": "application/json", ...(p.key ? { authorization: `Bearer ${p.key}` } : {}), ...(p.headers ?? {}) },
-    body: JSON.stringify({ model: p.model, ...tokenLimit(p.base, limit), ...(reasoning ?? {}), ...usage, stream: true, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content }] }),
-  }).catch((err) => {
-    if (signal?.aborted || err.name === "TimeoutError") throw err;
+  const usage = p.id === "openai" || p.id === "openrouter" || isAzure(p) || /\/\/(api\.openai\.com|openrouter\.ai)\//.test(p.base) ? { stream_options: { include_usage: true } } : {};
+  const r = await chatPost(p, { model: p.model, ...(reasoning ?? {}), ...usage, stream: true, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content }] },
+    { signal, limit, quick: true }).catch((err) => {
+    if (err.kind || signal?.aborted || err.name === "TimeoutError") throw err; // (kind: Azure's, already in plain words)
     throw new Error(/\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(p.base) ? `${p.label ?? "The server"} isn't answering at ${p.base}. Is it running?` :`Couldn't reach ${p.label ?? "the provider"}. Are you online?`);
   });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw httpError((typeof j?.error === "string" ? j.error : j?.error?.message) ?? `${p.label ?? "The provider"} error ${r.status}`, r.status); }
   const count = (u) => { if (u) meta.usage = { input: u.prompt_tokens ?? 0, output: u.completion_tokens ?? 0, thinking: u.completion_tokens_details?.reasoning_tokens ?? 0 }; };
+  let wrote = false;
+  const take = (text, why) => {
+    if (text) { wrote = true; onText(text); }
+    if (why === "content_filter" && !wrote) throw filterStop(p.label);
+  };
   // Some servers ignore stream: true and answer in one JSON body.
-  if (!/event-stream/.test(r.headers.get("content-type") ?? "")) { const j = await r.json().catch(() => ({})); count(j.usage); onText(j.choices?.[0]?.message?.content ?? ""); return; }
+  if (!/event-stream/.test(r.headers.get("content-type") ?? "")) { const j = await r.json().catch(() => ({})); count(j.usage); take(j.choices?.[0]?.message?.content, j.choices?.[0]?.finish_reason); return; }
   for await (const data of sse(r, signal)) {
     if (data === "[DONE]") break;
-    try { const j = JSON.parse(data); const d = j.choices?.[0]?.delta?.content; if (d) onText(d); count(j.usage); if (j.error) throw new Error(j.error.message ?? String(j.error)); } catch (err) { if (!(err instanceof SyntaxError)) throw err; }
+    try { const j = JSON.parse(data), c = j.choices?.[0]; take(c?.delta?.content, c?.finish_reason); count(j.usage); if (j.error) throw new Error(j.error.message ?? String(j.error)); } catch (err) { if (!(err instanceof SyntaxError)) throw err; }
   }
 }
 
@@ -232,9 +224,7 @@ async function geminiOnce({ system, prompt, image, provider: p, maxTokens = 2000
 async function anthropicKey({ system, prompt, image, apiKey, model, fast = false, maxTokens = 2000, signal, meta }, onText) {
   const client = new Anthropic({ apiKey });
   const content = image ? [{ type: "image", source: { type: "base64", media_type: image.type || "image/jpeg", data: image.data } }, { type: "text", text: prompt }] : prompt;
-  const m = model ?? FAST_CLAUDE, q = claudeQuick(m);
-  const body = { model: m, max_tokens: maxTokens, system, stream: true, messages: [{ role: "user", content }],
-    ...(q.thinking && { thinking: q.thinking }), ...(q.effort && { output_config: { effort: q.effort } }) };
+  const body = { model: model ?? FAST_CLAUDE, ...quickFields(model), max_tokens: maxTokens, system, stream: true, messages: [{ role: "user", content }] };
   let stream;
   try { stream = await client.messages.create({ ...body, ...(fast && { speed: "fast" }) }, { signal, ...(fast && { maxRetries: 0 }) }); } // fast: no waiting on its limit, straight to normal speed
   catch (err) {
@@ -265,7 +255,7 @@ export function prewarm({ system, env, model, fast = false } = {}) {
   return h;
 }
 const sdkOptions = ({ system, model, env, abortController, fast = false }) => ({ model: model ?? FAST_CLAUDE, systemPrompt: system, tools: [], allowedTools: [], maxTurns: 1, settingSources: [], includePartialMessages: true,
-  ...claudeQuick(model ?? FAST_CLAUDE), // a visual needs little thought: the first token comes sooner
+  ...claudeQuick(model), // a visual needs little thought: the first token comes sooner
   ...(fast && { settings: { fastMode: true } }), // Claude's fast mode (Opus): the Agent SDK's setting for it
   permissionMode: "dontAsk", executable: "node", abortController, ...(env && { env }) });
 
@@ -292,7 +282,7 @@ async function agentSdk({ system, prompt, image, env, model, fast = false, signa
     if (fast && meta && msg.fast_mode_state && msg.fast_mode_state !== "on") meta.slowed = true;
     if (msg.type === "stream_event" && msg.event?.type === "content_block_delta" && msg.event.delta?.type === "text_delta") { streamed = true; onText(msg.event.delta.text); }
     else if (msg.type === "assistant") {
-      if (msg.error) throw new Error(`The AI couldn't answer (${msg.error}).`);
+      if (msg.error) throw new Error(`The AI couldn't answer: ${sdkSaid(msg)}`);
       for (const b of msg.message.content) if (b.type === "text") whole += b.text;
     } else if (msg.type === "result") {
       // A refused request (fast mode not available, no credit, an unknown model) ends in an error result: say so, so streamSee can try again.

@@ -179,7 +179,7 @@ export const settings = (() => {
     appLinkChosen: false, // the user set appLink themselves (before this, it was on by default)
     mcpServer: false, // let Claude (Claude Code, Claude Desktop) see and control this browser over MCP (mcp-setup.js)
     chatSource: "browser", // the sidebar chat: "browser" (its own AI) | "app" (the PC app's chat)
-    model: null, // the agent's model from the picker; null = BROWSER_AGENT_MODEL or Opus 5.5
+    model: null, // the agent's model from the picker; null = BROWSER_AGENT_MODEL or Opus 5.6
     userName: "", wallpaper: "ghost", startupAnimation: true, // new-tab greeting, wallpaper (electron/wallpaper.js), startup animation
     accent: "crimson", // UI accent colour (ui/fx-accent.css): crimson | violet | cyan | mint | amber | rose | auto (match wallpaper)
     glass: "auto", // liquid glass: auto | full | frosted | solid (electron/appearance.js setGlass)
@@ -1438,15 +1438,15 @@ function restoreSession() {
 }
 
 // The setup card's other providers: Gemini, OpenAI, OpenRouter, Groq…
-ipcMain.on("agent:provider", async (_e, { id, key, base, model, prompt } = {}) => {
+ipcMain.on("agent:provider", async (_e, { id, key, base, model, trust, prompt } = {}) => {
   try {
     if (!isProvider(id)) throw new Error("Unknown provider.");
-    const r = await S.aiProviders.connect(id, { key, base, model });
+    const r = await S.aiProviders.connect(id, { key, base, model, trust });
     setAgentAuth(id);
-    send("agent:event", { type: "setup-done", mode: "provider", label: PROVIDERS[id].label, model: r.model });
+    send("agent:event", { type: "setup-done", mode: "provider", label: PROVIDERS[id].label, model: r.model, note: r.note });
     if (prompt) runTask(prompt);
   } catch (err) {
-    send("agent:event", { type: "setup-error", message: err.message });
+    send("agent:event", { type: "setup-error", message: err.message, kind: err.kind, host: err.host });
   }
 });
 // The setup card's "use my Claude Code login" choice.

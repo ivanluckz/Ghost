@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { systemPrompt } from "./runner.js";
+import { chatPost, filterText, isAzure } from "./providers.js";
 
 // Ghost-Prime's agent on any provider that speaks the OpenAI Chat Completions API with tool
-// calls: OpenAI, OpenRouter, Groq, Mistral, xAI, DeepSeek, custom servers… (src/providers.js).
+// calls: OpenAI, OpenRouter, Groq, Mistral, xAI, DeepSeek, Azure, custom servers… (src/providers.js).
 // Like the Gemini runner it calls the browser tools' handlers directly and reports progress
 // through the same onEvent shapes as runAgent, so the sidebar can't tell the difference.
 // The conversation lives in `history` (OpenAI messages, without the system message), which
@@ -32,21 +33,29 @@ function friendly(label, status, message) {
 // Models without vision answer a request with images with a 400 that says so.
 const NO_VISION = /image|vision|multimodal|content.*(type|part)|unsupported.*content|image_url/i;
 
-async function complete({ label, base, key, headers, body, signal }) {
+/** Azure can ask for a pause of up to a minute: shown as the step the sidebar already has for waiting. */
+const showWait = (onEvent, signal) => (ms, why) => {
+  const id = `wait_${Date.now()}`;
+  onEvent({ type: "tool_start", id, name: "wait", input: { text: `Azure${/limit/.test(why) ? "'s limit per minute" : ", which is busy"} (${Math.ceil(ms / 1000)} s)` } });
+  setTimeout(() => { if (!signal.aborted) onEvent({ type: "tool_end", id }); }, ms);
+};
+
+async function complete(p, body, signal, onEvent) {
+  const { label, base } = p;
   for (let i = 0; ; i++) {
-    let r;
+    let r, j;
     try {
-      r = await fetch(`${base.replace(/\/+$/, "")}/chat/completions`, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}), ...headers },
-        body: JSON.stringify(body),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_MS)]),
-      });
+      // Azure is asked again inside chatPost while it's busy, so there the waits count too.
+      r = await chatPost(p, body, { signal: AbortSignal.any([signal, AbortSignal.timeout(isAzure(p) ? 2 * REQUEST_MS : REQUEST_MS)]), onWait: showWait(onEvent, signal) });
+      j = await r.json().catch((err) => { if (/^(Abort|Timeout)Error$/.test(err.name)) throw err; return {}; });
     } catch (err) {
       if (signal.aborted) throw err;
+      if (err.kind) { // from Azure: final, and already in plain words
+        err.noVision = err.status === 400 && err.kind !== "filter" && NO_VISION.test(err.said ?? "");
+        throw err;
+      }
       throw new Error(err.name === "TimeoutError" ? `${label} didn't answer in time. Try again, or pick a faster model.` : `Couldn't reach ${label}. Are you online${/127\.0\.0\.1|localhost/.test(base) ? ", and is it running" : ""}?`);
     }
-    const j = await r.json().catch(() => ({}));
     if (r.ok) return j;
     const message = typeof j?.error === "string" ? j.error : j?.error?.message ?? j?.message;
     if (r.status === 400 && NO_VISION.test(message ?? "")) { const e = new Error(message); e.noVision = true; throw e; }
@@ -75,14 +84,16 @@ function trimImages(history, keep) {
 const textOf = (content) => (Array.isArray(content) ? content.filter((c) => c.type === "text").map((c) => c.text).join("") : content ?? "");
 // Reasoning models served this way often inline their thinking: show only the answer.
 const visible = (s) => s.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+const noAnswer = (label, why) => (why === "content_filter" ? filterText(label) : `${label} didn't answer (${why ?? "empty reply"}).`);
 
 /**
  * Runs one request to completion. history: OpenAI messages, kept by the caller.
  * tools: the browser tools ({ name, description, inputSchema, handler }) from createBrowserServer.
  * vision: false sends screenshots' text only (the model can't see images).
+ * id: which provider it is (src/providers.js): some have rules of their own.
  */
 export async function runOpenAI({
-  prompt, history, tools, key, base, model, label = "The provider", headers = {}, vision = true, extraBody = {},
+  prompt, history, tools, id, key, base, model, label = "The provider", headers = {}, vision = true, extraBody = {},
   onEvent = () => {}, abortController = new AbortController(), memory, maxTurns = 80,
 }) {
   const signal = abortController.signal;
@@ -93,6 +104,7 @@ export async function runOpenAI({
   const started = Date.now();
   let seeImages = vision;
   let input = 0, output = 0, cost = null;
+  const from = history.length;
   history.push({ role: "user", content: prompt });
   let turn = 0;
   try {
@@ -101,8 +113,8 @@ export async function runOpenAI({
       trimImages(history, seeImages ? KEEP_IMAGES : 0);
       let j;
       try {
-        j = await complete({ label, base, key, headers, signal,
-          body: { model, messages: [{ role: "system", content: system }, ...history], tools: toolDefs, tool_choice: "auto", ...extraBody } });
+        j = await complete({ id, label, base, key, headers },
+          { model, messages: [{ role: "system", content: system }, ...history], tools: toolDefs, tool_choice: "auto", ...extraBody }, signal, onEvent);
       } catch (err) {
         // This model can't take images: drop them for the rest of the run and ask again.
         if (!err.noVision || !seeImages) throw err;
@@ -113,10 +125,10 @@ export async function runOpenAI({
       input += j.usage?.prompt_tokens ?? 0;
       output += j.usage?.completion_tokens ?? 0;
       if (Number.isFinite(j.usage?.cost)) cost = (cost ?? 0) + j.usage.cost; // OpenRouter reports what it charged
-      const msg = j.choices?.[0]?.message;
+      const msg = j.choices?.[0]?.message, why = j.choices?.[0]?.finish_reason;
       if (!msg) {
         history.push({ role: "assistant", content: "(no answer)" });
-        onEvent({ type: "text", text: `${label} didn't answer (${j.choices?.[0]?.finish_reason ?? "empty reply"}).` });
+        onEvent({ type: "text", text: noAnswer(label, why) });
         break;
       }
       // Some local servers leave out ids, or send the arguments as an object. extra_content holds
@@ -132,13 +144,14 @@ export async function runOpenAI({
       history.push({ role: "assistant", content: textOf(msg.content) || (calls.length ? null : "(no answer)"), ...(calls.length ? { tool_calls: calls } : {}),
         ...(Array.isArray(msg.reasoning_details) && msg.reasoning_details.length ? { reasoning_details: msg.reasoning_details } : {}) });
       if (said) onEvent({ type: "text", text: said });
-      // An empty answer (cut off, filtered…) would otherwise show nothing at all.
-      else if (!calls.length) onEvent({ type: "text", text: `${label} didn't answer (${j.choices?.[0]?.finish_reason ?? "empty reply"}).` });
+      // An empty answer (cut off, filtered…) would otherwise show nothing at all, and one the filter stopped halfway would look finished.
+      if (!calls.length && (!said || why === "content_filter")) onEvent({ type: "text", text: noAnswer(label, why) });
       if (!calls.length) break;
 
       const images = [];
       for (const call of calls) {
-        if (signal.aborted) throw new DOMException("stopped", "AbortError");
+        // Stopped (the next turn ends the run): every call still needs its answer, or this chat's next message is refused.
+        if (signal.aborted) { history.push({ role: "tool", tool_call_id: call.id, content: "(stopped by the user)" }); continue; }
         let args = {};
         let bad = null;
         try { args = call.function.arguments ? JSON.parse(call.function.arguments) : {}; } catch { bad = "The arguments weren't valid JSON. Try again."; }
@@ -165,6 +178,7 @@ export async function runOpenAI({
     }
     onEvent({ type: "result", subtype: turn >= maxTurns ? "error_max_turns" : "success", turns: turn + 1, durationMs: Date.now() - started, input, output, cost });
   } catch (err) {
+    if (err.kind === "filter") history.length = from; // what was blocked would get every later message of this chat blocked too
     if (!signal.aborted) throw err;
     onEvent({ type: "result", subtype: "stopped" });
   }

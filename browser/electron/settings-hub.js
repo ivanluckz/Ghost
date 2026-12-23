@@ -36,7 +36,7 @@ export const PAGES = {
   profiles: { group: "general", title: "Profiles", desc: "Separate logins, history and settings per person or project.", k: "profile switch separate people work personal account" },
   spaces: { group: "general", title: "Spaces", desc: "Sets of tabs you switch between, each with its own look.", k: "workspace profiles tab groups" },
   downloads: { group: "general", title: "Downloads", desc: "Files you downloaded, and where they're saved.", k: "files folder" },
-  memory: { group: "ai", title: "AI provider & account", desc: "Claude login, API key, other providers and GHOST.md memory.", k: "model claude api key token gemini openai openrouter account login memory ghost.md" },
+  memory: { group: "ai", title: "AI provider & account", desc: "Claude login, API key, other providers and GHOST.md memory.", k: "model claude api key token gemini openai openrouter azure foundry account login memory ghost.md" },
   skills: { group: "ai", title: "Skills", desc: "Tasks Ghost-Prime knows how to do, and notes on how sites work.", k: "teach record macro site notes" },
   library: { group: "ai", title: "Library", desc: "Everything the agents made: lists, notes, files and reports.", k: "outputs saved results" },
   // The MYP exam simulator (electron/tutor.js): practice and feedback only, never graded coursework.
@@ -55,7 +55,7 @@ export const PAGES = {
   extensions: { group: "browsing", title: "Extensions", desc: "Chrome extensions running in your tabs.", k: "chrome web store crx addons plugins" },
   meetings: { group: "media", title: "Meeting notes", desc: "Notes and action items from calls in a tab.", k: "meet zoom teams transcript call" },
   voice: { group: "media", title: "Voice", desc: "How Ghost-Prime sounds: the natural voice, who speaks, speed, volume and the model.", k: "voice speech tts read aloud natural kokoro windows speaker narrator preview download" },
-  "voice-input": { group: "media", title: "Voice input", desc: "Talking to Ghost-Prime: speech-to-text (offline Whisper), push-to-talk anywhere and calls.", k: "speech to text stt whisper transcribe dictation microphone push to talk ptt call conversation talk model download language" },
+  "voice-input": { group: "media", title: "Voice input", desc: "Talking to Ghost-Prime: speech-to-text (offline Whisper), push-to-talk anywhere and calls.", k: "speech to text stt whisper azure transcribe dictation microphone push to talk ptt call conversation talk model download language" },
   performance: { group: "performance", title: "Performance", desc: "Hot tabs, and RAM and CPU limits.", k: "ram cpu memory hot tabs task manager limits sleep" },
   clips: { group: "media", title: "Game clips", desc: "Clips the game sidekick saved (Ctrl+Alt+C), with a quick trim.", k: "sidekick game clip video record highlight gaming" },
   // Everyday AI (electron/everyday.js): Ghost tricks.
