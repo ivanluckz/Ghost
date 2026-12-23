@@ -7,7 +7,7 @@
 // extension would then long-poll the LIVE bridge, registering as a connected browser device and
 // answering the agent's real commands with fake results. Override with GHOST_SMOKE_BRIDGE_PORT /
 // GHOST_SMOKE_BRIDGE_TOKEN; either way we refuse to start if anything already answers on the port.
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startBridge, sendCommand, bridgeConnected, onBridgeTask, watchExtensionForReload } from '../src/main/tools/browser-bridge.js'
@@ -58,12 +58,14 @@ check('not connected before any poll', bridgeConnected() === false)
 // Stand in for the extension: poll, run a fake command, post the result.
 let stop = false
 let lastCmd = null
+let reloads = 0
 ;(async () => {
   while (!stop) {
     try {
       const job = await (await fetch(`${base}/poll?token=${TOKEN}`)).json()
       if (job && job.cmd) {
         lastCmd = job.cmd
+        if (job.cmd === 'reload') reloads++
         const data = job.cmd === 'getText' ? { url: 'http://x', title: 'X', text: 'hello' } : { ok: true }
         await fetch(`${base}/result?token=${TOKEN}`, {
           method: 'POST',
@@ -100,12 +102,30 @@ check('/task fires the task handler', pushed === 'hello from right-click')
 // Live-reload: a change in the watched extension dir pushes a 'reload' command to the extension.
 const extDir = mkdtempSync(join(tmpdir(), 'ghost-ext-'))
 writeFileSync(join(extDir, 'background.js'), '// v1')
+utimesSync(join(extDir, 'background.js'), 1000, 1000)
 watchExtensionForReload(extDir)
 await sleep(200)
 lastCmd = null
+utimesSync(join(extDir, 'background.js'), 2000, 1000)
+await sleep(800)
+check('a file that was only read is no change', lastCmd === null)
+// Another browser that was here, and has gone to sleep since.
+const asleep = `${base}/poll?token=${TOKEN}&id=asleep`
+await fetch(asleep, { signal: AbortSignal.timeout(100) }).catch(() => {})
 writeFileSync(join(extDir, 'background.js'), '// v2 ' + Date.now())
 await sleep(800) // debounce (300ms) + delivery
 check('extension file change → reload pushed', lastCmd === 'reload')
+// The app writes bridge-config.json into the folder it watches: that was a change too, and so on for ever.
+await sleep(1500)
+check(`…once (${reloads})`, reloads === 1)
+writeFileSync(join(extDir, 'background.js'), '// v3 ' + Date.now())
+await sleep(800)
+const waiting = [await fetch(asleep), await fetch(asleep, { signal: AbortSignal.timeout(500) }).catch(() => null)]
+check('a browser that was away for two edits reloads once', (await waiting[0].json()).cmd === 'reload' && waiting[1] === null)
+lastCmd = null
+rmSync(extDir, { recursive: true })
+await sleep(800)
+check('no reload when the folder is gone: Chrome could not load it again', lastCmd === null)
 
 stop = true
 console.log(`\n${pass} passed, ${fail} failed`)

@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 // Shared resolver: relative paths land in $HOME, same as file_create/move/delete and the shells.
 import { resolvePath } from './file-undo.js'
+import { findFiles, grepFiles } from './find-files.js'
 
 const execFileAsync = promisify(execFile)
 const MAX_BUFFER = 8 * 1024 * 1024
@@ -70,12 +71,15 @@ export async function fileEdit({ path, old_text, new_text } = {}) {
 }
 
 // Both search tools go through execFile with argv arrays — no shell ever sees pattern/directory/path.
+// Windows has neither program: find-files.js does the same there.
 export async function fileSearch({ pattern = '*', directory = '.' } = {}) {
   try {
     const base = resolvePath(directory)
     let stdout = ''
     try {
-      ;({ stdout } = await execFileAsync('find', [base, '-maxdepth', '4', '-name', String(pattern)], EXEC_OPTS))
+      ;({ stdout } = process.platform === 'win32'
+        ? await findFiles(base, String(pattern), SEARCH_TIMEOUT_MS)
+        : await execFileAsync('find', [base, '-maxdepth', '4', '-name', String(pattern)], EXEC_OPTS))
     } catch (err) {
       if (timedOut(err)) return { error: `Search timed out after ${SEARCH_TIMEOUT_MS / 1000}s — narrow \`directory\`` }
       // find exits non-zero on unreadable subdirs but still prints matches; keep partial output
@@ -101,7 +105,9 @@ export async function fileGrep({ pattern, directory = '.', path = null } = {}) {
          '--', pattern, target]
     let stdout = ''
     try {
-      ;({ stdout } = await execFileAsync('grep', args, EXEC_OPTS))
+      ;({ stdout } = process.platform === 'win32'
+        ? await grepFiles(target, pattern, path ? 2 : 1, SEARCH_TIMEOUT_MS)
+        : await execFileAsync('grep', args, EXEC_OPTS))
     } catch (err) {
       if (timedOut(err)) return { error: `Grep timed out after ${SEARCH_TIMEOUT_MS / 1000}s — narrow \`directory\`` }
       if (err.code === 1) stdout = ''            // grep: no matches

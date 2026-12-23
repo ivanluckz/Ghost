@@ -17,7 +17,6 @@ const ELECTRON = join(BROWSER, 'node_modules/electron/dist', win ? 'electron.exe
 const display = win ? process.env.GHOST_SMOKE_LINK_VISIBLE === '1' : spawnSync('which', ['xvfb-run']).status === 0
 if (!existsSync(ELECTRON) || !display) {
   console.log(`SKIP: needs the Ghost-Prime Browser installed at ${BROWSER} and ${win ? 'GHOST_SMOKE_LINK_VISIBLE=1 (it opens a window)' : 'xvfb-run'}`)
-  console.log('0 passed')
   process.exit(0)
 }
 

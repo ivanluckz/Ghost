@@ -30,7 +30,8 @@ sessions** — wrapped in a Higgsfield-generated cinematic intro.
   work runs in terminals you can watch), `Read`, `Write`, `Edit`, `Glob`, `Grep`, `WebFetch`,
   `WebSearch`, reversible file ops + undo, reminders, clipboard, plus a **persistent, visible browser**
   (navigate / read / click / fill / screenshot). The Gemini and Azure brains get the equivalent set from
-  `src/main/tools`.
+  `src/main/tools`. **Stop** also ends the command that is running, as Ctrl+C does; one started in the background
+  goes on. Of a very long output the AI gets the start and the end.
 - **Live tool feed** — each tool call shows a typed glyph, args, elapsed time, collapsible output,
   and **inline screenshots** from the browser.
 - **Mission Control layout** — a right-hand **Activity** panel shows live browser status, the running
@@ -97,6 +98,9 @@ Node 22.12 is the minimum; take a current 24 or newer if you can. npm 11.16 and 
 - **Windows without Visual Studio:** `npm install` stops at `better-sqlite3`, trying to compile what the
   package already contains. Use `npm ci --ignore-scripts`, then `node scripts/postinstall.mjs`.
 - **Linux:** put `ONNXRUNTIME_NODE_INSTALL=skip` in front, or it also downloads NVIDIA files.
+
+Reading a PDF needs `pdftotext`: `sudo apt install -y poppler-utils`, on Windows
+`winget install oschwartz10612.Poppler`.
 
 On Linux the terminals (`node-pty`) are compiled, which needs `sudo apt install -y build-essential python3`.
 On one older than Debian 12 or Ubuntu 22.04 so is SQLite, which takes a few minutes. Not sure whether an
@@ -182,6 +186,7 @@ GHOST_VOICE_PROVIDER=azure           # chooses the voice above (saving one in Se
 | `npm run rebuild` | Compile `node-pty` again (`postinstall` does it when it doesn't load). An Electron update doesn't need it. |
 | `npm run ext:deploy` | Copy `extension/` to `GHOST_EXT_DEPLOY` (a Chrome OS shared folder) so host Chrome can load it. Chrome loads the **deployed** copy — re-run + reload at `chrome://extensions` after extension edits. |
 | `node scripts/run-task.mjs "…"` | Send a prompt to the running app's `/task` endpoint (cron / timers); launches the app via `bin/ghost-prime` if it is down. |
+| `npm run test:offline` | Every test that needs no internet, or only those with a name: `npm run test:offline terminal`. On Windows `node scripts/run-offline-tests.mjs`. One that can't run on this computer is shown as `[SKIP]` with the reason, and not counted as passed. |
 | `npm run bridge:smoke` | Multi-device bridge end to end with a simulated phone connector, on a private port — no Electron, no LLM. |
 | `node scripts/smoke-bridge.mjs` | Browser-bridge transport (poll / result / token / `/task` / extension live-reload) with a fake extension, on a private port — no Chrome, no LLM. |
 | `PHONE_PORT=8731 PHONE_TOKEN=… node scripts/fake-phone.mjs` | Attach a simulated phone to a **live** app to exercise the phone tools. |
@@ -355,6 +360,7 @@ src/
 │   ├── tools/               # index.js (Gemini tool specs), browser.js + browser-bridge.js (Playwright /
 │   │                        #   extension / phone), shell-sessions.js + terminal.js, files.js + file-undo.js,
 │   │                        #   web.js, reminders.js, screen.js (experimental), site-policy.js
+│   │                        #   windows.js + find-files.js: what Linux has programs for (ps, xdg-open, find, grep)
 │   ├── discord/index.js     # Discord bot: DM / channel → agent, live-edited replies, !commands
 │   ├── proactive.js         # morning briefing + idle check-ins
 │   ├── hotkey.js            # global wake-up shortcut (recordable in Settings)
@@ -375,7 +381,9 @@ main → renderer over IPC (`chat:delta` / `chat:tool` / `chat:done` / `chat:err
 
 ## Crostini notes & gotchas
 
-(Windows: see `../docs/history/pc-app-handoff-windows-2026-10-12.md` §5 for setup and the Linux-only code still to port.)
+(Windows: see `../docs/history/pc-app-handoff-windows-2026-10-12.md` §5 for setup and the Linux-only code still to port.
+Searching in files, the list of running programs, closing one, the network and opening apps, files and links have
+their own way there since then, tested with stand-ins for Windows' programs and not yet on a real Windows.)
 
 - **GPU:** hardware acceleration is **on by default** (`GHOST_GPU=1`, needed for the three.js
   core). If the window black-screens or the GPU process crash-loops on launch (`exit_code=8704` —

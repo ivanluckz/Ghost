@@ -8,6 +8,11 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, chmodSync, 
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
+if (process.platform === 'win32') {
+  console.log('SKIP: only bash reads this file, and Windows has PowerShell')
+  process.exit(0)
+}
+
 const root = mkdtempSync(join(tmpdir(), 'ghost-rc-smoke-'))
 const uid = String(process.getuid?.() ?? 'u')
 // A loader that maps `electron` to a stub WITHOUT `app` (written to the scratch root; nesting

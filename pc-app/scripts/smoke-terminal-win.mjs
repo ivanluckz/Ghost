@@ -2,10 +2,10 @@
 // bash suite (smoke-terminal.mjs) types bash commands, so Windows gets its own: output and exit code
 // come back through the PowerShell OSC-133 integration, a failing native program reports its code,
 // a failed cmdlet reports 1, cd and $env: variables persist, multi-line commands run as one, a bad
-// line is refused before it is typed, and a timeout returns early.
+// line is refused before it is typed, a timeout returns early, and Stop ends the command that is running.
 // Run (Windows): node --import ./scripts/lib/register-electron-stub.mjs scripts/smoke-terminal-win.mjs
 if (process.platform !== 'win32') {
-  console.log('skipped: Windows only')
+  console.log('SKIP: Windows only')
   process.exit(0)
 }
 const sh = await import('../src/main/tools/shell-sessions.js')
@@ -52,6 +52,16 @@ try {
   const t0 = Date.now()
   const r7 = await sh.runForAgent({ id, command: 'Start-Sleep 4; Write-Output late', timeoutMs: 1000 })
   check(r7.timedOut === true && Date.now() - t0 < 3500, 'a command past its timeout returns early', JSON.stringify(r7))
+
+  const other = (await sh.createSession({ agent: true })).id
+  const stop = new AbortController()
+  await sh.runForAgent({ id: other, command: 'Write-Output ready', timeoutMs: 20000 })
+  setTimeout(() => stop.abort(), 1000)
+  const t1 = Date.now()
+  const r8 = await sh.runForAgent({ id: other, command: 'Write-Output begun; Start-Sleep 5; Write-Output late', timeoutMs: 15000, signal: stop.signal })
+  check(r8.stopped && Date.now() - t1 < 3500 && /begun/.test(r8.output) && /stopped with Ctrl\+C/.test(r8.output), 'Stop ends the command that is running', JSON.stringify(r8))
+  const r9 = await sh.runForAgent({ id: other, command: 'Write-Output usable', timeoutMs: 15000 })
+  check(r9.exitCode === 0 && /usable/.test(r9.output), '…and its terminal takes the next one', JSON.stringify(r9))
 } catch (e) {
   fail++
   console.log('✗ crashed:', e.stack || e.message)

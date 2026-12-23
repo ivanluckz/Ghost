@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 import { writeBridgeConfigs } from '../src/main/tools/ext-config.js'
+import { bridgeToken } from '../src/main/tools/bridge-token.js'
 
 dotenv.config({ quiet: true }) // so `npm run ext:deploy` picks up GHOST_EXT_DEPLOY straight from .env
 const dest = process.env.GHOST_EXT_DEPLOY
@@ -20,8 +21,10 @@ const src = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'extension
 try {
   mkdirSync(dest, { recursive: true })
   cpSync(src, dest, { recursive: true })
-  writeBridgeConfigs(src, dest) // host/port/token from .env → the extension connects without typing anything (source folder too, gitignored)
-  console.log(`Copied extension → ${dest} (bridge-config.json written from .env)\nNow Load unpacked from there in chrome://extensions (once); it'll persist across restarts.`)
+  // host/port/token from .env → the extension connects without typing anything (source folder too, gitignored).
+  // Without a token in .env the app uses the one it saved on this computer, so that is the one to write.
+  writeBridgeConfigs(src, dest, { ...process.env, GHOST_BRIDGE_TOKEN: bridgeToken(process.env, { persist: true }) })
+  console.log(`Copied extension → ${dest} (with bridge-config.json: this computer's app and its token)\nNow Load unpacked from there in chrome://extensions (once); it'll persist across restarts.`)
 } catch (e) {
   console.error(`Could not copy to ${dest}: ${e.message}`)
   console.error('Is that a real shared path? Share Downloads with Linux, or point GHOST_EXT_DEPLOY at a folder you can write.')
