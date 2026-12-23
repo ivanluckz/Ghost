@@ -46,8 +46,8 @@ object AzureAddress {
     }
 }
 
-/** A refusal, in words a person can act on. [kind]: filter, address, deployment, key, quota, busy, model, long or other. */
-class AzureError(val kind: String, text: String, val said: String = "") : IOException(text)
+/** A refusal, in words a person can act on. [kind]: filter, address, deployment, key, quota, busy, model, long or other. [said] and [code] are Azure's own. */
+class AzureError(val kind: String, text: String, val said: String = "", val code: String = "") : IOException(text)
 
 class Azure(private val key: String, private val model: String, private val base: String) : Provider {
     override val history = JSONArray() // in Chat Completions form, whichever of Azure's two APIs it goes to
@@ -128,19 +128,19 @@ class Azure(private val key: String, private val model: String, private val base
             val r = try {
                 // A redirect would take the key along to another site, so none is followed.
                 AiClient.once("$base/${if (modern) "responses" else "chat/completions"}", mapOf("api-key" to key), sent, "Azure", follow = false)
-            } catch (e: AiClient.TooSlow) { throw e } catch (e: AiClient.NoLine) {
-                throw AiClient.NoLine(e.url, "Couldn't reach ${URI(base).authority}. Check the address in the Assistant settings, and that you're online.", e)
+            } catch (e: AiClient.NoLine) {
+                if (e.sent) used += about(sent)
+                throw if (e is AiClient.TooSlow) e else AiClient.NoLine(e.url, "Couldn't reach ${URI(base).authority}. Check the address in the Assistant settings, and that you're online.", e, e.sent)
             }
             val fine = r.code in 200..299
-            // Some gateways leave the number out: then about four characters make a token, and a picture is about a thousand.
-            if (fine) used += r.body.optJSONObject("usage")?.optLong("total_tokens")?.takeIf { it > 0 } ?: ((sent.toString().replace(PICTURE, "x".repeat(4000)).length + r.body.toString().length) / 4L)
+            if (fine) used += r.body.optJSONObject("usage")?.optLong("total_tokens")?.takeIf { it > 0 } ?: about(sent, r.body) // some gateways leave the number out
             if (fine && !modern) return fromChat(r.body).also { if (refused != null && !ways.works) { ways.responses = false; ways.unthinking = true } } // only what worked is remembered
             if (fine && r.body.optString("status") != "failed" && r.body.optJSONObject("error") == null) { ways.works = true; return fromResponses(r.body) }
 
             val code = if (fine) 500 else r.code // the Responses API reports some failures inside a normal answer
             val e = problem(code, r.body)
             if ((code == 400 || modern && code == 404) && e.kind != "filter" && e.kind != "long" && changes++ < 5) {
-                if (changed(e.said, sent, modern, refused)) continue
+                if (changed(e, sent, modern, refused)) continue
                 // Chat Completions without thinking is the other way in for tools.
                 if (modern) { refused = Refused(e, code == 404 || Regex("responses api|operation|not supported|unsupported", RegexOption.IGNORE_CASE).containsMatchIn(e.said)); continue }
             }
@@ -151,6 +151,9 @@ class Azure(private val key: String, private val model: String, private val base
             throw e
         }
     }
+
+    /** Tokens, when nobody tells: about four characters each, and a thousand for a picture. */
+    private fun about(sent: JSONObject, answer: JSONObject? = null) = (sent.toString().replace(PICTURE, "x".repeat(4000)).length + (answer?.toString()?.length ?: 0)) / 4L
 
     private fun forChat(system: String, tools: List<ToolDef>, unthinking: Boolean) = JSONObject().put("model", model).apply {
         val messages = JSONArray().put(JSONObject().put("role", "system").put("content", system))
@@ -221,7 +224,8 @@ class Azure(private val key: String, private val model: String, private val base
     // ---------- Refusals ----------
 
     /** Changes how this deployment is asked from now on. False when another form won't help. */
-    private fun changed(said: String, sent: JSONObject, modern: Boolean, refused: Refused?): Boolean {
+    private fun changed(e: AzureError, sent: JSONObject, modern: Boolean, refused: Refused?): Boolean {
+        val said = e.said
         fun says(re: String) = Regex(re, RegexOption.IGNORE_CASE).containsMatchIn(said)
         fun noWay(): Nothing {
             // Neither way works. If the first refusal was about something in this request, that is what the user can change.
@@ -236,6 +240,8 @@ class Azure(private val key: String, private val model: String, private val base
             modern && says("encrypted") && !ways.noCarry -> if (thoughts.isEmpty()) ways.noCarry = true else thoughts.clear()
             modern && sent.has("reasoning") && says("reasoning|effort") -> ways.noEffort = true
             modern -> return false
+            // A model that writes code (gpt-…-codex) can be on the Responses API only. Speech, pictures and embeddings are refused there too.
+            sent.has("tools") && ways.responses == null && (e.code == "OperationNotSupported" || says("operation does not work with the specified model")) -> ways.responses = true
             sent.has("tools") && says("/v1/responses|responses api") -> if (effort == "none") noWay() else if (ways.responses == false) ways.unthinking = true else ways.responses = true
             effort.isNotEmpty() && says("reasoning.?effort") -> if (effort == "none") noWay() else ways.noEffort = true
             else -> return false
@@ -252,7 +258,7 @@ class Azure(private val key: String, private val model: String, private val base
         val name = e.text("code")
         val msg = e.text("message").replace(Regex("\\s+"), " ")
         val said = if (msg.isEmpty()) "" else " (Azure said: ${msg.take(200)})"
-        fun no(kind: String, text: String) = AzureError(kind, text, msg)
+        fun no(kind: String, text: String) = AzureError(kind, text, msg, name)
         fun has(re: String) = Regex(re, RegexOption.IGNORE_CASE).containsMatchIn("${name.replace('_', ' ')} $msg")
         return when {
             name == "content_filter" || inner?.text("code") == "ResponsibleAIPolicyViolation" -> {
