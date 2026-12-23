@@ -36,8 +36,8 @@ import kotlin.math.sin
 
 // Ghost-Prime's own layer over every app: a rim of light around the screen while it listens, works or talks, the way light runs through
 // the edge of a pane of glass; a small caption, a ripple where it taps, and whatever the agent draws. It is an accessibility overlay, so
-// it needs no permission beyond the Accessibility switch, shows over the lock screen too, and never takes a touch (yours or the
-// agent's go straight through).
+// it needs no permission beyond the Accessibility switch, and never takes a touch (yours or the agent's go straight through). It would lie
+// over the lock screen as well, so it goes when the phone is locked (Lock.kt), unless Ghost-Prime's own screen is up there.
 object Overlay {
     /** Highest first: when several things go on at once, the most urgent one colours the frame. */
     enum class Mood { WAITING, LISTENING, TALKING, WORKING }
@@ -98,19 +98,24 @@ object Overlay {
         detachIfIdle()
     }
 
+    private fun hidden(s: GhostAccessibilityService) = stage == null && Lock.hides(s)
+
     /** The Accessibility switch went off or on. Android takes a window away together with the service it belongs to. Its view may not hear of
-     *  that, and would go on drawing for nobody. Main thread only. */
+     *  that, and would go on drawing for nobody. Or the phone was locked or unlocked. Main thread only. */
     internal fun follow() {
-        if (owner === GhostAccessibilityService.instance) return
+        val s = GhostAccessibilityService.instance
+        if (owner === s && (s == null || !hidden(s))) return
         remove()
         if (moods.isNotEmpty()) render()
     }
 
     private fun attach(): Boolean {
         val s = GhostAccessibilityService.instance
-        if (view != null && owner === s) return true
+        val hidden = s == null || hidden(s)
+        if (s != null && !hidden) Glass.settle(s) // the app's own screen may never have been open since the phone started, and battery saver comes in the middle of a task
+        if (view != null && owner === s && !hidden) return true
         remove()
-        if (s == null) return false
+        if (s == null || hidden) return false
         val v = OverlayView(s) { detachIfIdle() }
         v.lid = card
         val lp = WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -215,7 +220,7 @@ class OverlayView(ctx: Context, private val onIdle: () -> Unit) : View(ctx) {
     private var flow = 0f; private var run = .1f; private var runs = 0f
 
     private fun dp(v: Float) = Gp.dp(context, v)
-    private val rim = RimLight(dp(1f))
+    private val rim = RimLight(ctx, dp(1f))
     private val liner = Liner(context)
     private var liquid = Liquid(context)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -426,10 +431,11 @@ private class Pill(private val c: Context) {
 /**
  * The light around the screen, as if the screen were a pane of glass and somebody shone into its edge: bright at the rim, threads of light
  * where the glass gathers it, and a second, fainter line where the bent part ends. That inner line is never quite still. Shaders do
- * this for every pixel; where there are none, lines with a gradient that turns come close.
+ * this for every pixel while the glass is Full; else lines with a gradient that turns come close, and where less work is wanted there are
+ * only two of them.
  */
-private class RimLight(private val dp: Float) {
-    private val shader = if (Build.VERSION.SDK_INT >= 33 && Glass.shaders) runCatching { RimShader(dp) }.onFailure { Log.w("Overlay", "No shader for the frame", it) }.getOrNull() else null
+private class RimLight(private val ctx: Context, private val dp: Float) {
+    private val shader by lazy { if (Build.VERSION.SDK_INT >= 33) runCatching { RimShader(dp) }.onFailure { Log.w("Overlay", "No shader for the frame", it) }.getOrNull() else null }
     private var w = 0f; private var h = 0f; private var round = 0f
 
     fun size(w: Float, h: Float, round: Float) { this.w = w; this.h = h; this.round = min(round, min(w, h) / 2) }
@@ -438,8 +444,11 @@ private class RimLight(private val dp: Float) {
      *  works, and [runs]: how much of them there is, all 0..1. */
     fun draw(c: Canvas, hue: IntArray, show: Float, swell: Float, t: Float, flow: Float, run: Float, runs: Float) {
         if (w <= 0 || h <= 0) return
-        if (shader != null && Build.VERSION.SDK_INT >= 33 && c.isHardwareAccelerated) shader.draw(c, w, h, round, hue, show, swell, t, flow, run, runs)
-        else lines(c, hue, show, swell, t, flow, run, runs)
+        if (Build.VERSION.SDK_INT >= 33 && Glass.tier == GlassTier.FULL && c.isHardwareAccelerated) {
+            Trial.begin(ctx, "${Trial.GLASS} light")
+            shader?.let { return it.draw(c, w, h, round, hue, show, swell, t, flow, run, runs) }
+        }
+        lines(c, hue, show, swell, t, flow, run, runs)
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -463,6 +472,11 @@ private class RimLight(private val dp: Float) {
             corners.shader = colours; corners.alpha = (255 * show).toInt(); c.drawPath(edge, corners)
         }
         val deep = (10f + 11f * swell) * (1 + .08f * sin(t * 1.9f))
+        if (Glass.wish == GlassTier.SOLID) {
+            line(c, colours!!, 0f, deep * .6f, 70 * show); line(c, colours!!, 0f, 2.6f, 255 * show)
+            if (runs > .01f) { place(runners, run); line(c, runners, .3f, 3.4f, 255 * show * runs) }
+            return
+        }
         for (i in 0..15) line(c, colours!!, 0f, deep * (1 - i / 16f), (3 + 1.8f * i) * show) // so many, or you would see where each ends
         line(c, colours!!, 0f, 2.6f, 255 * show)
         place(threads, t * .021f)

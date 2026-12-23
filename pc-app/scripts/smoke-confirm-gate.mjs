@@ -64,6 +64,10 @@ check(needs('browser_fill', { ref: 7, value: 'hi', pressEnter: true }, { lookupR
 check(!needs('browser_fill', { ref: 7, value: 'hi' }, { lookupRef }) && !needs('browser_fill', { ref: 8, value: 'cats', pressEnter: true }, { lookupRef }), 'typing without Enter, or a search + Enter, does not ask')
 check(needs('browser_click', { selector: 'button[aria-label=Send]' }) && needs('browser_click', { selector: '#payNow' }) && needs('browser_click', { selector: '.pay_now' }) && !needs('browser_click', { selector: '#search' }), 'a click by selector is judged by the words in it')
 check(needs('phone_tap', { text: 'Send' }) && !needs('phone_tap', { text: 'Compose' }) && !needs('phone_tap', { x: 5, y: 5 }), 'tapping Send on the phone asks')
+for (const text of ['Confirm payment', 'Place your order', 'Pay RWF 5,000 to Jean Bosco with MTN MoMo', 'Total RWF 5,000 · Place order', 'Envoyer', 'S’abonner', 'JETZT KAUFEN', 'Löschen', 'Überweisen', 'Ohereza', 'Ishyura', 'Tuma pesa', 'Allow', 'Start your 7-day free trial', 'Effacer la discussion'])
+  check(needs('phone_tap', { text }), `on the phone this asks: ${text}`)
+for (const text of ['Mom', 'Mom · Please call me when you get home · 10:42', 'Next', 'Weiter', 'Postbank', "Buyers' guide", 'Appels', 'Transférer', 'Shakisha', 'Mipangilio'])
+  check(!needs('phone_tap', { text }), `on the phone this does not: ${text}`)
 check(needs('app_launch', { app: 'poweroff' }) && needs('launch_app', { command: 'reboot' }), 'switching the computer off as an "app" asks')
 check(!needs('browser_navigate', { url: 'https://x' }) && !needs('memory_save', {}) && !needs('reminder_set', {}), 'navigation, memory and reminders do not ask')
 

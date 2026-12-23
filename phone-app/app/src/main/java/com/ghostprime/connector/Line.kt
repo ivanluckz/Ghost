@@ -1,10 +1,19 @@
 package com.ghostprime.connector
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.InetAddresses
+import android.net.Network
+import android.net.NetworkCapabilities
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.Proxy
+import java.net.Socket
 import java.net.URL
+import java.net.URLConnection
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.Mac
@@ -26,6 +35,42 @@ object Line {
     private val chance = SecureRandom()
     @Volatile private var session = ByteArray(16) // the laptop says which one counts
 
+    /** Opens a connection through one network, or the way Android would (null). For the tests, whose phone has no Wi-Fi. */
+    internal var open: (Network?, URL) -> URLConnection = { way, to -> way?.openConnection(to, Proxy.NO_PROXY) ?: to.openConnection() }
+
+    /** The Wi-Fi or cable that the laptop is in too. Android itself sends everything over mobile data while a Wi-Fi has no
+     *  internet, and from there no laptop at home can be reached. Null leaves it to Android: for a name, for a laptop on this
+     *  phone's own hotspot, and when a VPN doesn't let an app choose. */
+    internal fun way(c: Context): Network? = runCatching {
+        val laptop = InetAddresses.parseNumericAddress(Prefs.host(c))
+        val phone = c.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        phone.allNetworks.firstOrNull { n ->
+            phone.getNetworkCapabilities(n)?.run { hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) } == true &&
+                phone.getLinkProperties(n)?.linkAddresses.orEmpty().any { near(laptop, it.address, it.prefixLength) } &&
+                runCatching { Socket().use(n::bindSocket) }.isSuccess
+        }
+    }.getOrNull()
+
+    /** The laptop is at home and this phone isn't: that address only exists in home networks, and the phone has nothing but mobile
+     *  data. A laptop on the phone's own hotspot or cable is in the network of one of the phone's [own] addresses. */
+    internal fun away(c: Context, own: () -> List<Pair<InetAddress, Int>> = ::addresses): Boolean = runCatching {
+        val laptop = InetAddresses.parseNumericAddress(Prefs.host(c))
+        val phone = c.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        laptop.isSiteLocalAddress &&
+            phone.allNetworks.none { n -> phone.getNetworkCapabilities(n)?.run { !hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) || hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true } &&
+            own().none { (address, bits) -> near(laptop, address, bits) }
+    }.getOrDefault(false)
+
+    private fun addresses() = NetworkInterface.getNetworkInterfaces().toList().flatMap { it.interfaceAddresses }.map { it.address to it.networkPrefixLength.toInt() }
+
+    /** Are both in one network, of which every address begins with the same [bits]? */
+    private fun near(one: InetAddress, other: InetAddress, bits: Int): Boolean {
+        val (a, b) = one.address to other.address
+        return bits > 0 && a.size == b.size && (0 until bits).all { (a[it / 8].toInt() xor b[it / 8].toInt()) shr (7 - it % 8) and 1 == 0 }
+    }
+
     /** Asks the laptop and waits for its answer. What goes wrong on the way is thrown, in plain words. */
     fun ask(c: Context, method: String, path: String, body: JSONObject?, readTimeoutMs: Int, reached: () -> Unit = {}): Answer {
         val token = Prefs.token(c)
@@ -34,7 +79,7 @@ object Line {
             val now = session
             val nonce = nonce()
             val sent = now + lock(key(token, TO_LAPTOP), asked, now, nonce)
-            val conn = (URL("http://${Prefs.host(c)}:${Prefs.port(c)}/line").openConnection() as HttpURLConnection).apply {
+            val conn = (open(way(c), URL("http://${Prefs.host(c)}:${Prefs.port(c)}/line")) as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = readTimeoutMs
                 requestMethod = "POST"

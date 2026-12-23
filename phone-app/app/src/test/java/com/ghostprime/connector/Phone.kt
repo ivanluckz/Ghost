@@ -15,6 +15,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
@@ -41,6 +42,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowTextToSpeech
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -99,6 +102,7 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
         Engine.stopAll()
         until("the task to end") { !Engine.running }
         Engine.newChat()
+        ShadowDialog.getShownDialogs().forEach { it.dismiss() } // Android closes them with their screen, this phone doesn't
         close()
         animations(true)
         ShadowChoreographer.setPaused(false)
@@ -106,6 +110,13 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
         helper?.destroy() // takes the floating ghost away
         rest()
         Engine.makeProvider = AiClient::create
+        // Both live as long as the process. With somebody left over from this test, the next one wouldn't hear of its own screen and lock.
+        for (o in listOf(Screen, Lock)) {
+            val left = o.javaClass.getDeclaredField("all").apply { isAccessible = true }.get(null) as MutableCollection<*>
+            val who = left.map { it!!.javaClass.name }
+            left.clear()
+            check(who.isEmpty()) { "Still listening to ${o.javaClass.simpleName} after the test: $who" }
+        }
     }
 
     private fun field(name: String) = Engine::class.java.getDeclaredField(name).apply { isAccessible = true }
@@ -127,6 +138,15 @@ class Phone(private val night: Boolean = true) : ExternalResource() {
         if (!ShadowChoreographer.isPaused()) return main.idleFor(Duration.ofMillis(ms))
         repeat((ms / FRAME).toInt()) { main.idleFor(Duration.ofMillis(FRAME)); main.idle() }
         main.idle()
+    }
+
+    /** What was read aloud since the last call. */
+    fun aloud(): String? {
+        rest()
+        val tts = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance() ?: return null)
+        tts.onInitListener.onInit(TextToSpeech.SUCCESS)
+        rest()
+        return tts.lastSpokenText.also { tts.clearLastSpokenText() }
     }
 
     /** From now on one frame comes every 16 ms, so that a test can look at an animation while it runs. Without this the first [rest]
@@ -392,7 +412,7 @@ class FakeAi(vararg turns: Turn) : Provider {
 fun use(tool: String, vararg args: Pair<String, Any>) = ToolCall("t${System.nanoTime()}", tool, JSONObject(args.toMap()))
 
 /** Answers like Ghost-Prime on a laptop (pc-app, tools/browser-bridge.js) with a chat and its open questions, over the locked line, on this computer only. */
-class FakeLaptop(private val chat: List<Pair<String, String>>, asks: List<Pair<String, String>> = emptyList(), private val mirroring: Boolean = true, private val token: String = "test") : AutoCloseable {
+open class FakeLaptop(private val chat: List<Pair<String, String>>, asks: List<Pair<String, String>> = emptyList(), private val mirroring: Boolean = true, private val token: String = "test") : AutoCloseable {
     private val door = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     private val guests = CopyOnWriteArrayList<Socket>()
     private val open = CopyOnWriteArrayList(asks.mapIndexed { i, (title, detail) -> JSONObject().put("id", i + 1).put("title", title).put("detail", detail) })
@@ -433,7 +453,7 @@ class FakeLaptop(private val chat: List<Pair<String, String>>, asks: List<Pair<S
         s.close()
     }
 
-    private fun reply(asked: String, said: JSONObject?): JSONObject? = when {
+    protected open fun reply(asked: String, said: JSONObject?): JSONObject? = when {
         // Like the real one it first forgets the question, and then says that it has the answer.
         asked == "POST /confirm" -> { val id = said!!.getInt("id"); open.removeIf { it.getInt("id") == id }; JSONObject().put("ok", true) }
         asked == "GET /confirm" -> JSONObject().put("pending", JSONArray(open)).also { dawdle() }

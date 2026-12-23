@@ -1,6 +1,7 @@
 package com.ghostprime.connector
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -12,6 +13,18 @@ import android.service.quicksettings.TileService
 class SummonActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        if (!Lock.on(this)) return summon()
+        getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() = soon()
+            override fun onDismissCancelled() = finish()
+            override fun onDismissError() = soon() // also when it was unlocked meanwhile
+        })
+    }
+
+    /** The lock may be a little later than the word of it. */
+    private fun soon(left: Int = 20) { if (Lock.on(this) && left > 0) window.decorView.postDelayed({ soon(left - 1) }, 100) else summon() }
+
+    private fun summon() {
         if (!GhostPet.summon()) startActivity(Intent(this, MainActivity::class.java)) // Accessibility is off: the app explains
         finish()
     }

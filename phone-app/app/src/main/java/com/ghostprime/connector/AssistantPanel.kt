@@ -84,6 +84,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
     private val queueLine = Gp.text(act, R.style.Glass_Small)
     private val rows = HashMap<Int, StepRow>() // running steps by id
     private val cards = HashMap<Engine.Question, LinearLayout>()
+    private var reply: EditText? = null // where the open question is answered
     private var wasRunning = false
     private val level = GlassChoice(act)
     private val levelNote = Gp.text(act, R.style.Glass_Small)
@@ -106,6 +107,26 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
     private val trust = CheckBox(act)
     private val verdict = Gp.text(act, R.style.Glass_Small)
     private val saveButton = Button(act, null, 0, R.style.Glass_Button_Primary)
+
+    /** What stands in the fields and nowhere else. Android builds this screen anew when Night comes, when battery saver goes on and when the
+     *  letters get larger, and nobody should have to type it again. It is handed over in memory only: a key or a password may be in it. */
+    class Typed(val open: Boolean, val at: Int, val provider: String, val fields: List<String>, val asked: Engine.Question?, val reply: String)
+    private val fields = listOf(baseField, keyField, modelField)
+
+    fun typed() = Typed(open, form.scrollY, filledFor, fields.map { it.text.toString() }, Engine.question, reply?.text?.toString() ?: "")
+
+    fun restore(t: Typed) {
+        providerSpin.setSelection(AiClient.PROVIDERS.keys.indexOf(t.provider))
+        fillFor(t.provider)
+        for ((f, words) in fields.zip(t.fields)) f.setText(words)
+        if (t.open && !open) { toggleSettings(); form.doOnPreDraw { it.scrollTo(0, t.at) } }
+        if (Engine.question === t.asked) reply?.setText(t.reply)
+    }
+
+    /** What is in the box and not sent yet. This may go through Android's hands, which keep it when the app has to go for want of memory. */
+    var words: String
+        get() = input.text.toString()
+        set(t) { if (input.text.isEmpty()) { input.setText(t); input.setSelection(input.length()) } } // what just came back unsent is newer
 
     // The Engine's events, drawn as this tab's bubbles, steps and cards.
     private val face = object : Engine.Face {
@@ -139,6 +160,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         override fun resolved(q: Engine.Question, answer: Any?) {
             val card = cards.remove(q) ?: return
             pane.asks = null
+            reply = null
             resolve(card, if (q.approval) answer == true else null, if (answer == null) "Stopped" else if (!q.approval) "Answered" else if (answer == true) "Approved" else "Denied", q.text)
         }
         override fun cleared() {
@@ -231,6 +253,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         pane.addView(sheet)
         act.onBackPressedDispatcher.addCallback(act, back)
 
+        Glass.settle(act) // it may have to go off, and then the settings and a line up here say so
         buildHello()
         buildSettings()
         Gp.alive(pane)
@@ -241,6 +264,11 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         if (hello.visibility == View.VISIBLE) write(if (Prefs.aiKey(ctx, Prefs.provider(ctx)).isEmpty())
             "Open Settings (top right) and paste a Gemini (free), Claude or Azure API key to start. Ghost-Prime also needs the Accessibility switch from the Connection tab."
         else "Ask me to do something, or leave this app and tap the floating ghost: it works over every app.")
+        if (Prefs.glassDied(ctx) == false) {
+            Prefs.saveGlassDied(ctx, told = true)
+            val words = "This app closed by itself twice while it was drawing its glass, so I turned Liquid glass off. You can try it again in Settings (top right)."
+            if (list.childCount > 2) note(words) else write(words, 0) // the home screen is full without it: at its end nobody would see this
+        }
     }
 
     // ---------- Modes, voice, queue ----------
@@ -256,10 +284,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         input.requestLayout() // or the box stays as high as the longest hint it has had
     }
 
-    private fun heard(text: String) {
-        Notifications.ensurePermission(act)
-        if (!Engine.heard(text)) ears.cancel()
-    }
+    private fun heard(text: String) { if (!Engine.heard(text)) ears.cancel() }
 
     fun onMicPermission(granted: Boolean) {
         if (granted) ears.start() else note("Allow the microphone to speak tasks.")
@@ -296,6 +321,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         Engine.offline -> "Waiting for the internet" to R.color.gp_warn
         Engine.running -> (if (Engine.steps > 0) "Working · step ${Engine.steps}" else "Working") to R.color.gp_accent
         Prefs.aiKey(ctx, Prefs.provider(ctx)).isEmpty() -> "Add an API key in Settings" to R.color.gp_warn
+        !GhostAccessibilityService.isReady() -> "Turn on Accessibility" to R.color.gp_warn
         else -> "Ready · $modeText" to R.color.gp_success
     }
 
@@ -489,7 +515,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         val words = when (picked) {
             "full" -> if (Glass.tier == GlassTier.FULL) "The edges bend what is behind them, and the middle is frosted." else "Bent edges need Android 13 and graphics that can do it, so this phone shows: $shown."
             "frosted" -> if (Glass.tier == GlassTier.FROSTED) "Only frosted: less work for this phone." else "That needs Android 12, so this phone shows: $shown."
-            "solid" -> "Nothing shows through."
+            "solid" -> if (Prefs.glassDied(ctx) == null) "Nothing shows through." else "Off, because the app closed by itself twice while it was drawing it. Pick another one to try it again."
             else -> "Auto draws what this phone keeps smooth. Right now: $shown" +
                 if (Glass.tier == GlassTier.SOLID && act.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode) ", because battery saver is on." else "."
         }
@@ -527,7 +553,12 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         updateMode()
         if (open) toggleSettings()
         note(words)
+        if (MainActivity.front) allowNotifications() // Azure can take its time, and you may have gone on to another app
     }
+
+    /** Approvals wait behind a notification while the phone is locked. Android asks for that in a window of its own, so only while nothing runs:
+     *  a task that is just beginning would find the question on its screen, and could answer it. */
+    fun allowNotifications() { if (!Engine.running && Prefs.aiKey(ctx, Prefs.provider(ctx)).isNotEmpty()) Notifications.ensurePermission(act) }
 
     /** Checks what was typed, then asks Azure itself: a wrong address, key or name shows here, and not in the middle of a task. */
     private fun saveAzure(key: String, model: String) {
@@ -597,7 +628,10 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
     }
 
     fun onWakePermission(granted: Boolean) {
-        if (granted) setWake(true) else tell("\"Hey Ghost\" needs the microphone.", wakeSwitch)
+        if (granted) { if (!Prefs.wake(ctx)) setWake(true); return } // it was on before: MainActivity.onResume starts it
+        Prefs.saveWake(ctx, false)
+        wakeSwitch.isChecked = false
+        "\"Hey Ghost\" is off: it needs the microphone.".let { if (open) tell(it, wakeSwitch) else note(it) }
     }
 
     fun toggleSettings() {
@@ -628,7 +662,6 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
     private fun onSend() {
         val text = input.text.toString().trim()
         if (text.isEmpty()) { if (Engine.running) Engine.stopAll(); return } // an empty box makes the button "Stop"
-        Notifications.ensurePermission(act) // approvals wait behind a notification while the phone is locked
         input.setText("") // comes back through giveBack when it can't run yet
         Engine.submit(text)
     }
@@ -769,7 +802,7 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
             text = "Approve"
             minHeight = px(54)
             Gp.lead(this, R.drawable.ic_done, 16)
-            setOnClickListener { Engine.resolve(q, true) }
+            onYes { Engine.resolve(q, true) }
         }, LinearLayout.LayoutParams(0, -2, 1.35f))
         c.addView(btns, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
         c.addView(Gp.text(act, R.style.Glass_Small, "Nothing happens until you choose.").apply { gravity = Gravity.CENTER; textSize = 12.5f },
@@ -798,8 +831,9 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
         val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val f = EditText(act, null, 0, R.style.Glass_Input).apply {
             hint = "Your answer"
-            if (Regex("password|code|pin|otp", RegexOption.IGNORE_CASE).containsMatchIn(question)) secret(this)
+            if (asksSecret(question)) secret(this)
         }
+        reply = f
         row.addView(f, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(Button(act, null, 0, R.style.Glass_Button_Primary).apply {
             text = "Answer"
@@ -872,10 +906,10 @@ class AssistantPanel(private val act: AppCompatActivity, private val page: Page,
 
     private fun note(text: String) { write(text); scrollDown() }
 
-    private fun write(text: String) {
+    private fun write(text: String, at: Int = -1) {
         currentSteps = null
         val v = Gp.text(act, R.style.Glass_Small, text).apply { textSize = 13.5f; setPadding(0, px(8), 0, px(4)) }
-        list.addView(v)
+        list.addView(v, at)
         Motion.enter(v)
     }
 

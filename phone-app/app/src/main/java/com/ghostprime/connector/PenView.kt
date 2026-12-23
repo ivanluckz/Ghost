@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Insets
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -77,10 +78,11 @@ class PenView(c: Context, private val onDone: (PenView) -> Unit, private val onC
         post { room() } // no new layout in the middle of one
     }
 
-    /** Above the Back / Home buttons, and the inks as far apart as the screen lets them be. */
+    /** Clear of a camera in the screen, and the inks as far apart as the screen lets them be. The window ends at the Back / Home buttons. */
     private fun room() {
-        val i = context.getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
-            .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout())
+        val all = context.getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
+        val bars = WindowInsets.Type.navigationBars()
+        val i = Insets.subtract(all.getInsetsIgnoringVisibility(bars or WindowInsets.Type.displayCutout()), all.getInsetsIgnoringVisibility(bars))
         val room = width - i.left - i.right - px(20 + 10 + 4) - ask.paint.measureText(ask.text.toString()).toInt()
         var tool = px(46); var side = px(18)
         if (room - 2 * (tool + side) < beads.size * px(30)) { tool = px(40); side = px(12) } // a narrow phone, or big letters: all of it moves closer together

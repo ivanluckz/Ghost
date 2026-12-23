@@ -325,7 +325,7 @@ class ControlPanel(private val act: AppCompatActivity, root: View) {
                 visibility = if (ask.detail.isBlank()) View.GONE else View.VISIBLE
             }
             Gp.lead(yes, R.drawable.ic_done, 16)
-            yes.setOnClickListener { answer(ask.id, true) }
+            yes.onYes { answer(ask.id, true) }
             no.setOnClickListener { answer(ask.id, false) }
             Gp.alive(card)
             confirmList.addView(card)

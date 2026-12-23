@@ -41,17 +41,21 @@ object GhostPet {
     /** True when the ghost or its card can be on screen, so questions need no notification. */
     @Volatile var visible = false; private set
 
+    private val again = { refresh() }
+
     fun refresh() { ui.post {
         val s = GhostAccessibilityService.instance
-        val want = s != null && Prefs.pet(s) && !MainActivity.front && Overlay.stage == null // the app and the lock screen have a ghost of their own
+        if (s != null) Lock.watch(s, again) else Lock.forget(again)
+        val shut = s != null && Lock.hides(s)
+        val want = s != null && !shut && Prefs.pet(s) && !MainActivity.front && Overlay.stage == null // the app and the lock screen have a ghost of their own
         if (pet?.let { it.service !== s || it.stale() } == true) { pet?.destroy(); pet = null }
         if (s != null && pet == null) pet = runCatching { Pet(s) }.getOrNull()
-        pet?.show(want)
+        pet?.show(want, shut)
         visible = want && pet != null
         Overlay.follow()
     } }
 
-    /** From the quick settings tile or the assistant gesture. False when the Accessibility switch is off. */
+    /** From the quick settings tile or the assistant gesture. False when the Accessibility switch is off. On a locked phone nothing comes. */
     fun summon(): Boolean {
         val s = GhostAccessibilityService.instance ?: return false
         ui.post {
@@ -101,7 +105,10 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face, PetCard
 
     private val size = px(68)
     private val drop = GhostDrop(c)
-    private val ghost = FrameLayout(c).apply { addView(drop, FrameLayout.LayoutParams(-1, -1)); contentDescription = "Ghost-Prime. Tap to talk, hold to draw." }
+    private val ghost = FrameLayout(c).apply {
+        addView(drop, FrameLayout.LayoutParams(-1, -1)); contentDescription = "Ghost-Prime. Tap to talk, hold to draw."
+        systemGestureExclusionRects = listOf(Rect(0, 0, size, size)) // pulled away from the edge it must come along, and not go Back in the app underneath
+    }
     private val at = overlayParams(size, size, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN).apply {
         gravity = Gravity.TOP or Gravity.START
         // Measured from the very top of the screen, like the agent's taps. By default it starts below the
@@ -110,6 +117,8 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face, PetCard
         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
     }
     private var up = false
+    private var away = false // because the phone is locked
+    private var missed: String? = null // an answer that came meanwhile
     private var placed = Rect() // the screen it was put on
     private var toX = 0; private var toY = 0 // where it goes, or is
     private var glide: ValueAnimator? = null
@@ -136,7 +145,14 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face, PetCard
         Engine.attach(this)
     }
 
-    fun show(on: Boolean) {
+    fun show(on: Boolean, shut: Boolean = false) {
+        if (shut) {
+            if (!away) Engine.question?.let { Notifications.attention(service, it.text) } // its card can't be seen now
+            away = true
+            close(now = true) // also one that was called while the ghost is switched off
+        }
+        if (shut || pen?.area() == null && !Screen.on(c)) closePen() // in the light again, nobody would know why the screen takes no tap
+        pen?.let { runCatching { wm.updateViewLayout(it, penAt()) } }
         if (on && (!up || placed != screen)) place() // the phone was turned, or folded open
         if (on && !up) {
             up = runCatching { wm.addView(ghost, at) }.isSuccess
@@ -149,6 +165,10 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face, PetCard
             runCatching { wm.removeView(ghost) }
             up = false
         }
+        if (shut || !away || !up && !MainActivity.front) return
+        away = false // the phone is yours again, and what waits for you comes by itself. The app shows it anyway.
+        if (up) if (Engine.question != null) open(listen = false) else missed?.let { tell(it) }
+        missed = null
     }
 
     fun destroy() {
@@ -200,8 +220,10 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face, PetCard
         return if (hole.bottom <= end) hole.bottom else hole.top - size
     }
 
-    /** What goes on shows as light in its glass. A task on the laptop leaves this screen alone, so there is no frame round it, but the ghost works. */
-    fun feels() { drop.mood = Overlay.mood ?: if (Engine.running) Overlay.Mood.WORKING else null }
+    /** What goes on shows as light in its glass. A task on the laptop leaves this screen alone, so there is no frame round it, but the ghost works.
+     *  One that waits for the internet, for hours perhaps, doesn't: then it rests. */
+    fun feels() { drop.mood = Overlay.mood ?: if (busy) Overlay.Mood.WORKING else null }
+    private val busy get() = Engine.running && !Engine.offline
     fun hears(level: Float) { drop.level = level }
 
     // Awake and breathing; it dozes off when nobody needs it: out of your face, and no battery spent.
@@ -299,6 +321,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face, PetCard
     // ---------- The card ----------
 
     fun open(listen: Boolean) {
+        if (Lock.hides(c)) return GhostPet.refresh() // touched before it was gone
         ui.removeCallbacks(autoClose)
         alive()
         if (!cardUp) {
@@ -444,7 +467,8 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face, PetCard
         val asks = Engine.question
         card.state(when {
             ears.on -> "Listening"
-            asks != null -> "Waiting for you"
+            asks != null -> "Waiting for you$next"
+            Engine.offline -> "Waiting for the internet$next"
             Engine.onLaptop -> "On your laptop$next"
             Engine.running -> "Working · step ${Engine.steps}$next"
             else -> "Ghost-Prime"
@@ -457,15 +481,17 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face, PetCard
 
     override fun answer(text: String, stopped: Boolean, failed: Boolean) {
         card.answer(text, Engine.steps)
+        // Just do it stays out of your way when all went well; an answer or a failure still shows.
+        val quiet = stopped || Engine.instant && !failed && text.trim().trimEnd('.').equals("done", true)
+        if (away && !quiet) missed = text
         if (!up || stopped) return
         drop.done(!failed)
         if (pen != null) return // not over your drawing: the ghost has the answer when you tap it
         drop.hop()
-        // Just do it stays out of your way when all went well; an answer or a failure still shows.
-        if (Engine.instant && !failed && text.trim().trimEnd('.').equals("done", true)) return
-        open(listen = false)
-        ui.postDelayed(autoClose, 6_000L + 55L * text.length.coerceAtMost(400))
+        if (!quiet) tell(text)
     }
+
+    private fun tell(text: String) { open(listen = false); ui.postDelayed(autoClose, 6_000L + 55L * text.length.coerceAtMost(400)) }
 
     override fun note(text: String) = card.note(text)
     override fun giveBack(text: String) { card.input.setText(text); if (up) open(listen = false) }
@@ -486,7 +512,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face, PetCard
         status()
         if (Engine.sketch == null && Engine.question == null) card.chips(emptyList()) // the drawing's buttons go with it
         feels()
-        if (ghost.tag != Engine.running) { ghost.tag = Engine.running; if (up) alive() }
+        if (ghost.tag != busy) { ghost.tag = busy; if (up) alive() }
     }
 
     override fun cleared() = card.cleared()
@@ -508,12 +534,23 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face, PetCard
 
     private fun startPen() {
         if (pen != null) return
+        if (Lock.hides(c)) return GhostPet.refresh()
         close(now = true)
         val v = PenView(c, onDone = { p -> finishPen(p) }, onClose = { closePen() })
-        val lp = overlayParams(-1, -1, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
-        lp.fitInsetsTypes = 0 // the whole screen, status bar too
+        if (runCatching { wm.addView(v, penAt()) }.isSuccess) { pen = v; ghost.visibility = View.INVISIBLE }
+    }
+
+    /** The whole screen, status bar too, but not the Back / Home buttons: under this window they would only take ink. It is measured here, because
+     *  Android doesn't keep an overlay that lies above them clear of them, nor tell it where they are (looked up in 12 to 16). */
+    private fun penAt(): WindowManager.LayoutParams {
+        val bars = wm.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
+        val lp = overlayParams(screen.width() - bars.left - bars.right, screen.height() - bars.bottom,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.x = bars.left
+        lp.fitInsetsTypes = 0
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        if (runCatching { wm.addView(v, lp) }.isSuccess) { pen = v; ghost.visibility = View.INVISIBLE }
+        return lp
     }
 
     private fun closePen() {
@@ -540,6 +577,7 @@ private class Pet(val service: GhostAccessibilityService) : Engine.Face, PetCard
                     if (under.isNotEmpty()) break
                 }
                 ui.post {
+                    if (Lock.hides(c)) return@post
                     Engine.sketch = Sketch(shot?.data, under)
                     askAbout()
                     open(listen = true)

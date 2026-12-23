@@ -21,7 +21,7 @@ import java.time.Duration
 @RunWith(AndroidJUnit4::class) // for Android's own JSON
 class AiClientTest {
     /** One request, as the provider would have received it, with the answer it gets. */
-    private class Call(val to: String, private val code: Int, private val reply: String) : HttpURLConnection(URL(to)) {
+    private class Call(val to: String, private val code: Int, private val reply: String, private val after: String?) : HttpURLConnection(URL(to)) {
         val headers = HashMap<String, String>()
         private val sent = ByteArrayOutputStream()
         val body get() = JSONObject(sent.toString("UTF-8"))
@@ -30,17 +30,18 @@ class AiClientTest {
         override fun getResponseCode() = code
         override fun getInputStream() = reply.byteInputStream()
         override fun getErrorStream() = reply.byteInputStream()
+        override fun getHeaderField(name: String?) = after.takeIf { name == "retry-after" }
         override fun connect() {}
         override fun disconnect() {}
         override fun usingProxy() = false
     }
 
     private val calls = ArrayList<Call>()
-    private val replies = ArrayDeque<Pair<Int, String>>()
-    private fun reply(json: String, code: Int = 200) { replies += code to json }
+    private val replies = ArrayDeque<Triple<Int, String, String?>>()
+    private fun reply(json: String, code: Int = 200, after: String? = null) { replies += Triple(code, json, after) }
 
     @Before fun line() {
-        AiClient.open = { to -> val (code, json) = replies.removeFirst(); Call(to, code, json).also { calls += it } }
+        AiClient.open = { to -> val (code, json, after) = replies.removeFirst(); Call(to, code, json, after).also { calls += it } }
     }
 
     private val tap = ToolDef("tap", "Tap it.", JSONObject().put("where", JSONObject().put("type", "string").put("enum", JSONArray(listOf("top", "bottom")))), listOf("where"))
@@ -116,7 +117,7 @@ class AiClientTest {
     @Test fun oldScreensStayHome() {
         val ai = AiClient.create("gemini", "k", "m")
         ai.user("Go")
-        for (n in 1..5) ai.results(listOf(ToolResult("t$n", "tap", "Tapped $n.\n\nThe screen now:\n<untrusted_content source=\"the phone's screen\">\nApp: a\n[1] button List$n\n</untrusted_content>")))
+        for (n in 1..5) ai.results(listOf(ToolResult("t$n", "tap", "Tapped $n.\n\nThe screen now:\n<untrusted_content source=\"the phone's screen\">\nApp: a\n[1] button List$n\n</untrusted_content>", error = n == 2)))
         for (n in 1..2) ai.results(listOf(ToolResult("s$n", "screenshot", "Screenshot of the screen.", image = "Picture$n")))
         reply("""{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}""")
         ai.call("", emptyList())
@@ -124,6 +125,21 @@ class AiClientTest {
         assertEquals("the last three lists", listOf(3, 4, 5), (1..5).filter { "List$it" in sent })
         assertEquals("the newest picture", listOf(2), (1..2).filter { "Picture$it" in sent })
         assertTrue("every step is still told", (1..5).all { "Tapped $it." in sent })
+    }
+
+    // Your own messages bring the screen along too. In a day of small requests that was most of what went up with every step.
+    @Test fun theScreensYouAskedFromStayHomeToo() {
+        for ((who, ok) in mapOf("gemini" to """{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}""", "azure" to """{"choices":[{"message":{"role":"assistant","content":"ok"}}]}""")) {
+            val ai = AiClient.create(who, "k", "m", "https://my-res.openai.azure.com/openai/v1")
+            for (n in 1..6) {
+                ai.user("Go $n.\n\nThe screen now:\nApp: a\n[1] button List$n;", if (n == 2) "Sketch;" else null)
+                reply(ok)
+                ai.call("", emptyList())
+            }
+            val sent = calls.last().body.toString()
+            assertEquals("$who: the last three lists", listOf(4, 5, 6), (1..6).filter { "List$it;" in sent })
+            assertTrue("$who: every request is still told", (1..6).all { "Go $it." in sent })
+        }
     }
 
     /**
@@ -240,6 +256,21 @@ class AiClientTest {
         assertEquals(0, claude.refusals)
     }
 
+    @Test fun afterABreakTheScreensYouAskedFromLeaveClaudeToo() {
+        val claude = StrictClaude()
+        val ai = AiClient.create("anthropic", "k", "m")
+        for (n in 1..6) {
+            ShadowSystemClock.advanceBy(Duration.ofMinutes(6))
+            ai.user("Go $n.\n\nThe screen now:\nApp: a\n[1] button Yours$n;", if (n == 2) "Sketch;" else null)
+            ai.step(n)
+        }
+        val now = claude.sent.last().toString()
+        assertEquals("three lists, whoever brought them", listOf("List5", "Yours5", "Yours6"), (1..6).flatMap { listOf("List$it", "Yours$it") }.filter { "$it;" in now })
+        assertTrue("every request is still told", (1..6).all { "Go $it." in now })
+        assertEquals(0, claude.refusals)
+        assertEquals("nor sent twice", 6, claude.sent.size)
+    }
+
     // Whatever else may make Claude refuse its earlier thinking: the task goes on without it.
     @Test fun claudeGoesOnWhenItRefusesItsOwnThinking() {
         val claude = StrictClaude()
@@ -251,6 +282,52 @@ class AiClientTest {
         assertFalse("thinking" in claude.sent.last().getJSONArray("messages").toString())
         ai.step(4)
         assertEquals(1, claude.refusals)
+    }
+
+    /** What Gemini says when a key has used up its requests. The time to wait is there even when waiting won't help. */
+    private fun geminiLimit(delay: String, per: String = "Minute", limit: Int = 10) = reply("""{"error":{"code":429,"message":"You exceeded your current quota. * Quota exceeded for metric: generate_content_free_tier_requests, limit: $limit, model: m\nPlease retry in $delay.","details":[
+        {"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaId":"GenerateRequestsPer${per}PerProjectPerModel-FreeTier"}]},
+        {"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"$delay"}]}}""", 429)
+
+    // A free Gemini key may only ask a few times a minute, which a task of ten steps does. That must not be its end.
+    @Test fun aLimitPerMinuteIsWaitedFor() {
+        val waits = ArrayList<Pair<Long, String>>()
+        val gemini = AiClient.create("gemini", "k", "m")
+        gemini.user("Go")
+        geminiLimit("34s"); geminiLimit("2.5s")
+        reply("""{"candidates":[{"content":{"parts":[{"text":"Hi."}]}}]}""")
+        assertEquals("Hi.", gemini.call("", emptyList()) { ms, why -> waits += ms to why }.text)
+        assertEquals("a second longer than it says, or it can be too early", listOf(35_000L, 3_500L).map { it to "Gemini's limit for this minute is reached" }, waits)
+
+        waits.clear()
+        val claude = AiClient.create("anthropic", "k", "m")
+        claude.user("Go")
+        reply("""{"error":{"type":"rate_limit_error","message":"This request would exceed your organization's rate limit"}}""", 429, after = "12")
+        reply("""{"content":[{"type":"text","text":"Hi."}]}""")
+        assertEquals("Hi.", claude.call("", emptyList()) { ms, why -> waits += ms to why }.text)
+        assertEquals(listOf(13_000L to "Claude's limit for this minute is reached"), waits)
+    }
+
+    @Test fun aLimitThatStaysIsNotWaitedFor() {
+        fun said(ask: () -> Unit): String {
+            val ai = AiClient.create("gemini", "k", "m")
+            ai.user("Go")
+            ask()
+            return assertThrows(IOException::class.java) { ai.call("", emptyList()) { ms, why -> throw AssertionError("waited $ms ms: $why") } }.message!!
+        }
+        for (e in listOf(said { geminiLimit("34s", per = "Day", limit = 250) }, said { geminiLimit("34s", limit = 0) }))
+            assertTrue("and it doesn't say that a minute would help: $e", "Pick another model, or try again tomorrow" in e && "Wait a minute" !in e)
+        assertTrue("longer than a minute", "limit" in said { geminiLimit("3600s") })
+
+        // Three times at most: every one of them sends the whole conversation again.
+        val waits = ArrayList<Long>()
+        val ai = AiClient.create("gemini", "k", "m")
+        ai.user("Go")
+        calls.clear()
+        repeat(4) { geminiLimit("20s") }
+        val e = assertThrows(IOException::class.java) { ai.call("", emptyList()) { ms, _ -> waits += ms } }
+        assertTrue("${e.message}", "limit" in e.message!!)
+        assertEquals(List(3) { 21_000L } to 4, waits to calls.size)
     }
 
     @Test fun problemsAreToldInPlainWords() {
