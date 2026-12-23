@@ -141,12 +141,9 @@ object AiClient {
 
     // Every request sends the whole conversation again. Old screens are no use once the screen has
     // changed, and were most of the upload: only the newest picture and the last three lists stay.
-    fun slimText(t: String): String = when {
-        t.contains("\n\nThe screen now:\n") -> t.substringBefore("\n\nThe screen now:\n") + " (older screen left out)"
-        t.startsWith("App: ") -> "(older screen left out)"
-        else -> t
-    }
-    fun hasScreen(t: String) = t.startsWith("App: ") || t.contains("\n\nThe screen now:\n")
+    const val SCREEN = "\n\nThe screen now:\n" // stands before a list, and nothing comes after it
+    fun slimText(t: String): String = if (hasScreen(t)) t.substringBefore(SCREEN) + " (older screen left out)" else t
+    fun hasScreen(t: String) = SCREEN in t
 
     // The provider's own message is kept: a 403 can be a disabled API or region, and a 429 can be a
     // model with no free-tier quota at all ("limit: 0"), which waiting won't fix.

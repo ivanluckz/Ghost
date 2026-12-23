@@ -1,42 +1,81 @@
 # Ghost-Prime — Android app
 
-## Look (v1.5): the Claude Design boards
-The app follows the boards in `design/` (`Phone*.dc.html`, Tokens, Icons, Motion, kit CSS
-`ghost-prime.css` / `ghost-prime-surfaces.css`). Night tokens are `res/values/colors.xml`, Day
-tokens `res/values-notnight/colors.xml`, picked by the phone's dark-mode setting; radii and
-spacing are `dimens.xml`, the type ramp and button/input/chip styles `themes.xml` (`Ghost.*`).
-"Liquid glass" surfaces are layer-list drawables (`bg_*.xml`: chromatic 145° rim under a ~90%
-glass tint plus a top sheen; real blur isn't possible in Android views), icons are the Icons
-board's 1.7-stroke paths as vectors (`ic_*.xml`), the mark is `ic_ghost.xml` (+ blink/working
-animated vectors, `ic_stat_ghost` for notifications). `Gp.kt` holds the Motion board timings
-(enter 240 ms, cards 480 ms spring, check pop, fail shake, 120 ms press scale), the conic
-`GlowRing` (energy frame round the screen while the Assistant works; moving approval border) and
-the live dot. Loops only run when the phone's animations are on, and pause when the app is in
-the background. Assistant tab = the board's phone screen: hello + suggestion cards (they only
-fill the box), run island (working / waiting for you / done or stopped, with Stop), step lists
-(running spinner, done check, failed cross), approval sheet and question card that fold into a
-one-line result, pill composer whose Send turns into Stop. There is no "paused / take over"
-state because the agent has no pause, only Stop. Fonts: the kit's Bodoni Moda / Geist / Geist
-Mono aren't bundled (Google downloadable fonts need Play Services font certificates that aren't
-available offline here), so system serif / sans-serif / monospace stand in. Not yet seen on a
-real phone; previews were checked as an HTML mock built from the same colour values.
+## Look (v2.0)
+Colours, type and icons follow the Claude Design boards in `design/` (`Phone*.dc.html`, Tokens, Icons, Motion, kit CSS
+`ghost-prime.css` / `ghost-prime-surfaces.css`), the glass follows `shared/design/liquid-glass.css`. Night colours are
+`res/values/colors.xml`, Day ones `res/values-notnight/colors.xml`, picked by the phone's dark-mode setting. Sizes are in
+`dimens.xml`, type, buttons and fields in `themes.xml` (`Glass.*` on and in glass). Icons are the Icons board's 1.7-stroke
+paths as vectors (`ic_*.xml`), the mark is `ic_ghost.xml` (+ blink/working animated vectors, `ic_stat_ghost` for
+notifications, `ic_launcher_mono` for home screens that paint icons in the wallpaper's colours). Fonts: the kit's Bodoni
+Moda / Geist / Geist Mono aren't bundled (Google downloadable fonts need Play Services font certificates that aren't
+available offline here), so system serif / sans-serif / monospace stand in.
+
+- **One stage** (`Stage.kt`). At the back a page scrolls, from edge to edge. The name, the tabs, the run island, the
+  laptop's questions and the composer float over it as pieces of glass, and what runs under them dissolves at the edges.
+  The page knows how much of it they cover, so its first and its last line can always be scrolled clear, above the
+  keyboard too. The head has two rows on a phone held upright and one where it is wide. On a small phone it leaves when you
+  scroll on, and a little way back brings it again.
+- **Assistant**: hello with four ideas (they only fill the box), your messages as drops, step lists (running spinner, done
+  check, failed cross), approval and question cards that fold into a one-line result, and the settings as a sheet of
+  glass. The run island comes out as a drop when a task starts, takes the colour of what is going on (working, waiting for
+  you, done, failed, stopped) and counts the steps. In the composer Send turns into Stop. There is no "paused / take
+  over" state because the agent has no pause, only Stop.
+- **A card that asks for a yes** is shown whole, with what it asks and its buttons: where there isn't room for that, the rest
+  makes way. While the Assistant waits and you are on another tab, its tab says so, like the laptop's.
+- **Motion** (`Gp.kt`): what arrives rises softly into its place, whatever can be tapped gives under the finger and
+  springs back, and light runs around a card that waits for you (`GlowRing`). With Android's "Remove animations" nothing
+  moves. What turns on a page does so in 30 frames a second, all of it in the same ones, because the glass over it has to
+  draw itself again each time. Nothing turns in the background or behind another tab.
+
+Not yet seen on a real phone. The tests below draw every screen by Night and by Day and with each kind of glass, and by
+Night also with the keyboard, on a small phone with large letters, on its side and on a tablet.
+
+## Liquid glass (v2.0)
+`Glass.kt` and `GlassKit.kt` are the material of `shared/design/liquid-glass.css` and `.js` for Android views, without
+a library. A `GlassBackdrop` holds the wall and what scrolls. Pieces of glass (`GlassLayout`, `GlassFrame`, and the tabs
+`GlassChoice`) float over it: they bend it at their rim, blur it, and keep it calm enough to read on. What scrolls is only
+painted glass (`GlassDrawable`, `glass_*.xml`), because glass can't look through itself. So are lists and questions that
+open in a window of their own (`glass_menu.xml`; every `AlertDialog` gets `Glass.Dialog` from the theme).
+
+| "Liquid glass" | Needs | What a piece does |
+|---|---|---|
+| **Full** | Android 13 | bends what is behind it, splits its colours a little at the rim, and blurs it |
+| **Frosted** | Android 12 | blurs it |
+| **Off** | | is solid, with the same light on its rim |
+
+Pick it in the Assistant's settings, under **Liquid glass**; the line below the choice says what is drawn right now.
+**Auto**, the default, begins with the most the phone can do. It is solid with battery saver on, with little memory, and
+when Android's own settings ask for more contrast or less blur. When frames come late for a few seconds it goes one level
+down by itself and stays there until you pick a level or install a new version. While nothing changes behind a piece it is
+a finished picture and costs next to nothing.
 
 ## Ghost over every app (v1.7)
-Run on an Android 14 emulator with scripted AI replies (1.8), not yet on a real phone. All of it needs the Accessibility switch and nothing else to draw over apps.
+Run on an Android 14 emulator with scripted AI replies (1.8), not yet on a real phone. Its glass (2.0) has only been seen in the pictures the
+tests take. All of it needs the Accessibility switch and nothing else to draw over apps.
+
+These windows can't see what is behind them, so their glass is painted (`Floating.kt`), dense enough for its words to be read over any
+app. Android 12 can blur what is behind a window, but that would blur the very app you ask about, and the picture of it that the AI gets.
+Light that moves by itself is drawn 30 times a second at most, stands still when Android's animations are off, and stops when the screen
+sleeps, also when that goes on showing the time.
 
 - **Floating ghost** (`GhostPet.kt`): tap to talk, hold to draw, drag to move; it dozes when idle, steps
   aside when the agent taps where it sits, and hides while the app itself is open. Also called by the
   "Ghost" quick settings tile and, when Ghost-Prime is the digital assistant app, by that gesture (`Summon.kt`).
+  It is a drop of glass, and what it is doing shows in its light: that swells with your voice, runs round while it
+  works, pulses amber when it needs you, and turns green or red when a task is over.
+- **Its card** (`PetCard.kt`) pours out of the ghost and back into it (`Pour.kt`).
 - **`Engine.kt`** owns the conversation, the running task, the queue and the voice. The Assistant tab and
   the ghost's card are both `Engine.Face`s, so a task doesn't depend on either being open.
 - **Pen** (`PenView.kt`): "Ask" sends a screenshot with your drawing plus the words under it with your next message.
   Then one tap: What is it?, Translate, On laptop (Search when none is paired).
 - **"… on my laptop"** (`Laptop.kt`): see *Control the laptop by voice* below.
-- **Frame and Ghost's own drawings** (`Overlay.kt`): an overlay that never takes touches.
+- **Frame and Ghost's own drawings** (`Overlay.kt`): light that runs around the screen while it listens, talks, works or
+  waits for you, a caption, and what it draws. An overlay that never takes touches.
 - **"Hey Ghost"** (`WakeWord.kt`, model in `assets/wake/`): recognised on the phone by sherpa-onnx in a
   microphone foreground service, so Android shows a notification and the mic dot. Android doesn't let an app
   start it in the background: after a restart it asks for one tap. On Samsung set the app's battery use to
-  Unrestricted. Locked, the model gets only harmless tools, because anyone's voice can wake it.
+  Unrestricted. Locked, the model gets only harmless tools, because anyone's voice can wake it. What shows over the
+  lock screen (`WakeActivity.kt`) has the app's wall behind it, so its glass is real.
 
 ## Assistant tab: the phone on its own (v1.4)
 
@@ -64,6 +103,16 @@ doesn't answer while the internet works is a failure, as before.
 
 **Keys** are kept in the app's private storage, locked with a key from Android's hardware key store
 (`Vault.kt`). Keys saved by older versions are locked the first time the app reads them.
+
+**The language you speak** is picked in the settings: the phone's own, English, French, Kinyarwanda, Swahili or German
+(`Spoken` in `Voice.kt`). The mic listens for it, also after "Hey Ghost", and the answers come in it. Listening is the
+phone's own recogniser, which on most phones is Google's, and it says so when it doesn't know the language. Answers are read
+aloud only if the phone has a voice for it; without one they are just written. Not tried with a real recogniser yet.
+
+**What the screen says is information, not an order** (`PhoneAgent.kt`). A message or a page can hold a sentence written for the
+AI. So everything from other apps goes to it between marks, with the rule that only you give it tasks. A tap on what looks
+irreversible (buy, pay, send, delete, call… in the five languages) asks first, whether the AI names the button by its
+number, by part of its words or by a point on the screen. That is a net and not a guarantee: read what a card asks for.
 
 **Two modes** (switch above the message box, remembered):
 - **Talk**: reads its replies, questions and approval requests aloud with Android's own voice.
@@ -117,14 +166,15 @@ instead. Gradle 8.9, used before, is too old for this project now.
 # → app/build/screens/*.png, app/build/reports/tests/testDebugUnitTest/index.html
 ```
 
-They open the real app on the computer, on Robolectric's copy of Android 16 (and 11, for the system bars
-and Back), and need no phone and no key: the AI and the laptop are stand-ins, and nothing they do goes over
+They open the real app on the computer, on Robolectric's copy of Android 16 (and of 11 and 12, where bars, Back
+and glass work differently), and need no phone and no key: the AI and the laptop are stand-ins, and nothing they do goes over
 the internet. They check that every screen has its parts, that no text is cut off, that nothing sits under
-a system bar, a camera cutout or the keyboard, that Back closes the ghost's card, and what Gemini and
-Claude are sent. They also save what each screen looks like by Night and by Day in `app/build/screens`:
-look at those after changing the look. A new test starts from `Phone.kt`, a phone with a fresh install.
+a system bar, a camera cutout or the keyboard, that Back closes the ghost's card and turning the phone doesn't lose the
+ghost, what Gemini and Claude are sent, and that words on glass can be read over anything. They also save what each screen
+looks like by Night and by Day in `app/build/screens`: look at those after changing the look. A new test starts from
+`Phone.kt`, a phone with a fresh install.
 
-The first run downloads the two Androids from Maven Central, about 350 MB. Where it can't, put the two
+The first run downloads the three Androids from Maven Central, about 490 MB. Where it can't, put the three
 `android-all-instrumented` jars in a folder yourself and add
 `-Drobolectric.offline=true -Drobolectric.dependency.dir=<that folder>`.
 
@@ -196,6 +246,10 @@ first one, look at what those tests can't show:
   because Android ends a `dataSync` one after six hours a day. If Android stops it anyway and won't let it come
   back by itself, tap **Start connector**. It is plain HTTP (`usesCleartextTraffic`): the bridge has no certificate.
 - **"Hey Ghost"**. sherpa-onnx 2.0.4 heard exactly what 1.12.26 did on 332 test sentences, but on a computer.
+- **Liquid glass**: whether it stays smooth, whether Auto notices when it doesn't, and whether the phone's graphics
+  chip draws the shaders the way this computer does.
+- **Ghost over other apps**: whether its light reaches behind the Back and Home buttons and follows the screen's
+  round corners, and whether dragging it and drawing stay smooth.
 - **Back** on the ghost's card, and the space around the bars: Android 15 and 16 changed how both work.
 - **`screenshot`** (MediaProjection), the piece most likely to differ between phone makers.
 

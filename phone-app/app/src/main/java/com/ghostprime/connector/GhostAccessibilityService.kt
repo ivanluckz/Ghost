@@ -115,20 +115,20 @@ class GhostAccessibilityService : AccessibilityService() {
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    // Click the first node whose text/content-desc matches, climbing to a clickable ancestor.
-    fun clickByText(text: String): Boolean {
-        val root = root() ?: return false
-        for (n in root.findAccessibilityNodeInfosByText(text)) {
-            var node: AccessibilityNodeInfo? = n
-            var hops = 0
-            while (node != null && hops < 6) {
-                if (node.isClickable) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                node = node.parent
-                hops++
-            }
+    /** What a tap on [text] presses, and the words on it: first what says exactly that, then what has it somewhere in its words. */
+    private fun named(text: String): Pair<AccessibilityNodeInfo, String>? {
+        fun words(n: AccessibilityNodeInfo) = listOf(n.text, n.contentDescription).mapNotNull { it?.toString()?.trim() }.filter { it.isNotEmpty() }.distinct()
+        val found = root()?.findAccessibilityNodeInfosByText(text).orEmpty().sortedBy { n -> words(n).none { it.equals(text.trim(), ignoreCase = true) } }
+        for (n in found) {
+            val button = generateSequence(n) { it.parent }.take(6).firstOrNull { it.isClickable } ?: continue
+            val on = words(button).ifEmpty { listOf(StringBuilder().also { gather(button, it) }.toString()) }
+            return button to (on + words(n).filter { w -> on.none { w in it } }).joinToString(" · ")
         }
-        return false
+        return null
     }
+
+    fun wordsOn(text: String): String? = named(text)?.second
+    fun clickByText(text: String): Boolean = named(text)?.first?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
 
     private fun firstEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         if (node == null) return null
