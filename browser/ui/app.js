@@ -735,6 +735,16 @@ function noteError(text, sub) {
     el("p", {}, text, sub ? el("span", { textContent: sub }) : null)));
 }
 
+/** The run is over: a step that never heard back didn't work out. */
+function endSteps() {
+  for (const row of document.querySelectorAll(".gp-step.is-run")) {
+    row.className = "gp-step is-fail";
+    row.querySelector(".gp-st").replaceChildren(icon("x"));
+    row.querySelector(".gp-step-txt").classList.remove("gp-shimmer");
+  }
+  runningSteps = 0;
+}
+
 function onAgentEvent(e) {
   if (e.type === "user") { // a request that didn't come from the composer: one spoken to Ghost-Prime (electron/voice-input.js)
     closeStepGroup();
@@ -787,12 +797,7 @@ function onAgentEvent(e) {
     if (card?.classList.contains("gp-timer")) endTimerCard(card, e.value);
     else if (card && !card.dataset.resolved) resolveCard(card, e.value);
   } else if (e.type === "result") {
-    for (const row of document.querySelectorAll(".gp-step.is-run")) {
-      row.className = "gp-step is-fail";
-      row.querySelector(".gp-st").replaceChildren(icon("x"));
-      row.querySelector(".gp-step-txt").classList.remove("gp-shimmer");
-    }
-    runningSteps = 0;
+    endSteps();
     closeStepGroup();
     const secs = e.durationMs != null ? ` · ${fmtDuration(e.durationMs)}` : "";
     if (e.subtype === "stopped") noteLine(`Stopped by you · ${runSteps} step${runSteps === 1 ? "" : "s"}`);
@@ -810,6 +815,7 @@ function onAgentEvent(e) {
     n.classList.add("gp-note-inject");
     n.setAttribute("role", "status");
   } else if (e.type === "error") {
+    endSteps();
     closeStepGroup();
     noteError(e.message);
   } else if (e.type === "fallback") {
