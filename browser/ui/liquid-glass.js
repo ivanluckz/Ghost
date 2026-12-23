@@ -83,7 +83,7 @@
     const q = Math.max(w, h) > 420 ? 0.5 : 1; // big panes: half size is plenty, the ramp is smooth
     const c = document.createElement("canvas");
     c.width = Math.max(2, Math.round(w * q)); c.height = Math.max(2, Math.round(h * q));
-    c.getContext("2d").putImageData(new ImageData(lensPixels(w, h, r, bezel, c.width, c.height), c.width, c.height), 0, 0);
+    c.getContext("2d", { willReadFrequently: true }).putImageData(new ImageData(lensPixels(w, h, r, bezel, c.width, c.height), c.width, c.height), 0, 0);
     const url = c.toDataURL();
     maps.set(key, url);
     if (maps.size > 60) maps.delete(maps.keys().next().value);
@@ -171,7 +171,8 @@
     if (w < 8 || h < 8) return;
     const next = filterFor(w, h, radiusOf(el, w, h), kindOf(el), moodOf(el));
     p.w = w; p.h = h;
-    if (next === p.filter || next === p.next) return;
+    if (next === p.filter) { p.next = null; return; } // back to the size it had: a lens still on its way is for another one
+    if (next === p.next) return;
     p.next = next; next.users++;
     // The picture has to be decoded first: used too early, the filter shows one frame shifted sideways.
     const im = new Image();

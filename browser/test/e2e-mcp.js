@@ -97,7 +97,7 @@ try {
   app.kill();
   web.close();
   await sleep(1500);
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch {}
 }
 console.log(fail ? `\n${fail} check(s) failed` : "\nAll MCP checks passed");
 process.exit(fail ? 1 : 0);

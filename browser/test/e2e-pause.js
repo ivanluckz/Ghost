@@ -112,7 +112,7 @@ try {
   app.kill();
   server.close();
   await sleep(800);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll pause checks passed");
 process.exit(failures ? 1 : 0);

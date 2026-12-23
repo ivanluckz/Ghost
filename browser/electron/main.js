@@ -95,7 +95,7 @@ import { Permissions, permissionsPage } from "./permissions.js";
 import { S } from "./state.js"; // shared mutable state: see state.js
 import { cleanGlass } from "../src/glass.js";
 import { accentLook, accentPayload, applyAccent, backdropFor, currentWallpaper, darkModeFor, deleteGradient, glassFound, glassNow, liveAccent, refreshBackdrops, saveGradient, setAccent, setBackdrop, setDarkPages, setFx, setGlass, setTheme, setWallpaper, wallpaperChoices } from "./appearance.js";
-import { islandAct, islandState, refreshIsland, setupGaming, setupTabNamesAndLimits, stepText, limitCommands } from "./island.js";
+import { islandAct, islandNote, islandState, refreshIsland, setupGaming, setupTabNamesAndLimits, stepText, limitCommands } from "./island.js";
 import { agentEvent, anyRunning, authReady, companion, currentAuth, llm, llmSee, llmStream, resetSessions, resolvePending, runTask, setAgentAuth, shownChat, stopAll, stopTask, syncTabChats, visualClaude } from "./agent-run.js";
 import { MAX_RUNS, TabChats } from "./tab-chats.js";
 import { setupTabLock } from "./tab-lock.js"; // the agent's tab ignores the user's clicks and keys while it works // a sidebar chat per tab, running side by side
@@ -1061,9 +1061,9 @@ function createWindow() {
     // Agentic apps (electron/app-agent.js): ghostApp.ai on the small-features AI, ghostApp.agent as background jobs, notify on the island.
     aiReady: () => authReady(currentAuth()), agentReady: () => authReady(currentAuth()),
     permissions: () => S.permissions, aiLabel: () => modelInfo().label,
-    island: ({ label, text }) => { send("island:message", { id: null, label, sender: label, where: "App", preview: text }); if (!S.win?.isFocused()) notify(label, text); } });
+    island: ({ label, text }) => { islandNote({ id: null, label, sender: label, where: "App", preview: text }); if (!S.win?.isFocused()) notify(label, text); } });
   // Meeting notes: "Take notes" on the island for a tab in a call, only ever on a click (electron/meetings.js).
-  S.meetings = setupMeetings({ app, tabs: S.tabs, store: S.store, settings, saveSettings, send, providers: S.aiProviders, llm, aiReady: () => authReady(currentAuth()),
+  S.meetings = setupMeetings({ app, tabs: S.tabs, store: S.store, settings, saveSettings, send, note: islandNote, providers: S.aiProviders, llm, aiReady: () => authReady(currentAuth()),
     dir: S.account.dir, root: ROOT, openInternal, refreshIsland, hidePanel: () => S.islandPanel?.hide(), dialog, clipboard, win: () => S.win,
     micAllowed: (url) => S.store.permission(originOf(url), "media:audio") === "allow",
     startTask: ({ prompt, title }) => S.jobs.start({ prompt, title, source: "meeting" }),

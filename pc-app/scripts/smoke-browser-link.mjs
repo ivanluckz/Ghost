@@ -150,6 +150,11 @@ try {
   check('site policy blocks', /blocked-sites/.test(r.err || ''), r.err)
   r = await cmd('navigate', { url: 'http://127.0.0.1:1/' }, 35000).catch((e) => ({ err: e.message }))
   check('navigate failure is reported', /Couldn't open/.test(r.err || ''), r.err)
+  // Its own pages hold buttons like "Remove all passwords", and a file:// page can be any file of yours: the link works on web pages only.
+  r = await cmd('navigate', { url: 'ghost://vault' }).catch((e) => ({ err: e.message }))
+  check("the link won't open the browser's own pages (ghost://)", /own pages or a local file/.test(r.err || ''), r.err)
+  r = await cmd('readPages', { urls: ['file:///etc/hostname'], keepOpen: false }, 60000).catch((e) => ({ err: e.message }))
+  check('…or read local files', /own pages or a local file/.test(r.err || r.pages?.[0]?.error || '') && !r.pages?.[0]?.text, JSON.stringify(r).slice(0, 200))
   r = await cmd('closeTab', {}, 15000)
   check('closeTab', r.ok)
   r = await cmd('nope', {}).catch((e) => ({ err: e.message }))

@@ -144,7 +144,7 @@ try {
   await quit().catch(() => {});
   server.close();
   await sleep(600);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 const full = allLogs.join("\n");
 if (failures && process.env.GP_SHOW_LOG) console.log(`--- app log ---\n${full.slice(-5000)}`);

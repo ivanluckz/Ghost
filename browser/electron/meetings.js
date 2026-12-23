@@ -66,7 +66,7 @@ const NOTES_SYSTEM = `You turn a meeting transcript into notes. Reply with JSON 
 Only include decisions and action items that were actually said. Write in the transcript's language.`;
 
 export function setupMeetings(ctx) {
-  const { tabs } = ctx;
+  const { tabs, note = (n) => ctx.send("island:message", n) } = ctx; // note: something for the island's pill (electron/island.js islandNote)
   const root = path.join(ctx.dir, "meetings");
   fs.mkdirSync(root, { recursive: true });
   const prefs = () => (ctx.settings.meetings ??= { keepAudio: false, mic: false, consented: false });
@@ -166,7 +166,7 @@ export function setupMeetings(ctx) {
     await summarize(m);
     lastDone = { id: m.id, title: m.title, at: Date.now() };
     ctx.refreshIsland();
-    ctx.send("island:message", { id: `meet:${m.id}`, done: true, label: "Meeting notes", sender: "Meeting notes ready", where: "", preview: m.title, icon: "" });
+    note({ id: `meet:${m.id}`, done: true, label: "Meeting notes", sender: "Meeting notes ready", where: "", preview: m.title, icon: "" });
   }
 
   async function summarize(m) {
@@ -311,7 +311,7 @@ export function setupMeetings(ctx) {
     offer = found;
     if (found && !rec && !offered.has(found.url)) {
       offered.add(found.url);
-      ctx.send("island:message", { id: "meet:offer", label: "Meeting", sender: `In a call on ${found.app}`, where: "Meeting notes",
+      note({ id: "meet:offer", label: "Meeting", sender: `In a call on ${found.app}`, where: "Meeting notes",
         preview: "Open the island to take notes. Nothing records until you start.", icon: "" });
     }
     if (was !== offer?.tabId) ctx.refreshIsland();
@@ -340,7 +340,7 @@ export function setupMeetings(ctx) {
     switch (action) {
       case "meet-start": {
         const r = await start(String(arg?.tabId ?? offer?.tabId ?? ""), { mic: !!arg?.mic, ack: !!arg?.ack });
-        if (r?.error && r.error !== "consent") ctx.send("island:message", { id: "meet:err", done: true, label: "Meeting notes", sender: "Couldn't take notes", where: "", preview: r.error, icon: "" });
+        if (r?.error && r.error !== "consent") note({ id: "meet:err", done: true, label: "Meeting notes", sender: "Couldn't take notes", where: "", preview: r.error, icon: "" });
         return ctx.refreshIsland();
       }
       case "meet-stop": ctx.hidePanel(); return stop();

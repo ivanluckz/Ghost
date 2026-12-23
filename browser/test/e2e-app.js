@@ -656,7 +656,7 @@ try {
   app.kill();
   server.close();
   await new Promise((r) => setTimeout(r, 500)); // let the app release its profile files
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 const uncaught = appLog.join("").match(/Uncaught[^\n]*/g);
 if (uncaught) { failures++; console.log(`FAIL uncaught errors in app log:\n   ${uncaught.join("\n   ")}`); }

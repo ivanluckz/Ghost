@@ -128,7 +128,7 @@ try {
   app.kill();
   server.close();
   await sleep(600);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 if (failures) console.log("   app log ([gaming]):", (appLog.join("").match(/\[gaming\][^\n]*/g) ?? ["none"]).slice(0, 30).join("\n     "));
 const uncaught = appLog.join("").match(/Uncaught[^\n]*|Error occurred in handler[^\n]*|TypeError[^\n]*/g);

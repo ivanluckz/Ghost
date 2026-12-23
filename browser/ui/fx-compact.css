@@ -18,9 +18,6 @@
 .gp.tabs-vertical #omni { height: 32px; }
 .gp.tabs-vertical .gp-vtabs-head { min-height: 30px; padding-block: 2px; }
 
-/* The island lives in its own floating layer now (electron/now-playing.js): not in the title bar. */
-.gp.np-float #island { display: none !important; }
-
 /* ---------- Auto-hide ---------- */
 .ah-hot { position: absolute; z-index: 50; display: none; }
 .gp.ah .ah-hot { display: block; }
