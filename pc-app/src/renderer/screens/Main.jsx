@@ -14,6 +14,7 @@ import {
   IconSettings, IconMinimize, IconMaximize, IconClose, IconEye, IconPlay, IconAlert, IconHand,
   IconDownload, IconFile, IconBolt
 } from '../components/icons.jsx'
+import { attachedFile } from '../../main/agent/outside.js'
 import { playActivate, isMuted, toggleMuted, onMuteChange } from '../audio.js'
 import { createVoicePlayer } from '../voice-player.js'
 import { startLiveMic } from '../live-mic.js'
@@ -68,7 +69,7 @@ function liveProblem(error) {
 export default function Main() {
   const [messages, setMessages] = useState([]) // { role:'user'|'assistant'|'tool', reqId, ... }
   const [running, setRunning] = useState({}) // reqId -> { prompt, startedAt } — the single in-flight task
-  const [queue, setQueue] = useState([]) // { text, liveId? } waiting their turn (FIFO) — one task runs at a time
+  const [queue, setQueue] = useState([]) // { text, modelContent?, liveId? } waiting their turn (FIFO) — one task runs at a time
   const [mode, setMode] = useState('full') // FULL AUTO by default
   const [planDismissedAt, setPlanDismissedAt] = useState(-1) // messages.length when "Not now" was pressed
   // { model, effort, thinking } — runtime overrides via / commands. The model choice is remembered
@@ -948,24 +949,17 @@ export default function Main() {
 
     const textFiles = files.filter((a) => a.kind === 'text')
     const imgs = files.filter((a) => a.kind === 'image')
-    // Text files are inlined so any brain can read them; images ride along as vision content.
-    let modelText = t
-    for (const f of textFiles) modelText += `\n\n[Attached file: ${f.name}]\n\`\`\`\n${f.text}\n\`\`\``
+    // Text files are inlined so any brain can read them, marked as somebody else's words; images ride along as vision content.
+    const modelText = [t, ...textFiles.map(attachedFile)].filter(Boolean).join('\n\n')
+    const modelContent = !imgs.length
+      ? modelText
+      : [{ type: 'text', text: modelText || 'Look at the attached image(s).' }, ...imgs.map((a) => ({ type: 'image_url', image_url: { url: a.dataUrl } }))]
     const display = t + (files.length ? (t ? '\n' : '') + files.map((a) => `📎 ${a.name}`).join('   ') : '')
     if (files === attachments) setAttachments([])
 
     const busy = Object.keys(running).length > 0 || queue.length > 0
-    if (imgs.length && !busy) {
-      const modelContent = [
-        { type: 'text', text: modelText || 'Look at the attached image(s).' },
-        ...imgs.map((a) => ({ type: 'image_url', image_url: { url: a.dataUrl } }))
-      ]
-      dispatch(display, modelContent)
-    } else if (busy) {
-      setQueue((q) => [...q, { text: modelText + (imgs.length ? '\n(note: dropped images weren’t queued — resend when idle)' : '') }])
-    } else {
-      dispatch(display || modelText, modelText)
-    }
+    if (busy) setQueue((q) => [...q, { text: display, modelContent }])
+    else dispatch(display, modelContent)
   }
   sendRef.current = send
   newChatRef.current = newChat

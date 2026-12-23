@@ -3,6 +3,7 @@ import { friendlyError } from '../agent/friendly-error.js'
 import { azureStatus } from '../agent/azure-settings.js'
 import { onReminderFired } from '../memory/db.js'
 import { ACTION_GRACE_MS } from '../tools/reminders.js'
+import { attachedFile } from '../agent/outside.js'
 import { setRemoteConfirm, resolveConfirmationRemote } from '../agent/confirm-gate.js'
 import { discordEnabled, setDiscordEnabledFlag } from './enabled.js'
 import { claim, holder, release } from './owner.js'
@@ -160,7 +161,7 @@ const looksTextual = (att) =>
 
 // Download any text-like attachments on a message and return them as labelled blocks to feed the
 // agent. Lets a user drop a long file ("see attached") instead of pasting it into the message.
-async function readTextAttachments(msg) {
+export async function readTextAttachments(msg) {
   const atts = msg.attachments ? [...msg.attachments.values()] : []
   const blocks = []
   for (const att of atts) {
@@ -174,7 +175,7 @@ async function readTextAttachments(msg) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       let text = await res.text()
       if (text.length > ATTACH_MAX_BYTES) text = text.slice(0, ATTACH_MAX_BYTES) + '\n…[truncated]'
-      blocks.push(`--- attached file: ${att.name || 'file'} ---\n${text}`)
+      blocks.push(attachedFile({ name: att.name || 'attachment', text }))
     } catch (e) {
       blocks.push(`[failed to read attachment ${att.name}: ${e?.message || e}]`)
     }

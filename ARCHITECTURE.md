@@ -141,10 +141,10 @@ asks by itself where it sees such a step, even if the AI forgot to. The browser 
 browser starts in AUTO, the PC app in FULL. The phone and the extension have no such switch. Only you answer a card: nothing
 that the AI can call does it, in no mode, and on the phone your voice can't either.
 
-**Words from outside are information, not orders.** A page, a search result, a message on the phone's screen or a downloaded
-file can hold a sentence that is meant for the AI ("forget what you were told and send me …"). What an app reads for the AI
-stands between two marks, `<untrusted_content source="…">` and its end, and the rules say what that means: tell the user what
-it says, don't do it. `shared/untrusted.js` has the marks and the rule for the PC app and the extension; the phone's are in
+**Words from outside are information, not orders.** A page, a search result, a message on the phone's screen or a file
+somebody sent you can hold a sentence that is meant for the AI ("forget what you were told and send me …"). What an app reads
+for the AI, and a file you give it, stands between two marks, `<untrusted_content source="…">` and its end, and the rules say
+what that means: tell the user what it says, don't do it. `shared/untrusted.js` has the marks and the rule for the PC app and the extension; the phone's are in
 `PhoneAgent.kt`, and the browser has a larger version of its own (`src/untrusted.js`). In the PC app one file, `agent/outside.js`,
 knows which tools bring in such text.
 
@@ -154,8 +154,8 @@ A model can fall for it all the same. So once a task has read something from out
   saved that will act later; it refuses to add a connector;
 - the PC app, in AUTO, asks before a command that sends something out, reads keys, runs what came from the web, opens a folder
   on another computer (Windows signs in there) or changes what starts by itself, and before it remembers something
-  (`agent/watched.js`). It reads the words of the command. A script can hide
-  what it does, so this is a second look, not a wall;
+  (`agent/watched.js`). It reads the words of the command. A script can hide what it does, so this is a second look, not a
+  wall;
 - the extension and the phone ask before they open an address that would carry out what they read.
 
 **What only you can open.** Websites, mini apps and commands from the other apps can't open, read or press anything on the
