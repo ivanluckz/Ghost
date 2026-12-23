@@ -1,6 +1,6 @@
-import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { readJson, writeJsonAtomic } from "../electron/json-file.js";
 
 // Ghost tricks: saved macros with a trigger phrase. "When I say grind mode: open my study tabs,
 // start a 50-minute focus timer, mute Discord."
@@ -364,8 +364,7 @@ export function heuristicDraft(text) {
 export class TrickStore {
   constructor(dir) {
     this.file = path.join(dir, "tricks.json");
-    let data = null;
-    try { data = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch {}
+    const data = readJson(this.file, null); // a damaged file is set aside, never overwritten (electron/json-file.js)
     this.items = Array.isArray(data?.tricks) ? data.tricks : [];
     // Steps of a type that no longer exists (like the island's old do-not-disturb) are left out.
     for (const t of this.items) if (Array.isArray(t?.steps)) t.steps = t.steps.filter((s) => Object.hasOwn(STEP_TYPES, s?.type));
@@ -379,7 +378,7 @@ export class TrickStore {
       if (r.ok) this.items.push({ id: randomUUID(), key: s.key, builtin: true, ...r.trick, created: Date.now(), updated: Date.now(), runs: 0, lastRun: null });
     }
   }
-  #save() { try { fs.writeFileSync(this.file, JSON.stringify({ version: 1, seeded: true, tricks: this.items }, null, 1)); } catch {} }
+  #save() { try { writeJsonAtomic(this.file, { version: 1, seeded: true, tricks: this.items }, 1); } catch {} }
 
   list() { return this.items.slice(); }
   get(id) { return this.items.find((t) => t.id === id) ?? null; }

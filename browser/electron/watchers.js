@@ -1,9 +1,9 @@
 import { EventEmitter } from "node:events";
-import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { BrowserWindow } from "electron";
-import { parseNumber, test, describeCondition } from "../src/watch-conditions.js";
+import { readJson, writeJsonAtomic } from "./json-file.js";
+import { parseNumber, signature, test, describeCondition } from "../src/watch-conditions.js";
 
 export { parseNumber, describeCondition };
 
@@ -34,7 +34,8 @@ export class Watchers extends EventEmitter {
     super();
     this.partition = partition;
     this.file = path.join(dir, "watchers.json");
-    try { this.items = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch { this.items = []; }
+    this.items = readJson(this.file, []); // a damaged file is set aside, never overwritten (electron/json-file.js)
+    if (!Array.isArray(this.items)) this.items = [];
     this.timer = setInterval(() => this.tick(), 60_000);
     setTimeout(() => this.tick(), 15_000);
   }
@@ -95,7 +96,10 @@ export class Watchers extends EventEmitter {
   #record(w, reading, notify) {
     const prev = w.last;
     const value = w.kind === "number" ? parseNumber(reading.text) : reading.text.slice(0, 200);
-    w.last = { at: Date.now(), ok: !reading.error, error: reading.error ?? null, value, text: reading.text.slice(0, 200) };
+    // A failed check keeps the last good value and signature, so the next good one is compared with that.
+    w.last = reading.error
+      ? { value: w.kind === "number" ? null : "", text: "", ...(prev ?? {}), at: Date.now(), ok: false, error: reading.error }
+      : { at: Date.now(), ok: true, error: null, value, text: reading.text.slice(0, 200), ...(w.kind === "number" ? {} : { sig: signature(reading.text) }) };
     if (reading.error) return;
     w.history.push({ at: w.last.at, value: w.kind === "number" ? value : null });
     if (w.history.length > 60) w.history.splice(0, w.history.length - 60);
@@ -106,7 +110,7 @@ export class Watchers extends EventEmitter {
   }
 
   #save() {
-    try { fs.writeFileSync(this.file, JSON.stringify(this.items, null, 1)); } catch {}
+    try { writeJsonAtomic(this.file, this.items, 1); } catch {}
     this.emit("change", this.list());
   }
 }

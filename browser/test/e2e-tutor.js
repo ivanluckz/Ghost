@@ -144,6 +144,11 @@ try {
   const c2 = await work.textContent("#tu-clock");
   const secs = (s) => { const [m, x] = String(s).split(":").map(Number); return m * 60 + x; };
   check("the countdown runs", secs(c2) < secs(c1) && secs(c1) <= 15 * 60, `${c1} → ${c2}`);
+  // Someone who types until the time is up never pauses: what's there is saved while they type.
+  const typing = work.locator('.tu-answer[data-n="1"]').pressSequentially("typing on and on ".repeat(3), { delay: 100 }).then(() => "done");
+  const during = until(async () => /typing/.test(JSON.parse(fs.readFileSync(path.join(agentDir, "tutor.json"), "utf8")).exams[0]?.answers?.["1"] ?? ""), 20000);
+  check("answers are saved while they're being typed, not only after a pause", (await Promise.race([during, typing])) === true);
+  await typing;
   const A = { 1: "Temperature and concentration.", 2: "At 40 degrees the particles move faster so they collide more often, so it takes 17 s instead of 64 s.", 3: "If the temperature goes up then the rate will increase." };
   for (const [n, t] of Object.entries(A)) await work.fill(`.tu-answer[data-n="${n}"]`, t);
   const saved = await until(async () => (await work.getAttribute("#tu-saved", "data-saved")) && JSON.parse(fs.readFileSync(path.join(agentDir, "tutor.json"), "utf8")).exams[0]?.answers?.["3"] === A[3], 8000);

@@ -1,20 +1,34 @@
 import fs from "node:fs";
 import path from "node:path";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 // History, bookmarks and site-permission decisions, kept as JSON files in the
 // app's user-data folder. Writes are batched so browsing doesn't hit the disk on
 // every navigation.
 
 const HISTORY_LIMIT = 5000;
+const SITE_PERMS = "site-permissions.json";
 const strip = (url) => url.replace(/^https?:\/\/(www\.)?/i, "").toLowerCase();
 
 export class Store {
   constructor(dir) {
     this.dir = dir;
-    this.history = this.#load("history.json", []);       // newest first: { url, title, ts }
-    this.bookmarks = this.#load("bookmarks.json", []);   // { url, title, ts }
-    this.permissions = this.#load("permissions.json", {}); // { "origin|permission": "allow" | "block" }
     this.#timers = {};
+    this.history = readJson(path.join(dir, "history.json"), []);       // newest first: { url, title, ts }
+    this.bookmarks = readJson(path.join(dir, "bookmarks.json"), []);   // { url, title, ts }
+    // { "origin|permission": "allow" | "block" }. Its own file: permissions.json holds the agent's rules
+    // (electron/permissions.js), and each of the two used to overwrite the other there.
+    // (Only when it doesn't exist yet: a damaged site-permissions.json must not bring old decisions back.)
+    this.permissions = fs.existsSync(path.join(dir, SITE_PERMS)) ? (this.#load(SITE_PERMS, {}) ?? {}) : this.#legacyPermissions();
+  }
+
+  // The site decisions saved in permissions.json before they had their own file: taken over once.
+  #legacyPermissions() {
+    const old = this.#load("permissions.json", {});
+    const out = {};
+    for (const [k, v] of Object.entries(old && typeof old === "object" ? old : {})) if (k.includes("|") && (v === "allow" || v === "block")) out[k] = v;
+    if (Object.keys(out).length) this.#save(SITE_PERMS, out);
+    return out;
   }
 
   #timers;
@@ -26,7 +40,7 @@ export class Store {
   #save(file, data) {
     clearTimeout(this.#timers[file]);
     this.#timers[file] = setTimeout(() => {
-      try { fs.writeFileSync(path.join(this.dir, file), JSON.stringify(data)); } catch {}
+      try { writeJsonAtomic(path.join(this.dir, file), data); } catch {}
     }, 400);
   }
 
@@ -148,11 +162,11 @@ export class Store {
 
   setPermission(origin, name, decision) {
     this.permissions[`${origin}|${name}`] = decision;
-    this.#save("permissions.json", this.permissions);
+    this.#save(SITE_PERMS, this.permissions);
   }
 
   clearPermissions() {
     this.permissions = {};
-    this.#save("permissions.json", this.permissions);
+    this.#save(SITE_PERMS, this.permissions);
   }
 }

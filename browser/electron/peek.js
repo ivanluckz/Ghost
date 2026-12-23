@@ -74,7 +74,7 @@ export function setupPeek({ win, tabs, root, partition, llm, aiReady, look }) {
     for (const ev of ["page-title-updated", "did-navigate", "did-start-loading", "did-stop-loading"]) wc.on(ev, state);
     wc.on("did-stop-loading", () => summarize(wc));
     // Links that open new windows go to tabs in the main window.
-    wc.setWindowOpenHandler(({ url: u }) => { tabs.create(u); close(); return { action: "deny" }; });
+    wc.setWindowOpenHandler(({ url: u }) => { if (tabs.mayOpen(wc.getURL(), u)) { tabs.create(u); close(); } return { action: "deny" }; });
     const shown = look();
     view.setVisible(false);
     win.contentView.addChildView(frame.view); // above the pages

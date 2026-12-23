@@ -617,8 +617,9 @@ function markdown(src) {
   const inline = (s) => escapeHtml(s)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" data-href="$2">$1</a>')
-    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" data-href="$2">$2</a>');
+    // One pass for both kinds of link, so a bare URL is never found again inside a link it made.
+    .replace(/\[([^\]]+)\]\((https?:[^)\s"]+)\)|(^|[\s(])(https?:\/\/[^\s<)"]+)/g, (m, label, url, pre, bare) =>
+      (label ? `<a href="${url}" data-href="${url}">${label}</a>` : `${pre}<a href="${bare}" data-href="${bare}">${bare}</a>`));
   return src.trim().split(/\n{2,}/).map((block) => {
     const lines = block.split("\n");
     if (lines.every((l) => /^\s*([-*]|\d+\.)\s/.test(l))) {
@@ -630,11 +631,13 @@ function markdown(src) {
 
 // Links in replies open in a new browser tab, not inside the UI.
 log.addEventListener("click", (e) => {
-  const a = e.target.closest("a[data-href]");
+  const a = e.target.closest("a[href]");
   if (!a) return;
   e.preventDefault();
+  const href = a.dataset.href ?? a.getAttribute("href");
+  if (!/^https?:/i.test(href ?? "")) return;
   ipc.send("tab:new"); // IPC is ordered, so the nav lands in the new tab
-  ipc.send("nav", { action: "go", value: a.dataset.href });
+  ipc.send("nav", { action: "go", value: href });
 });
 
 const host = (u) => { try { return new URL(/^[a-z]+:/i.test(u) ? u : `https://${u}`).host.replace(/^www\./, ""); } catch { return u; } };
@@ -975,7 +978,7 @@ function approvalCard(e) {
       bc.classList.add("gp-approve");
       bc.dataset.qid = e.id;
       bc.dataset.what = String(e.action ?? "");
-      setTimeout(() => bc.querySelector("button.pri")?.focus({ preventScroll: true }), 60);
+      focusDecision(bc, bc.querySelector("button.pri"));
       return bc;
     }
   }
@@ -1025,8 +1028,28 @@ function approvalCard(e) {
   card.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") { ev.stopPropagation(); answer(false); }
   });
-  setTimeout(() => approve.focus({ preventScroll: true }), 60);
+  focusDecision(card, approve);
   return card;
+}
+
+// A card that needs a decision takes focus only when the user isn't typing somewhere else, and for its
+// first moment ignores Enter and Space: a key meant for the composer or the address bar must never
+// approve a purchase, a send or a delete the user hasn't read. Clicks work at once.
+let lastKeyAt = 0; // the last key pressed anywhere in this window (focusDecision)
+document.addEventListener("keydown", () => { lastKeyAt = Date.now(); }, true);
+function focusDecision(card, button) {
+  const shown = Date.now();
+  const early = (ev) => (ev.key === "Enter" || ev.key === " ") && Date.now() - shown < 700;
+  card.addEventListener("keydown", (ev) => { if (early(ev)) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  card.addEventListener("keyup", (ev) => { if (early(ev)) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  setTimeout(() => {
+    const a = document.activeElement;
+    // Typing: a text field that has something in it, or a key pressed in the last moment. An empty composer
+    // (where focus sits after sending) doesn't count, so the card's Enter / Esc keys still work there.
+    const field = a && a !== document.body && a.matches?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])");
+    const typing = field && (String(a.value ?? a.textContent ?? "").trim() !== "" || Date.now() - lastKeyAt < 1200);
+    if (!typing && button?.isConnected) button.focus({ preventScroll: true });
+  }, 60);
 }
 
 // Connecting Ghost-Prime: Claude (isolated login token or API key) or another provider.
@@ -1760,6 +1783,16 @@ function renderTasks() {
   $("#tasks-list").replaceChildren(...(nodes.length ? nodes : [el("p", { className: "gp-chats-empty",
     textContent: "Nothing here yet. Ask Ghost-Prime to do something in the background (Alt+Enter), on a schedule (\"every Monday at 9…\"), or to watch a page (\"tell me when this drops under $200\")." })]));
 }
+// Links in a task's answer or chat open in a new tab, not inside the UI.
+$("#tasks-list").addEventListener("click", (e) => {
+  const a = e.target.closest("a[href]");
+  if (!a) return;
+  e.preventDefault();
+  const href = a.dataset.href ?? a.getAttribute("href");
+  if (!/^https?:/i.test(href ?? "")) return;
+  ipc.send("tab:new");
+  ipc.send("nav", { action: "go", value: href });
+});
 function showTasks(show = tasksPanel.hidden) {
   tasksPanel.hidden = !show;
   $("#tasks-btn").setAttribute("aria-expanded", String(show));

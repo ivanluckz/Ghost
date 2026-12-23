@@ -79,7 +79,8 @@ export function reskinPages({ newTabs = true } = {}) {
     for (const t of S.tabs.tabs.values()) {
       const url = t.wc.getURL();
       if (url.startsWith(NEW_TAB_URL)) { if (newTabs) t.wc.loadURL(newTabUrl()); }
-      else if (url.startsWith("ghost://")) t.wc.reload();
+      // A timed exam holds its answers in the page: a reload would lose the last ones, so it keeps its look until it's next opened.
+      else if (url.startsWith("ghost://") && !/^ghost:\/\/exam\b/.test(url)) t.wc.reload();
     }
   }
 }

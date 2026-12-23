@@ -182,7 +182,7 @@ export function createScreenOverlay({ root, onAsk, settings = {}, saveSettings =
   async function begin({ withCapture = true } = {}) {
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
-    if (S && S.display.id !== display.id) dismiss();
+    if (S && S.display.id !== display.id) hide(); // open on another display: start over on this one
     const cap = withCapture ? await capture(display).catch((err) => { console.warn("[screen] capture:", err?.message ?? err); return null; }) : null;
     if (!S) S = { display, wa: display.workArea, capture: cap, cursor, turns: [], phase: "idle", seq: 0, box: null, group: null, ignoring: null, onScreen: "" };
     else { S.capture = cap ?? S.capture; S.cursor = cursor; }

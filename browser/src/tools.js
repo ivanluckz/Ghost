@@ -8,6 +8,7 @@ import { showPointer, showClick } from "./overlay.js";
 import { siteOf } from "./site-notes.js";
 import { searchManual } from "./ghost-manual.js";
 import { RunGuard } from "./untrusted.js";
+import { describeTarget, enterKey } from "./permissions.js";
 import { readerScript, readingMinutes } from "./reader.js";
 import { agentInput } from "./agent-input.js";
 
@@ -44,9 +45,18 @@ const describeClip = async (cb, nativeImage) => { const c = await readClip(cb); 
 const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
   ".txt": "text/plain", ".csv": "text/csv", ".json": "application/json", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 const ACTS_ON_PAGE = new Set(["click", "type", "press_key", "select_option", "select_text", "drag", "upload_file", "drop_file", "evaluate"]);
+const actsOnPage = (name, args) => ACTS_ON_PAGE.has(name) || (name === "clipboard" && /^(cut|paste)$/.test(args?.action));
 const isOwnPage = (url) => /^ghost:/i.test(url ?? "");
 // Opening one to look is fine; its action links (a path, or the page token t=) are not.
 const ownPageAction = (url) => { try { const u = new URL(url); return isOwnPage(url) && ((u.pathname && u.pathname !== "/") || u.searchParams.has("t")); } catch { return isOwnPage(url); } };
+// An address that is a script runs in the page that's open: past the evaluate check, PLAN mode and the lock on ghost:// pages.
+const isScript = (url) => { try { return new URL(url).protocol === "javascript:"; } catch { return false; } };
+const SCRIPT_REFUSAL = "That's a script (javascript:), not an address, so it was NOT opened. Use evaluate to run a script in the page.";
+// Which site a page is on, to see that it's still the one a step was checked (and maybe approved) for.
+const placeOf = (url) => { try { const u = new URL(url); return `${u.protocol}//${u.host}`; } catch { return String(url ?? ""); } };
+// ghost:// action links carry a per-launch token (electron/internal.js); the model never sees it.
+const OWN_TOKEN = /((?:ghost:|file:)[^\s"'<>]*?(?:[?&]|&amp;|%26|%3F)(?:t|k)(?:=|%3D))[0-9a-f-]{4,}/gi; // a cut-off token too
+const hideOwnTokens = (result) => { for (const c of result?.content ?? []) if (c?.type === "text" && typeof c.text === "string") c.text = c.text.replace(OWN_TOKEN, "$1…"); return result; };
 const OWN_PAGE_REFUSAL = "That's one of Ghost-Prime's own pages (ghost://). The agent can read it but can't click, type or change anything there: settings, connectors, userscripts and permissions are only the user's to change. This was NOT done. Tell the user what to change and where.";
 
 const RISKY = /\b(buy|place (your )?order|pay|purchase|check ?out|confirm (order|purchase|payment|booking)|submit order|book now|send|post|publish|tweet|reply|delete|remove account|close account|transfer|unsubscribe|subscribe)\b/i;
@@ -64,13 +74,6 @@ const DESCRIBE = ({ ref, x, y }) => {
   el = el.closest("a,button,[role=button],[role=link],[role=menuitem],input,label,summary") ?? el;
   const label = el.getAttribute("aria-label") || el.getAttribute("title") || el.value || el.innerText || "";
   return label.replace(/\s+/g, " ").trim().slice(0, 120);
-};
-
-// For a submit via Enter: the form's submit button text, or nothing when not in a form.
-const DESCRIBE_SUBMIT = () => {
-  const form = document.activeElement?.form;
-  const btn = form?.querySelector("button[type=submit],input[type=submit],button:not([type])");
-  return (btn?.innerText || btn?.value || btn?.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 120);
 };
 
 /**
@@ -103,7 +106,7 @@ export function createBrowserServer(browser, {
   siteNotes = null, // SiteNotes (src/site-notes.js): how each site works, shown on arrival
   skills = null, // Skills (src/skills.js): tasks the user taught by showing, or asked to save
   // Host features (electron/main.js), each optional:
-  //   tasks:   { background({ prompt, title, url }) → job, schedule(spec) → text, watch(spec) → text, list() → text, cancel(name) → text }
+  //   tasks:   { background({ prompt, title, url, taint }) → job, schedule(spec) → text, watch(spec) → text, list() → text, cancel(name) → text }
   //   history: { search(query, { days }) → [{ url, title, at, snippet }] }  (the visited pages' text)
   tasks = null,
   history = null,
@@ -141,6 +144,12 @@ export function createBrowserServer(browser, {
     const ok = await approve({ action: `${verb} "${label}"`, details: `on ${page.url()}` });
     return ok ? null : DECLINED;
   }
+  // The same for Enter: what it does to what has the focus now (a message is sent, a form's button pressed).
+  async function riskyEnter(page, held = "") {
+    if (permissions) return null;
+    const t = await describeTarget(page, { enter: held }).catch(() => null);
+    return riskyGate(page, "Submit", t?.send ? `Send ${t.name}`.trim() : t?.label);
+  }
 
   // Moves the visible agent cursor to the target and returns its center point.
   async function pointAt(page, { ref, x, y }, label) {
@@ -165,13 +174,14 @@ export function createBrowserServer(browser, {
   // Menu items that apps draw themselves (div[role=menuitem] in Docs, Sheets, Drive, Notion…) animate and
   // re-render under the pointer, so they get menuClick instead: measured again right before the press.
   async function clickRef(page, ref, options, fallback) {
-    const el = browser.locator(page, ref);
+    const el = browser.locator(page, ref), here = placeOf(page.url());
     const role = await el.getAttribute("role", { timeout: 1500 }).catch(() => null);
     if (MENU_ROLES.has(role) && (options.clickCount ?? 1) === 1 && !options.modifiers?.length && (options.button ?? "left") === "left") return menuClick(page, el);
     try {
       await el.click({ ...options, timeout: 2500 });
     } catch (err) {
       if (!/timeout/i.test(err.message)) throw err;
+      if (placeOf(page.url()) !== here) throw new Error("The page went to another site before the click; take a new snapshot");
       await fallback();
     }
   }
@@ -211,13 +221,18 @@ export function createBrowserServer(browser, {
     }, null, { timeout: 2000 }).catch(() => {});
   }
 
-  async function typeInPieces(page, value, delay) {
-    const chars = [...value]; // by code point, so an emoji isn't split between pieces
+  // breaks: how a line break goes in. Playwright presses Enter for one, which sends the message in a chat, so there it's
+  // Shift+Enter (describeTarget): only submit or press_key sends.
+  async function typeInPieces(page, value, delay, breaks) {
+    const chars = [...value.replace(/\r\n?/g, "\n")]; // by code point, so an emoji isn't split between pieces
     const size = delay > 0 ? Math.max(1, Math.ceil(250 / delay)) : chars.length;
     for (let i = 0; i < chars.length; i += size) {
       if (stopped()) return { done: i, total: chars.length, why: "stopped" };
       if (control?.paused) return { done: i, total: chars.length, why: "took over" };
-      await page.keyboard.type(chars.slice(i, i + size).join(""), { delay });
+      for (const [n, line] of chars.slice(i, i + size).join("").split("\n").entries()) {
+        if (n) await page.keyboard.press(breaks ?? "Enter", { delay });
+        if (line) await page.keyboard.type(line, { delay });
+      }
     }
     return { done: chars.length, total: chars.length, why: null };
   }
@@ -225,13 +240,13 @@ export function createBrowserServer(browser, {
   // Take over: the page the agent last saw, so after the user hands back it's told what changed.
   let lastSeen = null, tookOverNote = null;
   async function whereNow() {
-    try { const p = await browser.active(); if (!p || p.isClosed()) return null; return { url: p.url(), title: await p.title().catch(() => "") }; } catch { return null; }
+    try { const p = await browser.active(); return !p || p.isClosed() ? null : { url: p.url() }; } catch { return null; }
   }
   async function handBackNote(secs) {
     const now = await whereNow();
     const took = secs >= 60 ? `${Math.floor(secs / 60)} min ${secs % 60} s` : `${secs} s`;
     const moved = lastSeen && now && lastSeen.url !== now.url;
-    const page = now ? `${moved ? `They moved it from ${lastSeen.url} to` : "It's on"} ${now.url}${now.title ? ` ("${now.title}")` : ""}.` : "";
+    const page = now ? `${moved ? `They moved it from ${lastSeen.url} to` : "It's on"} ${now.url}.` : ""; // not its title: that's the page's words, and this note isn't marked as outside text
     return `[The user clicked Take over and used the browser themselves for ${took}, then handed it back to you.] ${page} They may have clicked, typed, scrolled or changed tabs, possibly to fix or finish part of the task: don't redo or undo what they did. Look at the page fresh (refs from before are stale) and carry on from where it is now.`;
   }
 
@@ -239,15 +254,23 @@ export function createBrowserServer(browser, {
     return async (args) => {
       let result;
       try {
-        if (ACTS_ON_PAGE.has(name) && isOwnPage(pageUrl())) return text(OWN_PAGE_REFUSAL);
+        if (typeof args?.url === "string" && isScript(withScheme(args.url))) return text(SCRIPT_REFUSAL);
+        // The page this action lands on: browser.page can still be the previous tab after tabs new/switch.
+        const live = () => browser.active().then((p) => p.url(), () => pageUrl());
+        const here = actsOnPage(name, args) ? await live() : null;
+        if (here != null && (isOwnPage(here) || isOwnPage(pageUrl()))) return text(OWN_PAGE_REFUSAL);
         const took = control ? await control.gate() : false;
         if (took) {
           tookOverNote = await handBackNote(took.secs);
-          if (MUTATING.has(name)) return text(`${tookOverNote}\nSo this ${name} was NOT performed. Take a fresh snapshot, then continue from what the page shows now.`);
+          if (MUTATING.has(name)) return hideOwnTokens(text(`${tookOverNote}\nSo this ${name} was NOT performed. Take a fresh snapshot, then continue from what the page shows now.`));
         }
         const held = await guard.before(name, args, { url: pageUrl() }); // memory writes, data-carrying links after reading pages
         if (held) return held;
-        result = (permissions && (await permissions.gate(name, args, { page: () => browser.active(), approve, lastApproval: () => lastApproval, runId: guard.runId, taint: () => guard.summary() }))) || (await fn(args));
+        const refused = permissions && (await permissions.gate(name, args, { page: () => browser.active(), approve, lastApproval: () => lastApproval, runId: guard.runId, taint: () => guard.summary() }));
+        // The user can take a minute to answer: the step is for the page it was shown with, not for one it went to meanwhile.
+        const moved = !refused && here != null && placeOf(await live()) !== placeOf(here);
+        result = refused || (moved ? text(`The page went to another site before this ${name}, so it was NOT done. Take a fresh snapshot, then continue from what the page shows now.`) : await fn(args));
+        if (!refused && !moved) result = (await permissions?.after?.(name, { page: () => browser.active() })) || result; // where it ended: an app's task sees only its own sites (electron/app-agent.js)
       } catch (err) {
         result = { content: [{ type: "text", text: `Error: ${err.message.split("\n")[0]}` }], isError: true };
       }
@@ -258,6 +281,7 @@ export function createBrowserServer(browser, {
       if (notes) result.content.push({ type: "text", text: notes });
       if (tookOverNote) { result.content.unshift({ type: "text", text: `${tookOverNote}\n` }); tookOverNote = null; }
       lastSeen = await whereNow();
+      hideOwnTokens(result);
       return result;
     };
   }
@@ -442,7 +466,8 @@ export function createBrowserServer(browser, {
         }
         agentInput.expectKeys(value);
         const t0 = Date.now();
-        const typed = await typeInPieces(page, value, typingDelay(page.url()));
+        const breaks = /[\r\n]/.test(value) ? (await describeTarget(page, { enter: "" }).catch(() => null))?.breaks : null;
+        const typed = await typeInPieces(page, value, typingDelay(page.url()), breaks);
         if (typed.why) {
           const cut = `Typed ${typed.done} of ${typed.total} characters, then the user ${typed.why === "stopped" ? "stopped the task" : "took over the browser"}.`;
           return text(typed.why === "stopped" ? cut : `${cut} The rest was NOT typed and nothing was submitted. Take a fresh snapshot before you continue; don't retype what's already there.`);
@@ -450,7 +475,7 @@ export function createBrowserServer(browser, {
         const secs = (Date.now() - t0) / 1000;
         if (submit) {
           agentInput.expectKeys("Enter", { combo: true });
-          const declined = await riskyGate(page, "Submit", await page.evaluate(DESCRIBE_SUBMIT));
+          const declined = await riskyEnter(page);
           if (declined) return declined;
           await page.keyboard.press("Enter");
         }
@@ -464,6 +489,8 @@ export function createBrowserServer(browser, {
       { key: z.string(), times: z.number().optional() },
       async ({ key, times = 1 }) => {
         const page = await browser.active();
+        const held = enterKey(key), declined = held == null ? null : await riskyEnter(page, held);
+        if (declined) return declined;
         agentInput.expectKeys(key, { combo: true });
         for (let i = 0; i < times; i++) await page.keyboard.press(key);
         return text(await browser.snapshot());
@@ -740,6 +767,7 @@ export function createBrowserServer(browser, {
         if (tabs) {
           const ids = tabs.list().map((tab) => tab.id);
           if (action === "new") {
+            if (url && ownPageAction(withScheme(url))) return text(OWN_PAGE_REFUSAL);
             const id = tabs.create(url ? withScheme(url) : undefined);
             const page = await browser.pageForTab(id);
             if (url) await browser.settle(page);
@@ -753,6 +781,7 @@ export function createBrowserServer(browser, {
         } else {
           const pages = browser.context.pages();
           if (action === "new") {
+            if (url && ownPageAction(withScheme(url))) return text(OWN_PAGE_REFUSAL);
             const p = await browser.context.newPage();
             browser.drainEvents();
             browser.page = p;
@@ -819,7 +848,8 @@ export function createBrowserServer(browser, {
         "Start a task that runs on its own in a background tab, so the user can keep browsing (and you can carry on). Use it when the user asks for something 'in the background', or to run several independent tasks at once (one call each). Results show in the Tasks drawer.",
         { task: z.string().describe("The full instructions, as if the user had typed them"), title: z.string().optional().describe("A short name"), url: z.string().optional().describe("Where to start") },
         async ({ task, title, url }) => {
-          const job = tasks.background({ prompt: task, title, url: url ? withScheme(url) : null });
+          if (url && ownPageAction(withScheme(url))) return text(OWN_PAGE_REFUSAL);
+          const job = tasks.background({ prompt: task, title, url: url ? withScheme(url) : null, taint: guard.tainted ? guard.summary() : null }); // it starts with what this run has read
           return text(`Started "${job.title}" in the background. The user can follow it in the Tasks drawer; you don't need to wait for it.`);
         }),
       t("schedule_task",
@@ -838,6 +868,7 @@ export function createBrowserServer(browser, {
           value: z.union([z.number(), z.string()]).optional(), everyMinutes: z.number().optional().describe("How often to check (default 60, at least 5)"),
           url: z.string().optional().describe("Defaults to the active tab's page") },
         async ({ label, selector, kind, condition, value, everyMinutes, url }) => {
+          if (url && !/^https?:/i.test(withScheme(url))) return text("Only web pages (http or https) can be watched.");
           const page = await browser.active();
           const here = page.url();
           const sameHere = !url || withScheme(url) === here;
@@ -953,7 +984,10 @@ export function createBrowserServer(browser, {
         async ({ fact }) => text(memory.remember(fact) ? `Remembered: ${fact}` : "That looks like a secret (password, code or card number), so it was not saved.")),
       t("forget", "Remove facts from your long-term memory (GHOST.md) that contain the given text.",
         { text: z.string() },
-        async ({ text: needle }) => { const n = memory.forget(needle); return text(n ? `Forgot ${n} fact(s).` : "Nothing in memory matched."); }),
+        async ({ text: needle }) => {
+          if (String(needle).trim().length < 3) return text("Give at least 3 characters of the fact to forget (a shorter text would match almost every note).");
+          const n = memory.forget(needle); return text(n ? `Forgot ${n} fact(s).` : "Nothing in memory matched.");
+        }),
     ] : []),
 
     ...(siteNotes ? [
@@ -969,6 +1003,7 @@ export function createBrowserServer(browser, {
       t("forget_site", "Remove site notes that contain the given text, on one site or (without site) on any site.",
         { text: z.string(), site: z.string().optional() },
         async ({ text: needle, site }) => {
+          if (String(needle).trim().length < 3) return text("Give at least 3 characters of the note to forget (a shorter text would match almost every note).");
           const n = siteNotes.forget(site ? siteOf(withScheme(site.trim())) : null, needle);
           return text(n ? `Forgot ${n} site note(s).` : "No site note matched.");
         }),
@@ -1068,7 +1103,8 @@ export function createBrowserServer(browser, {
     toolNames: tools.map((x) => `mcp__browser__${x.name}`),
     // Call at the start of each task: site notes are given again the first time it's on each site,
     // and the run's taint starts over.
-    newTask: () => { shownSites.clear(); guard.reset(); },
+    // prompt: a prompt that quotes outside text (wrapUntrusted) starts the run tainted. taint: so does what a run before this one had read.
+    newTask: ({ prompt, taint } = {}) => { shownSites.clear(); guard.reset(); if (prompt) guard.fromPrompt(prompt); guard.inherit(taint); },
     // This run's id for src/untrusted.js isTainted(runId) / taintOf(runId).
     runId: guard.runId,
     taint: () => guard.summary(),

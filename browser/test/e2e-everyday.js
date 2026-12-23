@@ -132,7 +132,7 @@ try {
 
   // ---------- ghost://tricks lists it ----------
   const work = await c.pageWhere((h) => h.startsWith(`${web}/work`));
-  await work.evaluate(() => { location.href = "ghost://tricks"; });
+  await work.goto("ghost://tricks").catch(() => {}); // as from the address bar: a site's own script can't open these pages
   await until(async () => (await work.evaluate(() => location.href)).startsWith("ghost://tricks"));
   await work.waitForLoadState("domcontentloaded").catch(() => {});
   const tl = await work.locator("#list").innerText();

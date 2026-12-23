@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { writeJsonAtomic } from "../electron/json-file.js";
 
 // Ghost-Prime's skills: tasks it was taught, by watching the user do them once (teach by
 // showing: electron/recorder.js) or by saving what it just did (the save_skill tool). A skill
@@ -98,7 +99,7 @@ export class Skills {
   }
 
   #write(all) {
-    fs.writeFileSync(this.file, JSON.stringify(all, null, 2));
+    writeJsonAtomic(this.file, all, 2);
   }
 
   /** By id, else by name: exact (any case), then the only one whose name contains it. */

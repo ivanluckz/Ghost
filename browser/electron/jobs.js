@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
-import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 // Background agents: Ghost-Prime tasks that run in their own tab while you keep browsing
 // (started from the sidebar, by a schedule, or by the agent itself). Each job gets a background
@@ -30,7 +30,7 @@ export class Jobs extends EventEmitter {
     this.file = path.join(dir, "jobs.json");
     try {
       // Finished jobs from earlier sessions; anything that was running ended with the app.
-      this.jobs = JSON.parse(fs.readFileSync(this.file, "utf8")).map((j) => (j.status === "running" || j.status === "queued" || j.status === "waiting"
+      this.jobs = readJson(this.file, []).map((j) => (j.status === "running" || j.status === "queued" || j.status === "waiting"
         ? { ...j, status: "stopped", pending: null } : j));
     } catch { this.jobs = []; }
     tabs.on("change", () => { for (const j of this.jobs) if (j.tabId && !tabs.tabs.has(j.tabId)) j.tabId = null; });
@@ -39,8 +39,8 @@ export class Jobs extends EventEmitter {
   get running() { return this.jobs.filter((j) => j.status === "running" || j.status === "waiting"); }
 
   /** Starts (or queues) a task. source: "sidebar" | "agent" | "schedule". kind: null (an agent task) | "research" (electron/research.js). */
-  start({ prompt, title, url = null, source = "sidebar", scheduleId = null, kind = null, meta = null, plan = null }) {
-    const job = { id: randomUUID(), title: (title || prompt).replace(/\s+/g, " ").trim().slice(0, 80), prompt, url, source, scheduleId, kind, meta, plan, // plan: [{ text, done, note }] (plans.js)
+  start({ prompt, title, url = null, source = "sidebar", scheduleId = null, kind = null, meta = null, plan = null, taint = null }) { // taint: what the run that started it had read (src/untrusted.js)
+    const job = { id: randomUUID(), title: (title || prompt).replace(/\s+/g, " ").trim().slice(0, 80), prompt, url, source, scheduleId, kind, meta, plan, taint, // plan: [{ text, done, note }] (plans.js)
       status: "queued", created: Date.now(), started: null, finished: null, steps: [], text: "", error: null, pending: null, tabId: null, cost: null };
     this.jobs.unshift(job);
     this.#changed();
@@ -99,16 +99,19 @@ export class Jobs extends EventEmitter {
     this.#changed();
     const { tabs } = this;
     // The job's tabs: "active" is the job's own tab, which never takes over the window.
-    const ensureTab = () => {
-      if (!job.tabId || !tabs.tabs.has(job.tabId)) job.tabId = tabs.create(job.url ?? undefined, { activate: false });
-      return job.tabId;
-    };
+    // A mini app's task (meta.app) only has the tabs it opened and the ones those opened, not the user's, and starts on a blank page.
+    const own = job.meta?.app ? new Set() : null;
+    const mine = (id) => tabs.tabs.has(id) && (!own || own.has(id));
+    const open = (url) => { job.tabId = tabs.create(url ?? (own ? "about:blank" : undefined), { activate: false }); own?.add(job.tabId); return job.tabId; };
+    const popup = (id, openerId) => { if (own?.has(openerId)) own.add(id); };
+    tabs.on("popup", popup);
+    const ensureTab = () => (job.tabId && tabs.tabs.has(job.tabId) ? job.tabId : open(job.url));
     const jobTabs = {
       activeId: ensureTab,
-      list: () => tabs.list().map((t) => ({ ...t, active: t.id === job.tabId })),
-      create: (url) => (job.tabId = tabs.create(url, { activate: false })),
-      activate: (id) => { if (tabs.tabs.has(id)) job.tabId = id; },
-      close: (id) => tabs.close(id),
+      list: () => tabs.list().filter((t) => mine(t.id)).map((t) => ({ ...t, active: t.id === job.tabId })),
+      create: open,
+      activate: (id) => { if (mine(id)) job.tabId = id; },
+      close: (id) => { if (mine(id)) tabs.close(id); },
     };
     const park = (kind, payload) => new Promise((resolve) => {
       const qid = `j${++this.#seq}`;
@@ -138,6 +141,7 @@ export class Jobs extends EventEmitter {
       job.error = err.message;
       job.status = job.abort.signal.aborted ? "stopped" : "error";
     } finally {
+      tabs.off("popup", popup);
       job.finished = Date.now();
       job.pending = null;
       delete job.abort;
@@ -155,7 +159,7 @@ export class Jobs extends EventEmitter {
       const done = this.jobs.filter((j) => !["running", "waiting", "queued"].includes(j.status)).slice(0, KEEP_DONE);
       const keep = [...this.jobs.filter((j) => ["running", "waiting", "queued"].includes(j.status)), ...done];
       this.jobs = this.jobs.filter((j) => keep.includes(j));
-      try { fs.writeFileSync(this.file, JSON.stringify(this.jobs.map(({ abort, ...j }) => j), null, 1)); } catch {}
+      try { writeJsonAtomic(this.file, this.jobs.map(({ abort, ...j }) => j), 1); } catch {}
     }, 500);
   }
 }

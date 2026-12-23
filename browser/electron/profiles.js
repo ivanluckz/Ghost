@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
 /**
  * Browser profiles, like Chrome's: each is a data folder of its own, so its logins, cookies,
@@ -26,8 +27,7 @@ export class Profiles {
   // Every profile window is a process of its own with its own copy of the list, so each change reads
   // the file again first: one window's new picture or name isn't lost when another one saves.
   #load() {
-    let saved = {};
-    try { saved = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch {}
+    const saved = readJson(this.file, {}) ?? {}; // a damaged file is set aside, never overwritten (electron/json-file.js)
     const list = Array.isArray(saved.profiles) ? saved.profiles.filter((p) => p && /^[\w-]{1,40}$/.test(p.id)) : [];
     if (!list.some((p) => p.id === "default")) list.unshift({ id: "default", name: "Personal", color: "crimson" });
     this.list = list.map((p) => ({ id: p.id, name: String(p.name || "Profile").slice(0, 30), color: PROFILE_COLORS.includes(p.color) ? p.color : "crimson",
@@ -111,7 +111,7 @@ export class Profiles {
   #save() {
     try {
       fs.mkdirSync(this.base, { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify({ profiles: this.list, last: this.last }, null, 2));
+      writeJsonAtomic(this.file, { profiles: this.list, last: this.last }, 2);
     } catch {}
   }
 }

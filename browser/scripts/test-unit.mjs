@@ -10,11 +10,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SUITES = ["epipe-guard", "mcp-server", "mcp-proxy", "appchat", "providers", "azure", "azure-speech", "internet", "extensions", "injection", "permissions", "agent-mode", "mini-apps-edit", "ghost-manual", "profile-chats", "chromebook-keys", "visual-claude", "typing-speed", "library", "render-eval", "three-vendor", "tutor", "connectors", "lock", "tricks", "typing-interrupt", "connectors-oauth", "userscripts", "own-pages", "now-playing", "lyrics", "mpris-app", "art-color", "local-files"];
+const SUITES = ["epipe-guard", "mcp-server", "mcp-proxy", "appchat", "providers", "azure", "azure-speech", "internet", "extensions", "injection", "permissions", "agent-mode", "mini-apps-edit", "ghost-manual", "profile-chats", "chromebook-keys", "visual-claude", "typing-speed", "library", "render-eval", "three-vendor", "tutor", "connectors", "lock", "tricks", "typing-interrupt", "connectors-oauth", "userscripts", "own-pages", "page-holes", "enter-sends", "app-agent", "stores", "cli-link", "now-playing", "lyrics", "mpris-app", "art-color", "local-files"];
 const only = process.argv[2] || "";
 const failures = [];
 for (const name of SUITES.filter((n) => n.includes(only))) {
-  const r = spawnSync("npm", ["run", "-s", `test:${name}`], { cwd: root, encoding: "utf8", timeout: 120000 });
+  const r = spawnSync("npm", ["run", "-s", `test:${name}`], { cwd: root, encoding: "utf8", timeout: 120000, shell: process.platform === "win32" }); // npm is npm.cmd on Windows
+  if (r.error) console.log(`   (could not start: ${r.error.message})`);
   const ok = r.status === 0;
   console.log(`${ok ? "ok  " : "FAIL"} test:${name}`);
   if (!ok) { failures.push(name); console.log((r.stdout || "").split("\n").slice(-12).join("\n"), r.stderr || ""); } // keep going: one run shows every failing suite
