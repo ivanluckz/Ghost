@@ -123,9 +123,7 @@ Still open (in rough priority):
    date. `showcase/DESIGN.md` holds the exact wording. Never claim the phone or extension work on
    a real device until they have.
 6. Commit messages in the repo's style (short title, plain-English body, say what was verified and
-   what was not). End commit messages with
-   `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>` (or whatever the session's
-   attribution rule says). Commit on `ghost-prime`; push only when he asks ("push").
+   what was not). Commit on `ghost-prime`; push only when he asks ("push").
 7. Install with `npm install --legacy-peer-deps` (a peer conflict otherwise).
 8. Report honestly: tests that failed, steps skipped, things not checked by eye or ear.
 

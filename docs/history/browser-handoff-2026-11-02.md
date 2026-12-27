@@ -77,7 +77,7 @@ None of them were staged or committed. The bubble commit was applied to the inde
 ## Rules this project follows (from the user)
 
 - **Never run `npm run build`** in `browser/`: its postbuild (`scripts/autocommit.js`) auto-commits and pushes. To build and install on this PC without pushing, use `node scripts/build.js`.
-- Commit and push only when the user asks. Use git author `ivanluckz <ivan.kundwa@gmail.com>` and end commit messages with the Co-Authored-By line.
+- Commit and push only when the user asks. Use git author `ivanluckz <ivan.kundwa@gmail.com>`.
 - **Don't stop electron or ghost-prime processes by name**; the user's real app may be running. Kill only PIDs you started.
 - For e2e tests use a temporary `GP_USER_DATA` and set `GP_OFFLINE=1` and `GP_NO_INTRO=1`. On Windows set `GP_LOCK_HELLO=0`.
 - Academic integrity: the study tools coach, they don't write graded work. Duey-style fake "typing" into Docs was declined.

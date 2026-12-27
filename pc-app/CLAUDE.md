@@ -128,8 +128,8 @@ it), to `toolSpecs` and the `executeTool` switch in `tools/index.js`, to `READ_O
 - Plain JS (ESM), no TypeScript, no semicolons, 2-space indent, single quotes. Comments explain why
   in full sentences; match the density around you.
 - Commit messages: short lowercase title `area: what changed`, then a plain-English body saying
-  what was verified and what was not. End with the `Co-Authored-By:` line from the session's
-  attribution rule.
+  what was verified and what was not. Never add a `Co-Authored-By:` line,
+  session link or any other AI attribution.
 - Tool output and errors shown to him go through `friendly-error.js`: no stack traces in the chat.
 
 ## Platform notes

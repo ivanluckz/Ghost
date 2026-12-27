@@ -63,12 +63,11 @@ try {
       const lines = um.text.split('\n')
       const subject = lines[0].slice(0, 200)
       const extra = lines.slice(1).join('\n').trim()
-      // <subject> \n\n [extra…] \n\n v<version> · <stamp> \n\n Co-Authored-By
+      // <subject> \n\n [extra…] \n\n v<version> · <stamp>
       message =
-        `${subject}\n\n${extra ? extra + '\n\n' : ''}v${version} · ${stamp}\n\n` +
-        `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`
+        `${subject}\n\n${extra ? extra + '\n\n' : ''}v${version} · ${stamp}`
     } else {
-      message = `build: v${version} · ${stamp}\n\nCo-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`
+      message = `build: v${version} · ${stamp}`
     }
 
     // Refuse to sweep secrets into the auto-commit: any .env / .env.* copy (except .env.example)
